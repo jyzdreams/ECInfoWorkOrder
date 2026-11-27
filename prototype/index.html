@@ -2153,6 +2153,13 @@
     }
 
     .bar-row { display: grid; grid-template-columns: 82px 1fr 38px; gap: 9px; align-items: center; margin: 9px 0; font-size: 12px; }
+    button.bar-row { width: 100%; padding: 3px 4px; margin: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; border-radius: 6px; }
+    button.card { font: inherit; color: inherit; text-align: left; width: 100%; cursor: default; }
+    button.card.report-clickable, button.outstanding-tile.report-clickable { cursor: pointer; }
+    .report-clickable { cursor: pointer; }
+    .report-clickable:hover, .report-clickable:focus-visible { background: var(--panel-soft, #f2f6fa); }
+    tr[data-report-jump] { cursor: pointer; }
+    tr[data-report-jump]:hover td { background: var(--panel-soft, #f2f6fa); }
     .bar-track { height: 8px; background: var(--panel-soft); border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
     .bar-fill { height: 100%; background: linear-gradient(90deg, var(--primary), var(--success)); border-radius: 999px; }
     .trend { height: 164px; display: flex; align-items: end; gap: 10px; padding-top: 10px; }
@@ -10064,11 +10071,11 @@
         }
 
         // D9（會議決策）：完工提交前 Before／After 照片必須補齊（至少各一張）
-        if (!(t.beforeServicePhotos || []).length) {
+        if (!(t.beforeServicePhotos || []).filter(Boolean).length) {
           alert("請補齊 Before Service 照片後再提交");
           return;
         }
-        if (!(t.afterServicePhotos || []).length) {
+        if (!(t.afterServicePhotos || []).filter(Boolean).length) {
           alert("請上傳 After Service 照片後再提交");
           return;
         }
@@ -10666,9 +10673,10 @@
         </div>`;
     }
 
-    function barRow(label, value, total) {
+    function barRow(label, value, total, jump = "") {
       const pct = total ? Math.round(value / total * 100) : 0;
-      return `<div class="bar-row"><span>${label}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, pct)}%"></div></div><strong>${value}</strong></div>`;
+      const attrs = jump ? ` data-report-jump="${escapeHtml(jump)}" role="button" tabindex="0"` : "";
+      return `<button type="button" class="bar-row${jump ? " report-clickable" : ""}"${attrs}><span>${label}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, pct)}%"></div></div><strong>${value}</strong></button>`;
     }
 
     function filteredTickets() {
@@ -11863,13 +11871,13 @@
         return `<article class="wo-call-record"><div class="wo-call-record-time">${escapeHtml(formatCallRecordDateTime(record.time || record.createdAt || record.at || "—", task))}</div><div class="wo-call-record-main"><div class="wo-call-record-meta"><strong>${escapeHtml(record.actor || record.operator || record.user || "—")}</strong><span class="tag">${escapeHtml(dispatchTaskRecordAction(record))}</span></div><div class="wo-timeline-text">${escapeHtml(note)}</div></div></article>`;
       }).join("");
       const detailGroups = [
-        ["任务信息", [callDetailValue("來源", escapeHtml(dispatchListSourceLabel(task))) ]],
+        ["任務信息", [callDetailValue("來源", escapeHtml(dispatchListSourceLabel(task))) ]],
         ["客戶信息", [
           callDetailValue("客戶", escapeHtml(customerName)),
           callDetailValue("EC Contract No", escapeHtml(contractNo)),
           callDetailValue("地址", escapeHtml(address), "full-width")
         ]],
-        ["工作内容", [
+        ["工作內容", [
           callDetailValue("任務類型", escapeHtml(task.type || task.taskType || "—")),
           callDetailValue("優先級", escapeHtml(priority)),
           callDetailValue("任務內容", escapeHtml(task.desc || "—"), "full-width wo-detail-description")
@@ -11895,7 +11903,7 @@
         <div class="wo-drawer-backdrop" data-dispatch-task-close aria-hidden="true"></div>
         <aside class="wo-drawer" role="dialog" aria-modal="true" aria-label="分派任務詳情">
           <div class="wo-drawer-header">
-            <div class="wo-drawer-title"><div><h3>分派任务详情</h3><span class="wo-drawer-subtitle">${escapeHtml(customerName)} · EC Contract No ${escapeHtml(contractNo)}</span></div>${statusBadge(status)}</div>
+            <div class="wo-drawer-title"><div><h3>分派任務詳情</h3><span class="wo-drawer-subtitle">${escapeHtml(customerName)} · EC Contract No ${escapeHtml(contractNo)}</span></div>${statusBadge(status)}</div>
             <button class="wo-drawer-close" type="button" data-dispatch-task-close aria-label="關閉">×</button>
           </div>
           <div class="wo-call-detail-tabs" role="tablist" aria-label="分派任務詳情分頁">${tabs}</div>
@@ -12087,12 +12095,12 @@
                     </div>
                     ${isEdit ? '' : `
                     <div class="qf-field">
-                      <label class="qf-label">处理方式<span class="req">*</span></label>
+                      <label class="qf-label">處理方式<span class="req">*</span></label>
                       <select class="qf-select" name="handlingMethod" id="modalHandlingMethodSelect" required>
                         <option value="">請選擇處理方式</option>
-                        <option value="需要报价">需要报价</option>
+                        <option value="需要报价">需要報價</option>
                         <option value="分派主管">分派主管</option>
-                        <option value="已解决">已解决</option>
+                        <option value="已解决">已解決</option>
                       </select>
                     </div>
                     `}
@@ -12104,7 +12112,7 @@
                     </div>
                     ${isEdit ? '' : `
                     <div class="qf-field hidden" id="modalHandlingConclusionWrap">
-                      <label class="qf-label">处理结论<span class="req">*</span></label>
+                      <label class="qf-label">處理結論<span class="req">*</span></label>
                       <textarea class="qf-textarea" name="handlingConclusion" id="modalHandlingConclusion" placeholder="請填寫處理結論"></textarea>
                     </div>
                     `}
@@ -13754,7 +13762,9 @@
     function dispatchListSourceLabel(ticket) {
       const dispatchSource = String(ticket.dispatchSource || "").trim();
       if (["自主分派", "自主新增"].includes(dispatchSource) || ticket.isDirectDispatchTask) return "自主分派";
-      if (["中单分派", "中標分派", "中标分派"].includes(dispatchSource)) return dispatchSource === "中標分派" ? "中标分派" : dispatchSource;
+      if (["中单分派", "中單分派", "中標分派", "中标分派"].includes(dispatchSource)) {
+        return /標|标/.test(dispatchSource) ? "中標分派" : "中單分派";
+      }
 
       const quotation = quotations.find(q => q.id === ticket.quotationId || q.id === ticket.sourceQuotationId)
         || quotations.find(q => q.generatedTicketId === ticket.id || q.ticketId === ticket.id || q.sourceTicketId === ticket.id);
@@ -13765,8 +13775,8 @@
         || t.id === quotation.tenderNo);
       const tenderDispatch = Boolean(ticket.sourceTenderId || quotation?.sourceTenderId || quotation?.source === "標書"
         || (quotation?.isInviteTender && (relatedTender || quotation.tenderNo)));
-      if (tenderDispatch) return "中标分派";
-      if (quotation && (quotation.status === "已中單" || quotation.bidStatus === "已中標")) return "中单分派";
+      if (tenderDispatch) return "中標分派";
+      if (quotation && (quotation.status === "已中單" || quotation.bidStatus === "已中標")) return "中單分派";
 
       if (dispatchSource === "CS分派") return "CS分派";
       const creator = String(ticket.records?.[0]?.actor || ticket.owner || "");
@@ -13793,7 +13803,7 @@
         source,
         category,
         categoryLabel,
-        requiresMethodChoice: !["中单分派", "中标分派"].includes(source)
+        requiresMethodChoice: !["中單分派", "中標分派"].includes(source)
       };
     }
 
@@ -13858,7 +13868,7 @@
               </div>
               <div class="pc-table-wrapper">
                 <table class="pc-table dispatch-table ${showTaskNumberColumn ? "dispatch-table-task-number-columns" : ""} ${showAssignmentColumns ? "dispatch-table-assignment-columns" : ""} ${showCompletedColumns ? "dispatch-table-completed-columns" : ""}">
-                  <thead><tr>${showTaskNumberColumn ? "<th>任务编号</th>" : ""}<th>EC Contract No</th><th>客戶名稱</th><th>內容摘要</th>${showCompletedColumns ? "<th>完成結果</th><th>來源</th><th>完成時間</th>" : `<th>來源</th>${showAssignmentColumns ? "<th>分派人員</th><th>師傅</th>" : ""}<th>分派時間</th>`}<th style="text-align:center;">操作</th></tr></thead>
+                  <thead><tr>${showTaskNumberColumn ? "<th>任務編號</th>" : ""}<th>EC Contract No</th><th>客戶名稱</th><th>內容摘要</th>${showCompletedColumns ? "<th>完成結果</th><th>來源</th><th>完成時間</th>" : `<th>來源</th>${showAssignmentColumns ? "<th>分派人員</th><th>師傅</th>" : ""}<th>分派時間</th>`}<th style="text-align:center;">操作</th></tr></thead>
                   <tbody>
                     ${paginatedRows.length ? paginatedRows.map(t => {
                       const { assignedBy, master: assignedMaster } = dispatchAssignmentDetails(t);
@@ -14027,7 +14037,7 @@
       const processingContext = dispatchTaskProcessingContext(ticket);
       const displaySource = dispatchListSourceLabel(ticket);
       const showMethodChoice = processingContext.requiresMethodChoice;
-      const quoteSourceHint = `<span class="dispatch-process-source-hint">来源：${escapeHtml(displaySource)}${showMethodChoice ? "" : ` · 报价类型 ${escapeHtml(processingContext.categoryLabel)}`}</span> · `;
+      const quoteSourceHint = `<span class="dispatch-process-source-hint">來源：${escapeHtml(displaySource)}${showMethodChoice ? "" : ` · 報價類型 ${escapeHtml(processingContext.categoryLabel)}`}</span> · `;
       const statusFilters = ["全部", "可接單", "忙碌", "請假"];
       const detailMaster = view.finalMasters.find(m => m.name === state.dispatchMasterDetail);
       return `
@@ -14172,6 +14182,18 @@
         pending: quotations.filter(q => q.bidStatus === '待確認').length
       };
       const winRate = quotationStats.total > 0 ? ((quotationStats.won / quotationStats.total) * 100).toFixed(1) : 0;
+      const canCalls = hasPagePermission(state.role, "workorder");
+      const canQuotes = hasPagePermission(state.role, "quotations");
+      const canSrFolder = hasPagePermission(state.role, "srFolder");
+      const canDispatch = hasPagePermission(state.role, "dispatch");
+      const jumpAttrs = (page, params = {}) => {
+        const allowed = page === "calls" ? canCalls : page === "quotations" ? canQuotes : page === "srFolder" ? canSrFolder : true;
+        if (!allowed) return "";
+        return ` data-report-jump="${escapeHtml(page + "?" + new URLSearchParams(params))}" role="button" tabindex="0"`;
+      };
+      const callJump = params => canCalls ? `calls?${new URLSearchParams(params)}` : "";
+      const dispatchJump = params => canDispatch ? `dispatch?${new URLSearchParams(params)}` : "";
+      const custIdByName = name => customers.find(c => c.nameZh === name)?.id || "";
       
       // 按客戶統計中單情況
       const customerQuotationStats = {};
@@ -14202,10 +14224,10 @@
       return `
         <section class="page active">
           <div class="grid cols-4">
-            <div class="card stat-card"><div class="stat-label">工單總數</div><div class="stat-value">${tickets.length}</div><div class="stat-note">較上週 +12%</div></div>
-            <div class="card stat-card"><div class="stat-label">已完成</div><div class="stat-value">${statusCounts["已完成"] || 0}</div><div class="stat-note">閉環工單</div></div>
-            <div class="card stat-card"><div class="stat-label">待處理</div><div class="stat-value">${statusCounts["待處理"] || 0}</div><div class="stat-note">需 TL / 主管處理</div></div>
-            <div class="card stat-card"><div class="stat-label">已取消</div><div class="stat-value">${statusCounts["已取消"] || 0}</div><div class="stat-note">進入基礎統計</div></div>
+            <button type="button" class="card stat-card ${canCalls ? "report-clickable" : ""}"${jumpAttrs("calls")}><div class="stat-label">工單總數</div><div class="stat-value">${tickets.length}</div><div class="stat-note">點擊查看全部 CALL</div></button>
+            <button type="button" class="card stat-card ${canCalls ? "report-clickable" : ""}"${jumpAttrs("calls", { status: "已完成" })}><div class="stat-label">已完成</div><div class="stat-value">${statusCounts["已完成"] || 0}</div><div class="stat-note">點擊查看已完成 CALL</div></button>
+            <button type="button" class="card stat-card ${canCalls ? "report-clickable" : ""}"${jumpAttrs("calls", { status: "待處理" })}><div class="stat-label">待處理</div><div class="stat-value">${statusCounts["待處理"] || 0}</div><div class="stat-note">點擊查看待處理 CALL</div></button>
+            <button type="button" class="card stat-card ${canCalls ? "report-clickable" : ""}"${jumpAttrs("calls", { status: "已取消" })}><div class="stat-label">已取消</div><div class="stat-value">${statusCounts["已取消"] || 0}</div><div class="stat-note">點擊查看已取消 CALL</div></button>
           </div>
 
           <!-- Outstanding 檢查提醒 -->
@@ -14223,14 +14245,14 @@
                 <span style="font-size:12px;color:var(--muted);margin-left:auto;">每月一號自動提醒</span>
               </div>
               <div class="grid cols-3">
-                <div style="padding:10px;background:var(--panel);border-radius:8px;">
+                <button type="button" class="outstanding-tile ${canCalls ? "report-clickable" : ""}" style="padding:10px;background:var(--panel);border-radius:8px;text-align:left;border:0;font:inherit;color:inherit;width:100%;"${jumpAttrs("calls", { quick: "todo" })}>
                   <div style="font-size:24px;font-weight:700;color:var(--warning);">${unfinished.length}</div>
                   <div style="font-size:13px;color:var(--muted);">未完成工單（待分派/處理中）</div>
-                </div>
-                <div style="padding:10px;background:var(--panel);border-radius:8px;">
+                </button>
+                <button type="button" class="outstanding-tile ${canSrFolder ? "report-clickable" : ""}" style="padding:10px;background:var(--panel);border-radius:8px;text-align:left;border:0;font:inherit;color:inherit;width:100%;"${jumpAttrs("srFolder")}>
                   <div style="font-size:24px;font-weight:700;color:var(--warning);">${srPendingSig.length}</div>
                   <div style="font-size:13px;color:var(--muted);">SR 待上傳簽名正本</div>
-                </div>
+                </button>
                 <div style="padding:10px;background:var(--panel);border-radius:8px;">
                   <div style="font-size:24px;font-weight:700;color:var(--warning);">${pmPending.length}</div>
                   <div style="font-size:13px;color:var(--muted);">保養工單未標記保養類型</div>
@@ -14240,21 +14262,21 @@
             </div>`;
           })()}
           <div class="grid cols-3" style="margin-top:14px;">
-            <div class="card"><h2>按狀態統計</h2>${STATUSES.map(s => barRow(s, statusCounts[s] || 0, tickets.length)).join("")}</div>
-            <div class="card"><h2>按 Call類型統計</h2>${TYPES.map(t => barRow(t, typeCounts[t] || 0, tickets.length)).join("")}</div>
-            <div class="card"><h2>按區域統計</h2>${REGIONS.map(r => barRow(r, areaCounts[r] || 0, tickets.length)).join("")}</div>
+            <div class="card"><h2>按狀態統計</h2>${STATUSES.map(s => barRow(s, statusCounts[s] || 0, tickets.length, callJump({ status: s }))).join("")}</div>
+            <div class="card"><h2>按 Call類型統計</h2>${TYPES.map(t => barRow(t, typeCounts[t] || 0, tickets.length, callJump({ type: t }))).join("")}</div>
+            <div class="card"><h2>按區域統計</h2>${REGIONS.map(r => barRow(r, areaCounts[r] || 0, tickets.length, callJump({ area: r }))).join("")}</div>
           </div>
           <div class="grid cols-2" style="margin-top:14px;">
-            <div class="card"><h2>按師傅統計</h2>${Object.entries(masterCounts).map(([k,v]) => barRow(k, v, tickets.length)).join("")}</div>
-            <div class="card"><h2>按客戶統計</h2>${Object.entries(customerCounts).sort((a,b) => b[1] - a[1]).map(([k,v]) => barRow(k, v, tickets.length)).join("")}</div>
+            <div class="card"><h2>按師傅統計</h2>${Object.entries(masterCounts).map(([k,v]) => barRow(k, v, tickets.length, dispatchJump({ master: k }))).join("")}</div>
+            <div class="card"><h2>按客戶統計</h2>${Object.entries(customerCounts).sort((a,b) => b[1] - a[1]).map(([k,v]) => barRow(k, v, tickets.length, callJump({ keyword: k }))).join("")}</div>
           </div>
           
           <!-- 中單報表 -->
           <div class="grid cols-4" style="margin-top:14px;">
-            <div class="card stat-card"><div class="stat-label">報價單總數</div><div class="stat-value">${quotationStats.total}</div><div class="stat-note">所有報價</div></div>
-            <div class="card stat-card"><div class="stat-label">已中單</div><div class="stat-value">${quotationStats.won}</div><div class="stat-note">成功中標</div></div>
-            <div class="card stat-card"><div class="stat-label">未中單</div><div class="stat-value">${quotationStats.lost}</div><div class="stat-note">失去機會</div></div>
-            <div class="card stat-card"><div class="stat-label">中單率</div><div class="stat-value">${winRate}%</div><div class="stat-note">成功率</div></div>
+            <button type="button" class="card stat-card ${canQuotes ? "report-clickable" : ""}"${jumpAttrs("quotations")}><div class="stat-label">報價單總數</div><div class="stat-value">${quotationStats.total}</div><div class="stat-note">點擊查看全部報價</div></button>
+            <button type="button" class="card stat-card ${canQuotes ? "report-clickable" : ""}"${jumpAttrs("quotations", { status: "已中單" })}><div class="stat-label">已中單</div><div class="stat-value">${quotationStats.won}</div><div class="stat-note">點擊查看已中單報價</div></button>
+            <button type="button" class="card stat-card ${canQuotes ? "report-clickable" : ""}"${jumpAttrs("quotations", { status: "丟單" })}><div class="stat-label">未中單</div><div class="stat-value">${quotationStats.lost}</div><div class="stat-note">點擊查看丟單報價</div></button>
+            <button type="button" class="card stat-card ${canQuotes ? "report-clickable" : ""}"${jumpAttrs("quotations")}><div class="stat-label">中單率</div><div class="stat-value">${winRate}%</div><div class="stat-note">點擊查看報價成效</div></button>
           </div>
           
           <div class="grid cols-2" style="margin-top:14px;">
@@ -14268,7 +14290,9 @@
                   <tbody>
                     ${Object.entries(customerQuotationStats).map(([name, stats]) => {
                       const rate = stats.total > 0 ? ((stats.won / stats.total) * 100).toFixed(1) : 0;
-                      return `<tr>
+                      const customerId = custIdByName(name);
+                      const jump = canQuotes ? ` data-report-jump="${escapeHtml("quotations?" + new URLSearchParams(customerId ? { customer: customerId } : { keyword: name }))}" role="button" tabindex="0"` : "";
+                      return `<tr${jump}>
                         <td>${name}</td>
                         <td>${stats.total}</td>
                         <td>${stats.won}</td>
@@ -14289,7 +14313,8 @@
                   <tbody>
                     ${Object.entries(areaQuotationStats).map(([area, stats]) => {
                       const rate = stats.total > 0 ? ((stats.won / stats.total) * 100).toFixed(1) : 0;
-                      return `<tr>
+                      const jump = canQuotes ? ` data-report-jump="${escapeHtml("quotations?" + new URLSearchParams({ area }))}" role="button" tabindex="0"` : "";
+                      return `<tr${jump}>
                         <td>${area}</td>
                         <td>${stats.total}</td>
                         <td>${stats.won}</td>
@@ -17702,21 +17727,29 @@
                     <table class="po-table qm-material-table" style="width:100%;min-width:0;table-layout:fixed;">
                       <thead>
                         <tr>
-                          <th style="width:40%;">物料名稱</th>
-                          <th style="width:26%;">規格/型號</th>
-                          <th style="width:16%;text-align:center;">數量</th>
-                          <th style="width:18%;text-align:center;">單位</th>
+                          <th style="width:30%;">物料名稱</th>
+                          <th style="width:18%;">規格/型號</th>
+                          <th style="width:14%;text-align:right;">Net Price (HKD)</th>
+                          <th style="width:8%;text-align:center;">數量</th>
+                          <th style="width:8%;text-align:center;">單位</th>
+                          <th style="width:14%;text-align:right;">Amount (HKD)</th>
                         </tr>
                       </thead>
                       <tbody>
-                        ${quotation.items.map(item => `
+                        ${quotation.items.map(item => {
+                          const qty = Number(item.qty || 1);
+                          const netPrice = Number(item.unitPrice || 0);
+                          const amount = Number(item.amount != null ? item.amount : qty * netPrice);
+                          return `
                           <tr>
-                            <td>${escapeHtml(item.name || '-')}${item.location ? `<div style="font-size:12px;color:var(--muted);margin-top:2px;">Location：${escapeHtml(item.location)}</div>` : ""}${item.remark ? `<div style="font-size:12px;color:var(--muted);margin-top:2px;">備註：${escapeHtml(item.remark)}</div>` : ""}</td>
+                            <td>${escapeHtml(item.name || '-')}${item.location ? `<div style="font-size:12px;color:var(--muted);margin-top:2px;">具體位置：${escapeHtml(item.location)}</div>` : ""}${item.remark ? `<div style="font-size:12px;color:var(--muted);margin-top:2px;">備註：${escapeHtml(item.remark)}</div>` : ""}</td>
                             <td>${escapeHtml(item.spec || '-')}</td>
-                            <td style="text-align:center;">${item.qty || 1}</td>
+                            <td style="text-align:right;">${netPrice ? netPrice.toFixed(2) : '-'}</td>
+                            <td style="text-align:center;">${qty}</td>
                             <td style="text-align:center;">${escapeHtml(item.unit || '個')}</td>
-                          </tr>
-                        `).join("")}
+                            <td style="text-align:right;">${amount ? amount.toFixed(2) : '-'}</td>
+                          </tr>`;
+                        }).join("")}
                       </tbody>
                     </table>
                   </div>
@@ -18181,14 +18214,16 @@
                       <button type="button" class="qf-btn qf-btn-save" id="qeAddItemBtn" style="min-width:auto;padding:7px 16px;">+ 新增物料</button>
                     </div>
                     <div class="po-table-wrap">
-                      <table class="po-table" style="min-width:960px;table-layout:fixed;">
+                      <table class="po-table" style="min-width:1100px;table-layout:fixed;">
                         <thead>
                           <tr>
-                            <th style="width:300px;">物料名稱</th>
-                            <th style="width:150px;">規格/型號</th>
+                            <th style="width:260px;">物料名稱</th>
+                            <th style="width:140px;">規格/型號</th>
+                            <th style="width:120px;text-align:right;">Net Price (HKD)</th>
                             <th style="width:80px;text-align:center;">數量</th>
                             <th style="width:80px;text-align:center;">單位</th>
-                            <th style="width:150px;">Location</th>
+                            <th style="width:120px;text-align:right;">Amount (HKD)</th>
+                            <th style="width:150px;" title="該物料／服務的具體施工位置（必填）">具體位置</th>
                             <th style="width:160px;">備註</th>
                             <th style="width:40px;"></th>
                           </tr>
@@ -18200,6 +18235,7 @@
                       <div class="po-total-inputs">
                         <label class="po-discount-field">總價（HKD）<input type="number" id="qe-amount" name="amount" min="0" step="0.01" value="${Number(quotation.amount || 0)}" placeholder="0"></label>
                         <label class="po-discount-field">折扣（%）<input type="number" id="qe-discount" name="discount" min="0" max="100" step="0.01" value="${Number(quotation.discount || 0)}" placeholder="0"></label>
+                        <span id="qeItemsSum" style="font-size:12px;color:var(--muted);align-self:flex-end;padding-bottom:9px;">明細合計 HKD 0.00</span>
                       </div>
                       <span>報價總金額</span>
                       <strong><span class="po-currency">HKD</span><span id="qeTotalAmount">0.00</span></strong>
@@ -18588,12 +18624,18 @@
         const qeTotalEl = drawer.querySelector("#qeTotalAmount");
         const qeAmountInput = drawer.querySelector("#qe-amount");
         const qeDiscountEl = drawer.querySelector("#qe-discount");
+        const qeItemsSumEl = drawer.querySelector("#qeItemsSum");
         if (qeItemsBody && qeTotalEl) {
-          // 簡化：物料明細不逐行填價，改由底部「總價」手動輸入；報價總金額＝總價×(1−折扣%)
+          // 總價仍由底部手動輸入；明細合計依 Net Price × 數量實時彙總供核對
           const recalcQeTotal = () => {
             const subtotal = parseFloat(qeAmountInput?.value) || 0;
             const discount = Math.min(Math.max(parseFloat(qeDiscountEl?.value) || 0, 0), 100);
             qeTotalEl.textContent = (subtotal * (1 - discount / 100)).toFixed(2);
+            if (qeItemsSumEl) {
+              const itemsSum = [...qeItemsBody.querySelectorAll("[data-qe-amount]")]
+                .reduce((sum, el) => sum + (Number(el.value) || 0), 0);
+              qeItemsSumEl.textContent = `明細合計 HKD ${itemsSum.toFixed(2)}`;
+            }
           };
           if (qeAmountInput) qeAmountInput.addEventListener("input", recalcQeTotal);
           if (qeDiscountEl) qeDiscountEl.addEventListener("input", recalcQeTotal);
@@ -18603,15 +18645,27 @@
             tr.innerHTML = `
               <td>${materialNameFieldHtml(item.name, "data-qe-name")}</td>
               <td><input class="po-input" data-qe-spec value="${item.spec || ""}" style="width:100%;"></td>
+              <td><input class="po-input" data-qe-price type="number" min="0" step="0.01" value="${Number(item.unitPrice || 0)}" style="width:100%;text-align:right;"></td>
               <td><input class="po-input" data-qe-qty type="number" min="1" value="${item.qty || 1}" style="width:100%;text-align:center;"></td>
               <td><select class="po-input" data-qe-unit style="width:100%;"><option>個</option><option>套</option><option>件</option><option>批</option><option>箱</option></select></td>
-              <td><input class="po-input" data-qe-location value="${escapeHtml(item.location || "")}" placeholder="具體位置（選填）" style="width:100%;"></td>
+              <td><input class="po-input" data-qe-amount readonly value="${Number(item.amount != null ? item.amount : (item.qty || 1) * (item.unitPrice || 0)).toFixed(2)}" style="width:100%;text-align:right;background:var(--panel-soft);"></td>
+              <td><input class="po-input" data-qe-location value="${escapeHtml(item.location || "")}" placeholder="具體位置（必填）" style="width:100%;" required></td>
               <td><input class="po-input" data-qe-remark value="${escapeHtml(item.remark || "")}" placeholder="備註（選填）" style="width:100%;"></td>
               <td style="text-align:center;"><button type="button" class="po-remove" data-qe-remove title="刪除">×</button></td>
             `;
             qeItemsBody.appendChild(tr);
-            tr.querySelector("[data-qe-remove]").addEventListener("click", () => tr.remove());
+            const syncQeRowAmount = () => {
+              const price = Number(tr.querySelector("[data-qe-price]")?.value) || 0;
+              const qty = Number(tr.querySelector("[data-qe-qty]")?.value) || 0;
+              const amountEl = tr.querySelector("[data-qe-amount]");
+              if (amountEl) amountEl.value = (price * qty).toFixed(2);
+              recalcQeTotal();
+            };
+            tr.querySelector("[data-qe-price]")?.addEventListener("input", syncQeRowAmount);
+            tr.querySelector("[data-qe-qty]")?.addEventListener("input", syncQeRowAmount);
+            tr.querySelector("[data-qe-remove]").addEventListener("click", () => { tr.remove(); recalcQeTotal(); });
             if (item.unit) tr.querySelector("[data-qe-unit]").value = item.unit;
+            recalcQeTotal();
           };
           // 綁定「+ 新增物料」按鈕
           const qeAddBtn = drawer.querySelector("#qeAddItemBtn");
@@ -18650,10 +18704,11 @@
               const spec = tr.querySelector("[data-qe-spec]")?.value.trim() || "";
               const qty = parseInt(tr.querySelector("[data-qe-qty]")?.value) || 1;
               const unit = tr.querySelector("[data-qe-unit]")?.value || "個";
-              // 簡化：物料明細不再逐行填價（總價於底部輸入），僅記錄物料資訊
+              const unitPrice = Number(tr.querySelector("[data-qe-price]")?.value) || 0;
+              const amount = Math.round(unitPrice * qty * 100) / 100;
               const location = tr.querySelector("[data-qe-location]")?.value.trim() || "";
               const remark = tr.querySelector("[data-qe-remark]")?.value.trim() || "";
-              items.push({ name, spec, qty, unit, location, remark });
+              items.push({ name, spec, qty, unit, unitPrice, amount, location, remark });
             });
             formData.append("items", JSON.stringify(items));
           }
@@ -18853,11 +18908,11 @@
               ${items.length ? `
                 <div class="quotation-history-detail-table-wrap">
                   <table class="quotation-history-detail-table">
-                    <thead><tr><th>物料名稱</th><th>規格/型號</th><th>數量</th><th>單位</th><th>單價(HKD)</th><th>小計</th></tr></thead>
+                    <thead><tr><th>物料名稱</th><th>規格/型號</th><th>數量</th><th>單位</th><th>Net Price (HKD)</th><th>Amount (HKD)</th></tr></thead>
                     <tbody>
                       ${items.map(item => `
                         <tr>
-                          <td>${escapeHtml(item.name || "-")}${item.location ? `<small>Location：${escapeHtml(item.location)}</small>` : ""}${item.remark ? `<small>備註：${escapeHtml(item.remark)}</small>` : ""}</td>
+                          <td>${escapeHtml(item.name || "-")}${item.location ? `<small>具體位置：${escapeHtml(item.location)}</small>` : ""}${item.remark ? `<small>備註：${escapeHtml(item.remark)}</small>` : ""}</td>
                           <td>${escapeHtml(item.spec || "-")}</td>
                           <td>${item.qty || 1}</td>
                           <td>${escapeHtml(item.unit || "個")}</td>
@@ -19774,11 +19829,13 @@
                     <thead>
                       <tr>
                         <th>物料名稱</th>
-                        <th style="width:160px;">規格/型號</th>
-                        <th style="width:90px;text-align:center;">數量</th>
-                        <th style="width:100px;text-align:center;">單位</th>
-                        <th style="width:160px;" title="該物料／服務的具體施工位置（選填）">Location</th>
-                        <th style="width:200px;" title="該行的補充備註（選填）">備註</th>
+                        <th style="width:150px;">規格/型號</th>
+                        <th style="width:120px;text-align:right;">Net Price (HKD)</th>
+                        <th style="width:80px;text-align:center;">數量</th>
+                        <th style="width:90px;text-align:center;">單位</th>
+                        <th style="width:120px;text-align:right;">Amount (HKD)</th>
+                        <th style="width:150px;" title="該物料／服務的具體施工位置（必填）">具體位置</th>
+                        <th style="width:190px;" title="該行的補充備註（選填）">備註</th>
                         <th style="width:50px;"></th>
                       </tr>
                     </thead>
@@ -19789,6 +19846,7 @@
                   <div class="po-total-inputs">
                     <label class="po-discount-field">總價（HKD）<input type="number" id="qf-amount" name="amount" min="0" step="0.01" value="0" placeholder="0"></label>
                     <label class="po-discount-field">折扣（%）<input type="number" id="qf-discount" name="discount" min="0" max="100" step="0.01" value="0" placeholder="0"></label>
+                    <span id="qfItemsSum" style="font-size:12px;color:var(--muted);align-self:flex-end;padding-bottom:9px;">明細合計 HKD 0.00</span>
                   </div>
                   <span>報價總金額</span>
                   <strong><span class="po-currency">HKD</span><span id="qfTotalAmount">0.00</span></strong>
@@ -20955,12 +21013,18 @@
       const qfTotalEl = modal.querySelector("#qfTotalAmount");
       const qfAmountInput = modal.querySelector("#qf-amount");
       const qfDiscountEl = modal.querySelector("#qf-discount");
+      const qfItemsSumEl = modal.querySelector("#qfItemsSum");
       if (qfItemsBody && qfTotalEl) {
-        // 簡化：物料明細不逐行填價，改由底部「總價」手動輸入；報價總金額＝總價×(1−折扣%)
+        // 總價仍由底部手動輸入；明細合計依 Net Price × 數量實時彙總供核對
         const recalcQfTotal = () => {
           const subtotal = parseFloat(qfAmountInput?.value) || 0;
           const discount = Math.min(Math.max(parseFloat(qfDiscountEl?.value) || 0, 0), 100);
           qfTotalEl.textContent = (subtotal * (1 - discount / 100)).toFixed(2);
+          if (qfItemsSumEl) {
+            const itemsSum = [...qfItemsBody.querySelectorAll("[data-qf-amount]")]
+              .reduce((sum, el) => sum + (Number(el.value) || 0), 0);
+            qfItemsSumEl.textContent = `明細合計 HKD ${itemsSum.toFixed(2)}`;
+          }
         };
         if (qfAmountInput) qfAmountInput.addEventListener("input", recalcQfTotal);
         if (qfDiscountEl) qfDiscountEl.addEventListener("input", recalcQfTotal);
@@ -20985,14 +21049,25 @@
           tr.innerHTML = `
             <td>${materialNameFieldHtml(item.name, "data-qf-name")}</td>
             <td><input class="po-input" data-qf-spec value="${escapeHtml(item.spec || "")}" placeholder="規格/型號"></td>
+            <td><input class="po-input" data-qf-price type="number" min="0" step="0.01" value="${Number(item.unitPrice || 0)}" style="text-align:right;"></td>
             <td><input class="po-input po-input-sm" data-qf-qty type="number" min="1" value="${item.qty || 1}"></td>
             <td class="po-unit-cell"></td>
-            <td><input class="po-input" data-qf-location value="${escapeHtml(item.location || "")}" placeholder="具體位置（選填）"></td>
+            <td><input class="po-input" data-qf-amount readonly value="${Number(item.amount != null ? item.amount : (item.qty || 1) * (item.unitPrice || 0)).toFixed(2)}" style="text-align:right;background:var(--panel-soft);"></td>
+            <td><input class="po-input" data-qf-location value="${escapeHtml(item.location || "")}" placeholder="具體位置（必填）" required></td>
             <td><input class="po-input" data-qf-remark value="${escapeHtml(item.remark || "")}" placeholder="備註（選填）"></td>
             <td style="text-align:center;"><button type="button" class="po-remove" data-qf-remove title="刪除">×</button></td>
           `;
           tr.querySelector(".po-unit-cell").appendChild(unitEl);
           qfItemsBody.appendChild(tr);
+          const syncQfRowAmount = () => {
+            const price = Number(tr.querySelector("[data-qf-price]")?.value) || 0;
+            const qty = Number(tr.querySelector("[data-qf-qty]")?.value) || 0;
+            const amountEl = tr.querySelector("[data-qf-amount]");
+            if (amountEl) amountEl.value = (price * qty).toFixed(2);
+            recalcQfTotal();
+          };
+          tr.querySelector("[data-qf-price]")?.addEventListener("input", syncQfRowAmount);
+          tr.querySelector("[data-qf-qty]")?.addEventListener("input", syncQfRowAmount);
           const syncQfRemoveControls = () => {
             const hasMultipleRows = qfItemsBody.querySelectorAll("tr").length > 1;
             qfItemsBody.querySelectorAll("[data-qf-remove]").forEach(button => { button.hidden = !hasMultipleRows; });
@@ -21000,8 +21075,10 @@
           tr.querySelector("[data-qf-remove]").addEventListener("click", () => {
             tr.remove();
             syncQfRemoveControls();
+            recalcQfTotal();
           });
           syncQfRemoveControls();
+          recalcQfTotal();
         };
         const qfAddBtn = modal.querySelector("#qfAddItemBtn");
         if (qfAddBtn) qfAddBtn.addEventListener("click", () => addQfItemRow());
@@ -21041,10 +21118,11 @@
               const spec = tr.querySelector("[data-qf-spec]")?.value.trim() || "";
               const qty = parseInt(tr.querySelector("[data-qf-qty]")?.value) || 1;
               const unit = tr.querySelector("[data-qf-unit]")?.value || "個";
-              // 簡化：物料明細不再逐行填價（總價於底部輸入），僅記錄物料資訊
+              const unitPrice = Number(tr.querySelector("[data-qf-price]")?.value) || 0;
+              const amount = Math.round(unitPrice * qty * 100) / 100;
               const location = tr.querySelector("[data-qf-location]")?.value.trim() || "";
               const remark = tr.querySelector("[data-qf-remark]")?.value.trim() || "";
-              items.push({ name, spec, qty, unit, location, remark });
+              items.push({ name, spec, qty, unit, unitPrice, amount, location, remark });
             });
             formData.append("items", JSON.stringify(items));
           }
@@ -22235,8 +22313,8 @@
         const safeValue = escapeHtml(value || "—");
         return `<div class="dispatch-process-task-item${widthClass}"><span>${label}</span><strong title="${safeValue}">${safeValue}</strong></div>`;
       };
-      const taskInfoMarkup = `<section class="dispatch-process-task-info" aria-label="任务信息">
-        <h3>任务信息</h3>
+      const taskInfoMarkup = `<section class="dispatch-process-task-info" aria-label="任務信息">
+        <h3>任務信息</h3>
         <div class="dispatch-process-task-grid">
           ${infoItem("分派來源", displaySource)}
           ${infoItem("客戶名稱", customerName)}
@@ -22257,7 +22335,7 @@
           <option value="quotation">報價任務</option>
           <option value="resolve">解決問題</option>
         </select>
-      </div>` : `<div class="dispatch-process-auto-route"><div><span>根據分派來源與報價類別帶出的處理選項</span><strong>${escapeHtml(autoProcessOption)}</strong></div><small>来源：${escapeHtml(displaySource)} · ${escapeHtml(processingContext.categoryLabel)}</small></div>`;
+      </div>` : `<div class="dispatch-process-auto-route"><div><span>根據分派來源與報價類別帶出的處理選項</span><strong>${escapeHtml(autoProcessOption)}</strong></div><small>來源：${escapeHtml(displaySource)} · ${escapeHtml(processingContext.categoryLabel)}</small></div>`;
       const taskTypeFieldMarkup = showMethodChoice ? `<div class="field dispatch-process-task-type" data-ms-task-type-field>
         <label for="maintenanceTaskType">任務類型 <span class="required-mark">*</span></label>
         <select id="maintenanceTaskType" class="dispatch-filter-select" data-ms-task-type>
@@ -22317,8 +22395,8 @@
           </header>
           <div class="dispatch-modal-body">
             ${taskInfoMarkup}
-            <section class="dispatch-process-workflow" aria-label="处理信息">
-            <h3>处理信息</h3>
+            <section class="dispatch-process-workflow" aria-label="處理信息">
+            <h3>處理信息</h3>
             <div class="dispatch-process-choice-row${showMethodChoice ? " has-method-choice" : " is-auto-route"}">
             ${processOptionsMarkup}
             ${taskTypeFieldMarkup}
@@ -27788,7 +27866,7 @@
         if (!photos?.length) return "";
         return `<section class="sr-report-section"><h3>${title}</h3><div class="sr-report-photo-list">${photos.map(photo => {
           const value = String(photo || "");
-          return `<div class="sr-report-photo">${value.startsWith("data:image") ? `<img src="${value}" alt="${title}">` : escapeHtml(value)}</div>`;
+          return `<div class="sr-report-photo">${isPdfAsset(value) ? pdfAssetHtml(value, "PDF 服務報告", 96) : value.startsWith("data:image") ? `<img src="${value}" alt="${title}">` : escapeHtml(value)}</div>`;
         }).join("")}</div></section>`;
       };
       const records = Array.isArray(t.records) ? t.records.slice().reverse() : [];
@@ -27897,7 +27975,7 @@
     function renderSrFolderPrintPreview(t) {
       if (!t || !t.serviceReportNo || state.srFolderPreviewTicketId !== t.id) return "";
       const signature = t.signature || t.signatureOriginalPhoto || "";
-      const photo = (src, label) => !src ? "" : `<figure class="sr-print-photo"><figcaption>${escapeHtml(label)}</figcaption>${String(src).startsWith("data:image") ? `<img src="${src}" alt="${escapeHtml(label)}">` : `<div>${escapeHtml(src)}</div>`}</figure>`;
+      const photo = (src, label) => !src ? "" : `<figure class="sr-print-photo"><figcaption>${escapeHtml(label)}</figcaption>${isPdfAsset(src) ? `<a href="${escapeHtml(String(src))}" target="_blank" rel="noopener">PDF 附件：${escapeHtml(label)}</a>` : String(src).startsWith("data:image") ? `<img src="${src}" alt="${escapeHtml(label)}">` : `<div>${escapeHtml(src)}</div>`}</figure>`;
       return `
         <div class="dispatch-modal-overlay sr-print-preview-overlay" onclick="if(event.target===this)closeSrFolderPreview()">
           <section class="dispatch-modal sr-print-preview-modal" role="dialog" aria-modal="true" aria-label="服務報告列印預覽">
@@ -29055,7 +29133,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       const canStartProcessing = Boolean(t.serviceCheckInAt && beforePhotos.length);
       const activeStep = isCompletedEdit ? "report" : isProcessing ? state.mobileProcessStep || "service" : "checkin";
       const photoGrid = (photos) => photos.length
-        ? `<div class="mobile-process-photos">${photos.map(photo => `<div class="mobile-process-photo">${String(photo).startsWith("data:image") ? `<img src="${photo}" alt="服務照片">` : escapeHtml(photo)}</div>`).join("")}</div>`
+        ? `<div class="mobile-process-photos">${photos.map(photo => `<div class="mobile-process-photo">${isPdfAsset(photo) ? pdfAssetHtml(photo, "PDF 附件", 96) : String(photo).startsWith("data:image") ? `<img src="${photo}" alt="服務照片">` : escapeHtml(photo)}</div>`).join("")}</div>`
         : "";
       const checkinContent = `
         <section class="mobile-process-block">
@@ -29071,14 +29149,14 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
         <section class="mobile-process-block">
           <h3>3. Before Service 照片 <span class="mobile-process-required">*</span></h3>
           <p>上傳開始處理前的現場照片，提交報告前至少需要一張。</p>
-          <label class="mobile-process-upload">上傳 Before Service<input type="file" accept="image/*" multiple data-mobile-process-file="before"></label><button class="mobile-process-demo" data-mobile-process-demo-photo="before">加入示例照片</button>
-          ${photoGrid(beforePhotos)}
+          ${renderCpPhotoSlots("before", "前相", beforePhotos)}
+          <button class="mobile-process-demo" data-mobile-process-demo-photo="before">加入示例照片</button>
         </section>
         <section class="mobile-process-block">
           <h3>4. After Service 照片 <span class="mobile-process-required">*</span></h3>
           <p>完成處理後上傳結果照片，照片會即時保存。</p>
-          <label class="mobile-process-upload">上傳 After Service<input type="file" accept="image/*" multiple data-mobile-process-file="after"></label><button class="mobile-process-demo" data-mobile-process-demo-photo="after">加入示例照片</button>
-          ${photoGrid(afterPhotos)}
+          ${renderCpPhotoSlots("after", "後相", afterPhotos)}
+          <button class="mobile-process-demo" data-mobile-process-demo-photo="after">加入示例照片</button>
         </section>`;
       const stepContent = activeStep === "report" ? renderWorkRecord() : activeStep === "service" ? serviceContent : checkinContent;
       const paperLabel = requiresCompletionPaper(t) ? "完工紙" : "服務報告";
@@ -29475,7 +29553,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       const t = ticketById(state.mobileDetailTicketId);
       if (!t) return "";
       const detailRow = (label, value) => `<div style="display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px;font-size:13px;"><span class="muted">${label}</span><strong style="min-width:0;overflow-wrap:anywhere;">${escapeHtml(value || "-")}</strong></div>`;
-      const photoGrid = (label, photos) => photos?.length ? `<div><span class="muted" style="display:block;margin:10px 0 6px;font-size:12px;">${label}</span><div class="mobile-process-photos">${photos.map(photo => `<div class="mobile-process-photo">${String(photo).startsWith("data:image") ? `<img src="${photo}" alt="${label}">` : escapeHtml(photo)}</div>`).join("")}</div></div>` : "";
+      const photoGrid = (label, photos) => photos?.length ? `<div><span class="muted" style="display:block;margin:10px 0 6px;font-size:12px;">${label}</span><div class="mobile-process-photos">${photos.map(photo => `<div class="mobile-process-photo">${isPdfAsset(photo) ? pdfAssetHtml(photo, "PDF 附件", 96) : String(photo).startsWith("data:image") ? `<img src="${photo}" alt="${label}">` : escapeHtml(photo)}</div>`).join("")}</div></div>` : "";
       const records = Array.isArray(t.history) ? t.history.slice(-3).reverse() : [];
       return `
         <div class="mobile-process-overlay" data-mobile-detail-close>
@@ -29520,6 +29598,20 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
             </div>
           </section>
         </div>`;
+    }
+
+    // 前後相照片槽位（前相／後相各預設 2 個上傳位置，提交時至少各一張）
+    function renderCpPhotoSlots(prefix, label, photos) {
+      const list = Array.isArray(photos) ? photos : [];
+      const slots = [0, 1].map(i => {
+        const photo = list[i];
+        if (photo) {
+          const src = String(photo).startsWith("data:") ? photo : "";
+          return `<div style="position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--bg);border:1px solid var(--line);"><img src="${src}" alt="${label}${i + 1}" style="width:100%;height:100%;object-fit:cover;"><button type="button" data-cp-remove-slot="${prefix}" data-slot="${i}" style="position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;border:none;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;">×</button></div>`;
+        }
+        return `<div data-cp-upload-slot="${prefix}" data-slot="${i}" style="aspect-ratio:1;border:2px dashed var(--line);border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;color:var(--muted);transition:all .2s;background:var(--bg);"><span style="font-size:28px;">+</span><span style="font-size:11px;margin-top:2px;">上傳${label}</span></div>`;
+      }).join("");
+      return `<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">${slots}</div>`;
     }
 
     // 渲染完工單提交頁面（移動端，卡片式 UI）
@@ -29578,8 +29670,8 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
           <div class="sr-field">
             <label class="sr-label">完工單圖片<span class="sr-required">*</span></label>
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              ${t.cpSourceImage ? `<img src="${t.cpSourceImage}" alt="完工單" style="width:72px;height:72px;object-fit:cover;border:1px solid var(--line);border-radius:6px;">` : ""}
-              <button type="button" class="primary-btn" data-cp-upload-completion-paper>${t.cpSourceImage ? "重新上傳完工單" : "上傳完工單圖片"}</button>
+              ${t.cpSourceImage ? assetThumbHtml(t.cpSourceImage, "完工單") : ""}
+              <button type="button" class="primary-btn" data-cp-upload-completion-paper>${t.cpSourceImage ? "重新上傳完工單" : "上傳完工單（圖片／PDF）"}</button>
               <button type="button" class="secondary-btn" data-cp-demo-completion-paper>加入示例完工單</button>
             </div>
             <div class="sr-hint">完工單工作內容已在系統中預設，僅需拍照上傳含客戶簽名／蓋章的實體單據作為存檔，系統不做文字識別。</div>
@@ -29733,13 +29825,13 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
         <div class="sr-card">
           <div class="sr-card-title">上傳服務報告</div>
           <div class="sr-field">
-            <label class="sr-label">服務報告圖片<span class="sr-required">*</span></label>
+            <label class="sr-label">服務報告檔案（圖片／PDF）<span class="sr-required">*</span></label>
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              ${t.serviceReportSourceImage ? `<img src="${t.serviceReportSourceImage}" alt="服務報告" style="width:72px;height:72px;object-fit:cover;border:1px solid var(--line);border-radius:6px;">` : ""}
-              <button type="button" class="primary-btn" data-sr-upload-service-report>${t.serviceReportSourceImage ? "重新上傳服務報告" : "上傳服務報告圖片"}</button>
+              ${t.serviceReportSourceImage ? assetThumbHtml(t.serviceReportSourceImage, "服務報告") : ""}
+              <button type="button" class="primary-btn" data-sr-upload-service-report>${t.serviceReportSourceImage ? "重新上傳服務報告" : "上傳服務報告檔案"}</button>
               <button type="button" class="secondary-btn" data-sr-demo-service-report>加入示例圖片</button>
             </div>
-            <div class="sr-hint">已有紙單請完整回錄原編號，保留前導零；圖片不會自動填寫現場結果。新單列印暫以7位數、新單加1為候選，起始號及細則待客戶確認。列印、發號和編號識別尚未接入。</div>
+            <div class="sr-hint">已有紙單請完整回錄原編號，保留前導零；圖片或 PDF 不會自動填寫現場結果。新單列印暫以7位數、新單加1為候選，起始號及細則待客戶確認。列印、發號和編號識別尚未接入。</div>
             ${t.serviceReportImportedAt ? `<div style="margin-top:8px;"><span class="tag">已上傳報告圖片 · ${escapeHtml(t.serviceReportImportedAt)}</span></div>` : ""}
           </div>
         </div>
@@ -30018,19 +30110,25 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
         serviceReportSourceImage: sourceImage,
         serviceReportImportedAt: mobileProcessTime()
       };
-      updateTicket(t.id, updates, "已上傳服務報告圖片；編號及現場內容保留人工錄入，未做文字識別。");
+      updateTicket(t.id, updates, "已上傳服務報告檔案；編號及現場內容保留人工錄入，未做文字識別。");
       state.srInitialized = true;
       render();
       toast("報告圖片已上傳，請核對人工編號及現場內容", "success");
     }
 
+    // 服務報告／完工單附件：圖片可直接預覽，PDF 顯示為可開啟的檔案卡
+    function isPdfAsset(src){const v=String(src||"");return v.startsWith("data:application/pdf")||/^https?:.*\.pdf(\?|#|$)/i.test(v);}
+    function pdfAssetHtml(src,label="PDF 檔案",size=72){return `<a href="${escapeHtml(String(src))}" target="_blank" rel="noopener" style="display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:${size}px;height:${size}px;border:1px solid #e6c9cd;border-radius:6px;background:#fff5f5;color:#a43d47;font-size:11px;text-decoration:none;overflow:hidden;padding:6px;box-sizing:border-box;"><strong style="font-size:16px;">PDF</strong><span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(label)}</span></a>`;}
+    function assetThumbHtml(src,label="附件",size=72){return !src?"":isPdfAsset(src)?pdfAssetHtml(src,label,size):`<img src="${escapeHtml(String(src))}" alt="${escapeHtml(label)}" style="width:${size}px;height:${size}px;object-fit:cover;border:1px solid var(--line);border-radius:6px;">`;}
+
     function srUploadServiceReport() {
       const input = document.createElement("input");
       input.type = "file";
-      input.accept = "image/*";
+      input.accept = "image/*,application/pdf";
       input.onchange = (event) => {
         const file = event.target.files[0];
         if (!file) return;
+        if (file.type === "application/pdf" && file.size > 5 * 1024 * 1024) { toast("PDF 大於 5MB，請選較小檔案", "error"); return; }
         const reader = new FileReader();
         reader.onload = (loadEvent) => importServiceReportData(loadEvent.target.result);
         reader.readAsDataURL(file);
@@ -30071,10 +30169,11 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
     function cpUploadCompletionPaper() {
       const input = document.createElement("input");
       input.type = "file";
-      input.accept = "image/*";
+      input.accept = "image/*,application/pdf";
       input.onchange = (event) => {
         const file = event.target.files[0];
         if (!file) return;
+        if (file.type === "application/pdf" && file.size > 5 * 1024 * 1024) { toast("PDF 大於 5MB，請選較小檔案", "error"); return; }
         const reader = new FileReader();
         reader.onload = (loadEvent) => importCompletionPaperData(loadEvent.target.result);
         reader.readAsDataURL(file);
@@ -31018,6 +31117,47 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
         state.dashboardMetricModal = null;
         openCallDetail(btn.dataset.dashboardMetricOpen);
       }));
+      // 統計報表：統計卡、長條圖與表格行點擊後跳轉到對應列表
+      document.querySelectorAll("[data-report-jump]").forEach(el => {
+        el.addEventListener("click", () => {
+          const [page, query] = String(el.dataset.reportJump || "").split("?");
+          const params = new URLSearchParams(query || "");
+          if (page === "calls") {
+            if (!hasPagePermission(state.role, "workorder")) { toast("您沒有權限訪問 CALL 管理", "error"); return; }
+            workOrderState.viewMode = "calls";
+            workOrderState.callFilters = { status: "全部", type: "全部", area: "全部", owner: "全部", keyword: "", quick: "" };
+            ["status", "type", "area", "owner", "keyword", "quick"].forEach(key => {
+              if (params.has(key)) workOrderState.callFilters[key] = params.get(key);
+            });
+            workOrderState.callPage = 1;
+            setPage("workorder");
+          } else if (page === "quotations") {
+            if (!hasPagePermission(state.role, "quotations")) { toast("您沒有權限訪問報價管理", "error"); return; }
+            quotationState.statusFilter = "全部";
+            quotationState.categoryFilter = "全部";
+            quotationState.areaFilter = "全部";
+            quotationState.filterCustomer = "全部";
+            quotationState.keyword = "";
+            quotationState.currentPage = 1;
+            ["status", "category", "area"].forEach(key => {
+              if (params.has(key)) quotationState[`${key === "status" ? "statusFilter" : key === "category" ? "categoryFilter" : "areaFilter"}`] = params.get(key);
+            });
+            if (params.has("customer")) quotationState.filterCustomer = params.get("customer");
+            if (params.has("keyword")) quotationState.keyword = params.get("keyword");
+            setPage("quotations");
+          } else if (page === "dispatch") {
+            if (!hasPagePermission(state.role, "dispatch")) { toast("您沒有權限訪問分派中心", "error"); return; }
+            state.dispatchTab = "all";
+            state.dispatchFilters = { area: "全部", customer: "全部", source: "全部", assignedBy: "全部", master: "全部", keyword: "" };
+            if (params.has("master")) state.dispatchFilters.master = params.get("master");
+            state.dispatchPage = 1;
+            setPage("dispatch");
+          } else if (page === "srFolder") {
+            if (!hasPagePermission(state.role, "srFolder")) { toast("您沒有權限訪問報告管理", "error"); return; }
+            setPage("srFolder");
+          }
+        });
+      });
       
       // 批量生成空白工單
       document.querySelectorAll("[data-wo-batch-create]").forEach(btn => btn.addEventListener("click", batchCreateWorkOrders));
@@ -33097,6 +33237,34 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
           render();
         }
       }));
+      // 前後相：預設槽位上傳／刪除（beforeServicePhotos / afterServicePhotos）
+      document.querySelectorAll("[data-cp-upload-slot]").forEach(slot => slot.addEventListener("click", () => {
+        const t = ticketById(state.selectedTicketId);
+        const key = slot.dataset.cpUploadSlot === "before" ? "beforeServicePhotos" : "afterServicePhotos";
+        const idx = parseInt(slot.dataset.slot);
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/*";
+        input.onchange = (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            if (!t[key]) t[key] = [];
+            t[key][idx] = ev.target.result;
+            render();
+            toast("照片已上傳");
+          };
+          reader.readAsDataURL(file);
+        };
+        input.click();
+      }));
+      document.querySelectorAll("[data-cp-remove-slot]").forEach(btn => btn.addEventListener("click", () => {
+        const t = ticketById(state.selectedTicketId);
+        const key = btn.dataset.cpRemoveSlot === "before" ? "beforeServicePhotos" : "afterServicePhotos";
+        const idx = parseInt(btn.dataset.slot);
+        if (t[key]) { t[key][idx] = null; render(); }
+      }));
       // 客戶電子簽名（手寫簽名畫布初始化與清除按鈕）
       document.querySelectorAll("[data-cp-signature-canvas]").forEach(initialiseCpSignaturePad);
       document.querySelectorAll("[data-cp-clear-signature]").forEach(btn => btn.addEventListener("click", cpClearSignature));
@@ -33153,11 +33321,11 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
           return;
         }
         // D9（會議決策）：完工前必須補齊 Before／After 照片（至少各一張）
-        if (!(t.beforeServicePhotos || []).length) {
+        if (!(t.beforeServicePhotos || []).filter(Boolean).length) {
           alert("請補齊 Before Service 照片後再提交完工");
           return;
         }
-        if (!(t.afterServicePhotos || []).length) {
+        if (!(t.afterServicePhotos || []).filter(Boolean).length) {
           alert("請上傳 After Service 照片後再提交完工");
           return;
         }
