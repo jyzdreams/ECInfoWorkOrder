@@ -97,7 +97,7 @@ fieldset{border-color:var(--line);border-radius:10px}
 .home-progress{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:10px;color:#9dbdd2}
 .home-progress .track{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden}
 .home-progress .track i{display:block;height:100%;background:var(--sky)}
-.home-tools{margin:0 0 4px}
+.home-tools{position:sticky;top:58px;z-index:9;background:var(--bg);padding:8px 0 6px;margin:0 0 4px}
 .home-search{display:flex;align-items:center;gap:8px;height:40px;border-radius:11px;background:#fff;border:1px solid var(--line);padding:0 12px;margin:0 0 8px;color:#93a1ae}
 .home-search svg{width:16px;height:16px;color:#7d90a1;flex-shrink:0}
 .home-search input{border:0;background:none;margin:0;padding:0;min-height:0;font-size:13px;flex:1}
