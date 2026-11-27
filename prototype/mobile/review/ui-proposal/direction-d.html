@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方向 D · 深藍簡約 · EC 工程移動端</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: "PingFang HK", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+    background: #e9eef3; color: #16273a;
+  }
+  .wrap {
+    max-width: 1080px; margin: 0 auto; padding: 56px 28px 72px;
+    display: grid; grid-template-columns: 420px 1fr; gap: 52px; align-items: start;
+  }
+  @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } }
+  .kicker { margin: 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .16em; color: #1a6a9e; text-transform: uppercase; }
+  h1 { margin: 0 0 12px; font-size: 32px; letter-spacing: -.03em; }
+  .sub { margin: 0 0 26px; font-size: 14px; line-height: 1.85; color: #5d7085; max-width: 560px; }
+
+  .phone {
+    width: 390px; height: 844px; border-radius: 34px; overflow: hidden;
+    background: #f4f7fa; position: relative; border: 1px solid #cfd9e2;
+    box-shadow: 0 30px 70px rgba(15, 44, 68, .2);
+  }
+  .statusbar { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; font-size: 11px; font-weight: 600; color: #cfe2ee; background: #0f2c44; }
+
+  /* 固定區：品牌 + 今日概況 */
+  .head {
+    background: #0f2c44; color: #fff; padding: 4px 22px 16px;
+    border-radius: 0 0 24px 24px; position: relative; z-index: 4;
+  }
+  .head-top { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; letter-spacing: .14em; color: #9dbdd2; }
+  .head-top .mark { display: flex; align-items: center; gap: 7px; color: #d6e8f3; font-weight: 700; letter-spacing: .06em; }
+  .head-top .mark i { width: 6px; height: 6px; border-radius: 50%; background: #57a8d4; display: inline-block; }
+  .head-top .bell { width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,.08); display: grid; place-items: center; color: #dceaf4; }
+  .head-top .bell svg { width: 16px; height: 16px; }
+  .head .date { margin: 12px 0 0; font-size: 11.5px; color: #9dbdd2; }
+  .head h2 { margin: 6px 0 0; font-size: 23px; letter-spacing: -.03em; font-weight: 700; }
+  .head h2 small { font-size: 12px; font-weight: 500; color: #a9c8dc; letter-spacing: 0; margin-left: 6px; }
+  .stats { display: flex; gap: 6px; margin-top: 12px; }
+  .stat { display: flex; align-items: baseline; gap: 4px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.09); border-radius: 8px; padding: 7px 10px; font-size: 10.5px; color: #b9d2e2; }
+  .stat b { font-size: 15px; color: #fff; letter-spacing: -.02em; }
+  .progress { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .progress .track { flex: 1; height: 3px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }
+  .progress .track i { display: block; height: 100%; width: 33%; background: #57a8d4; }
+  .progress span { font-size: 10px; color: #9dbdd2; white-space: nowrap; }
+
+  /* 固定區：搜尋 + 快速入口 + 篩選 */
+  .fixed-tools { background: #f4f7fa; padding: 12px 20px 8px; position: relative; z-index: 3; box-shadow: 0 10px 18px rgba(15, 44, 68, .05); }
+  .search {
+    height: 40px; border-radius: 11px; background: #fff; border: 1px solid #dfe7ee;
+    display: flex; align-items: center; gap: 9px; padding: 0 13px;
+    font-size: 12.5px; color: #93a1ae;
+  }
+  .search svg { width: 16px; height: 16px; color: #7d90a1; }
+  .quick { display: flex; gap: 8px; margin-top: 8px; }
+  .quick a {
+    flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px;
+    height: 34px; border-radius: 9px; background: #fff; border: 1px solid #e0e8ef;
+    font-size: 11.5px; color: #3f5669; text-decoration: none; font-weight: 600;
+  }
+  .quick svg { width: 15px; height: 15px; color: #1e6592; }
+  .tabs { display: flex; align-items: center; gap: 18px; margin-top: 10px; font-size: 12px; color: #7f909f; }
+  .tabs button {
+    border: 0; background: none; padding: 0 0 7px; font: inherit; color: inherit; cursor: pointer;
+    border-bottom: 2px solid transparent; letter-spacing: .01em;
+  }
+  .tabs button.on { color: #14273a; font-weight: 700; border-bottom-color: #1e6592; }
+  .tabs .count { margin-left: 4px; font-size: 10px; color: #9aa9b6; }
+  .tabs .more { margin-left: auto; font-size: 11px; color: #1e6592; text-decoration: none; font-weight: 600; }
+
+  /* 滾動區：任務列表 */
+  .list {
+    height: 372px; overflow-y: auto; scrollbar-width: none;
+    padding: 4px 20px 90px;
+  }
+  .list::-webkit-scrollbar { display: none; }
+  .day-label { display: flex; justify-content: space-between; margin: 8px 2px 8px; font-size: 10.5px; color: #8b9aa8; letter-spacing: .08em; }
+  .task {
+    background: #fff; border: 1px solid #e3eaf0; border-radius: 13px;
+    padding: 13px 14px; margin-bottom: 9px;
+    display: grid; grid-template-columns: 44px 1fr; gap: 12px;
+    position: relative;
+  }
+  .task time { font-size: 11.5px; font-weight: 700; color: #1e6592; padding-top: 2px; letter-spacing: -.01em; }
+  .task .main { min-width: 0; }
+  .task h3 { margin: 0; font-size: 14.5px; letter-spacing: -.01em; font-weight: 600; }
+  .task .meta { margin-top: 4px; font-size: 10.5px; color: #8b9aa8; display: flex; gap: 6px; align-items: center; }
+  .task .meta .id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; color: #647a8d; }
+  .task p { margin: 6px 0 0; font-size: 11.5px; line-height: 1.55; color: #7d8e9d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .task .tag { position: absolute; right: 14px; top: 13px; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+  .tag.warn { background: #fdf3dd; color: #8a5a0a; }
+  .tag.info { background: #eaf3f9; color: #1e6592; }
+  .tag.done { background: #eaf4ee; color: #2c6b4c; }
+  .task.done { opacity: .72; }
+  .task .chev { position: absolute; right: 12px; bottom: 12px; color: #b3bfc9; }
+  .task .chev svg { width: 13px; height: 13px; }
+  .task .line { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: transparent; }
+
+  .nav {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 74px;
+    background: #0f2c44; display: grid; grid-template-columns: repeat(4, 1fr); padding-top: 7px; z-index: 5;
+  }
+  .nav a { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10px; color: #8fabbf; text-decoration: none; }
+  .nav a.on { color: #fff; }
+  .nav a.on svg { background: rgba(255,255,255,.12); border-radius: 9px; }
+  .nav svg { width: 20px; height: 20px; padding: 2px; }
+  .ic { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* 右側說明 */
+  .side h2 { margin: 0 0 10px; font-size: 18px; }
+  .side p { font-size: 13px; line-height: 1.85; color: #55697c; margin: 0 0 16px; }
+  .side h3 { margin: 24px 0 8px; font-size: 13px; letter-spacing: .04em; color: #2c465b; }
+  .side ul { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.9; color: #5d7085; }
+  .side li b { color: #16273a; }
+  .zones { display: grid; gap: 8px; margin-top: 8px; }
+  .zone { display: flex; gap: 10px; align-items: baseline; font-size: 12px; color: #5d7085; }
+  .zone b { display: inline-flex; width: 46px; justify-content: center; font-size: 10.5px; padding: 2px 0; border-radius: 5px; background: #dce7ef; color: #2b4b64; }
+  .zone.fixed b { background: #0f2c44; color: #fff; }
+  .zone.scroll b { background: #57a8d4; color: #062033; }
+  .note { margin-top: 26px; padding: 14px 16px; border-radius: 12px; background: #fff; border: 1px solid #dde5ec; font-size: 12px; line-height: 1.8; color: #5d7085; }
+  .note strong { color: #16273a; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="phone">
+    <div class="statusbar"><span>9:41</span><span>▮▮▮ 100%</span></div>
+
+    <header class="head">
+      <div class="head-top">
+        <span class="mark"><i></i>EC INFOTECH</span>
+        <span class="bell"><svg class="ic" viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></svg></span>
+      </div>
+      <p class="date">11月27日 星期四</p>
+      <h2>周師傅，今天 3 項<small>2 待辦</small></h2>
+      <div class="stats">
+        <span class="stat"><b>1</b>待接單</span>
+        <span class="stat"><b>2</b>進行中</span>
+        <span class="stat"><b>0</b>待確認</span>
+      </div>
+      <div class="progress"><span>今日進度</span><div class="track"><i></i></div><span>1 / 3</span></div>
+    </header>
+
+    <div class="fixed-tools">
+      <div class="search">
+        <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.3-4.3"/></svg>
+        搜尋工單、客戶或合約
+      </div>
+      <div class="quick">
+        <a href="#"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 10h6M9 14h6"/></svg>現場任務</a>
+        <a href="#"><svg class="ic" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>SR / CP</a>
+        <a href="#"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v8l8 4 8-4V8"/></svg>材料</a>
+      </div>
+      <div class="tabs">
+        <button class="on">今日<span class="count">3</span></button>
+        <button>待辦<span class="count">2</span></button>
+        <button>已完成<span class="count">1</span></button>
+        <a class="more" href="#">全部 →</a>
+      </div>
+    </div>
+
+    <main class="list">
+      <div class="day-label"><span>今日工作</span><span>最近更新 10:20</span></div>
+
+      <article class="task">
+        <time>10:00</time>
+        <div class="main">
+          <h3>九龍屋苑管理處</h3>
+          <div class="meta"><span class="id">WO-20260612-011</span><span>·</span><span>P（工程）</span><span>·</span><span>周師傅</span></div>
+          <p>巡檢發現停車場顯示屏閃爍，安排師傅處理。</p>
+        </div>
+        <span class="tag warn">待確認</span>
+        <span class="chev"><svg class="ic" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></span>
+      </article>
+
+      <article class="task">
+        <time>14:30</time>
+        <div class="main">
+          <h3>新界住宅項目</h3>
+          <div class="meta"><span class="id">WO-20260615-004</span><span>·</span><span>M（保養）</span><span>·</span><span>周師傅</span></div>
+          <p>CCTV 局部畫面不穩定，需現場檢查線路和設備。</p>
+        </div>
+        <span class="tag info">待處理</span>
+        <span class="chev"><svg class="ic" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></span>
+      </article>
+
+      <article class="task done">
+        <time>09:00</time>
+        <div class="main">
+          <h3>港島商業中心</h3>
+          <div class="meta"><span class="id">WO-20260614-006</span><span>·</span><span>P（工程）</span><span>·</span><span>周師傅</span></div>
+          <p>門禁控制器保養，已完成並提交 CP。</p>
+        </div>
+        <span class="tag done">已完成</span>
+        <span class="chev"><svg class="ic" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></span>
+      </article>
+
+      <article class="task done">
+        <time>昨天</time>
+        <div class="main">
+          <h3>維多利亞酒店</h3>
+          <div class="meta"><span class="id">WO-20260613-009</span><span>·</span><span>M+P</span><span>·</span><span>周師傅</span></div>
+          <p>廣播系統例行檢查，已提交 SR。</p>
+        </div>
+        <span class="tag done">已完成</span>
+        <span class="chev"><svg class="ic" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></span>
+      </article>
+    </main>
+
+    <nav class="nav">
+      <a class="on" href="#"><svg class="ic" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>工作台</a>
+      <a href="#"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 10h6M9 14h6"/></svg>任務</a>
+      <a href="#"><svg class="ic" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8"/></svg>單據</a>
+      <a href="#"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>我的</a>
+    </nav>
+  </div>
+
+  <aside class="side">
+    <p class="kicker">Direction D</p>
+    <h1>深藍簡約</h1>
+    <p>保留 B 的深藍層次，但把頂部壓到約 170px；搜尋、快速入口與篩選固定在頂部，任務列表獨立滾動，約佔屏幕一半。</p>
+
+    <h3>固定與滾動</h3>
+    <div class="zones">
+      <div class="zone fixed"><b>固定</b><span>品牌列、日期與今日統計、進度條</span></div>
+      <div class="zone fixed"><b>固定</b><span>搜尋、現場任務／SR·CP／材料入口、篩選分頁</span></div>
+      <div class="zone scroll"><b>滾動</b><span>今日工作列表與歷史工單</span></div>
+      <div class="zone fixed"><b>固定</b><span>底部導航</span></div>
+    </div>
+
+    <h3>設計取向</h3>
+    <ul>
+      <li><b>減法：</b>不用大面積卡片堆疊，只保留一層卡片與細邊界</li>
+      <li><b>層級：</b>深藍頭部兩層文字（問候＋統計），任務行三層（客戶、工單、描述）</li>
+      <li><b>一眼掃：</b>左側時間、右側狀態，中間客戶名稱</li>
+      <li><b>品牌感：</b>深藍底＋天空藍進度與圖示；其餘保持白與灰</li>
+    </ul>
+
+    <div class="note"><strong>可調參數：</strong>任務卡高度約 96px，一屏可見 3 張；若客戶希望看更多，可切換為 76px 的純列表行，或把「快速入口」收進「我的」頁。</div>
+  </aside>
+</div>
+</body>
+</html>

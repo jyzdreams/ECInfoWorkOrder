@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>移動端 UI 方向對比 · EC 工程</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: "PingFang HK", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+    background: #e9eef3;
+    color: #16273a;
+  }
+  .board-head {
+    max-width: 1240px; margin: 0 auto; padding: 56px 28px 28px;
+  }
+  .board-head .kicker {
+    margin: 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .16em;
+    color: #1a6a9e; text-transform: uppercase;
+  }
+  .board-head h1 { margin: 0 0 10px; font-size: 34px; letter-spacing: -.03em; }
+  .board-head .sub { margin: 0; max-width: 620px; font-size: 14px; line-height: 1.8; color: #5d7085; }
+  .board {
+    max-width: 1240px; margin: 0 auto; padding: 12px 28px 72px;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 30px;
+    align-items: start;
+  }
+  @media (max-width: 1180px) {
+    .board { grid-template-columns: repeat(3, 360px); overflow-x: auto; padding-bottom: 40px; }
+  }
+
+  .col { min-width: 0; }
+  .col-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .col-head h2 { margin: 0; font-size: 17px; letter-spacing: -.01em; }
+  .col-head .tag {
+    font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+    background: #d9e9f4; color: #175d8c; white-space: nowrap;
+  }
+  .col-head .tag.ghost { background: #e1e7ed; color: #5b6d7f; }
+  .phone {
+    width: 100%; height: 760px; border-radius: 30px; overflow: hidden;
+    border: 1px solid #cfd9e2; background: #fff;
+    box-shadow: 0 24px 60px rgba(20, 40, 60, .14);
+    position: relative;
+  }
+  .phone::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 74px; height: 26px;
+    background: linear-gradient(rgba(243,246,249,0), rgba(243,246,249,.96));
+    pointer-events: none; z-index: 3;
+  }
+  .phone .statusbar {
+    height: 28px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 22px; font-size: 11px; font-weight: 600;
+  }
+  .note {
+    margin-top: 14px; background: #fff; border: 1px solid #dbe3ea; border-radius: 14px;
+    padding: 16px 18px; font-size: 12.5px; line-height: 1.75; color: #4f6274;
+  }
+  .note strong { color: #16273a; }
+  .note ul { margin: 8px 0 0; padding-left: 18px; }
+  .note li { margin: 2px 0; }
+  .note .fit { margin: 10px 0 0; padding-top: 10px; border-top: 1px dashed #dbe3ea; color: #6b7d8f; }
+
+  /* ============ 方向 A：紙卡藍調 ============ */
+  .d-a { --bg: #f3f6f9; --card: #fff; --ink: #14273a; --muted: #6b7d8e; --blue: #1a6a9e; --soft: #e8f2f9; --line: #e0e8ef; }
+  .d-a .phone { background: var(--bg); color: var(--ink); }
+  .d-a .statusbar { color: #7b8b9a; background: var(--bg); }
+  .d-a .topbar { height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; }
+  .d-a .brand { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: .02em; color: #2b4b64; }
+  .d-a .brand i { width: 22px; height: 22px; border-radius: 7px; background: var(--blue); display: inline-block; }
+  .d-a .iconbtn { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: #fff; display: grid; place-items: center; color: #5b7286; }
+  .d-a .iconbtn svg { width: 17px; height: 17px; }
+  .d-a .body { padding: 6px 20px 96px; height: calc(760px - 82px); overflow-y: auto; scrollbar-width: none; }
+  .d-a .body::-webkit-scrollbar { display: none; }
+  .d-a .date { font-size: 12px; color: var(--muted); }
+  .d-a h1 { margin: 6px 0 4px; font-size: 25px; letter-spacing: -.03em; font-weight: 700; }
+  .d-a .lead { margin: 0 0 18px; font-size: 13px; color: var(--muted); }
+  .d-a .hero {
+    background: #fff; border: 1px solid var(--line); border-radius: 18px;
+    padding: 18px; box-shadow: 0 10px 24px rgba(26, 106, 158, .07);
+  }
+  .d-a .hero-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+  .d-a .hero-top b { color: var(--blue); font-size: 11px; letter-spacing: .08em; }
+  .d-a .hero h2 { margin: 10px 0 2px; font-size: 30px; letter-spacing: -.04em; }
+  .d-a .hero h2 small { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0; margin-left: 6px; }
+  .d-a .hero p { margin: 0; font-size: 12.5px; color: var(--muted); }
+  .d-a .hero .cta {
+    margin-top: 14px; display: inline-flex; align-items: center; gap: 6px;
+    background: var(--blue); color: #fff; border-radius: 10px; padding: 10px 14px;
+    font-size: 13px; font-weight: 700;
+  }
+  .d-a .metrics { display: grid; grid-template-columns: repeat(3, 1fr); background: #fff; border: 1px solid var(--line); border-radius: 16px; margin-top: 14px; padding: 14px 0; }
+  .d-a .metrics div { text-align: center; border-right: 1px solid var(--line); }
+  .d-a .metrics div:last-child { border: 0; }
+  .d-a .metrics b { display: block; font-size: 22px; letter-spacing: -.02em; }
+  .d-a .metrics span { font-size: 11px; color: var(--muted); }
+  .d-a .sec { display: flex; justify-content: space-between; align-items: center; margin: 22px 0 10px; }
+  .d-a .sec h3 { margin: 0; font-size: 14px; }
+  .d-a .sec a { font-size: 11px; color: var(--blue); text-decoration: none; font-weight: 600; }
+  .d-a .entries { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .d-a .entry { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 10px; text-align: center; font-size: 11.5px; color: #3d5468; }
+  .d-a .entry svg { width: 20px; height: 20px; color: var(--blue); display: block; margin: 0 auto 7px; }
+  .d-a .task { position: relative; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 14px 12px 18px; margin-bottom: 10px; overflow: hidden; }
+  .d-a .task::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 4px; border-radius: 0 4px 4px 0; background: var(--blue); }
+  .d-a .task.amber::before { background: #d89a2b; }
+  .d-a .task-top { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .d-a .task-top b { color: #3c5468; font-weight: 700; }
+  .d-a .task h4 { margin: 6px 0 2px; font-size: 14.5px; letter-spacing: -.01em; }
+  .d-a .task p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .d-a .task .row { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 11px; color: var(--muted); }
+  .d-a .pill { font-size: 10.5px; font-weight: 700; padding: 4px 8px; border-radius: 999px; }
+  .d-a .pill.warn { background: #fdf3dd; color: #8a5a0a; }
+  .d-a .pill.info { background: var(--soft); color: var(--blue); }
+  .d-a .nav { position: absolute; left: 0; right: 0; bottom: 0; height: 76px; display: grid; grid-template-columns: repeat(4, 1fr); background: #fff; border-top: 1px solid var(--line); padding-top: 8px; }
+  .d-a .nav a { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10.5px; color: #8494a3; text-decoration: none; }
+  .d-a .nav a.on { color: var(--blue); font-weight: 700; }
+  .d-a .nav svg { width: 21px; height: 21px; }
+
+  /* ============ 方向 B：深藍艙 ============ */
+  .d-b { --navy: #0f2c44; --navy-2: #16405d; --blue: #1e6592; --sky: #57a8d4; --ink: #172736; --muted: #66798a; --line: #e2e9ef; }
+  .d-b .phone { background: #f3f6f9; color: var(--ink); }
+  .d-b .statusbar { color: #cfe2ee; background: var(--navy); }
+  .d-b .top { background: var(--navy); border-radius: 0 0 28px 28px; padding: 2px 20px 54px; color: #fff; position: relative; }
+  .d-b .top .brandrow { display: flex; justify-content: space-between; align-items: center; font-size: 11px; letter-spacing: .12em; color: #a9c8dc; }
+  .d-b .top .brandrow .bell { width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,.08); display: grid; place-items: center; color: #dceaf4; }
+  .d-b .top .bell svg { width: 17px; height: 17px; }
+  .d-b .top .date { margin-top: 20px; font-size: 12px; color: #a9c8dc; }
+  .d-b .top h1 { margin: 8px 0 4px; font-size: 27px; letter-spacing: -.03em; }
+  .d-b .top .sub { margin: 0; font-size: 12.5px; color: #a9c8dc; }
+  .d-b .route { margin-top: 18px; display: grid; gap: 12px; }
+  .d-b .stop { display: grid; grid-template-columns: 44px 1fr; gap: 10px; align-items: start; }
+  .d-b .stop time { font-size: 12px; font-weight: 700; color: #8fc3e2; padding-top: 2px; }
+  .d-b .stop .line { border-left: 1px solid rgba(255,255,255,.18); padding-left: 12px; }
+  .d-b .stop strong { display: block; font-size: 13.5px; font-weight: 600; }
+  .d-b .stop span { font-size: 11.5px; color: #a9c8dc; }
+  .d-b .float-metrics {
+    margin: -34px 20px 0; position: relative; z-index: 2; background: #fff; border-radius: 18px;
+    display: grid; grid-template-columns: repeat(3, 1fr); padding: 14px 0;
+    box-shadow: 0 18px 36px rgba(15, 44, 68, .14);
+  }
+  .d-b .float-metrics div { text-align: center; border-right: 1px solid #edf1f5; }
+  .d-b .float-metrics div:last-child { border: 0; }
+  .d-b .float-metrics b { display: block; font-size: 23px; color: var(--navy); letter-spacing: -.02em; }
+  .d-b .float-metrics span { font-size: 10.5px; color: var(--muted); }
+  .d-b .body { padding: 18px 20px 96px; max-height: 420px; overflow-y: auto; scrollbar-width: none; }
+  .d-b .body::-webkit-scrollbar { display: none; }
+  .d-c .phone::after { background: linear-gradient(rgba(255,255,255,0), rgba(255,255,255,.96)); bottom: 70px; }
+  .d-b .sec { display: flex; justify-content: space-between; align-items: center; margin: 12px 0 10px; }
+  .d-b .sec h3 { margin: 0; font-size: 13px; letter-spacing: .02em; color: #36536a; }
+  .d-b .sec a { font-size: 11px; color: var(--blue); font-weight: 700; text-decoration: none; }
+  .d-b .entries { display: flex; gap: 8px; }
+  .d-b .entry { flex: 1; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 8px; text-align: center; font-size: 11px; color: #445a6d; }
+  .d-b .entry svg { width: 18px; height: 18px; display: block; margin: 0 auto 6px; color: var(--blue); }
+  .d-b .task { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+  .d-b .task .line1 { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+  .d-b .task .line1 .pill { margin-left: auto; font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 4px 9px; }
+  .d-b .pill.warn { background: #fdf3dd; color: #8a5a0a; }
+  .d-b .pill.info { background: #e8f2f9; color: var(--blue); }
+  .d-b .task h4 { margin: 8px 0 2px; font-size: 14.5px; }
+  .d-b .task p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .d-b .task .foot { display: flex; justify-content: space-between; margin-top: 10px; padding-top: 10px; border-top: 1px solid #eef2f6; font-size: 11px; color: #7a8b9a; }
+  .d-b .nav { position: absolute; bottom: 0; left: 0; right: 0; height: 76px; background: var(--navy); display: grid; grid-template-columns: repeat(4, 1fr); padding-top: 8px; }
+  .d-b .nav a { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10.5px; color: #8fabbf; text-decoration: none; }
+  .d-b .nav a.on { color: #fff; }
+  .d-b .nav a.on svg { background: rgba(255,255,255,.12); border-radius: 10px; }
+  .d-b .nav svg { width: 21px; height: 21px; padding: 2px; }
+
+  /* ============ 方向 C：排班式清單 ============ */
+  .d-c { --ink: #1b2a39; --muted: #7b8b99; --blue: #1e6592; --line: #e4eaef; --soft: #eef5fa; }
+  .d-c .phone { background: #fff; color: var(--ink); }
+  .d-c .statusbar { color: #8b99a7; }
+  .d-c .top { padding: 6px 20px 12px; display: flex; justify-content: space-between; align-items: flex-start; }
+  .d-c .top .date { font-size: 11px; color: var(--muted); }
+  .d-c .top h1 { margin: 4px 0 0; font-size: 21px; letter-spacing: -.02em; }
+  .d-c .top .avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--soft); color: var(--blue); display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+  .d-c .search { margin: 0 20px 12px; height: 38px; border-radius: 9px; background: #f4f7fa; border: 1px solid var(--line); display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 12px; color: #93a1ae; }
+  .d-c .search svg { width: 15px; height: 15px; }
+  .d-c .strip { margin: 0 20px 6px; display: flex; gap: 14px; align-items: center; font-size: 11.5px; color: var(--muted); }
+  .d-c .strip b { color: var(--ink); font-size: 15px; margin-right: 4px; }
+  .d-c .strip .sep { width: 1px; height: 14px; background: var(--line); }
+  .d-c .entries { margin: 14px 20px 4px; display: flex; gap: 8px; }
+  .d-c .entry { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 9px 8px; font-size: 11px; text-align: center; color: #43586b; }
+  .d-c .entry svg { width: 16px; height: 16px; display: block; margin: 0 auto 4px; color: var(--blue); }
+  .d-c .listhead { margin: 20px 20px 6px; display: flex; justify-content: space-between; align-items: baseline; }
+  .d-c .listhead h3 { margin: 0; font-size: 13px; letter-spacing: .04em; color: #40586b; }
+  .d-c .listhead span { font-size: 10.5px; color: var(--muted); }
+  .d-c .rows { border-top: 1px solid var(--line); }
+  .d-c .row { display: grid; grid-template-columns: 46px 1fr 16px; gap: 10px; padding: 13px 20px 13px 20px; border-bottom: 1px solid var(--line); position: relative; }
+  .d-c .row time { font-size: 11.5px; font-weight: 700; color: var(--blue); padding-top: 2px; }
+  .d-c .row .main strong { display: block; font-size: 13.5px; font-weight: 600; }
+  .d-c .row .main .meta { display: flex; gap: 6px; align-items: center; margin-top: 4px; font-size: 10.5px; color: var(--muted); }
+  .d-c .row .main .meta .id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; color: #5d7184; }
+  .d-c .row .main p { margin: 5px 0 0; font-size: 11.5px; color: #7b8b99; line-height: 1.5; }
+  .d-c .row .chev { display: grid; place-items: center; color: #a9b6c2; }
+  .d-c .row .chev svg { width: 14px; height: 14px; }
+  .d-c .row .tag { position: absolute; right: 40px; top: 14px; font-size: 10px; font-weight: 700; padding: 3px 7px; border-radius: 5px; }
+  .d-c .tag.warn { background: #fdf3dd; color: #8a5a0a; }
+  .d-c .tag.info { background: #eaf3f9; color: var(--blue); }
+  .d-c .nav { position: absolute; bottom: 0; left: 0; right: 0; height: 72px; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, 1fr); background: #fff; padding-top: 6px; }
+  .d-c .nav a { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10px; color: #92a0ad; text-decoration: none; }
+  .d-c .nav a.on { color: var(--blue); font-weight: 700; }
+  .d-c .nav svg { width: 20px; height: 20px; }
+  .ic { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+
+<header class="board-head">
+  <p class="kicker">EC InfoTech · Mobile · Design Directions</p>
+  <h1>工作台的三種樣子</h1>
+  <p class="sub">同一屏內容、三種視覺語言。選定方向後，再把它套用到任務列表、工單詳情、現場表單與我的頁面；目前只是靜態小樣，未改動現有移動端。</p>
+</header>
+
+<main class="board">
+
+  <!-- ================= A ================= -->
+  <section class="col d-a">
+    <div class="col-head"><h2>A · 紙卡藍調</h2><span class="tag">推薦</span></div>
+    <div class="phone">
+      <div class="statusbar"><span>9:41</span><span>▮▮▮ 100%</span></div>
+      <div class="topbar">
+        <span class="brand"><i></i>EC InfoTech</span>
+        <span class="iconbtn"><svg class="ic" viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></svg></span>
+      </div>
+      <div class="body">
+        <p class="date">11月27日 星期四</p>
+        <h1>周師傅，今天 3 項工作</h1>
+        <p class="lead">現場資料、工作記錄，一手掌握。</p>
+
+        <div class="hero">
+          <div class="hero-top"><span>我的現場安排</span><b>今日</b></div>
+          <h2>2<small>項待辦</small></h2>
+          <p>下一站 10:00 · 九龍屋苑管理處</p>
+          <span class="cta">查看今日任務
+            <svg class="ic" width="14" height="14" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>
+          </span>
+        </div>
+
+        <div class="metrics">
+          <div><b>1</b><span>待接單</span></div>
+          <div><b>2</b><span>進行中</span></div>
+          <div><b>0</b><span>待確認</span></div>
+        </div>
+
+        <div class="sec"><h3>工作入口</h3></div>
+        <div class="entries">
+          <div class="entry"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6"/></svg>現場任務</div>
+          <div class="entry"><svg class="ic" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 13h4M10 17h4"/></svg>SR / CP</div>
+          <div class="entry"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v8l8 4 8-4V8"/></svg>材料記錄</div>
+        </div>
+
+        <div class="sec"><h3>優先跟進</h3><a href="#">全部 3</a></div>
+        <div class="task amber">
+          <div class="task-top"><b>P（工程）</b><span>WO-20260612-011</span></div>
+          <h4>九龍屋苑管理處</h4>
+          <p>巡檢發現停車場顯示屏閃爍，安排師傅處理。</p>
+          <div class="row"><span>10:00 · 周師傅</span><span class="pill warn">待確認</span></div>
+        </div>
+        <div class="task">
+          <div class="task-top"><b>M（保養）</b><span>WO-20260615-004</span></div>
+          <h4>新界住宅項目</h4>
+          <p>CCTV 局部畫面不穩定，需現場檢查線路和設備。</p>
+          <div class="row"><span>14:30 · 周師傅</span><span class="pill info">待處理</span></div>
+        </div>
+      </div>
+      <nav class="nav">
+        <a class="on" href="#"><svg class="ic" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>工作台</a>
+        <a href="#"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 10h6M9 14h6"/></svg>任務</a>
+        <a href="#"><svg class="ic" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>單據</a>
+        <a href="#"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>我的</a>
+      </nav>
+    </div>
+    <div class="note">
+      <strong>思路：</strong>保留現有藍白，把資訊裝回真正的大卡片；標題字級提升、間距放鬆，狀態色只出現在小面積。
+      <ul><li>白色卡片＋柔和陰影，左側狀態色條</li><li>數字大、標籤小，一眼看到輕重</li></ul>
+      <p class="fit">適合：希望延續現有品牌、改動風險最低。</p>
+    </div>
+  </section>
+
+  <!-- ================= B ================= -->
+  <section class="col d-b">
+    <div class="col-head"><h2>B · 深藍艙</h2><span class="tag ghost">對比最強</span></div>
+    <div class="phone">
+      <div class="statusbar"><span>9:41</span><span>▮▮▮ 100%</span></div>
+      <div class="top">
+        <div class="brandrow"><span>EC INFOTECH</span><span class="bell"><svg class="ic" viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></svg></span></div>
+        <p class="date">11月27日 星期四</p>
+        <h1>周師傅，早安</h1>
+        <p class="sub">今天 2 個站點，先由九龍開始。</p>
+        <div class="route">
+          <div class="stop"><time>10:00</time><div class="line"><strong>九龍屋苑管理處</strong><span>停車場顯示屏 · 待確認</span></div></div>
+          <div class="stop"><time>14:30</time><div class="line"><strong>新界住宅項目</strong><span>CCTV 線路檢查 · 待處理</span></div></div>
+        </div>
+      </div>
+
+      <div class="float-metrics">
+        <div><b>1</b><span>待接單</span></div>
+        <div><b>2</b><span>進行中</span></div>
+        <div><b>0</b><span>待確認</span></div>
+      </div>
+
+      <div class="body">
+        <div class="sec"><h3>工作入口</h3></div>
+        <div class="entries">
+          <div class="entry"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 10h6M9 14h6"/></svg>現場任務</div>
+          <div class="entry"><svg class="ic" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>SR / CP</div>
+          <div class="entry"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v8l8 4 8-4V8"/></svg>材料記錄</div>
+        </div>
+        <div class="sec"><h3>優先跟進</h3><a href="#">全部</a></div>
+        <div class="task">
+          <div class="line1"><span>P（工程）</span><span>WO-20260612-011</span><span class="pill warn">待確認</span></div>
+          <h4>九龍屋苑管理處</h4>
+          <p>巡檢發現停車場顯示屏閃爍，安排師傅處理。</p>
+          <div class="foot"><span>10:00 · 周師傅</span><span>查看 ›</span></div>
+        </div>
+        <div class="task">
+          <div class="line1"><span>M（保養）</span><span>WO-20260615-004</span><span class="pill info">待處理</span></div>
+          <h4>新界住宅項目</h4>
+          <p>CCTV 局部畫面不穩定，需現場檢查線路和設備。</p>
+          <div class="foot"><span>14:30 · 周師傅</span><span>查看 ›</span></div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <a class="on" href="#"><svg class="ic" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>工作台</a>
+        <a href="#"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 10h6M9 14h6"/></svg>任務</a>
+        <a href="#"><svg class="ic" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8"/></svg>單據</a>
+        <a href="#"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>我的</a>
+      </nav>
+    </div>
+    <div class="note">
+      <strong>思路：</strong>把「今天怎麼走」變成主角：深藍頭部放路線與站點，白色卡片承載操作，像一個現場調度艙。
+      <ul><li>頂部固定資訊層級：日期 → 行程 → 數字</li><li>底部導航深藍，操作更集中</li></ul>
+      <p class="fit">適合：希望和 PC 拉開差距、強調外勤場景。</p>
+    </div>
+  </section>
+
+  <!-- ================= C ================= -->
+  <section class="col d-c">
+    <div class="col-head"><h2>C · 排班清單</h2><span class="tag ghost">密度最高</span></div>
+    <div class="phone">
+      <div class="statusbar"><span>9:41</span><span>▮▮▮ 100%</span></div>
+      <div class="top">
+        <div><p class="date">11月27日 星期四</p><h1>周師傅，3 項工作</h1></div>
+        <span class="avatar">周</span>
+      </div>
+      <div class="search">
+        <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.3-4.3"/></svg>
+        搜尋工單、客戶或合約
+      </div>
+      <div class="strip">
+        <span><b>1</b>待接單</span><i class="sep"></i>
+        <span><b>2</b>進行中</span><i class="sep"></i>
+        <span><b>0</b>待確認</span>
+      </div>
+      <div class="entries">
+        <div class="entry"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 10h6"/></svg>現場任務</div>
+        <div class="entry"><svg class="ic" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/></svg>SR / CP</div>
+        <div class="entry"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v8l8 4 8-4V8"/></svg>材料記錄</div>
+      </div>
+
+      <div class="listhead"><h3>今日工作</h3><span>2 項待辦 · 1 項完成</span></div>
+      <div class="rows">
+        <div class="row">
+          <time>10:00</time>
+          <div class="main">
+            <strong>九龍屋苑管理處</strong>
+            <div class="meta"><span class="id">WO-20260612-011</span><span>·</span><span>P（工程）</span></div>
+            <p>巡檢發現停車場顯示屏閃爍</p>
+          </div>
+          <span class="chev"><svg class="ic" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></span>
+          <span class="tag warn">待確認</span>
+        </div>
+        <div class="row">
+          <time>14:30</time>
+          <div class="main">
+            <strong>新界住宅項目</strong>
+            <div class="meta"><span class="id">WO-20260615-004</span><span>·</span><span>M（保養）</span></div>
+            <p>CCTV 局部畫面不穩定，需現場檢查</p>
+          </div>
+          <span class="chev"><svg class="ic" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></span>
+          <span class="tag info">待處理</span>
+        </div>
+        <div class="row">
+          <time>09:00</time>
+          <div class="main">
+            <strong>港島商業中心</strong>
+            <div class="meta"><span class="id">WO-20260614-006</span><span>·</span><span>P（工程）</span></div>
+            <p>門禁控制器保養 · 已完成</p>
+          </div>
+          <span class="chev"><svg class="ic" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></span>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <a class="on" href="#"><svg class="ic" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>工作台</a>
+        <a href="#"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 10h6M9 14h6"/></svg>任務</a>
+        <a href="#"><svg class="ic" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M8 9h8"/></svg>單據</a>
+        <a href="#"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>我的</a>
+      </nav>
+    </div>
+    <div class="note">
+      <strong>思路：</strong>把手機當排班表：時間軸在左、客戶與工單在中、狀態在右，不用卡片也能快速掃。
+      <ul><li>一屏看到更多工單，單手操作距離短</li><li>搜尋與數字常駐頂部</li></ul>
+      <p class="fit">適合：師傅每天工單多、追求效率而非品牌感。</p>
+    </div>
+  </section>
+
+</main>
+</body>
+</html>
