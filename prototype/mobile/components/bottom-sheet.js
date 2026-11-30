@@ -1,4 +1,4 @@
-import { esc } from './ui.js';
+import { esc, icon } from './ui.js';
 
 // One modal surface for details, short forms, pickers and confirmations.
 // Child views retain the parent's live DOM; no nested dialogs or masks.
@@ -77,13 +77,21 @@ export class BottomSheet {
     if (frame.focus?.isConnected) frame.focus.focus({ preventScroll: true });
     else this.panel.focus({ preventScroll: true });
   }
-  ask(title, text, choices = [['leave','離開'],['stay','繼續編輯']]) {
+  ask(title, text, choices = [['leave','離開'],['stay','繼續編輯']], opts = {}) {
     if (this.pending) return Promise.resolve('stay');
     const nested = this.active;
+    const tone = opts.tone || 'info';
+    const context = Array.isArray(opts.context) ? opts.context.filter(item => item && item.value) : [];
+    const html = `<div class="sheet-confirm">
+      <div class="sheet-confirm-badge ${esc(tone)}">${icon(opts.icon || 'check')}</div>
+      ${String(text || "") && String(text) !== String(title) ? `<p class="sheet-confirm-text">${esc(text)}</p>` : ""}
+      ${context.length ? `<div class="sheet-confirm-context">${context.map(item => `<div><span>${esc(item.label)}</span><strong>${esc(item.value)}</strong></div>`).join("")}</div>` : ""}
+      ${opts.note ? `<p class="sheet-confirm-note">${esc(opts.note)}</p>` : ""}
+    </div>`;
     return new Promise(resolve => {
       this.pending = resolve;
-      this.open({ title, html: `<p>${esc(text)}</p>`, kind: 'confirm', guard: false, nested,
-        footer: choices.map(([key,label]) => `<button type="button" class="${key==='stay'?'secondary':'primary'}" data-sheet-answer="${key}">${esc(label)}</button>`).join('') });
+      this.open({ title, html, kind: 'confirm', guard: false, nested,
+        footer: choices.map(([key,label]) => `<button type="button" class="${key==='stay'?'secondary':key==='leave'&&choices.length>2?'danger':'primary'}" data-sheet-answer="${key}">${esc(label)}</button>`).join('') });
       this.host.querySelectorAll('[data-sheet-answer]').forEach(b => b.onclick = e => { e.stopPropagation(); this.answer(b.dataset.sheetAnswer); });
     });
   }
@@ -94,7 +102,7 @@ export class BottomSheet {
   }
   async mayLeave() {
     if (!this.active || !this.dirty || !this.guard) return true;
-    return await this.ask('離開未儲存內容？', '目前修改尚未儲存。離開將放棄本次未儲存內容。') === 'leave';
+    return await this.ask('離開未儲存內容？', '目前修改尚未儲存', [['leave','放棄修改'],['stay','繼續編輯']], { tone: 'danger', note: '離開後本次未儲存內容將無法復原。' }) === 'leave';
   }
   async back() { if (this.pending) return this.answer('stay'); if (this.frames.length) { if (await this.mayLeave()) this.restore(); } else this.close(); }
   async close() {

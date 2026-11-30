@@ -1357,13 +1357,15 @@
     .dispatch-task-process-modal .dispatch-process-choice-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 12px; }
     .dispatch-task-process-modal .dispatch-process-choice-row.is-auto-route > .dispatch-process-auto-route { grid-column: 1 / -1; }
     .dispatch-task-process-modal [data-ms-task-type-field][hidden] { display: none !important; }
-    .dispatch-task-process-modal .dispatch-process-task-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.2fr); gap: 5px 6px; }
+    .dispatch-task-process-modal .dispatch-process-task-grid { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.5fr) minmax(0, 1.3fr) minmax(0, .7fr); gap: 5px 6px; }
     .dispatch-task-process-modal .dispatch-process-task-item { display: flex; min-width: 0; align-items: baseline; gap: 7px; padding: 5px 7px; border-radius: 7px; background: var(--panel-soft); }
     .dispatch-task-process-modal .dispatch-process-task-item.wide { grid-column: 1 / -1; }
     .dispatch-task-process-modal .dispatch-process-task-item.double-wide { grid-column: span 2; }
+    .dispatch-task-process-modal .dispatch-process-task-item.triple-wide { grid-column: span 3; }
     .dispatch-task-process-modal .dispatch-process-task-item span { flex: 0 0 auto; color: var(--muted); font-size: 12px; }
     .dispatch-task-process-modal .dispatch-process-task-item strong { display: block; min-width: 0; overflow: hidden; color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
     .dispatch-task-process-modal .dispatch-process-task-item.double-wide strong,
+    .dispatch-task-process-modal .dispatch-process-task-item.triple-wide strong,
     .dispatch-task-process-modal .dispatch-process-task-item.wide strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
     .dispatch-task-process-modal .dispatch-process-auto-route { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
     .dispatch-task-process-modal .dispatch-process-auto-route span { display: block; margin-bottom: 2px; color: var(--muted); font-size: 12px; }
@@ -1421,6 +1423,7 @@
       .dispatch-task-process-modal .dispatch-modal-head { padding: 16px; }
       .dispatch-task-process-modal .dispatch-modal-body { padding: 16px; gap: 12px; }
       .dispatch-task-process-modal .dispatch-process-task-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .dispatch-task-process-modal .dispatch-process-task-item.triple-wide { grid-column: 1 / -1; }
       .dispatch-task-process-modal .dispatch-process-choice-row { grid-template-columns: 1fr; gap: 8px; }
       .dispatch-task-process-modal .dispatch-process-auto-route { align-items: flex-start; flex-direction: column; }
       .dispatch-task-process-modal .dispatch-process-auto-route small { text-align: left; }
@@ -22309,7 +22312,7 @@
       };
       const selectedTaskCategory = normalizeTaskCategory(ticket.dispatchTaskType || processingContext.category || taskType);
       const infoItem = (label, value, wide = false) => {
-        const widthClass = wide === "double" ? " double-wide" : wide ? " wide" : "";
+        const widthClass = wide === "double" ? " double-wide" : wide === "triple" ? " triple-wide" : wide ? " wide" : "";
         const safeValue = escapeHtml(value || "—");
         return `<div class="dispatch-process-task-item${widthClass}"><span>${label}</span><strong title="${safeValue}">${safeValue}</strong></div>`;
       };
@@ -22321,7 +22324,7 @@
           ${infoItem("EC Contract No", contractNo)}
           ${infoItem("區域", ticket.area || "—")}
           ${infoItem("優先級", taskPriority)}
-          ${infoItem("服務地址", serviceAddress, "double")}
+          ${infoItem("服務地址", serviceAddress, "triple")}
           ${infoItem("任務內容", ticket.desc || "—", true)}
         </div>
       </section>`;

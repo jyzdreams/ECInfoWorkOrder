@@ -1,4 +1,4 @@
-import{db,roles,access,visible,linkMode}from'../store.js';
+import{db,roles,access,visible,linkMode,storageProblem}from'../store.js';
 import{esc,icon,tag,empty,categoryLabel,heading,link,note}from'../components/ui.js';
 const isDone=t=>['已完成','已取消'].includes(t.status);
 export function home({query='',tab='today'}={}){
@@ -30,7 +30,7 @@ export function home({query='',tab='today'}={}){
     ${tag(t.status)}
     <span class="chev">${icon('arrow')}</span>
   </a>`;
-  return `<section class="hero home-hero">
+  return `<div class="home-fixed"><section class="hero home-hero">
     <div class="hero-line"><span class="home-brand">EC INFOTECH</span><span class="hero-label">${linkMode?'PC 聯調':'本機演示'}</span></div>
     <p class="home-date">${esc(today)}</p>
     <h1>${esc(roles[db.role][1])}，今天 ${open.length} 項工作</h1>
@@ -51,10 +51,11 @@ export function home({query='',tab='today'}={}){
       <a class="more" href="#/${access[db.role][0]}">全部 →</a>
     </div>
   </div>
+  </div>
   <div class="home-list">
     <div class="home-day"><span>${tab==='done'?'已完成':tab==='todo'?'待辦':'今日工作'}</span><span>${rows.length} 項</span></div>
     ${rows.length?rows.map(row).join(''):empty('目前沒有符合的工作')}
   </div>`;
 }
-export function profile(){return `<section class="profile"><div class="avatar">${esc(roles[db.role][1].slice(0,1))}</div><h1>${esc(roles[db.role][1])}</h1><p>${esc(roles[db.role][0])} · EC InfoTech</p></section>${heading('評審身份')}<p class="muted">角色切換僅用於原型演示，不是正式登入。</p><button type="button" class="secondary role-select-trigger" data-ui="roles" role="combobox" aria-label="切換評審身份" aria-expanded="false" aria-haspopup="listbox">切換評審身份</button>${heading('PC 聯調')}<section class="panel"><p>${linkMode?'目前：聯調模式。工單讀寫 PC 演示資料（需同一瀏覽器開啟 PC 原型）。照片、簽名及草稿仍保存在手機端。':'目前：隔離模式。只使用手機演示資料，不影響 PC。'}</p><button class="secondary" data-action="toggle-link">${linkMode?'關閉聯調，回到隔離模式':'開啟聯調（讀寫 PC 工單）'}</button><p class="muted">聯調會同步工單狀態、分派師傅、SR／CP 編號與跟進記錄；PC 與手機互相刷新可見。</p></section>${heading('本機演示資料')}<section class="panel"><p>${linkMode?'操作會同時寫回 PC 的演示工單；照片與簽名不會傳送。':'操作只儲存在此瀏覽器，與 PC、倉庫通及其他裝置分開。照片與簽名不會傳送。'}</p>${link('查看消息記錄','messages','row-link')}<button class="danger" data-action="reset">重設手機演示資料</button><p class="muted">${linkMode?'會清除手機端草稿與消息記錄並重新讀取 PC 工單；PC 工單內容不受影響。':'會清除本手機原型的草稿、照片與操作記錄，PC 資料不受影響。'}</p></section>${note('待確認：C-04 階段供料、C-08 缺簽及交付、C-10 整體保養、C-14 組合完成；即時維修後補不重新接受／中單／收款。')}`;}
+export function profile(){return `${storageProblem?`<div class="notice">${esc(storageProblem)}</div>`:''}<section class="profile"><div class="avatar">${esc(roles[db.role][1].slice(0,1))}</div><h1>${esc(roles[db.role][1])}</h1><p>${esc(roles[db.role][0])} · EC InfoTech</p></section>${heading('評審身份')}<p class="muted">角色切換僅用於原型演示，不是正式登入。</p><button type="button" class="secondary role-select-trigger" data-ui="roles" role="combobox" aria-label="切換評審身份" aria-expanded="false" aria-haspopup="listbox">切換評審身份</button>${heading('PC 聯調')}<section class="panel"><p>${linkMode?'目前：聯調模式。工單讀寫 PC 演示資料（需同一瀏覽器開啟 PC 原型）。照片、簽名及草稿仍保存在手機端。':'目前：隔離模式。只使用手機演示資料，不影響 PC。'}</p><button class="secondary" data-action="toggle-link">${linkMode?'關閉聯調，回到隔離模式':'開啟聯調（讀寫 PC 工單）'}</button><p class="muted">聯調會同步工單狀態、分派師傅、SR／CP 編號與跟進記錄；PC 與手機互相刷新可見。</p></section>${heading('本機演示資料')}<section class="panel"><p>${linkMode?'操作會同時寫回 PC 的演示工單；照片與簽名不會傳送。':'操作只儲存在此瀏覽器，與 PC、倉庫通及其他裝置分開。照片與簽名不會傳送。'}</p>${link('查看消息記錄','messages','row-link')}<button class="danger" data-action="reset">重設手機演示資料</button><p class="muted">${linkMode?'會清除手機端草稿與消息記錄並重新讀取 PC 工單；PC 工單內容不受影響。':'會清除本手機原型的草稿、照片與操作記錄，PC 資料不受影響。'}</p></section>${note('待確認：C-04 階段供料、C-08 缺簽及交付、C-10 整體保養、C-14 組合完成；即時維修後補不重新接受／中單／收款。')}`;}
 export function messages(){return `${heading('消息與操作記錄')}<p class="muted">僅顯示本瀏覽器演示操作，沒有對外發送通知。</p>${db.messages.length?db.messages.map((m,i)=>`<button class="message ${m.read?'read':''}" data-message="${i}">${icon('bell')}<span>${esc(m.text)}<small>${m.read?'已讀':'點擊查看消息'}</small></span></button>`).join(''):empty('暫無新的演示消息')}`;}
