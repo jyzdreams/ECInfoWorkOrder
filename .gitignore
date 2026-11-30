@@ -81,3 +81,15 @@ temp_0724_extract.txt
 temp_0724_summary.txt
 temp_*.txt
 extract_*.py
+
+# 2026-11-30 intermediate transition drafts (kept locally; formal v1.0/v3.4 and v1.2 review copy stay tracked)
+/outputs/2026-11-17-client-requirements-alignment-v3/
+/outputs/2026-11-17-client-requirements-overview-v3.1/
+/outputs/2026-11-17-client-requirements-filled-v3.2/
+/outputs/2026-11-17-client-forms-v3.3/
+/project-hub/scripts/export-client-alignment-v3.mjs
+/docs/review/2026-11-17-client-requirements-redesign/PLAN.md
+/outputs/2026-11-18-qa-baseline-review/EC工單系統_測試用例基線_v1.2_DRAFT.xlsx
+/outputs/2026-11-19-qa-review-readable/EC工單系統_測試用例基線_v1.2_DRAFT.xlsx
+/outputs/2026-11-19-qa-review-readable/EC工單系統_用例審核清單_易讀版.xlsx
+/docs/review/project-command/deliverables/2026-11-30-GEMINI-HANDOFF.md

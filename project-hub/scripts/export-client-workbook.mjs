@@ -9,6 +9,11 @@ const w=loadWorkRegister(root);
 // Resolve only the public package entry from the workspace runtime selected by the caller.
 const runtimeRequire=process.env.EC_WORKSPACE_NODE_MODULES?createRequire(path.join(process.env.EC_WORKSPACE_NODE_MODULES,'../ec-export-loader.cjs')):require;
 const {Workbook,SpreadsheetFile,FileBlob}=await import(pathToFileURL(runtimeRequire.resolve('@oai/artifact-tool')).href);
+if(process.argv.includes('--alignment-v3')){
+  const {exportAlignmentV3}=await import('./export-client-alignment-v3.mjs');
+  await exportAlignmentV3({root,w,Workbook,SpreadsheetFile,FileBlob});
+  process.exit(0);
+}
 const output=path.join(root,w.clientExport.path);
 try {
   await fs.access(output);

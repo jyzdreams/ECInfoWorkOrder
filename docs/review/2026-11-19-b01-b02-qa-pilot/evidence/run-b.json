@@ -1,0 +1,294 @@
+{
+  "baseline": "613354793e6c79be80b5225fcb4739f7f757cf9f",
+  "origin": "http://ec-qa-pilot.invalid",
+  "engine": "157.0.8103.79",
+  "cases": [
+    {
+      "id": "PAGE-003_TC-014",
+      "status": "PASS",
+      "actor": "陳小姐",
+      "validControl": true,
+      "errorVisible": true,
+      "focused": true,
+      "before": [
+        14,
+        0
+      ],
+      "after": [
+        14,
+        0
+      ],
+      "browserErrors": [],
+      "blockedNetwork": []
+    },
+    {
+      "id": "PAGE-004_TC-008",
+      "status": "PASS",
+      "actor": "陳小姐",
+      "first": {
+        "customer": "CUST-0001",
+        "address": "中環德輔道中88號",
+        "addressRegion": "港島",
+        "orgArea": "1區"
+      },
+      "second": {
+        "customer": "CUST-0002",
+        "address": "尖沙咀彌敦道123號",
+        "addressRegion": "九龍",
+        "orgArea": "2區"
+      },
+      "noMatch": "沒有匹配地址，可直接輸入新地址",
+      "persisted": {
+        "id": "WO-20261119-001",
+        "customerId": "CUST-0002",
+        "address": "尖沙咀彌敦道123號",
+        "area": "2區"
+      },
+      "browserErrors": [],
+      "blockedNetwork": []
+    },
+    {
+      "id": "PAGE-007_TC-017",
+      "status": "FAIL",
+      "actor": "報價王",
+      "fixture": {
+        "owner": "報價王",
+        "other": "鄒組長",
+        "ticketId": "WO-20260615-001",
+        "customerId": "CUST-0001"
+      },
+      "visibleVersion": "R1",
+      "versionSelectors": [
+        "material-type"
+      ],
+      "state": {
+        "actor": "報價王",
+        "owner": "報價王",
+        "acceptedBy": "報價王",
+        "status": "已中單",
+        "acceptedRevision": 1,
+        "acceptedQuantity": 9,
+        "historyR0Quantity": 2,
+        "mrCount": 1,
+        "mr": [
+          {
+            "id": "MR-QT-20261119-901",
+            "spId": "SP-261119-0001",
+            "ticketId": "WO-20260615-001",
+            "status": "待備貨",
+            "revision": 1,
+            "quantity": 9,
+            "syncStatus": "已同步",
+            "receipt": "MOCK-20261119-901",
+            "idempotencyKey": "EC-MR:MR-QT-20261119-901"
+          }
+        ],
+        "successfulLogs": 1
+      },
+      "mockRequests": [
+        {
+          "result": 200,
+          "idempotencyKey": "EC-MR:MR-QT-20261119-901",
+          "quotationId": "QT-20261119-901",
+          "revision": 1,
+          "quantity": 9
+        }
+      ],
+      "browserErrors": [],
+      "blockedNetwork": []
+    },
+    {
+      "id": "PAGE-007_TC-018",
+      "status": "FAIL",
+      "actor": "鄒組長",
+      "fixture": {
+        "owner": "報價王",
+        "other": "鄒組長",
+        "ticketId": "WO-20260615-001",
+        "customerId": "CUST-0001"
+      },
+      "visibleVersion": "R1",
+      "versionSelectors": [
+        "material-type"
+      ],
+      "state": {
+        "actor": "鄒組長",
+        "owner": "報價王",
+        "acceptedBy": "鄒組長",
+        "status": "已中單",
+        "acceptedRevision": 1,
+        "acceptedQuantity": 9,
+        "historyR0Quantity": 2,
+        "mrCount": 1,
+        "mr": [
+          {
+            "id": "MR-QT-20261119-901",
+            "spId": "SP-261119-0001",
+            "ticketId": "WO-20260615-001",
+            "status": "待備貨",
+            "revision": 1,
+            "quantity": 9,
+            "syncStatus": "已同步",
+            "receipt": "MOCK-20261119-901",
+            "idempotencyKey": "EC-MR:MR-QT-20261119-901"
+          }
+        ],
+        "successfulLogs": 1
+      },
+      "mockRequests": [
+        {
+          "result": 200,
+          "idempotencyKey": "EC-MR:MR-QT-20261119-901",
+          "quotationId": "QT-20261119-901",
+          "revision": 1,
+          "quantity": 9
+        }
+      ],
+      "browserErrors": [],
+      "blockedNetwork": []
+    },
+    {
+      "id": "PAGE-009_TC-009",
+      "status": "BLOCKED",
+      "failed": {
+        "actor": "報價王",
+        "owner": "報價王",
+        "acceptedBy": "報價王",
+        "status": "已中單",
+        "acceptedRevision": 0,
+        "acceptedQuantity": 2,
+        "mrCount": 1,
+        "mr": [
+          {
+            "id": "MR-QT-20261119-901",
+            "spId": "SP-261119-0001",
+            "ticketId": "WO-20260615-001",
+            "status": "待備貨",
+            "revision": 0,
+            "quantity": 2,
+            "syncStatus": "同步失敗",
+            "idempotencyKey": "EC-MR:MR-QT-20261119-901"
+          }
+        ],
+        "successfulLogs": 0
+      },
+      "retried": {
+        "actor": "報價王",
+        "owner": "報價王",
+        "acceptedBy": "報價王",
+        "status": "已中單",
+        "acceptedRevision": 0,
+        "acceptedQuantity": 2,
+        "mrCount": 1,
+        "mr": [
+          {
+            "id": "MR-QT-20261119-901",
+            "spId": "SP-261119-0001",
+            "ticketId": "WO-20260615-001",
+            "status": "待備貨",
+            "revision": 0,
+            "quantity": 2,
+            "syncStatus": "已同步",
+            "receipt": "MOCK-20261119-901",
+            "idempotencyKey": "EC-MR:MR-QT-20261119-901"
+          }
+        ],
+        "successfulLogs": 1
+      },
+      "repeated": {
+        "actor": "報價王",
+        "owner": "報價王",
+        "acceptedBy": "報價王",
+        "status": "已中單",
+        "acceptedRevision": 0,
+        "acceptedQuantity": 2,
+        "mrCount": 1,
+        "mr": [
+          {
+            "id": "MR-QT-20261119-901",
+            "spId": "SP-261119-0001",
+            "ticketId": "WO-20260615-001",
+            "status": "待備貨",
+            "revision": 0,
+            "quantity": 2,
+            "syncStatus": "已同步",
+            "receipt": "MOCK-20261119-901",
+            "idempotencyKey": "EC-MR:MR-QT-20261119-901"
+          }
+        ],
+        "successfulLogs": 1
+      },
+      "mockRequests": [
+        {
+          "result": 503,
+          "idempotencyKey": "EC-MR:MR-QT-20261119-901",
+          "quotationId": "QT-20261119-901",
+          "revision": 0,
+          "quantity": 2
+        },
+        {
+          "result": 200,
+          "idempotencyKey": "EC-MR:MR-QT-20261119-901",
+          "quotationId": "QT-20261119-901",
+          "revision": 0,
+          "quantity": 2
+        },
+        {
+          "result": 200,
+          "idempotencyKey": "EC-MR:MR-QT-20261119-901",
+          "quotationId": "QT-20261119-901",
+          "revision": 0,
+          "quantity": 2
+        }
+      ],
+      "partial": "503, manual retry, repeated sync with same key, one MR, material not released",
+      "missing": "No asynchronous callback entry for out-of-order replay in this Mock or prototype.",
+      "browserErrors": [],
+      "blockedNetwork": []
+    },
+    {
+      "id": "PAGE-009_TC-005",
+      "status": "PASS",
+      "actor": "張採購",
+      "quoteId": "QT-20261119-901",
+      "spId": "SP-261119-0001",
+      "cells": [
+        "QA 門禁讀卡器",
+        "-",
+        "2",
+        "件",
+        "HKD 100",
+        "HKD 200"
+      ],
+      "hasEdits": 0,
+      "back": true,
+      "browserErrors": [],
+      "blockedNetwork": []
+    },
+    {
+      "id": "PAGE-009_TC-008",
+      "status": "BLOCKED",
+      "actor": "張採購",
+      "spId": "SP-261119-0001",
+      "linkedPO": [
+        "PO-QA-SECOND",
+        "PO-QA-FIRST"
+      ],
+      "partial": "One retained MR across retries, two fixture POs visible on its stock preparation document.",
+      "missing": "POs were inserted as local fixtures. Mock MR response has no procurement PO receipt ingestion.",
+      "browserErrors": [],
+      "blockedNetwork": []
+    },
+    {
+      "id": "PAGE-010_TC-001",
+      "status": "PASS",
+      "actor": "陳會計",
+      "label": "待開票 (30)",
+      "active": true,
+      "rowCount": 10,
+      "actions": 1,
+      "browserErrors": [],
+      "blockedNetwork": []
+    }
+  ]
+}

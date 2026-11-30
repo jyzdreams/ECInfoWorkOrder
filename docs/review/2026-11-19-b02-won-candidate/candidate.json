@@ -1,0 +1,8 @@
+{
+  "baseline": "613354793e6c79be80b5225fcb4739f7f757cf9f",
+  "candidateFiles": {
+    "prototype/index.html": "65073f996389654d17c96fd9407610437f205ee7d0f78636a7c89dfc2457078b",
+    "prototype/remediation.js": "ee1dfadf782394edff2a9ae60e9087e6480955adbc640722cd3d4bd95121ec98"
+  },
+  "patchSha256": "24e083026134f7a13ffe4b1b9d7ac735cacf41585cba395ba3a4a1f5d3f2baf0"
+}

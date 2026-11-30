@@ -1,0 +1,153 @@
+{
+  "fixtures": {
+    "roles": [
+      "CS",
+      "CR",
+      "TL",
+      "MASTER",
+      "QUO",
+      "TENDER",
+      "PUR",
+      "FIN",
+      "ADMIN",
+      "BOSS"
+    ],
+    "pageKeys": [
+      "dashboard",
+      "workorder",
+      "dispatch",
+      "maintenance",
+      "quotations",
+      "tender",
+      "procurement",
+      "finance",
+      "srFolder",
+      "report",
+      "settings"
+    ],
+    "quoteUsers": [
+      "鄒組長",
+      "報價李",
+      "報價王"
+    ],
+    "reportExamples": [
+      [
+        "WO-20260615-004",
+        "保養維修"
+      ],
+      [
+        "WO-20260613-009",
+        "保養維修"
+      ],
+      [
+        "WO-DEMO-FIN-P-001",
+        "P（工程）"
+      ],
+      [
+        "WO-DEMO-FIN-MP-001",
+        "M+P（保養＋工程）"
+      ]
+    ],
+    "overlay": "undefined"
+  },
+  "cases": [
+    {
+      "id": "A-version-owner",
+      "observation": {
+        "fields": [
+          {
+            "name": "customerAcceptedAt",
+            "value": "2026-11-14"
+          },
+          {
+            "name": "customerOrder",
+            "value": ""
+          },
+          {
+            "name": "customerConfirmationFile",
+            "value": ""
+          },
+          {
+            "name": "acceptanceNote",
+            "value": ""
+          },
+          {
+            "name": "",
+            "value": ""
+          },
+          {
+            "name": "",
+            "value": "物料"
+          }
+        ],
+        "actor": "鄒組長",
+        "owner": "報價王",
+        "status": "已中單",
+        "acceptedRevision": 2,
+        "MR": [
+          {
+            "revision": 2,
+            "qty": 9
+          }
+        ]
+      }
+    },
+    {
+      "id": "A-stage-material",
+      "observation": {
+        "requestStatus": "已完成",
+        "materialStatus": "待備貨",
+        "required": 9,
+        "available": 3,
+        "allowed": false
+      }
+    },
+    {
+      "id": "B-supplement",
+      "observation": {
+        "isSupplementary": true,
+        "status": "已中單",
+        "financePending": true,
+        "payments": 0
+      }
+    },
+    {
+      "id": "C-D-report-type",
+      "observation": {
+        "M": true,
+        "MP_M": true,
+        "M_without_quote": false
+      }
+    },
+    {
+      "id": "Finance-docs",
+      "observation": {
+        "matched": "REVIEW-FT",
+        "missing": [],
+        "pending": true,
+        "status": "處理中"
+      }
+    },
+    {
+      "id": "Mobile-boundary",
+      "observation": {
+        "scopeTotal": 5,
+        "scopeVisible": 5,
+        "areas": [
+          "2區",
+          "3區",
+          "1區"
+        ],
+        "mobileKey": "ecinfo_mobile_review_v1",
+        "pcAwardPresent": false
+      }
+    }
+  ],
+  "errors": [],
+  "blocked": [
+    {
+      "origin": "http://prd-review.invalid",
+      "method": "POST"
+    }
+  ]
+}

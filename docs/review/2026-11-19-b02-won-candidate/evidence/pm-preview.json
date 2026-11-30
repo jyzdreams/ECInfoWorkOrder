@@ -1,0 +1,34 @@
+{
+  "blankVersionGuard": true,
+  "sent": {
+    "revision": 0,
+    "quantity": 2,
+    "contractTotal": 200
+  },
+  "beforeRefresh": {
+    "actor": "報價王",
+    "status": "已中單",
+    "accepted": 0,
+    "qty": 2,
+    "total": 200,
+    "latest": 1,
+    "latestQty": 9,
+    "mrCount": 1,
+    "mrId": "MR-QT-20261119-901",
+    "receipt": "MOCK-57ed4ce1a56a"
+  },
+  "afterRefresh": {
+    "actor": "報價王",
+    "status": "已中單",
+    "accepted": 0,
+    "qty": 2,
+    "total": 200,
+    "latest": 1,
+    "latestQty": 9,
+    "mrCount": 1,
+    "mrId": "MR-QT-20261119-901",
+    "receipt": "MOCK-57ed4ce1a56a"
+  },
+  "repeatEntryAvailable": false,
+  "browserErrors": []
+}

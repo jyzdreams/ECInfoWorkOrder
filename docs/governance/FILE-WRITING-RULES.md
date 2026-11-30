@@ -1,10 +1,6 @@
 # EC 工单系统文件写入规则
 
-> **2026-10-19当前分工：** 用户已确认内部记录与客户Excel分开，Hub统一展示。[内部推进与客户表规范](WORK-AND-CLIENT-VIEWS.md)替换本文所有“任务只回填内部Excel”的旧约定。唯一内部推进源为 `docs/review/project-work/WORK-REGISTER.json`；客户表见根README，旧内部Excel保留历史并停止双写。其余正式版保护、原编号、事实和验收边界保持。
-
-> 2026-10-15补充：[正式版与工作副本规范](FORMAL-VERSION-WORKFLOW.md)确定main是唯一正式维护版。下文三个入口/唯一维护源均指正式main；同事工作分支里的同路径文件仅为候选输入，不得直接写回正式版。保护同时覆盖底层知识、脚本与治理文件。
-
-更新时间：2026-10-12。本规则采用用户批准的目录方案并补充GitHub提交边界，替代此前根目录文件规则的路径约定。
+更新时间：2026-11-30（规则正文已合并 10/15 正式版保护、10/19 内部记录分工及 11/30 客户表固定入口，历史修订见文末）。
 
 ## 一、优先级
 
@@ -30,7 +26,8 @@
 | docs/governance/ | 文件规则、目录说明、知识同步和搬移记录 | 治理信息不写成业务决定 |
 | docs/history/ | 旧PRD、流程、设计、演示、交接等整理文档 | 历史不等于全部无效；被替代的规则保留依据 |
 | materials/ | 客户原始资料、纸样、参考附件和inbox | 新客户资料先放inbox，登记后归类；保留原名原内容，同名文件按收件日期分目录 |
-| outputs/<批次>/ | 内部指定推进Excel及客户Excel、DOCX、PDF、图片等交付材料 | 原有批次保留；新交付独立批次；中间检查/预览/inspect文件放.codex，不覆盖旧交付 |
+| requirement-confirm/ | 对外客户表固定入口（简易评审版，不含内部进度） | 每次对外版本放此目录，同时在 `outputs/<批次>/` 保留同版原件；不作为内部 TASK 台账 |
+| outputs/<批次>/ | 客户 Excel 原件、DOCX、PDF、QA 基线与交付批次 | 原有批次保留；新交付独立批次；中间检查/预览/inspect文件放 `.codex/`，不覆盖旧交付 |
 | prototype/ | 当前原型代码与简短使用说明 | 修改需需求/决定和验收场景；不混入会议/表格/报告 |
 | project-hub/ | 知识中心页面、样式、生成数据与简短说明 | 独立分析/评审报告放docs；机器数据不人工另写业务事实 |
 | project-hub/scripts/ | Hub必要生成脚本、路径映射 | 可随项目版本管理的唯一维护源；.codex旧入口只兼容转发 |
@@ -68,3 +65,9 @@ Hub已有FILE、SOURCE、FACT、DEC、FLOW、REQ、PAGE编号不因改路径重�
 多人同时工作遵循[团队协作规范](TEAM-COLLABORATION.md)：每批约定写入人，主台账统一回填，共享原型/Hub文件统一整合，不覆盖他人的未提交修改。
 
 GitHub提交遵循[GITHUB-SUBMISSION-RULES.md](GITHUB-SUBMISSION-RULES.md)：本地过程文件保留但忽略，正式报告/引用证据及共享工具随项目保存；.github/仅放配置。不要用宽泛文件类型或整份审计目录忽略正式业务资料。
+
+## 七、修订记录
+
+- **2026-10-15**：确立 GitHub `main` 为唯一正式维护版；同事工作分支同路径文件仅为候选输入（见 [FORMAL-VERSION-WORKFLOW.md](FORMAL-VERSION-WORKFLOW.md)）。
+- **2026-10-19**：内部推进迁移至 `docs/review/project-work/WORK-REGISTER.json`，与对外客户表分离，旧内部 Excel v2 停止双写（见 [WORK-AND-CLIENT-VIEWS.md](WORK-AND-CLIENT-VIEWS.md)）。
+- **2026-11-30**：确立 `requirement-confirm/` 为对外客户表固定入口（当前为 `v1.0`＝内部 `v3.4` 简易版），同时在 `outputs/<批次>/` 留存原件。
