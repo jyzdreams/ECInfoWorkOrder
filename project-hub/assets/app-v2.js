@@ -12,15 +12,11 @@
   const maps = { files: byId('files'), facts: byId('facts'), decisions: byId('decisions'), flows: byId('flows'), requirements: byId('requirements'), pages: byId('pages') };
   const counts = D.audit.counts;
   const primaryIa = [
-    { id: 'progress', number: '01', title: '当前推进', children: [] },
-    { id: 'overview', number: '02', title: '业务全景', children: [] },
-    { id: 'flows', number: '03', title: '业务流程', children: [] },
-    { id: 'requirements', number: '04', title: '系统需求', children: [] },
-    { id: 'design', number: '05', title: '原型与设计', children: ['PRD', 'Prototype', 'SDD', 'TDD', 'Testing'] },
-    { id: 'questions', number: '06', title: '待确认问题', children: [] },
-    { id: 'status', number: '07', title: '项目状态', children: [] },
-    { id: 'qa', number: '08', title: 'QA 测试管理', children: [] },
-    { id: 'evidence', number: 'A', title: '证据与追溯', children: ['Source', 'Fact', 'Decision', 'Change', 'Traceability'] },
+    { id: 'progress', number: '01', title: '总览看板', children: [] },
+    { id: 'flows', number: '02', title: '业务流程', children: ['业务全景图', '各业务流程'] },
+    { id: 'requirements', number: '03', title: '系统需求（PRD）', children: [] },
+    { id: 'questions', number: '04', title: '待确认问题', children: [] },
+    { id: 'qa', number: '05', title: '测试用例（QA）', children: [] },
   ];
   const sections = Object.fromEntries(primaryIa.map(x => [x.id, x]));
   const state = { view: 'progress', sub: '', flow: 'FLOW-MAIN', module: '', factStatus: '', search: '' };
@@ -39,7 +35,7 @@
   const confirmationRef = (numbers, label = '') => U ? `<div class="sync-refs">${numbers.map(n=>{const id='CONFIRM-10-26-'+String(n).padStart(2,'0');return link('confirmation1026',id,label || U.confirmations.find(c=>c.id===id)?.title || id)}).join('')}</div>` : '';
   const latestSourceLink = (label = '10/26确认原文与适用边界') => U ? `<a class="file-link" href="${encodeURI('../'+U.sourcePath)}" target="_blank" rel="noopener">${esc(label)} ↗</a>` : '';
   function latestNotice() {
-    return U ? `<div class="sync-notice"><strong>10/26最新知识已同步</strong><span>客户会议及Michael会后20项人工确认已入库，事实回灌Gate通过；人工确认不是客户签批。</span>${latestSourceLink()}<small>业务流程确认中 · 维修整链未通过 · 0批业务正式定稿</small></div>` : '';
+    return '';
   }
   function testChainPanel() {
     return U ? `<section class="sync-test-chain" aria-label="第一批部门测试链"><div class="sync-test-heading"><h2>第一批部门测试链</h2><strong>目标测试链 · 尚未通过</strong></div><p>下一阶段：把第一条完整业务链梳理、整改到可供部门测试；目前不表示已具备测试条件。</p><div class="sync-chain">${U.direction.steps.map((s,i)=>`<span>${esc(s)}</span>${i<U.direction.steps.length-1?'<i aria-hidden="true">→</i>':''}`).join('')}</div><small>参与：${esc(U.direction.roles.join(' → '))}。阶段材料交接、变更与未决细则须确认；本条为选定测试路径，不是所有业务必经流程。</small><button class="inline-link" data-kind="question" data-id="OPEN-10-26-01">中单后材料变更仍为OPEN／P0 →</button></section>` : '';
@@ -98,12 +94,10 @@
   const deliveryCard = item => `<button class="delivery-card" data-view="design" data-sub="${esc(item.kind)}"><strong>${esc(item.kind)}</strong>${statusBadge(item.status, true)}<small>${item.count} 个文件 · ${item.status === 'MISSING' ? '缺口' : '待内容核验'}</small></button>`;
 
   function nav() {
-    $('#nav').innerHTML = primaryIa.map(section => `<div class="nav-group ${section.id === 'evidence' ? 'nav-secondary' : ''}"><button class="nav-main ${state.view === section.id ? 'active' : ''}" data-view="${section.id}"><span>${section.number}</span>${esc(section.title)}</button>${state.view === section.id && section.children.length ? `<div class="nav-children">${section.children.map(child => { const module = section.id === 'requirements' && D.moduleNames.includes(child) ? child : ''; return `<button class="nav-child ${state.sub === child ? 'selected' : ''}" data-view="${section.id}" data-sub="${esc(child)}" data-module="${esc(module)}">${esc(child)}</button>`; }).join('')}</div>` : ''}</div>`).join('');
-    const sideLinks = $('.side-links');
-    if (sideLinks && !sideLinks.querySelector('[data-sync-link]')) sideLinks.insertAdjacentHTML('beforeend', '<a data-sync-link href="../docs/governance/KNOWLEDGE-SYNC-PROTOCOL.md">知识同步协议 ↗</a>');
+    $('#nav').innerHTML = primaryIa.map(section => `<div class="nav-group"><button class="nav-main ${state.view === section.id ? 'active' : ''}" data-view="${section.id}"><span>${section.number}</span>${esc(section.title)}</button>${state.view === section.id && section.children.length ? `<div class="nav-children">${section.children.map(child => `<button class="nav-child ${state.sub === child ? 'selected' : ''}" data-view="${section.id}" data-sub="${esc(child)}">${esc(child)}</button>`).join('')}</div>` : ''}</div>`).join('');
     const requirementPage = state.view === 'requirements' && D.requirementsV1?.pages.find(p => state.sub === 'v1:' + p.id);
-    const subtitle = state.view === 'flows' ? flowPageLabel() : requirementPage ? '04-' + requirementPage.id + ' ' + requirementPage.title : state.sub;
-    $('#view-title').textContent = state.search ? '全局搜索' : sections[state.view].title + (subtitle ? ' / ' + subtitle : '');
+    const subtitle = state.view === 'flows' ? (state.sub === '业务全景图' ? '业务全景图' : flowPageLabel()) : requirementPage ? '04-' + requirementPage.id + ' ' + requirementPage.title : state.sub;
+    $('#view-title').textContent = state.search ? '全局搜索' : (sections[state.view]?.title || '总览看板') + (subtitle ? ' / ' + subtitle : '');
   }
   function progressView({ showOverview = false } = {}) {
     // Read-only progress summary of existing records; no business data is written here.
@@ -341,13 +335,245 @@
       { title: '测试 / UAT', status: laterStatus('TASK-023') },
       { title: '上线', status: laterStatus('TASK-025') },
     ];
-    return `<div class="view progress-view progress-summary-view" data-ia-version="frozen-v1">
-      <p class="progress-current-stage">当前阶段：业务流程确认</p>
-      ${focus ? `<section class="sync-progress-note" aria-label="当前执行任务"><p><strong>正在执行：</strong><button class="inline-link" data-kind="work-task" data-id="${esc(focus.id)}">${esc(focus.id)} · ${esc(focus.displayTitle || focus.title)}</button> · ${esc(focus.viewStatus || focus.status)}</p><p><strong>已做到：</strong>${esc(focus.progressNote || focus.result || '尚未记录成果')}</p><p><strong>接下来：</strong>${esc(focus.next)}</p><p><strong>负责人：</strong>${esc(focus.executionOwner || focus.owner)} · 更新：${esc(w.updatedAt)}</p>${focus.deliverables?.length ? `<p>${focus.deliverables.map(d => `<a class="file-link" href="${encodeURI('../' + d.path)}" target="_blank" rel="noopener">${esc(d.label)} ↗</a>`).join('　')}</p>` : ''}<p>${esc(w.project.wholeChain)} · ${esc(w.project.frozenBatches)}批业务正式定稿</p></section>` : U ? `<div class="sync-progress-note"><p>最新进展：2026-10-26完成新一轮客户业务沟通及会后事实整理，业务流程确认继续推进。</p><p>维修整链未通过 · 0批业务正式定稿</p></div>` : ''}
-      <ol class="progress-stage-list" aria-label="项目推进阶段">${stages.map((stage, index) => {
-        const tag = stage.target ? 'button' : 'div';
-        return `<li><${tag} class="progress-stage-row${stage.current ? ' is-current' : ''}" data-stage="${index + 1}" ${stage.target || ''}${stage.current ? ' aria-current="step"' : ''}><span class="progress-stage-number">${String(index + 1).padStart(2, '0')}</span><span class="progress-stage-name">${esc(stage.title)}</span><span class="progress-stage-status" data-status="${esc(stage.status)}">${esc(stage.status)}</span><span class="progress-stage-arrow" aria-hidden="true">${stage.target ? '→' : ''}</span></${tag}></li>`;
-      }).join('')}</ol>
+    const matrix = [
+      {
+        mod: '客户与合同', sub: '客户档案、合约识别与区域关联',
+        flow: ['已明确', 'ok', 'data-view="flows" data-sub="业务全景图"'],
+        prd: ['已内审', 'ok', 'data-kind="requirements-v1-current" data-id="03"'],
+        proto: ['已有页面', 'ok', 'href="../prototype/index.html"'],
+        qa: ['v1.2 待审', 'warn', 'href="qa.html#v12-PAGE-018"'],
+        client: ['待确认 (v1.0)', 'warn', 'data-view="questions"'],
+      },
+      {
+        mod: '来电受理（CALL）', sub: '客服建单、选主管与分流',
+        flow: ['进行中', 'warn', 'data-view="flows" data-sub="各业务流程" data-flow="FLOW-MAIN"'],
+        prd: ['已内审', 'ok', 'data-kind="requirements-v1-current" data-id="04"'],
+        proto: ['已有页面', 'ok', 'href="../prototype/index.html"'],
+        qa: ['v1.2 待审', 'warn', 'href="qa.html#v12-PAGE-003"'],
+        client: ['待确认 (关闭/权限)', 'warn', 'data-view="questions"'],
+      },
+      {
+        mod: '报价、版本与中单', sub: '公共池接手、多版本沟通、按接受版中单',
+        flow: ['已明确', 'ok', 'data-view="flows" data-sub="各业务流程" data-flow="FLOW-P"'],
+        prd: ['已内审', 'ok', 'data-kind="requirements-v1-current" data-id="05"'],
+        proto: ['候选待验收', 'warn', 'href="../prototype/index.html"'],
+        qa: ['候选 6/8 通过', 'ok', 'href="qa.html#v12-PAGE-007"'],
+        client: ['待确认 (v1.0)', 'warn', 'data-view="questions"'],
+      },
+      {
+        mod: '备货与仓库通（MR/PO）', sub: '中单生成 MR、多 PO 分批到货与施工放行',
+        flow: ['有卡点', 'danger', 'data-view="flows" data-sub="各业务流程" data-flow="FLOW-MR"'],
+        prd: ['已内审', 'ok', 'data-kind="requirements-v1-current" data-id="09"'],
+        proto: ['缺放行/回执', 'danger', 'href="../prototype/index.html"'],
+        qa: ['2 项受阻', 'danger', 'href="qa.html#v12-PAGE-009"'],
+        client: ['卡点：分批放行', 'danger', 'data-view="questions"'],
+      },
+      {
+        mod: '派工与普通维修完工', sub: '主管分派、师傅现场填 CP、完工确认',
+        flow: ['有卡点', 'danger', 'data-view="flows" data-sub="各业务流程" data-flow="FLOW-P"'],
+        prd: ['已内审', 'ok', 'data-kind="requirements-v1-current" data-id="06"'],
+        proto: ['两端未统一', 'danger', 'href="../prototype/index.html"'],
+        qa: ['整链未通过', 'danger', 'href="qa.html#v12-PAGE-005"'],
+        client: ['卡点：纸单/完工', 'danger', 'data-view="questions"'],
+      },
+      {
+        mod: '保养、即时维修与组合', sub: '周期保养 M、先修后补报价、M+P 双支',
+        flow: ['梳理中', 'warn', 'data-view="flows" data-sub="各业务流程" data-flow="FLOW-M"'],
+        prd: ['已内审', 'ok', 'data-kind="requirements-v1-current" data-id="07"'],
+        proto: ['未整链复测', 'muted', 'href="../prototype/index.html"'],
+        qa: ['未复测', 'muted', 'href="qa.html#v12-PAGE-006"'],
+        client: ['待确认 (首期/收款)', 'warn', 'data-view="questions"'],
+      },
+      {
+        mod: '财务开票与收款', sub: '完工接件、独立开票、收款登记与对账',
+        flow: ['口径已定', 'ok', 'data-view="flows" data-sub="各业务流程" data-flow="FLOW-FINANCE"'],
+        prd: ['已内审', 'ok', 'data-kind="requirements-v1-current" data-id="10"'],
+        proto: ['局部已验', 'warn', 'href="../prototype/index.html"'],
+        qa: ['未整链验', 'muted', 'href="qa.html#v12-PAGE-010"'],
+        client: ['待确认 (款项分配)', 'warn', 'data-view="questions"'],
+      },
+      {
+        mod: '标书、紧急维修与通用规则', sub: 'Tender、CM、编号、附件、通知与验收标准',
+        flow: ['梳理中', 'warn', 'data-view="flows" data-sub="各业务流程" data-flow="FLOW-TENDER"'],
+        prd: ['待审 (通用规则)', 'danger', 'data-kind="requirements-v1-current" data-id="12"'],
+        proto: ['部分页面', 'muted', 'href="../prototype/index.html"'],
+        qa: ['v1.2 待审', 'muted', 'href="qa.html#v12-PAGE-008"'],
+        client: ['待定一期范围', 'danger', 'data-view="questions"'],
+      },
+    ];
+    const cellBtn = ([label, tone, attr]) => attr.startsWith('href=')
+      ? `<a class="mx-pill tone-${tone}" ${attr} target="${attr.includes('prototype') ? '_blank' : '_self'}" rel="noopener">${esc(label)}</a>`
+      : `<button class="mx-pill tone-${tone}" ${attr}>${esc(label)}</button>`;
+    const bigTasks = [
+      {
+        id: 'BT-1', num: '大任务一', title: '锁定一期范围与客户评审表', status: '进行中', tone: 'confirmed',
+        brief: '对外客户表 v1.0 已定口；待审 PRD 最后一块通用规则并出一期必做／延后建议表。',
+        doneWhen: 'PRD 通用规则审完、一期必做／延后边界清楚，并获得客户对一期范围与 v1.0 的正式确认。',
+        steps: [
+          ['已完成', 'ok', '定口对外客户简易表 requirement-confirm/v1.0（＝内部 v3.4，覆盖 16 模块表单）'],
+          ['待办', 'warn', '人工复核 PRD 最后一块通用规则（04-12：编号、照片附件、通知与验收标准）'],
+          ['待办', 'warn', '整理「一期必做／延后」范围建议表（对应 C-01）'],
+          ['待客户', 'muted', '带客户表 v1.0 与范围建议给香港客户正式签批'],
+        ],
+        links: [
+          '<button class="btn" data-kind="requirements-v1-current" data-id="12">打开 04-12 通用规则 →</button>',
+          '<button class="btn" data-view="questions">查看 16 项待确认问题 →</button>',
+          `<a class="btn" href="${encodeURI('../' + w.clientExport.path)}" target="_blank" rel="noopener">打开客户表 v1.0 ↗</a>`,
+        ],
+      },
+      {
+        id: 'BT-2', num: '大任务二', title: '走通普通报价维修（P）整条链', status: '进行中', tone: 'confirmed',
+        brief: '报价中单修正候选已自测 6/8 通过待验收；待拍板分批到货放行与完工确认规则。',
+        doneWhen: '用同一张业务单从客户/合同、CALL、报价、接受版中单、备货、派工、CP 完工到财务接件全链跑通，普通维修整链验收通过。',
+        steps: [
+          ['待验收', 'warn', '验收「按接受版本中单、防非接手人误中单」原型补丁（19219 端口）并同步正式原型'],
+          ['待拍板', 'danger', '拍板「一张材料单分两批到货怎么放行施工」（C-04）与「师傅提交完工纸是否直接完工」（C-08）'],
+          ['待办', 'muted', '按确认规则补齐备货放行与完工确认原型交互（统一 PC 与手机端）'],
+          ['待办', 'muted', '用同一张普通维修单从头走到财务接件，完成整链验收'],
+        ],
+        links: [
+          '<button class="btn" data-view="flows" data-sub="各业务流程" data-flow="FLOW-P">查看普通维修流程 →</button>',
+          '<a class="btn" href="qa.html#v12-PAGE-007">查看报价管理用例（v1.2）→</a>',
+          '<a class="btn" href="../prototype/index.html" target="_blank" rel="noopener">打开当前原型 ↗</a>',
+        ],
+      },
+      {
+        id: 'BT-3', num: '大任务三', title: '走通保养（M）、即时维修与组合单', status: '待前置', tone: 'pending',
+        brief: '等普通维修共用口径跑顺后，按 3 个具体案例逐条走查与修正原型。',
+        doneWhen: '同合同多次保养、现场先修后补报价、同合同 M+P 双支并行三条线各自独立推进、不串单、不重复收款。',
+        steps: [
+          ['待前置', 'muted', '案例 1：同合同多次周期保养（每次 SR 与整期状态分开，确认首期与到期补做 C-10）'],
+          ['待前置', 'muted', '案例 2：现场即时维修（先修、当场收款、后补报价不重复中单或收款 C-06）'],
+          ['待前置', 'muted', '案例 3：同一合同 M+P 组合单（两支独立履约与款项分配 C-14）'],
+        ],
+        links: [
+          '<button class="btn" data-view="flows" data-sub="各业务流程" data-flow="FLOW-M">查看周期保养流程 →</button>',
+          '<button class="btn" data-kind="requirements-v1-current" data-id="07">查看保养 PRD →</button>',
+        ],
+      },
+      {
+        id: 'BT-4', num: '大任务四', title: '收口财务、标书与例外场景', status: '待前置', tone: 'pending',
+        brief: '按一期批准范围补齐财务票款例外、仓库通回调、标书交接、紧急维修与撤单改料。',
+        doneWhen: '一期范围内的所有例外流与外部接口责任、失败重试及回写规则清晰并完成测试。',
+        steps: [
+          ['待前置', 'muted', '核对仓库通受控 PO 回执关联与晚到回调处理'],
+          ['待前置', 'muted', '按一期范围确定标书交接（C-15）、无报价申料（C-02）与中单后改料（C-13）'],
+          ['待前置', 'muted', '补齐财务独立开票、部分收款与退款异常场景验证'],
+        ],
+        links: [
+          '<button class="btn" data-view="flows" data-sub="各业务流程" data-flow="FLOW-FINANCE">查看财务交接流程 →</button>',
+          '<button class="btn" data-kind="requirements-v1-current" data-id="10">查看财务 PRD →</button>',
+        ],
+      },
+      {
+        id: 'BT-5', num: '大任务五', title: '全量测试回归与定版', status: '待前置', tone: 'pending',
+        brief: '审定 v1.2 复核版用例，跑完电脑端＋手机端全量回归，冻结 PRD 与原型。',
+        doneWhen: '关键缺陷清零，PRD、原型与 v1.2 用例基线正式冻结，通过开发准入评审。',
+        steps: [
+          ['已完成', 'ok', '已定口 v1.2 复核版（40 页 / 302 条）为唯一评审稿并接入 Hub QA 页'],
+          ['待前置', 'muted', '完成 v1.2 用例逐页评审与冻结'],
+          ['待前置', 'muted', '执行 PC ＋ 独立手机端全量回归测试并清零关键缺陷'],
+          ['待前置', 'muted', '正式冻结一期 PRD 与原型基线'],
+        ],
+        links: [
+          '<a class="btn" href="qa.html">打开 v1.2 测试用例（40 页）→</a>',
+        ],
+      },
+      {
+        id: 'BT-6', num: '大任务六', title: '正式开发、试点与客户验收上线', status: '未开始', tone: 'archive',
+        brief: '定版后再建开发计划与技术设计（SDD/TDD），对接真实钉钉／宜搭／仓库通并试点上线。',
+        doneWhen: '真实环境跑通 7–10 工作日试点，问题闭环，客户正式签收并上线交付。',
+        steps: [
+          ['未开始', 'muted', '按定版范围编写技术架构（SDD）与详细设计（TDD），建立正式开发计划'],
+          ['未开始', 'muted', '对接真实钉钉账号免登、角色权限、宜搭／仓库通真实接口'],
+          ['未开始', 'muted', '导入 20–30 张真实样例工单，运行 7–10 工作日试点并闭环问题'],
+          ['未开始', 'muted', '完成客户正式 UAT 签收与上线交付'],
+        ],
+        links: [],
+      },
+    ];
+    window.__HUB_BIG_TASKS = bigTasks;
+    return `<div class="view hub-dashboard" data-ia-version="workbench-v2">
+      <section class="panel dash-bar">
+        <div class="dash-bar-main">
+          <div>
+            <p class="eyebrow">当前阶段：业务流程确认与原型走查 · 更新 ${esc(w.updatedAt)}</p>
+            <h2>EC 工单系统项目工作台</h2>
+          </div>
+          <div class="dash-actions">
+            <a class="btn primary" href="../prototype/index.html" target="_blank" rel="noopener">打开当前原型 ↗</a>
+            <a class="btn" href="${encodeURI('../' + w.clientExport.path)}" target="_blank" rel="noopener">客户表 v1.0 ↗</a>
+          </div>
+        </div>
+        <div class="dash-summary-strip">
+          <span class="badge pending">一期范围：待客户批准</span>
+          <span class="badge pending">正式定稿：${esc(w.project.frozenBatches)} 批</span>
+          <span class="badge conflict">普通维修整链：尚未通过</span>
+          <span class="badge archive">开发与技术设计（SDD/TDD）：定版后启动</span>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>业务模块进度矩阵</h2>
+            <p class="sub">按业务模块查看 5 个交付维度状态，点击任意状态胶囊直达对应流程、PRD、问题或测试用例。</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="mx-table">
+            <thead>
+              <tr>
+                <th>业务模块</th>
+                <th>业务流程</th>
+                <th>系统需求（PRD）</th>
+                <th>原型页面</th>
+                <th>测试用例（QA）</th>
+                <th>客户确认</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${matrix.map(r => `<tr>
+                <td><strong>${esc(r.mod)}</strong><div class="mx-sub">${esc(r.sub)}</div></td>
+                <td>${cellBtn(r.flow)}</td>
+                <td>${cellBtn(r.prd)}</td>
+                <td>${cellBtn(r.proto)}</td>
+                <td>${cellBtn(r.qa)}</td>
+                <td>${cellBtn(r.client)}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>6 个大任务推进路线</h2>
+            <p class="sub">点击任意大任务「查看明细」，在右侧抽屉查看该任务的过关标准、子步骤清单与精准直达入口。</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="bt-table">
+            <thead>
+              <tr>
+                <th style="width:92px">阶段</th>
+                <th style="width:230px">大任务</th>
+                <th style="width:90px">状态</th>
+                <th>当前进展与下一步</th>
+                <th style="width:108px">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${bigTasks.map(t => `<tr class="${t.status === '进行中' ? 'bt-active-row' : ''}">
+                <td><strong>${esc(t.num)}</strong></td>
+                <td><strong>${esc(t.title)}</strong></td>
+                <td><span class="badge ${t.tone}">${esc(t.status)}</span></td>
+                <td>${esc(t.brief)}</td>
+                <td><button class="inline-link" data-kind="big-task" data-id="${esc(t.id)}">查看明细 →</button></td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>`;
   }
   function overview() {
@@ -1316,9 +1542,41 @@
     return panel('本轮业务核对记录 · 2026-10-16', `<p>${esc(c.note)}</p><div class="file-actions"><a class="btn" href="${encodeURI('../'+c.questionsPath)}">问题清单：C编号及本轮补充</a><a class="btn" href="${encodeURI('../'+c.path)}">17项回答与原话依据</a></div><p>下一项先向用户核实：${esc(D.internalReview?.guidedQuestion || '')}</p>`, '只完成记录和问题同步；客户待决未关闭，原型本轮未改。');
   }
   function questionsView() {
-    const business = activeQuestions.filter(q => ['OPEN', 'PENDING', 'CONFLICT'].includes(q.status) && (q.flowIds?.length || ['Q-001', 'Q-002', 'Q-003', 'Q-004', 'Q-007', 'Q-008'].includes(q.id)) && q.id !== U?.open.id);
-    const open = U ? panel('中单后材料变更', `<div class="sync-open-priority"><strong>OPEN／P0</strong><small>OPEN-10-26-01 · 原C-13下的子问题，不重复计算为新客户主题</small></div><p>例如成交为摄像头×10，现场后来需要摄像头×8＋门锁×2：以下处理均没有结论。</p><ul>${U.open.items.map(s=>`<li>${esc(s)}？</li>`).join('')}</ul><p>先由Michael核实，无法确定的再问客户；本轮未选择任何修改或同步方案。</p>${latestSourceLink()} · ${link('question','C-13','查看原C-13及其他变更问题')}`,'一成交报价一MR、多采购PO，不回答中单后变更如何处理。') : '';
-    return `<div class="view questions-current">${latestNotice()}${open}${panel('仍待确认', '<p>CM完整规则、M／M+P整体结束、阶段供料确认、财务资料交接、特殊开票／收款及其他有效未决继续保留。</p>'+questionsList(business), '原16个C主题状态保留。已答子项不重复问；历史Q编号不作为新增问题。')}${U?`<details class="sync-history"><summary>历史提问与核对记录（不作为当前下一步）</summary>${clarificationPanel()}</details>`:clarificationPanel()}</div>`;
+    const clientIds = new Set(['C-01', 'C-02', 'C-04', 'C-05', 'C-06', 'C-08', 'C-09', 'C-10', 'C-15']);
+    const internalIds = new Set(['C-03', 'C-07', 'C-11', 'C-12', 'C-13', 'C-14', 'C-16']);
+    const allC = activeQuestions.filter(q => /^C-\d{2}$/.test(q.id));
+    const clientList = allC.filter(q => clientIds.has(q.id));
+    const internalList = allC.filter(q => internalIds.has(q.id));
+    const renderCards = list => `<div class="q-clean-list">${list.map(q => `<article class="q-clean-item">
+      <div class="q-clean-head">
+        <span class="badge ${q.priority === 'P0' ? 'conflict' : 'pending'}">${esc(q.priority || 'P1')}</span>
+        <strong>${esc(q.id)} · ${esc(q.title)}</strong>
+        <button class="inline-link" data-kind="question" data-id="${esc(q.id)}">查看依据与选项 →</button>
+      </div>
+      <p>${esc(q.reason || q.description || '')}</p>
+      ${q.flowIds?.length ? `<div class="q-clean-tags">${q.flowIds.map(fid => `<span class="chip">${esc(fid)}</span>`).join('')}</div>` : ''}
+    </article>`).join('')}</div>`;
+    return `<div class="view questions-current">
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>待客户确认（${clientList.length} 项）</h2>
+            <p class="sub">与对外客户表 v1.0「待確認問題」一一对应，需带给香港客户拍板。</p>
+          </div>
+          <a class="btn" href="${encodeURI('../' + D.workRegister.clientExport.path)}" target="_blank" rel="noopener">打开客户表 v1.0 ↗</a>
+        </div>
+        ${renderCards(clientList)}
+      </section>
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>内部先拍板（${internalList.length} 项）</h2>
+            <p class="sub">先由项目内部核对并确定方案，确实定不了的再转给客户。</p>
+          </div>
+        </div>
+        ${renderCards(internalList)}
+      </section>
+    </div>`;
   }
   function evidenceView() {
     const sub = state.sub || 'Source';
@@ -1363,23 +1621,46 @@
     }
     return `<div class="view">${panel('全局搜索', `<p class="sub">“${esc(query)}” · ${hits.length} 条匹配；显示前 100 条</p><div class="search-results">${hits.slice(0,100).map(x => `<button class="search-hit" data-kind="${x.kind}" data-id="${x.id}"><strong>${esc(x.kind.toUpperCase())} · ${x.id}</strong><span>${esc(x.title)}</span><small>${esc(x.note)}</small></button>`).join('') || '<div class="empty-state">没有匹配结果</div>'}</div>`)}</div>`;
   }
-  const renderers = { progress: progressView, overview, flows: flowsView, requirements: requirementsView, design: designView, questions: questionsView, status: statusView, evidence: evidenceView, facts: factsView, decisions: decisionView, trace: traceView };
+  function flowsCombinedView() {
+    return state.sub === '业务全景图' ? overview() : flowsView();
+  }
+  const renderers = { progress: progressView, overview, flows: flowsCombinedView, requirements: requirementsView, design: requirementsView, questions: questionsView, status: progressView, evidence: evidenceView, facts: factsView, decisions: decisionView, trace: traceView };
   function render() { nav(); $('#content').innerHTML = state.search ? searchView(state.search) : renderers[state.view](); }
   function closeDrawer() { $('#drawer').classList.remove('open'); $('#drawer').setAttribute('aria-hidden','true'); }
   function navigate(view, sub = '', flow = '', module = '') {
     if (view === 'qa') { window.location.href = 'qa.html'; return; }
+    if (view === 'overview') { view = 'flows'; sub = '业务全景图'; }
+    if (view === 'design' || view === 'status') { view = 'progress'; sub = ''; }
     if (view === 'flows') {
-      // No directory landing page: group references select their existing first entry.
-      const entry = sub.startsWith('group:') ? flowGroups().find(g => g.key === sub.slice(6))?.entries[0] : null;
-      if (entry) { flow = entry.flowId || ''; sub = entry.structure ? 'structure:' + entry.structure : maps.flows.get(flow)?.name || ''; }
-      if (!sub && !flow) { flow = 'FLOW-P'; sub = maps.flows.get(flow)?.name || ''; }
+      if (sub === '业务全景图' && !flow) {
+        // show panoramic overview diagram
+      } else {
+        const entry = sub.startsWith('group:') ? flowGroups().find(g => g.key === sub.slice(6))?.entries[0] : null;
+        if (entry) { flow = entry.flowId || ''; sub = entry.structure ? 'structure:' + entry.structure : maps.flows.get(flow)?.name || ''; }
+        if (!sub && !flow) { sub = '业务全景图'; }
+        else if (sub === '各业务流程') { flow = flow || 'FLOW-P'; sub = maps.flows.get(flow)?.name || '各业务流程'; }
+      }
     }
-    closeDrawer(); state.view = view; state.sub = sub; state.module = module || (view === 'requirements' && D.moduleNames.includes(sub) ? sub : ''); state.factStatus = ''; if (view === 'flows') state.flow = flow || (sub ? D.flows.find(f => f.name === sub)?.id || '' : 'FLOW-P'); else if (flow) state.flow = flow; state.search = ''; $('#global-search').value = ''; render(); window.scrollTo({top:0,behavior:'instant'});
+    closeDrawer(); state.view = view; state.sub = sub; state.module = module || (view === 'requirements' && D.moduleNames.includes(sub) ? sub : ''); state.factStatus = ''; if (view === 'flows') state.flow = flow || (sub && sub !== '业务全景图' ? D.flows.find(f => f.name === sub)?.id || 'FLOW-P' : 'FLOW-P'); else if (flow) state.flow = flow; state.search = ''; $('#global-search').value = ''; render(); window.scrollTo({top:0,behavior:'instant'});
   }
 
   function drawer(html) { $('#drawer-content').innerHTML = html; $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden','false'); }
   function detailRow(label, value) { return `<dt>${esc(label)}</dt><dd>${value ?? '<span class="empty-ref">UNLINKED</span>'}</dd>`; }
   function detail(id, kind) {
+    if (kind === 'big-task') {
+      const t = (window.__HUB_BIG_TASKS || []).find(x => x.id === id);
+      if (!t) return;
+      return drawer(`
+        <p class="eyebrow">${esc(t.num)}</p>
+        <h2>${esc(t.title)}</h2>
+        <div style="margin:8px 0 14px"><span class="badge ${t.tone}">${esc(t.status)}</span></div>
+        <h3>过关标准</h3>
+        <p>${esc(t.doneWhen)}</p>
+        <h3>子步骤清单</h3>
+        <ul class="bt-step-list">${t.steps.map(([st, tone, text]) => `<li><span class="mx-pill tone-${tone}">${esc(st)}</span><span>${esc(text)}</span></li>`).join('')}</ul>
+        ${t.links?.length ? `<h3>精准直达入口</h3><div class="file-actions" style="flex-wrap:wrap">${t.links.join('')}</div>` : ''}
+      `);
+    }
     if (kind === 'requirements-v1-ac') {
       const [page,ac]=String(id).split('|');
       if (!D.requirementsV1?.commonRules?.acceptanceReferences.some(r=>r.reference===page&&r.acceptanceId===ac)) return;

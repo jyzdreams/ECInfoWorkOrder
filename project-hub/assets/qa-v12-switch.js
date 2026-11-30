@@ -1,0 +1,141 @@
+(() => {
+  const V12 = window.QA_V12_DATA;
+  if (!V12) return;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const root = document.getElementById('v12-root');
+  const v11Root = document.getElementById('v11-root');
+  const btn12 = document.getElementById('btn-mode-v12');
+  const btn11 = document.getElementById('btn-mode-v11');
+  const note = document.getElementById('qa-mode-note');
+
+  let state = { env: '全部', status: '全部', q: '', pageId: V12.pages[0]?.id || 'PAGE-001' };
+
+  function parseHash() {
+    const h = location.hash || '';
+    const m = h.match(/^#v12-(PAGE-\d{3})$/);
+    if (m && V12.pages.some(p => p.id === m[1])) {
+      state.pageId = m[1];
+      setMode('v12');
+      renderV12();
+    } else if (['#overview', '#pages', '#issues'].includes(h)) {
+      setMode('v11');
+    }
+  }
+
+  function setMode(mode) {
+    const is12 = mode === 'v12';
+    btn12.classList.toggle('active', is12);
+    btn11.classList.toggle('active', !is12);
+    btn12.setAttribute('aria-selected', String(is12));
+    btn11.setAttribute('aria-selected', String(!is12));
+    root.classList.toggle('v12-hidden', !is12);
+    v11Root.classList.toggle('v12-hidden', is12);
+    note.textContent = is12
+      ? '当前展示：唯一评审稿 v1.2 复核版草稿（未冻结）'
+      : '当前展示：11/06 v1.1 历史执行快照（供对比追溯）';
+  }
+
+  function badgeClass(st) {
+    if (st === '保留' || st === '新增') return 'confirmed';
+    if (st === '修訂' || st === '待確認') return 'pending';
+    return 'archive';
+  }
+
+  function pilotTag(pilot) {
+    const entries = Object.entries(pilot || {});
+    if (!entries.length) return '<span class="badge archive">未在本批试跑</span>';
+    return entries.map(([k, v]) => {
+      const cls = /PASS|通过/i.test(v) ? 'confirmed' : /FAIL|失败/i.test(v) ? 'conflict' : 'pending';
+      return `<span class="badge ${cls}" title="${esc(k)}">${esc(k)}：${esc(v)}</span>`;
+    }).join(' ');
+  }
+
+  function renderV12() {
+    const pages = V12.pages.filter(p => state.env === '全部' || p.env === state.env);
+    if (!pages.some(p => p.id === state.pageId) && pages.length) state.pageId = pages[0].id;
+    const active = pages.find(p => p.id === state.pageId) || pages[0];
+    const qLow = state.q.trim().toLowerCase();
+    const cases = (active?.cases || []).filter(c => {
+      if (state.status !== '全部' && c.reviewStatus !== state.status) return false;
+      if (qLow && !(c.id + ' ' + c.title + ' ' + c.steps + ' ' + c.expected).toLowerCase().includes(qLow)) return false;
+      return true;
+    });
+    const sc = V12.reviewStatusCounts || {};
+    root.innerHTML = `
+      <section class="stats">
+        <div class="stat base"><strong>${V12.pageCount}</strong><span>页面分组（PC 34 + 独立 Mobile 6）</span></div>
+        <div class="stat ok"><strong>${V12.caseCount}</strong><span>v1.2 用例总条数</span></div>
+        <div class="stat pending"><strong>${(sc['修訂'] || 0) + (sc['新增'] || 0)}</strong><span>修订 (${sc['修訂'] || 0}) ＋ 新增 (${sc['新增'] || 0})</span></div>
+        <div class="stat conflict"><strong>${sc['待確認'] || 0}</strong><span>待确认规则用例</span></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>${esc(V12.version)}</h2>
+            <p class="sub">${esc(V12.pilotSummary)}</p>
+          </div>
+          <a class="btn" href="${encodeURI('../' + V12.source)}" target="_blank" rel="noopener">打开 Excel 复核版 ↗</a>
+        </div>
+        <div class="toolbar">
+          <select id="v12-env">
+            ${['全部', 'PC 端', 'PC 内置移动', '独立 Mobile'].map(e => `<option value="${e}" ${state.env === e ? 'selected' : ''}>端：${e}</option>`).join('')}
+          </select>
+          <select id="v12-st">
+            ${['全部', '保留', '修訂', '新增', '待確認', '廢棄候選'].map(s => `<option value="${s}" ${state.status === s ? 'selected' : ''}>评审状态：${s}</option>`).join('')}
+          </select>
+          <input id="v12-q" type="search" value="${esc(state.q)}" placeholder="搜索当前页用例编号、标题或步骤…">
+        </div>
+        <div class="v12-layout">
+          <div class="v12-pages" aria-label="测试页面列表">
+            ${pages.map(p => `<button type="button" class="v12-page-btn ${p.id === active?.id ? 'active' : ''}" data-pid="${esc(p.id)}">
+              <span>${esc(p.id.replace('PAGE-', ''))} · ${esc(p.name)}</span>
+              <small>${p.cases.length} 条</small>
+            </button>`).join('')}
+          </div>
+          <div>
+            ${active ? `<p class="sub" style="margin-bottom:10px"><strong>${esc(active.id)} · ${esc(active.name)}</strong>（${esc(active.env)}）— ${esc(active.entryNote || '')}</p>` : ''}
+            <div class="table-wrap">
+              <table style="min-width:720px">
+                <thead>
+                  <tr>
+                    <th style="width:140px">用例 ID</th>
+                    <th style="width:200px">测试项</th>
+                    <th style="width:90px">评审状态</th>
+                    <th>操作步骤与预期结果</th>
+                    <th style="width:160px">实测记录</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${cases.length ? cases.map(c => `<tr>
+                    <td><strong>${esc(c.id)}</strong><div class="mx-sub">${esc(c.priority || '')} · ${esc(c.category || '')}</div></td>
+                    <td><strong>${esc(c.title)}</strong>${c.reqRef && c.reqRef !== '—' ? `<div class="mx-sub">${esc(c.reqRef)}</div>` : ''}</td>
+                    <td><span class="badge ${badgeClass(c.reviewStatus)}">${esc(c.reviewStatus || '—')}</span></td>
+                    <td>
+                      <div class="v12-case-detail"><strong>入口：</strong>${esc(c.precondition)}\n<strong>步骤：</strong>${esc(c.steps)}\n<strong>预期：</strong>${esc(c.expected)}</div>
+                    </td>
+                    <td>${pilotTag(c.pilot)}</td>
+                  </tr>`).join('') : '<tr><td colspan="5" class="empty-state">当前筛选下无匹配用例</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    `;
+
+    root.querySelector('#v12-env').addEventListener('change', e => { state.env = e.target.value; renderV12(); });
+    root.querySelector('#v12-st').addEventListener('change', e => { state.status = e.target.value; renderV12(); });
+    root.querySelector('#v12-q').addEventListener('input', e => { state.q = e.target.value; renderV12(); });
+    root.querySelectorAll('.v12-page-btn').forEach(b => b.addEventListener('click', () => {
+      state.pageId = b.dataset.pid;
+      renderV12();
+    }));
+  }
+
+  btn12.addEventListener('click', () => setMode('v12'));
+  btn11.addEventListener('click', () => setMode('v11'));
+  window.addEventListener('hashchange', parseHash);
+
+  renderV12();
+  parseHash();
+})();

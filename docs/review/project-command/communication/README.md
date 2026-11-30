@@ -25,6 +25,7 @@
 
 - 用户确认保留 Hub 现有 7 阶段＋左侧 PRD/QA 结构，并批准将本次 Hub 隔离候选（修订 `WORK-20261130-CLEANUP-ALIGNMENT`，含 11/19 QA 投影与 11/30 客户表 v1.0 指向）同步至本地正式 `project-hub/`；已同步并核对 SHA-256 一致。
 - 用户批准清理两项本地杂项（已删除根目录重复的 v2.3 与空目录 `prototype-ec-brand-v1/`，`outputs/` 原件保留），并指定 `outputs/2026-11-19-qa-verification-walkthrough/EC工單系統_測試用例基線_v1.2_復核版_DRAFT.xlsx` 为唯一 v1.2 用例评审稿。
+- 用户批准将 5 板块重构后的 Project Hub（含总览 8×5 进度矩阵、两栏待确认问题、以及接入 v1.2 复核版 40 页/302 条与 v1.1 历史切换的 QA 页）同步至正式 `project-hub/`；同步前已将原正式 `project-hub/` 完整备份至 `backups/project-hub-before-v2-20261130/`。[Hub 重构蓝图](../deliverables/2026-11-30-HUB-REDESIGN-BLUEPRINT.md)
 
 ### 已关闭的 Hub 差异（2026-11-30 获批同步）
 
