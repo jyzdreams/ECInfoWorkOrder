@@ -2413,6 +2413,11 @@
         ],
         "note": "Our Ref输出001原诉求保留，不推定完整正式编号或版本格式。"
       }
+    ],
+    "alignmentNotes20261130": [
+      "2026-11-30 正式原型已合入：普通 CALL 报价 P 按客户实际接受版本中单、仅接手报价员可确认中单。",
+      "2026-11-30 用户确认：报价中单「客户确认文件」为非必填，支持多文件上传（来自同事 e35306a）。",
+      "2026-11-30 原型新增能力（待客户于 v1.0 核实）：报价物料明细新增 Net Price 与 Amount 自动计算（来自同事 9af3c04）。"
     ]
   },
   "pFulfillment": {
@@ -3559,6 +3564,10 @@
         "id": "REQ-053",
         "reason": "只读核对过；统计／搜索或自动推荐／技能／请假候选规则不是本轮已确认P履约需求，不迁移或升级状态。"
       }
+    ],
+    "alignmentNotes20261130": [
+      "2026-11-30 用户内部明确（DEC-20261130，不替代客户签批）：电脑端与独立手机端全部统一为「师傅提交 CP／SR 即算完工，不需要主管再点确认」；已同步至正式原型。",
+      "2026-11-30 原型新增能力：两套移动端支持 PDF 上传与预览，独立手机端新增 PC 联调开关与角色→人员两级目录（来自同事 cd1634f/9af3c04/64e4671）；正式附件规格仍按 C-12。"
     ]
   },
   "mService": {
@@ -6632,6 +6641,9 @@
         "id": "REQ-UPD-020",
         "reason": "总价／明细价格是报价域接口，不复制金额规则。"
       }
+    ],
+    "alignmentNotes20261130": [
+      "2026-11-30 用户内部明确（DEC-20261130，C-04 客户签批仍保留）：一张 MR 分批到货时，由采购确认本批到货后通知主管，由主管自行决定是否先派第一阶段施工；正式原型备货单抽屉已补齐该操作并联动分派放行。"
     ]
   },
   "financeHandoff": {
@@ -7726,6 +7738,9 @@
         "id": "REQ-067",
         "reason": "客户地点与权限完整维护由04-03／02承接，不复制到财务页面。"
       }
+    ],
+    "alignmentNotes20261130": [
+      "2026-11-30 原型新增能力（待客户于 C-14 核实）：待开票新增「分拆发票」（支持 8 种周期、分期金额与尾差调整）及发票内容编辑、打印字段完善（来自同事 e2d1cae/e35306a）。"
     ]
   },
   "partialScopes": {
@@ -9862,106 +9877,8 @@
         "id": "REQ-077",
         "reason": "完整报销审批／付款不在本轮定义，费用接口引用04-06／10。"
       }
-    ]
-  },
-  "sourcePath": "docs/knowledge/04-requirements/SYSTEM-REQUIREMENTS-V1.json",
-  "sourceHash": "0e504ac50e84796b8b902c845a02bb1c9299cc7f56993783944dbf2d84321878",
-  "workReview": {
-    "version": "V1",
-    "startedAt": "2026-10-29",
-    "status": "待确认",
-    "reviewLabel": "待人工评审",
-    "currentDomain": "04-12 编号、附件、通知与验收规则",
-    "owner": "Codex（用户授权AI）",
-    "reviewer": "项目用户（人工评审待进行）",
-    "sourcePath": "docs/review/project-work/WORK-REGISTER.json",
-    "scope": "仅04-12；04-03～11正文及AC状态、其他页面不改。",
-    "next": "人工评审04-12后仅建议04整体Gate／横向一致性审查。",
-    "customerApproval": "未客户正式签批",
-    "prototypeChange": "本轮无变化",
-    "acceptance": "AC-COM-01～08待执行；12条公共原则引用原AC，不复制或批量提升状态，不代表04整体Gate通过。",
-    "reviewHistory": [
-      {
-        "domain": "04-03 客户与合同识别",
-        "result": "人工评审通过",
-        "recordedAt": "2026-10-29",
-        "confirmedBy": "项目用户",
-        "evidence": "本轮用户明确说明04-03人工评审通过并作为标准样板。",
-        "boundary": "只代表需求样板人工评审，不代表客户正式签批、AC执行或权限问题关闭；04-03正文未修改。"
-      },
-      {
-        "domain": "04-04 CALL受理与分流",
-        "result": "人工评审通过",
-        "recordedAt": "2026-10-29",
-        "confirmedBy": "项目用户",
-        "evidence": "本轮用户任务明确04-04 CALL受理与分流PASS，允许进入04-05。",
-        "boundary": "只代表需求页人工评审；客户未签批，AC未执行，原04-04正文和OPEN未改。"
-      },
-      {
-        "domain": "04-05 报价、版本与中单",
-        "result": "人工评审通过",
-        "recordedAt": "2026-10-29",
-        "confirmedBy": "项目用户",
-        "evidence": "本轮用户任务明确04-05 PASS并授权进入04-06。",
-        "boundary": "仅需求页人工评审；客户未签批，AC未执行，原04-05正文与OPEN未修改。"
-      },
-      {
-        "domain": "04-06 P维修履约",
-        "result": "人工评审通过",
-        "recordedAt": "2026-10-29",
-        "confirmedBy": "项目用户",
-        "evidence": "本轮用户明确04-06 PASS、业务成熟度PARTIAL、C-04继续BLOCKED。",
-        "boundary": "只代表需求页面人工评审，业务成熟度及阻塞未提升，AC待执行，非客户签批。"
-      },
-      {
-        "domain": "04-07 M计划与本次服务",
-        "result": "人工评审通过",
-        "recordedAt": "2026-10-29",
-        "confirmedBy": "项目用户",
-        "evidence": "本轮任务明确04-07 PASS、业务域PARTIAL、M整体结束规则OPEN。",
-        "boundary": "仅需求页人工评审；业务成熟度和OPEN不升级，AC仍待执行，非客户签批。"
-      },
-      {
-        "domain": "04-08 M+P组合控制",
-        "result": "人工评审通过",
-        "recordedAt": "2026-10-29",
-        "confirmedBy": "项目用户",
-        "evidence": "本轮用户明确上一批04-08已人工评审PASS并要求更新内部记录。",
-        "boundary": "仅需求页人工评审；业务域PARTIAL、整体结束及复杂金额OPEN、AC待执行保留，非客户签批。"
-      },
-      {
-        "domain": "04-09 MR、采购PO与材料衔接",
-        "result": "人工评审通过",
-        "recordedAt": "2026-10-29",
-        "confirmedBy": "项目用户",
-        "evidence": "本轮用户明确上一批04-09已人工评审PASS并要求更新内部记录。",
-        "boundary": "仅需求页人工评审；原业务域PARTIAL、C-04 BLOCKED、成交后材料变化OPEN、AC待执行保持，非客户签批。"
-      },
-      {
-        "domain": "04-10 财务资料与票款状态",
-        "result": "人工评审通过",
-        "recordedAt": "2026-10-29",
-        "confirmedBy": "项目用户",
-        "evidence": "本轮用户明确04-10人工评审PASS。",
-        "boundary": "仅需求页评审，原业务域PARTIAL、财务OPEN和AC待执行保持，非客户签批。"
-      },
-      {
-        "domain": "04-11 CM、Tender及其他PARTIAL范围",
-        "result": "人工评审通过",
-        "recordedAt": "2026-10-30",
-        "confirmedBy": "项目用户",
-        "evidence": "本轮用户明确04-11人工评审PASS／PARTIAL。",
-        "boundary": "仅页面评审，业务成熟度、OPEN及AC待执行保持，非客户签批。"
-      }
     ],
-    "sourceHash": "865f2b6346503debc44b475a71aeca330a99906f5337d8f0721aa4c844497ae4"
-  },
-  "projectContext": {
-    "stage": "业务流程确认阶段（逐组业务确认）",
-    "wholeChain": "维修从头到尾还没全部检查通过",
-    "frozenBatches": 0,
-    "scopeApproval": "一期范围未批准",
-    "businessGate": "CONDITIONAL PASS",
-    "blocker": "C-04：阶段材料可供施工的确认责任、凭据及交接方式"
+    "internalReviewDate": "2026-11-30",
+    "internalPageReview": "已通过内部页面人工评审（2026-11-30）"
   }
 }

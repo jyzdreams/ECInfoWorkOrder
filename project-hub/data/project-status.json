@@ -1345,7 +1345,7 @@
   },
   "workRegister": {
     "schemaVersion": 1,
-    "revision": "WORK-20261130-CLEANUP-ALIGNMENT",
+    "revision": "WORK-20261130-TASK2-RULES-CONFIRMED",
     "updatedAt": "2026-11-30",
     "maintainer": "Codex（用户授权AI）",
     "authority": "用户确认内部记录与客户Excel分开，Hub统一展示；替代旧内部Excel的持续任务维护，不并行双写",
@@ -1378,14 +1378,14 @@
     },
     "project": {
       "stage": "业务流程确认阶段（逐组业务确认）",
-      "currentBatch": "项目入口理清（已完成客户表 v1.0 定口）；主线继续大任务二：普通维修 P（B01/B02 候选待验证）",
-      "batchState": "2026-11-30 用户确认 requirement-confirm/…v1.0.xlsx（＝内部 v3.4）为对外客户评审简易版，requirement-confirm/ 为固定对外入口。B02 原型候选（独立 QA 6 通过、0 失败、2 受阻）待用户验证；C-04 施工放行未决，客户签批及 UAT-03 状态不变。",
+      "currentBatch": "大任务一内部收口（04-12 已内审、一期范围建议已定口待发客户）→ 正式转入大任务二：普通报价维修 P",
+      "batchState": "2026-11-30 用户明确大任务二两条内部业务规则：① 分批到货由采购确认到货后通知主管，主管决定是否先派第一阶段施工（C-04 客户签批仍保留）；② 电脑端与手机端统一为师傅提交 CP/SR 即算完工，不需主管再点确认。报价中单修正候选待用户确认合并整改；UAT-03 仍未通过。",
       "wholeChain": "维修从头到尾还没全部检查通过",
       "frozenBatches": 0,
       "scopeApproval": "一期范围未批准",
       "historicalLocalChecks": 17,
       "localResult": "B01/B02 QA首批两轮结果一致：4通过、2失败、2受阻。错版中单和非接手人中单已复现；之前的派工备注、完工纸及主管确认保留对应版本的局部证据。",
-      "next": "先验证新版 Hub 候选与 B02 原型候选并决定采用范围；随后继续 C-04 两批到货与完工适用范围，并推进客户对 v1.0 的评审。"
+      "next": "将「报价按接受版中单」＋「采购确认到货通知主管分阶段派工」＋「手机端提交即完工」合为大任务二隔离原型候选，完成独立浏览器复测后交用户验收。"
     },
     "clientExport": {
       "path": "requirement-confirm/EC工單系統客戶需求確認與進度表v1.0.xlsx",
@@ -7882,12 +7882,12 @@
       "startedAt": "2026-10-29",
       "status": "待确认",
       "reviewLabel": "待人工评审",
-      "currentDomain": "04-12 编号、附件、通知与验收规则",
+      "currentDomain": "04-03～12 全部 10 个业务与公共页已完成内部页面人工评审（待 04 整体一致性复核与客户一期范围签批）",
       "owner": "Codex（用户授权AI）",
       "reviewer": "项目用户（人工评审待进行）",
       "sourcePath": "docs/knowledge/04-requirements/SYSTEM-REQUIREMENTS-V1.json",
       "scope": "仅04-12；04-03～11正文及AC状态、其他页面不改。",
-      "next": "人工评审04-12后仅建议04整体Gate／横向一致性审查。",
+      "next": "带客户表 v1.0 与一页纸一期范围建议向客户确认 C-01 及首批 9 题（含 CM/Tender/报表规则），并行推进大任务二普通维修整链。",
       "customerApproval": "未客户正式签批",
       "prototypeChange": "本轮无变化",
       "acceptance": "AC-COM-01～08待执行；12条公共原则引用原AC，不复制或批量提升状态，不代表04整体Gate通过。",
@@ -7963,6 +7963,13 @@
           "confirmedBy": "项目用户",
           "evidence": "本轮用户明确04-11人工评审PASS／PARTIAL。",
           "boundary": "仅页面评审，业务成熟度、OPEN及AC待执行保持，非客户签批。"
+        },
+        {
+          "date": "2026-11-30",
+          "domain": "04-12 编号、附件、通知与验收规则",
+          "decision": "内部页面人工评审通过（经独立审核子 Agent 复核修订）",
+          "by": "项目用户",
+          "boundary": "不代表 04 整体冻结、Gate 1 开发就绪或客户正式签批；具体细则仍按 C-03/08/09/12/15 后续收口。"
         }
       ]
     },
@@ -9613,6 +9620,6 @@
       ]
     },
     "sourcePath": "docs/review/project-work/WORK-REGISTER.json",
-    "sourceHash": "c6a52e3e33c0aeac7eb04efc0bb86f2c537399175f5a24316f9565e2a11c2dd2"
+    "sourceHash": "67f35bf8f710bbf831a8c913c094eba0709f92aff47cf0892861cad7d9cda902"
   }
 }

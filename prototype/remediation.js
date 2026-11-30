@@ -35,6 +35,24 @@
   const quoteVersion = q => `R${Number(q.revision || 0)}`;
   const isM = q => q.category === "M" || q.category === "M+P";
   const isP = q => q.category === "P" || q.category === "M+P";
+  const isOrdinaryCallP = q => {
+    if (!q || q.category !== "P" || q.isSupplementary || q.sourceSrNo || q.sourceTenderId || q.tenderNo || q.isInviteTender) return false;
+    const source = String(q.source || q.sourceType || "").trim();
+    if (/^(SR|手動|自主報價|自主新增|報價組自主新增|報價自主新增|投標|邀標|Tender)$/i.test(source)) return false;
+    return Boolean(q.sourceCallId || (q.sourceType === "CALL" && (q.sourceTicketId || q.ticketId)) ||
+      (["CS指派", "主管指派", "主管分派", "分派任務轉入", "CS請求", "CALL轉入", "工單轉入", "CALL", "工單", "電話", "WhatsApp", "Email", "客戶主動", "其他"].includes(source) && (q.sourceTicketId || q.ticketId)));
+  };
+  const revisionSnapshot = (q, revision) => {
+    if (!/^(0|[1-9]\d*)$/.test(String(revision ?? ""))) return null;
+    const target = Number(revision);
+    const current = Number(q.revision || 0) === target ? q : null;
+    const old = (Array.isArray(q.revisions) ? q.revisions : []).find(r => {
+      const raw = r.rev ?? r.revision ?? r.version ?? (typeof r.id === "string" && /^R\d+$/.test(r.id) ? r.id.slice(1) : null);
+      return raw !== null && raw !== undefined && /^(0|[1-9]\d*)$/.test(String(raw)) && Number(raw) === target;
+    });
+    const snapshot = current || old;
+    return snapshot && Array.isArray(snapshot.items) ? snapshot : null;
+  };
   const datePlusMonths = (date, months) => {
     const d = new Date(`${date}T12:00:00`);
     const originalDay = d.getDate();
@@ -169,7 +187,7 @@
       acceptedRevision: q.acceptedRevision,
       ticketId: q.ticketId || q.sourceTicketId || "",
       customerName: q.customerName || "",
-      contractTotal: Number(q.totalAmount || q.amount || 0),
+      contractTotal: Number(q.acceptedTotalAmount ?? (q.totalAmount || q.amount || 0)),
       // SOURCE-022 用户2026-10-14允许演示申请直接完成；旧status仍是材料状态，不据此放行施工。
       requestStatus: "已完成",
       requestStatusMode: "DEMO",
@@ -271,23 +289,36 @@
 
   function confirmWon(q, form) {
     if (state.role !== "QUO" && state.role !== "ADMIN") { toast("由報價組確認中單", "error"); return false; }
+    if (isOrdinaryCallP(q) && (state.role !== "QUO" || !q.owner || currentRole().name !== q.owner)) { toast("只有此報價負責人可確認 CALL 報價中單", "error"); return false; }
     if (q.status === "已中單" && q.customerAcceptedAt) { toast("此成交版本已確認，沒有重複生成", "error"); return false; }
     if (!["M", "P", "M+P"].includes(q.category)) { toast("請先在報價階段設定 M／P／M+P 類別", "error"); return false; }
+    if (q.status === "待報價") { toast("請先完成報價內容並保存後再標記中單", "error"); return false; }
+    if (q.status !== "報價中") { toast("只有報價中的報價可標記中單", "error"); return false; }
     const acceptedAt = form.elements.customerAcceptedAt.value;
     const acceptanceNote = form.elements.acceptanceNote.value.trim();
     if (!acceptedAt || !acceptanceNote) { toast("請記錄客戶接受日期及依據", "error"); return false; }
-    const confirmationFile = form.elements.customerConfirmationFile?.files?.[0] || null;
-    if (!confirmationFile && !q.customerConfirmationFile?.name) { toast("請上傳客戶確認文件", "error"); return false; }
+    const confirmationFiles = Array.from(form.elements.customerConfirmationFile?.files || []);
     if (isM(q) && (!Number.isInteger(Number(q.serviceEveryMonths)) || Number(q.serviceEveryMonths) < 1 || !q.contractStart || !q.contractEnd || q.contractEnd < q.contractStart)) {
       toast("M 報價須先設定服務週期及合約期間", "error"); return false;
     }
+    const gated = isOrdinaryCallP(q);
+    const revisionInput = form.elements.acceptedRevision;
+    const snapshot = gated ? revisionSnapshot(q, revisionInput?.value) : q;
+    if (gated && !snapshot) { toast("請選擇有效的客戶接受報價版本", "error"); return false; }
+    const selectedTotal = snapshot ? (snapshot.totalAmount ?? snapshot.amount) : undefined;
+    if (gated && (selectedTotal === null || !["number", "string"].includes(typeof selectedTotal) || String(selectedTotal).trim() === "" || !Number.isFinite(Number(selectedTotal)))) { toast("所選報價版本總額無效，暫不能確認", "error"); return false; }
+    const acceptedItems = clone(snapshot.items || []);
     const selectors = [...form.querySelectorAll("[data-final-item-type]")];
-    if (selectors.some(select => !select.value)) { toast("請逐項區分報價物料與服務", "error"); return false; }
-    selectors.forEach(select => { q.items[Number(select.dataset.finalItemType)].itemType = select.value; });
+    if (selectors.some(select => !select.value) || (gated && selectors.length !== acceptedItems.length)) { toast("請逐項區分報價物料與服務", "error"); return false; }
+    selectors.forEach(select => { const item = acceptedItems[Number(select.dataset.finalItemType)]; if (item) item.itemType = select.value; });
+    if (!gated) selectors.forEach(select => { const item = q.items[Number(select.dataset.finalItemType)]; if (item) item.itemType = select.value; });
     q.customerAcceptedAt = acceptedAt;
     q.acceptanceNote = acceptanceNote;
-    q.acceptedRevision = Number(q.revision || 0);
-    q.acceptedItems = clone(q.items || []);
+    q.acceptedRevision = gated ? Number(revisionInput.value) : Number(q.revision || 0);
+    q.acceptedItems = acceptedItems;
+    if (gated) {
+      q.acceptedTotalAmount = Number(selectedTotal);
+    }
     if (isM(q)) {
       q.acceptedServiceEveryMonths = Number(q.serviceEveryMonths);
       q.acceptedContractStart = q.contractStart;
@@ -296,13 +327,16 @@
     q.acceptedByQuotationTeam = currentRole().name;
     q.wonAt = new Date().toLocaleString("zh-HK");
     q.customerOrder = form.elements.customerOrder.value.trim();
-    if (confirmationFile) {
-      q.customerConfirmationFile = {
-        name: confirmationFile.name,
-        size: confirmationFile.size,
-        type: confirmationFile.type || "",
-        uploadedAt: new Date().toLocaleString("zh-HK")
-      };
+    if (confirmationFiles.length) {
+      const uploadedAt = new Date().toLocaleString("zh-HK");
+      q.customerConfirmationFiles = confirmationFiles.map(file => ({
+        name: file.name,
+        size: file.size,
+        type: file.type || "",
+        uploadedAt
+      }));
+      // 兼容既有單檔欄位
+      q.customerConfirmationFile = q.customerConfirmationFiles[0];
     }
     if (q.sourceTenderId || q.tenderNo) q.bidStatus = "已中標";
     q.status = "已中單";
@@ -311,13 +345,13 @@
     // 整期保養計劃不再於中單時自動生成；改由主管多期排程確認時記錄
     if (!q.history) q.history = [];
     q.history.push({ action: "客戶接受並中單", time: q.wonAt, actor: currentRole().name,
-      changes: `${quoteVersion(q)} · ${q.category} · ${acceptanceNote}` });
+      changes: `R${q.acceptedRevision} · ${q.category} · ${acceptanceNote}` });
     notifyFinForWonQuotation(q);
     notifyQuotationCategory(q, "已確認中單");
     saveDataToLocalStorage();
     const mr = q.mrId ? findMr(q.mrId) : null;
     const syncText = mr ? `，正在同步${WAREHOUSE_APP}` : "";
-    toast(`已確認 ${quoteVersion(q)} 中單${q.mrId ? `，MR ${q.mrId}` : ""}${syncText}`, "success");
+    toast(`已確認 R${q.acceptedRevision} 中單${q.mrId ? `，MR ${q.mrId}` : ""}${syncText}`, "success");
     render();
     return true;
   }
@@ -325,24 +359,31 @@
   markQuotationWon = function (id) {
     const q = findQuote(id);
     if (!q) return;
+    if (isOrdinaryCallP(q) && (state.role !== "QUO" || !q.owner || currentRole().name !== q.owner)) { toast("只有此報價負責人可確認 CALL 報價中單", "error"); return; }
     const tender = q.sourceTenderId ? tenders.find(t => t.id === q.sourceTenderId) : null;
+    const gated = isOrdinaryCallP(q);
+    const versionOptions = (() => {
+      const versions = [...(Array.isArray(q.revisions) ? q.revisions : []).map(r => r.rev ?? r.revision ?? r.version ?? (typeof r.id === "string" && /^R\d+$/.test(r.id) ? r.id.slice(1) : null)), q.revision ?? 0]
+        .filter(v => v !== null && v !== undefined && /^(0|[1-9]\d*)$/.test(String(v)));
+      return [...new Set(versions.map(Number))].sort((a, b) => a - b);
+    })();
+    const renderItems = items => (items || []).map((item, i) => `<div class="rem-item"><div class="rem-item-copy"><strong>${safe(item.name || `明細 ${i+1}`)}</strong><span>數量：${safe(item.qty || 1)}${item.unit ? ` · ${safe(item.unit)}` : ""}</span></div><label class="rem-item-select"><span>類型</span><select data-final-item-type="${i}"><option value="">請選擇類型</option><option value="物料" ${item.itemType === "物料" ? "selected" : ""}>物料</option><option value="服務" ${item.itemType === "服務" ? "selected" : ""}>服務／工時</option></select></label></div>`).join("") || '<p class="muted rem-empty-items">此報價無明細，不生成 MR。</p>';
     const modal = document.createElement("div");
     modal.className = "um-modal-overlay";
     modal.innerHTML = `<div class="um-modal rem-won-modal"><div class="um-modal-head"><div><h2>客戶接受最終報價</h2><p class="rem-modal-sub">${safe(id)} · 請記錄客戶確認資料</p></div><button class="um-modal-close" data-rem-close aria-label="關閉">×</button></div>
       <form data-rem-won-form="${safe(id)}" class="rem-won-form">
         <div class="rem-won-scroll">
-        <div class="rem-note"><span>成交版本</span><strong>${quoteVersion(q)}</strong><span>類別</span><strong>${safe(q.category || "未設定")}</strong>${tender ? `<span>標書</span><strong>${safe(tender.id)}</strong>` : ""}</div>
+        <div class="rem-note"><span>成交版本</span><strong data-accepted-version-label>${gated ? "請選擇客戶接受版本" : safe(generateOurRef(Number(q.revision || 0)))}</strong><span>類別</span><strong>${safe(q.category || "未設定")}</strong>${tender ? `<span>標書</span><strong>${safe(tender.id)}</strong>` : ""}</div>
+        ${gated ? `<label class="rem-won-field rem-won-field-full"><span>客戶接受報價版本 <span style="color:var(--danger);">*</span></span><select name="acceptedRevision" required><option value="">請選擇客戶接受版本</option>${versionOptions.map(v => `<option value="${v}">R${v}</option>`).join("")}</select></label>` : ""}
         <div class="rem-won-field-grid">
-          <label class="rem-won-field"><span>客戶接受日期</span><input type="date" name="customerAcceptedAt" value="${today()}" required></label>
+          <label class="rem-won-field"><span>客戶接受日期 <span style="color:var(--danger);">*</span></span><input type="date" name="customerAcceptedAt" value="${today()}" required></label>
           <label class="rem-won-field"><span>客戶訂單號（如有）</span><input name="customerOrder" value="${safe(q.customerOrder || "")}" placeholder="可選填"></label>
         </div>
-        <div class="rem-won-field rem-won-field-full"><label class="rem-file-label" for="remWonConfirmationFile">客戶確認文件 <span style="color:var(--danger);">*</span></label><div class="rem-file-control"><input id="remWonConfirmationFile" type="file" name="customerConfirmationFile" accept="image/*,.pdf"><button type="button" class="secondary-btn" data-rem-clear-file disabled>清除文件</button></div><small class="muted" data-rem-file-status>${q.customerConfirmationFile?.name ? `已上傳：${safe(q.customerConfirmationFile.name)}（可重新選擇替換）` : "上傳客戶確認郵件、PO 或簽回文件；原型只記錄檔名"}</small></div>
-        <label class="rem-won-field rem-won-field-full"><span>客戶接受依據／回覆紀錄</span><textarea name="acceptanceNote" required placeholder="記錄郵件、訂單或確認方式；原型不代替真實憑證"></textarea></label>
+        <div class="rem-won-field rem-won-field-full"><label class="rem-file-label" for="remWonConfirmationFile">客戶確認文件（可選填，支援多檔）</label><div class="rem-file-control"><input id="remWonConfirmationFile" type="file" name="customerConfirmationFile" accept="image/*,.pdf" multiple><button type="button" class="secondary-btn" data-rem-clear-file disabled>清除文件</button></div><small class="muted" data-rem-file-status>${(q.customerConfirmationFiles?.length || q.customerConfirmationFile?.name) ? `已上傳 ${q.customerConfirmationFiles?.length || 1} 個文件：${safe((q.customerConfirmationFiles?.length ? q.customerConfirmationFiles : [q.customerConfirmationFile]).map(f => f.name).join("、"))}（可重新選擇替換）` : "上傳客戶確認郵件、PO 或簽回文件；原型只記錄檔名"}</small></div>
+        <label class="rem-won-field rem-won-field-full"><span>客戶接受依據／回覆紀錄 <span style="color:var(--danger);">*</span></span><textarea name="acceptanceNote" required placeholder="記錄郵件、訂單或確認方式；原型不代替真實憑證"></textarea></label>
         <section class="rem-final-section">
-          <div class="rem-final-head"><div><h3>最終成交版明細</h3><p>請逐項標記材料或服務；只有材料行會生成 MR。</p></div><span class="rem-final-badge">${(q.items || []).length} 項</span></div>
-          <div class="rem-final-list">
-            ${(q.items || []).map((item, i) => `<div class="rem-item"><div class="rem-item-copy"><strong>${safe(item.name || `明細 ${i+1}`)}</strong><span>數量：${safe(item.qty || 1)}${item.unit ? ` · ${safe(item.unit)}` : ""}</span></div><label class="rem-item-select"><span>類型</span><select data-final-item-type="${i}"><option value="">請選擇類型</option><option value="物料" ${item.itemType === "物料" ? "selected" : ""}>物料</option><option value="服務" ${item.itemType === "服務" ? "selected" : ""}>服務／工時</option></select></label></div>`).join("") || '<p class="muted rem-empty-items">此報價無明細，不生成 MR。</p>'}
-          </div>
+          <div class="rem-final-head"><div><h3>最終成交版明細</h3><p>請逐項標記材料或服務；只有材料行會生成 MR。</p></div><span class="rem-final-badge" data-final-item-count>${gated ? "0" : (q.items || []).length} 項</span></div>
+          <div class="rem-final-list" data-final-item-list>${gated ? "" : renderItems(q.items || [])}</div>
         </section>
         </div>
         <div class="rem-won-footer">
@@ -353,22 +394,42 @@
     document.body.appendChild(modal);
     modal.querySelectorAll("[data-rem-close]").forEach(button => button.addEventListener("click", () => modal.remove()));
     const wonForm = modal.querySelector("form");
+    if (gated) wonForm.elements.acceptedRevision.addEventListener("change", () => {
+      const revision = wonForm.elements.acceptedRevision.value;
+      const snapshot = revisionSnapshot(q, revision);
+      wonForm.querySelector("[data-final-item-list]").innerHTML = snapshot ? renderItems(snapshot.items) : "";
+      wonForm.querySelector("[data-final-item-count]").textContent = `${snapshot?.items?.length || 0} 項`;
+      wonForm.querySelector("[data-accepted-version-label]").textContent = snapshot ? `R${revision}` : "請選擇客戶接受版本";
+    });
     const confirmationFileInput = wonForm.elements.customerConfirmationFile;
     const clearFileButton = wonForm.querySelector("[data-rem-clear-file]");
     const fileStatus = wonForm.querySelector("[data-rem-file-status]");
-    const savedFileName = q.customerConfirmationFile?.name || "";
+    const savedFiles = Array.isArray(q.customerConfirmationFiles) && q.customerConfirmationFiles.length
+      ? q.customerConfirmationFiles
+      : (q.customerConfirmationFile?.name ? [q.customerConfirmationFile] : []);
     const fileHelpText = "上傳客戶確認郵件、PO 或簽回文件；原型只記錄檔名";
+    // 同一彈窗內多次選擇時累積檔案，避免後一次選擇覆蓋前一次
+    let pendingFiles = [];
     const updateConfirmationFileStatus = () => {
-      const selectedFile = confirmationFileInput.files?.[0];
-      fileStatus.textContent = selectedFile
-        ? `已選擇：${selectedFile.name}`
-        : savedFileName
-          ? `已上傳：${savedFileName}（可重新選擇替換）`
+      fileStatus.textContent = pendingFiles.length
+        ? `已選擇 ${pendingFiles.length} 個文件：${pendingFiles.map(file => file.name).join("、")}`
+        : savedFiles.length
+          ? `已上傳 ${savedFiles.length} 個文件：${savedFiles.map(file => file.name).join("、")}（可重新選擇替換）`
           : fileHelpText;
-      clearFileButton.disabled = !selectedFile;
+      clearFileButton.disabled = pendingFiles.length === 0;
     };
-    confirmationFileInput.addEventListener("change", updateConfirmationFileStatus);
+    confirmationFileInput.addEventListener("change", () => {
+      Array.from(confirmationFileInput.files || []).forEach(file => {
+        const exists = pendingFiles.some(item => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified);
+        if (!exists) pendingFiles.push(file);
+      });
+      const transfer = new DataTransfer();
+      pendingFiles.forEach(file => transfer.items.add(file));
+      confirmationFileInput.files = transfer.files;
+      updateConfirmationFileStatus();
+    });
     clearFileButton.addEventListener("click", () => {
+      pendingFiles = [];
       confirmationFileInput.value = "";
       updateConfirmationFileStatus();
     });
@@ -487,7 +548,7 @@
         <div class="wo-detail-item"><span class="wo-detail-label">材料申請單</span><span class="wo-detail-value">${safe(mr.id)}</span></div>
         <div class="wo-detail-item"><span class="wo-detail-label">MR 申請狀態</span><span class="wo-detail-value">${safe(mr.requestStatus || "未記錄審批結果")}${mr.requestStatusMode === "DEMO" ? "（演示）" : ""}</span></div>
         <div class="wo-detail-item"><span class="wo-detail-label">材料狀態</span><span class="wo-detail-value">${safe(mr.status || "未記錄")}</span></div>
-      </div><p class="muted">MR 申請完成與材料備齊分開記錄；材料備齊後再安排施工。</p>
+      </div>
     </div></div>` : "";
     const customerPanel = `<div class="wo-detail-section"><div class="wo-detail-card"><h4>客戶信息</h4><div class="wo-detail-grid">
       <div class="wo-detail-item"><span class="wo-detail-label">客戶名稱</span><span class="wo-detail-value">${safe(q.customerName || "未設定")}</span></div>
@@ -627,6 +688,46 @@
   </style>`);
 
   document.addEventListener("click", async event => {
+    const spNotifyBtn = event.target.closest("[data-sp-notify-arrival]");
+    if (spNotifyBtn) {
+      if (!["PUR", "ADMIN"].includes(state.role)) { toast("請由採購角色確認本批到貨並通知主管", "error"); return; }
+      const spId = spNotifyBtn.dataset.spNotifyArrival;
+      const sp = stockPreparations.find(item => item.id === spId);
+      if (!sp) return;
+      const noteInput = document.querySelector(`[data-sp-arrival-note="${CSS.escape(spId)}"]`);
+      const arrivalNote = (noteInput?.value || "").trim();
+      const now = new Date().toLocaleString("zh-HK");
+      sp.batchArrivalNotified = true;
+      sp.batchArrivalAt = now;
+      sp.batchArrivalBy = currentRole().name;
+      sp.batchArrivalNote = arrivalNote;
+      if (["待備貨", "待下單", "已下單", "已發貨"].includes(sp.status)) sp.status = "已到貨";
+      const mr = materialRequests.find(m => (sp.mrId && m.id === sp.mrId) || (sp.quotationId && m.quotationId === sp.quotationId));
+      if (mr) {
+        mr.status = "分批已到貨（已通知主管）";
+        mr.readyAt = now;
+        mr.readyBy = currentRole().name;
+        mr.arrivalNote = arrivalNote;
+      }
+      const q = sp.quotationId ? findQuote(sp.quotationId) : null;
+      const t = q && tickets.find(item => item.id === (q.generatedTicketId || q.ticketId || q.sourceTicketId));
+      if (t) {
+        t.materialReadyAt = now;
+        t.batchArrivalNotified = true;
+        if (mr) t.sourceMRId = mr.id;
+        t.records = t.records || [];
+        t.records.unshift({
+          time: now,
+          actor: currentRole().name,
+          text: `採購確認本批材料已到貨並通知主管，主管可自行決定是否先派第一階段施工。${arrivalNote ? "備註：" + arrivalNote : ""}`
+        });
+      }
+      saveDataToLocalStorage();
+      toast("已確認本批到貨並通知主管，主管現可於分派中心決定第一階段派工", "success");
+      render();
+      if (typeof refreshSpDrawer === "function") refreshSpDrawer(spId);
+      return;
+    }
     const target = event.target.closest("[data-rem-call],[data-rem-confirm],[data-rem-return],[data-rem-formal-save],[data-rem-mr],[data-rem-mr-save],[data-rem-mr-ready],[data-rem-warehouse-sync],[data-rem-plan-page],[data-rem-create-visit]");
     if (!target) return;
     if (target.dataset.remCall) { showWorkOrderDrawer(target.dataset.remCall); return; }
