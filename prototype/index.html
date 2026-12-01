@@ -6230,6 +6230,7 @@
   <link rel="stylesheet" href="ec-brand.css">
   <link rel="stylesheet" href="workbench.css">
   <link rel="stylesheet" href="ui-standard.css">
+  <script src="notice-store.js"></script>
 </head>
 <body>
   <!-- 登入頁面：未登入時顯示，登入後隱藏 -->
@@ -8676,7 +8677,7 @@
       success: { label: "完成", color: "var(--success)" }
     };
 
-    let notifications = [
+    const notificationSeeds = [
       {
         id: "NOTI-001",
         module: "ticket",
@@ -9504,35 +9505,16 @@
     // 1. receiverRole === "ALL" → 所有人可見
     // 2. receiverRole 匹配當前角色 → 該角色羣體可見
     // 3. 如果同時指定了 receiverId，則必須 receiverId 也匹配當前用戶
+    const noticeIdentity = () => getCurrentUserId() || state.role;
     function getUserNotifications() {
       const userId = getCurrentUserId();
-      const notifRole = getCurrentNotificationRole();
-      
-      return notifications.filter(n => {
-        // 全局通知：所有人可見
-        if (n.receiverRole === "ALL") {
-          return true;
-        }
-        
-        // 檢查角色是否匹配
-        const roleMatches = n.receiverRole === notifRole;
-        if (!roleMatches) {
-          return false;
-        }
-        
-        // 如果指定了具體的 receiverId（且不是 "ALL"），則必須匹配當前用戶
-        if (n.receiverId && n.receiverId !== "ALL") {
-          return n.receiverId === userId;
-        }
-        
-        // 否則只要角色匹配即可（發送給該角色的所有人）
-        return true;
-      });
-    }
-
-    // 獲取未讀通知數量（只統計 Action 級別）
-    function getUnreadActionCount() {
-      return getUserNotifications().filter(n => !n.isRead && n.level === "action").length;
+      const role = getCurrentNotificationRole();
+      const read = new Set(ecNoticeStore.readIds(noticeIdentity()));
+      return [...ecNoticeStore.all(),...notificationSeeds].filter(notice => {
+        const recipientRole = ROLE_MAP[notice.receiverRole] || notice.receiverRole;
+        return (recipientRole === "ALL" || recipientRole === role) &&
+          (!notice.receiverId || notice.receiverId === "ALL" || notice.receiverId === userId);
+      }).map(notice => ({...notice,isRead:notice.isRead || read.has(notice.id)}));
     }
 
     // 獲取所有未讀通知數量（包括所有級別）
@@ -9540,9 +9522,9 @@
       return getUserNotifications().filter(n => !n.isRead).length;
     }
 
-    // 渲染通知鈴鐺（只顯示 Action 級別的未讀數）
+    // 渲染通知鈴鐺（顯示目前身份的未讀數）
     function renderNotificationBell() {
-      const count = getUnreadActionCount();
+      const count = getUnreadCount();
       const badge = $("#notiBadge");
       if (badge) {
         badge.textContent = count > 0 ? count : "";
@@ -9569,10 +9551,10 @@
       if (panel) panel.classList.remove("open");
     }
 
-    // 渲染通知列表（面板頭部顯示 Action 級別的未讀數）
+    // 渲染通知列表（面板頭部顯示未讀數）
     function renderNotifications() {
       const userNotis = getUserNotifications().slice(0, 50);
-      const actionUnreadCount = getUnreadActionCount();
+      const unreadCount = getUnreadCount();
 
       if (userNotis.length === 0) {
         return `
@@ -9590,8 +9572,8 @@
 
       return `
         <div class="noti-panel-head">
-          <h3>${appIcon("bell", 17)} 通知 ${actionUnreadCount > 0 ? `<span class="noti-unread-tag">${actionUnreadCount} 待處理</span>` : ""}</h3>
-          ${actionUnreadCount > 0 ? `<button class="noti-mark-all" data-mark-all-read>全部已讀</button>` : ""}
+          <h3>${appIcon("bell", 17)} 通知 ${unreadCount > 0 ? `<span class="noti-unread-tag">${unreadCount} 待處理</span>` : ""}</h3>
+          ${unreadCount > 0 ? `<button class="noti-mark-all" data-mark-all-read>全部已讀</button>` : ""}
         </div>
         <div class="noti-panel-body">
           ${userNotis.map(n => {
@@ -9600,7 +9582,7 @@
               ? quotations.find(q => q.id === n.targetId && q.acceptedTotalAmount != null) : null;
             const subContent = quote ? wonQuotationFinanceSubContent(quote) : n.subContent;
             return `
-              <div class="noti-card ${!n.isRead ? "unread" : ""}" data-open-notification="${n.id}">
+              <div class="noti-card ${!n.isRead ? "unread" : ""}" role="button" tabindex="0" data-open-notification="${escapeHtml(n.id)}">
                 <div class="noti-icon level-${n.level}">${appIcon(moduleInfo.icon, 18)}</div>
                 <div class="noti-body">
                   <p class="noti-title">
@@ -9615,114 +9597,171 @@
             `;
           }).join("")}
         </div>
-        <div class="noti-panel-foot">
-          <button>查看最近50條通知</button>
-        </div>
+        <div class="noti-panel-foot">最近 50 條通知</div>
       `;
     }
 
-    // 打開通知（點擊通知後跳轉）
+    function refreshNotifications() {
+      renderNotificationBell();
+      if (notificationState.panelOpen) $("#notiPanel").innerHTML = renderNotifications();
+    }
+
     function openNotification(notificationId) {
-      const notification = notifications.find(n => n.id === notificationId);
-      if (!notification) return;
-
-      // 標記爲已讀
+      const notice = getUserNotifications().find(item => item.id === notificationId);
+      if (!notice) return;
       markAsRead(notificationId);
-
-      let callTicketToOpen = null;
-      // 跳轉到對應頁面
-      if (notification.targetPage) {
-        // 客戶管理和用戶管理現在在基礎設置下
-        if (notification.targetPage === "customers") {
-          state.page = "settings";
-          state.settingsTab = "customer";
-          state.isSettingsExpanded = true;
-        } else if (notification.targetPage === "users") {
-          state.page = "settings";
-          state.settingsTab = "user";
-          state.isSettingsExpanded = true;
-        } else {
-          state.page = notification.targetPage;
-        }
-        state.view = "pc";
-
-        // 根據模塊設置選中ID
-        if (notification.module === "ticket" && notification.targetId) {
-          callTicketToOpen = notification.targetId;
-        } else if (notification.module === "quotation" && notification.targetId) {
-          quotationState.selectedQuotationId = notification.targetId;
-          quotationState.editMode = false;
-          quotationState.revisionMode = false;
-        } else if (notification.module === "customer" && notification.targetId) {
-          customerState.selectedCustomerId = notification.targetId;
-        } else if (notification.module === "user" && notification.targetId) {
-          userState.selectedUserId = notification.targetId;
-        }
-
-        if (!callTicketToOpen) render();
-      }
-      if (callTicketToOpen) openCallDetail(callTicketToOpen);
-
-      // 關閉通知面板
       closeNotificationPanel();
-    }
 
-    // 標記單條通知爲已讀
-    function markAsRead(notificationId) {
-      const notification = notifications.find(n => n.id === notificationId);
-      if (notification) {
-        notification.isRead = true;
-        renderNotificationBell();
-        // 如果面板打開，重新渲染
-        if (notificationState.panelOpen) {
-          const panel = $("#notiPanel");
-          if (panel) panel.innerHTML = renderNotifications();
-        }
-      }
-    }
-
-    // 標記所有通知爲已讀
-    function markAllAsRead() {
-      getUserNotifications().forEach(n => { n.isRead = true; });
-      renderNotificationBell();
-      // 如果面板打開，重新渲染
-      if (notificationState.panelOpen) {
-        const panel = $("#notiPanel");
-        if (panel) panel.innerHTML = renderNotifications();
-      }
-      toast("已將所有通知標記爲已讀");
-    }
-
-    // 刪除通知
-    function deleteNotification(notificationId) {
-      notifications = notifications.filter(n => n.id !== notificationId);
-      renderNotificationBell();
-      if (notificationState.panelOpen) {
-        const panel = $("#notiPanel");
-        if (panel) panel.innerHTML = renderNotifications();
-      }
-    }
-
-    // 創建通知 - 統一入口
-    // 所有模塊的業務事件都通過此函數發送通知
-    function createNotification({ module, level, title, content, subContent, targetPage, targetId, receiverId, receiverRole }) {
-      const newNoti = {
-        id: `NOTI-${Date.now()}`,
-        module: module || "system",
-        level: level || "info",
-        title: title || "",
-        content: content || "",
-        subContent: subContent || "",
-        targetPage: targetPage || "",
-        targetId: targetId || "",
-        receiverId: receiverId || "ALL",
-        receiverRole: receiverRole || "ALL",
-        isRead: false,
-        createdAt: new Date().toLocaleString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).replace(/\//g, "-")
+      const latest = (key, fallback) => {
+        try {
+          const data = JSON.parse(localStorage.getItem(key));
+          return Array.isArray(data) ? data : fallback;
+        } catch { return fallback; }
       };
-      notifications.unshift(newNoti);
-      renderNotificationBell();
-      return newNoti;
+      tickets = latest("ecinfo_tickets",tickets);
+      quotations = latest("ecinfo_quotations",quotations);
+      customers = latest("ecinfo_customers",customers);
+      users = latest("ecinfo_users",users);
+      tenders = latest("ecinfo_tenders",tenders);
+      stockPreparations = latest("ecinfo_stock_preparations",stockPreparations);
+      purchaseOrders = latest("ecinfo_purchase_orders",purchaseOrders);
+      invoices = latest("ecinfo_invoices",invoices);
+      payments = latest("ecinfo_payments",payments);
+      let target = notice.targetPage;
+      let id = notice.targetId;
+      const kind = notice.targetKind;
+      if (target === "detail") target = "workorder";
+      if (target === "tender" && state.role === "QUO") {
+        const quote = tenderLinkedQuotation(tenders.find(tender => tender.id === id) || {});
+        if (quote) { target = "quotations"; id = quote.id; }
+      }
+      if (!target) return;
+      const page = ["customers","users","dictionary","roles"].includes(target) ? "settings" : target;
+      const ticket = ["workorder","dispatch","srFolder"].includes(target) || kind === "mobile-ticket"
+        ? tickets.find(item => item.id === id) : null;
+      const ownMasterTicket = state.role === "MASTER" && target === "workorder" &&
+        (ticket?.master === currentRole().name || Object.values(ticket?.workBranches || {}).some(branch => branch.master === currentRole().name));
+      const quote = target === "quotations" ? quotations.find(item => item.id === id) : null;
+      const canSettings = target !== "users" && target !== "roles" || ["ADMIN","BOSS"].includes(state.role);
+      if ((!hasPagePermission(state.role,page) && !ownMasterTicket) || !canSettings ||
+          (ticket && target !== "finance" && !canReadCallRecord(ticket)) ||
+          (quote && !canReadQuotationRecord(quote))) {
+        toast("目前身份無權查看這項通知的單據", "error");
+        return;
+      }
+
+      hideWorkOrderDrawer();
+      closeFinDetailDrawer();
+      document.getElementById("spDrawerOverlay")?.remove();
+      document.getElementById("dispatchTaskDrawerOverlay")?.remove();
+      quotationState.selectedQuotationId = null;
+      quotationState.editMode = quotationState.revisionMode = false;
+      state.selectedTenderId = null;
+      state.view = "pc";
+      state.page = ownMasterTicket ? "dashboard" : page;
+      if (page === "settings") {
+        state.settingsTab = ({customers:"customer",users:"user"})[target] || target;
+        state.isSettingsExpanded = true;
+      }
+      if (target === "tender" && tenders.some(item => item.id === id)) state.selectedTenderId = id;
+      if (target === "srFolder" && ticket) state.srFolderReportTicketId = id;
+      if (target === "procurement") state.procurementTab = purchaseOrders.some(item => item.id === id) ? "purchase" : "stock";
+      const issued = target === "finance" && invoices.find(item => item.id === id || item.invoiceNo === id || item.quotationId === id);
+      const receipt = target === "finance" && payments.find(item => item.id === id || item.receiptNo === id);
+      const contract = target === "finance" && (JSON.parse(localStorage.getItem("ecinfo_maintenance_contracts") || "null") || DEFAULT_MAINTENANCE_CONTRACTS)
+        .find(item => item.id === id);
+      if (target === "finance") {
+        state.finTab = receipt ? "payments" : contract ? "contracts" : "invoices";
+        state.finInvoiceTab = issued ? "issued" : "pending";
+      }
+      render();
+      if (!id) return;
+      if (target === "tender" && state.selectedTenderId === id || target === "srFolder" && ticket) return;
+      if (target === "workorder" && ticket) { showWorkOrderDrawer(id); return; }
+      if (target === "dispatch" && ticket) { showDispatchTaskDrawer(ticket); return; }
+      if (target === "quotations" && quote) { openQuotationDrawer(id); return; }
+      if (target === "customers" && customers.some(item => item.id === id)) { openCustomerDetailModal(id); return; }
+      if (target === "users" && users.some(item => item.id === id)) { openUserDetailDrawer(id); return; }
+      if (target === "procurement") {
+        if (stockPreparations.some(item => item.id === id)) { showSpDrawer(id); return; }
+        if (purchaseOrders.some(item => item.id === id)) { openSpPurchaseOrderDetail(id); return; }
+        const request = window.ecRemediation?.findMr(id);
+        if (request) { openProcurementNoticeDetail(request); return; }
+        const wonQuote = quotations.find(item => item.id === id && item.status === "已中單");
+        if (wonQuote) { openProcurementNoticeDetail(wonQuote); return; }
+      }
+      if (target === "finance") {
+        if (kind === "mobile-ticket" && ticket) { openCompletionNoticeDetail(ticket); return; }
+        if (issued) { openInvoiceDetailModal(issued.id); return; }
+        if (receipt) { openPaymentDetailModal(receipt.id); return; }
+        if (contract) { openContractDetailModal(contract.id); return; }
+        openFinPendingDetail(id);
+        return;
+      }
+      toast("找不到通知所指的單據", "warning");
+    }
+
+    function openProcurementNoticeDetail(item) {
+      const lines = item.lines || item.acceptedItems || item.items || [];
+      openFinDetailDrawer({
+        label:item.quotationId ? "物料申請詳情" : "成交報價採購資料",title:item.id,subtitle:escapeHtml(item.customerName || ""),
+        tabs:[{key:"basic",html:`<div class="wo-detail-card"><div class="wo-detail-grid">
+          ${callDetailValue("關聯報價",escapeHtml(item.quotationId || item.id))}
+          ${callDetailValue("狀態",escapeHtml(item.status || ""))}
+          </div><div class="pc-table-wrapper"><table class="pc-table"><thead><tr><th>項目</th><th>數量</th></tr></thead>
+          <tbody>${lines.map(line => `<tr><td>${escapeHtml(line.name || "")}</td><td>${escapeHtml(String(line.qty ?? ""))}</td></tr>`).join("") || '<tr><td colspan="2">無需採購物料</td></tr>'}</tbody></table></div></div>`}]
+      });
+    }
+
+    function openCompletionNoticeDetail(ticket) {
+      openFinDetailDrawer({label:"完工單據詳情",title:ticket.id,subtitle:escapeHtml(ticket.customer || ""),
+        tabs:[{key:"basic",html:`<div class="wo-detail-card"><div class="wo-detail-grid">
+          ${callDetailValue("狀態",escapeHtml(ticket.status || ""))}
+          ${callDetailValue("完工時間",escapeHtml(ticket.completedAt || ticket.updatedAt || ""))}
+          ${callDetailValue("服務報告",escapeHtml(formatReportNumber("SR",ticket.serviceReportNo)))}
+          ${callDetailValue("完工單",escapeHtml(formatReportNumber("CP",ticket.cpNo)))}
+          ${callDetailValue("現場收款",escapeHtml(ticket.fieldPayment ? fieldPaymentLabel(ticket.fieldPayment) : "—"))}
+          </div>${renderComboProgress(ticket)}</div>`}]
+      });
+    }
+
+    function markAsRead(id) {
+      ecNoticeStore.mark(noticeIdentity(),[id]);
+      refreshNotifications();
+    }
+
+    function markAllAsRead() {
+      ecNoticeStore.mark(noticeIdentity(),getUserNotifications().map(notice => notice.id));
+      refreshNotifications();
+      toast("已將所有通知標記為已讀");
+    }
+
+    function deleteNotification(id) {
+      ecNoticeStore.remove(id);
+      if (notificationSeeds.some(notice => notice.id === id)) markAsRead(id);
+      else refreshNotifications();
+    }
+
+    function createNotification(fields) {
+      const owned = { ...fields };
+      if (!owned.receiverId) owned.receiverId = "ALL";
+      if (!owned.receiverRole) owned.receiverRole = "ALL";
+      const notice = ecNoticeStore.add(owned);
+      refreshNotifications();
+      return notice;
+    }
+
+    function notifyAreaSupervisor(ticket,title,eventKey,targetPage = "workorder") {
+      const supervisors = getUsersByRole("TL");
+      const supervisor = supervisors.find(person => person.name === ticket.tl) || supervisors.find(person => ticket.area && person.area === ticket.area);
+      createNotification({module:"ticket",level:"action",title,content:ticket.id,subContent:ticket.customer || "",
+        targetPage,targetId:ticket.id,receiverRole:"TEAM_LEADER",receiverId:supervisor?.id,eventKey});
+    }
+
+    function notifyTenderWon(tender) {
+      const quote = tenderLinkedQuotation(tender);
+      createNotification({module:"tender",level:"action",title:"標書已中標，待報價組跟進",content:tender.id,subContent:tender.projectName || "",
+        targetPage:quote ? "quotations" : "tender",targetId:quote?.id || tender.id,receiverRole:"QUO",eventKey:"tender-won:"+tender.id});
     }
 
     // 業務事件通知規則映射表
@@ -10517,7 +10556,6 @@
                 <button class="nav-subitem ${state.page === 'settings' && state.settingsTab === 'customer' ? 'active' : ''}" data-settings-tab="customer"><span class="nav-subitem-icon">${appIcon("building", 15)}</span>客戶管理</button>
                 <button class="nav-subitem ${state.page === 'settings' && state.settingsTab === 'user' ? 'active' : ''}" data-settings-tab="user"><span class="nav-subitem-icon">${appIcon("user", 15)}</span>用戶管理</button>
                 <button class="nav-subitem ${state.page === 'settings' && state.settingsTab === 'roles' ? 'active' : ''}" data-settings-tab="roles"><span class="nav-subitem-icon">${appIcon("shield", 15)}</span>角色權限</button>
-                <button class="nav-subitem ${state.page === 'settings' && state.settingsTab === 'server' ? 'active' : ''}" data-settings-tab="server"><span class="nav-subitem-icon">${appIcon("server", 15)}</span>服務器空間</button>
                 <button class="nav-subitem ${state.page === 'settings' && state.settingsTab === 'excelImport' ? 'active' : ''}" data-settings-tab="excelImport"><span class="nav-subitem-icon">${appIcon("chart", 15)}</span>Excel 導入</button>
                 <button class="nav-subitem ${state.page === 'settings' && state.settingsTab === 'components' ? 'active' : ''}" data-settings-tab="components"><span class="nav-subitem-icon">${appIcon("blocks", 15)}</span>組件庫</button>
               </div>
@@ -10564,7 +10602,7 @@
         if (settingsBtn) {
           const rect = settingsBtn.getBoundingClientRect();
           // 計算 popover 最大高度，確保不超出視口
-          const popoverHeight = 7 * 44 + 16; // 7個項目各44px + padding
+          const popoverHeight = 6 * 44 + 16; // 6個項目各44px + padding
           const belowSpace = window.innerHeight - rect.top - 20; // 按鈕下方空間
           const aboveSpace = rect.bottom - 20; // 按鈕上方空間
           // 優先向下展開，空間不足時向上偏移
@@ -10596,7 +10634,6 @@
           <button class="settings-popover-item ${state.settingsTab === 'customer' ? 'active' : ''}" data-settings-tab="customer">${appIcon("building", 16)}客戶管理</button>
           <button class="settings-popover-item ${state.settingsTab === 'user' ? 'active' : ''}" data-settings-tab="user">${appIcon("user", 16)}用戶管理</button>
           <button class="settings-popover-item ${state.settingsTab === 'roles' ? 'active' : ''}" data-settings-tab="roles">${appIcon("shield", 16)}角色權限</button>
-          <button class="settings-popover-item ${state.settingsTab === 'server' ? 'active' : ''}" data-settings-tab="server">${appIcon("server", 16)}服務器空間</button>
           <button class="settings-popover-item ${state.settingsTab === 'excelImport' ? 'active' : ''}" data-settings-tab="excelImport">${appIcon("chart", 16)}Excel 導入</button>
           <button class="settings-popover-item ${state.settingsTab === 'components' ? 'active' : ''}" data-settings-tab="components">${appIcon("blocks", 16)}組件庫</button>
         `;
@@ -10739,7 +10776,7 @@
     function barRow(label, value, total, jump = "") {
       const pct = total ? Math.round(value / total * 100) : 0;
       const attrs = jump ? ` data-report-jump="${escapeHtml(jump)}" role="button" tabindex="0"` : "";
-      return `<button type="button" class="bar-row${jump ? " report-clickable" : ""}"${attrs}><span>${label}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, pct)}%"></div></div><strong>${value}</strong></button>`;
+      return `<button type="button" class="bar-row${jump ? " report-clickable" : ""}"${attrs}><span>${escapeHtml(label)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, pct)}%"></div></div><strong>${value}</strong></button>`;
     }
 
     function filteredTickets() {
@@ -11217,6 +11254,7 @@
 
     function renderCallViewContent() {
       const filtered = filterCallTickets();
+      window.ecCsv?.setRows("calls",filtered);
       const totalPages = Math.max(1, Math.ceil(filtered.length / workOrderState.callPageSize));
       if (workOrderState.callPage > totalPages) workOrderState.callPage = totalPages;
       const start = (workOrderState.callPage - 1) * workOrderState.callPageSize;
@@ -11261,6 +11299,7 @@
               <div class="wo-data-page-toolbar">
                 ${renderWorkOrderViewTabs()}
                 <div class="component-data-page-actions">
+                  ${window.ecCsv?.toolbar(isCallView ? "calls" : "customers") || ""}
                   ${isCallView
                     ? '<button type="button" class="primary-btn" data-wo-create>新增CALL</button>'
                     : '<button type="button" class="primary-btn" data-cust-create>新增客戶</button>'}
@@ -11565,6 +11604,7 @@
     // 渲染客戶列表表格
     function renderCustomerTable() {
       const filtered = filterCallCustomers();
+      window.ecCsv?.setRows("customers",filtered);
       // 分頁計算
       const totalPages = Math.max(1, Math.ceil(filtered.length / workOrderState.pageSize));
       if (workOrderState.currentPage > totalPages) workOrderState.currentPage = totalPages;
@@ -11983,7 +12023,10 @@
         return `<article class="wo-call-record"><div class="wo-call-record-time">${escapeHtml(formatCallRecordDateTime(record.time || record.createdAt || record.at || "—", task))}</div><div class="wo-call-record-main"><div class="wo-call-record-meta"><strong>${escapeHtml(record.actor || record.operator || record.user || "—")}</strong><span class="tag">${escapeHtml(dispatchTaskRecordAction(record))}</span></div><div class="wo-timeline-text">${escapeHtml(note)}</div></div></article>`;
       }).join("");
       const detailGroups = [
-        ["任務信息", [callDetailValue("來源", escapeHtml(dispatchListSourceLabel(task))) ]],
+        ["任務信息", [
+          callDetailValue("工單編號", escapeHtml(task.id)),
+          callDetailValue("來源", escapeHtml(dispatchListSourceLabel(task)))
+        ]],
         ["客戶信息", [
           callDetailValue("客戶", escapeHtml(customerName)),
           callDetailValue("EC Contract No", escapeHtml(contractNo)),
@@ -13306,6 +13349,7 @@
         }
       } else {
         tickets.unshift(ticketData);
+        if (handlingMethod !== "已解決") notifyAreaSupervisor(ticketData,"新 CALL 待跟進","call-created:"+ticketId);
         // 記錄來電單（CS Call 流程：CS 記錄來電單 → 自動轉為工單）
         recordCallLog(ticketData.type === "投訴" ? "投訴" : "需建單", ticketId, {
           customer: ticketData.customer,
@@ -14413,182 +14457,98 @@
     }
 
     function renderReport() {
-      const statusCounts = countBy("status");
-      const typeCounts = countBy("type");
-      const areaCounts = countBy("area");
-      const masterCounts = tickets.reduce((acc, t) => {
-        const name = t.master || "未分派";
-        acc[name] = (acc[name] || 0) + 1;
-        return acc;
-      }, {});
-      const customerCounts = tickets.reduce((acc, t) => {
-        const name = t.customer || "未知客戶";
-        acc[name] = (acc[name] || 0) + 1;
-        return acc;
-      }, {});
-      
-      // 中單報表統計
-      const quotationStats = {
-        total: quotations.length,
-        won: quotations.filter(q => q.bidStatus === '已中標').length,
-        lost: quotations.filter(q => q.bidStatus === '未中標').length,
-        noOffer: quotations.filter(q => q.bidStatus === '不投標').length,
-        pending: quotations.filter(q => q.bidStatus === '待確認').length
+      const records = currentVisibleTickets();
+      const offers = quotations.filter(canReadQuotationRecord);
+      const closed = records.filter(ticket => ticket.status === "已完成").length;
+      const won = quote => quote.status === "已中單";
+      const accepted = offers.filter(won).length;
+      const rate = (count,total) => total ? (100 * count / total).toFixed(1) + "%" : "0%";
+      const count = key => records.reduce((counts,ticket) => {
+        const value = ticket[key] || "未設定";
+        counts.set(value,(counts.get(value) || 0) + 1);
+        return counts;
+      },new Map());
+      const statuses = count("status");
+      const types = count("type");
+      const areas = count("area");
+      const activeAreas = [...areas.keys()].sort((a,b) => areas.get(b) - areas.get(a));
+      const shownAreas = state.reportShowEmptyAreas ? [...new Set([...activeAreas,...REGIONS])] : activeAreas;
+      const unfinished = records.filter(ticket => !["已完成","已取消"].includes(ticket.status));
+      const missingSignature = records.filter(ticket => ticket.status !== "已取消" && ticket.serviceReportNo &&
+        !ticket.signatureOriginalPhoto && !ticket.mobileCompletionEvidence?.hasDocument && !ticket.workBranches?.M?.hasDocument);
+      const missingMaintenance = unfinished.filter(ticket => ticket.type === "PM" && !ticket.maintenanceType);
+      const exceptions = new Set([...unfinished,...missingSignature,...missingMaintenance].map(ticket => ticket.id)).size;
+      const jump = (page, params = {}) => {
+        const target = page === "calls" ? "workorder" : page;
+        return hasPagePermission(state.role,target) ? page + "?" + new URLSearchParams(params) : "";
       };
-      const winRate = quotationStats.total > 0 ? ((quotationStats.won / quotationStats.total) * 100).toFixed(1) : 0;
-      const canCalls = hasPagePermission(state.role, "workorder");
-      const canQuotes = hasPagePermission(state.role, "quotations");
-      const canSrFolder = hasPagePermission(state.role, "srFolder");
-      const canDispatch = hasPagePermission(state.role, "dispatch");
-      const jumpAttrs = (page, params = {}) => {
-        const allowed = page === "calls" ? canCalls : page === "quotations" ? canQuotes : page === "srFolder" ? canSrFolder : true;
-        if (!allowed) return "";
-        return ` data-report-jump="${escapeHtml(page + "?" + new URLSearchParams(params))}" role="button" tabindex="0"`;
-      };
-      const callJump = params => canCalls ? `calls?${new URLSearchParams(params)}` : "";
-      const dispatchJump = params => canDispatch ? `dispatch?${new URLSearchParams(params)}` : "";
-      const custIdByName = name => customers.find(c => c.nameZh === name)?.id || "";
-      
-      // 按客戶統計中單情況
-      const customerQuotationStats = {};
-      quotations.forEach(q => {
-        if (!customerQuotationStats[q.customerName]) {
-          customerQuotationStats[q.customerName] = { total: 0, won: 0 };
-        }
-        customerQuotationStats[q.customerName].total++;
-        if (q.bidStatus === '已中標') {
-          customerQuotationStats[q.customerName].won++;
-        }
-      });
-      
-      // 按區域統計中單情況
-      const areaQuotationStats = {};
-      quotations.forEach(q => {
-        const ticket = tickets.find(t => t.id === q.ticketId);
-        const area = ticket ? ticket.area : '未知';
-        if (!areaQuotationStats[area]) {
-          areaQuotationStats[area] = { total: 0, won: 0 };
-        }
-        areaQuotationStats[area].total++;
-        if (q.bidStatus === '已中標') {
-          areaQuotationStats[area].won++;
-        }
-      });
-      
-      return `
-        <section class="page active">
-          <div class="grid cols-4">
-            <button type="button" class="card stat-card ${canCalls ? "report-clickable" : ""}"${jumpAttrs("calls")}><div class="stat-label">工單總數</div><div class="stat-value">${tickets.length}</div><div class="stat-note">點擊查看全部 CALL</div></button>
-            <button type="button" class="card stat-card ${canCalls ? "report-clickable" : ""}"${jumpAttrs("calls", { status: "已完成" })}><div class="stat-label">已完成</div><div class="stat-value">${statusCounts["已完成"] || 0}</div><div class="stat-note">點擊查看已完成 CALL</div></button>
-            <button type="button" class="card stat-card ${canCalls ? "report-clickable" : ""}"${jumpAttrs("calls", { status: "待處理" })}><div class="stat-label">待處理</div><div class="stat-value">${statusCounts["待處理"] || 0}</div><div class="stat-note">點擊查看待處理 CALL</div></button>
-            <button type="button" class="card stat-card ${canCalls ? "report-clickable" : ""}"${jumpAttrs("calls", { status: "已取消" })}><div class="stat-label">已取消</div><div class="stat-value">${statusCounts["已取消"] || 0}</div><div class="stat-note">點擊查看已取消 CALL</div></button>
-          </div>
-
-          <!-- Outstanding 檢查提醒 -->
-          ${(() => {
-            const unfinished = tickets.filter(t => ["待分派", "待處理", "處理中"].includes(t.status));
-            const srPendingSig = tickets.filter(t => t.serviceReportNo && !t.signatureOriginalPhoto && t.status !== "已取消");
-            const pmPending = tickets.filter(t => t.type === "PM" && !t.maintenanceType && t.status !== "已完成" && t.status !== "已取消");
-            const totalOutstanding = unfinished.length + srPendingSig.length + pmPending.length;
-            if (totalOutstanding === 0) return "";
-            return `
-            <div class="card" style="margin-top:14px;border:2px solid var(--warning);background:var(--warning-soft,#fff8e1);">
-              <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
-                <span>${appIcon("warning", 20)}</span>
-                <h2 style="margin:0;color:var(--warning);">Outstanding 檢查提醒</h2>
-                <span style="font-size:12px;color:var(--muted);margin-left:auto;">每月一號自動提醒</span>
-              </div>
-              <div class="grid cols-3">
-                <button type="button" class="outstanding-tile ${canCalls ? "report-clickable" : ""}" style="padding:10px;background:var(--panel);border-radius:8px;text-align:left;border:0;font:inherit;color:inherit;width:100%;"${jumpAttrs("calls", { quick: "todo" })}>
-                  <div style="font-size:20px;font-weight:700;color:var(--warning);">${unfinished.length}</div>
-                  <div style="font-size:13px;color:var(--muted);">未完成工單（待分派/處理中）</div>
-                </button>
-                <button type="button" class="outstanding-tile ${canSrFolder ? "report-clickable" : ""}" style="padding:10px;background:var(--panel);border-radius:8px;text-align:left;border:0;font:inherit;color:inherit;width:100%;"${jumpAttrs("srFolder")}>
-                  <div style="font-size:20px;font-weight:700;color:var(--warning);">${srPendingSig.length}</div>
-                  <div style="font-size:13px;color:var(--muted);">SR 待上傳簽名正本</div>
-                </button>
-                <div style="padding:10px;background:var(--panel);border-radius:8px;">
-                  <div style="font-size:20px;font-weight:700;color:var(--warning);">${pmPending.length}</div>
-                  <div style="font-size:13px;color:var(--muted);">保養工單未標記保養類型</div>
-                </div>
-              </div>
-              ${unfinished.length > 0 ? `<div style="margin-top:10px;font-size:13px;"><strong>待跟進工單：</strong>${unfinished.slice(0,5).map(t => `<span style="margin-right:8px;"><button class="link-btn" data-open="${t.id}">${t.id}</button></span>`).join("")}${unfinished.length > 5 ? ` 等 ${unfinished.length} 項` : ""}</div>` : ""}
-            </div>`;
-          })()}
-          <div class="grid cols-3" style="margin-top:14px;">
-            <div class="card"><h2>按狀態統計</h2>${STATUSES.map(s => barRow(s, statusCounts[s] || 0, tickets.length, callJump({ status: s }))).join("")}</div>
-            <div class="card"><h2>按 Call類型統計</h2>${TYPES.map(t => barRow(t, typeCounts[t] || 0, tickets.length, callJump({ type: t }))).join("")}</div>
-            <div class="card"><h2>按區域統計</h2>${REGIONS.map(r => barRow(r, areaCounts[r] || 0, tickets.length, callJump({ area: r }))).join("")}</div>
-          </div>
-          <div class="grid cols-2" style="margin-top:14px;">
-            <div class="card"><h2>按師傅統計</h2>${Object.entries(masterCounts).map(([k,v]) => barRow(k, v, tickets.length, dispatchJump({ master: k }))).join("")}</div>
-            <div class="card"><h2>按客戶統計</h2>${Object.entries(customerCounts).sort((a,b) => b[1] - a[1]).map(([k,v]) => barRow(k, v, tickets.length, callJump({ keyword: k }))).join("")}</div>
-          </div>
-          
-          <!-- 中單報表 -->
-          <div class="grid cols-4" style="margin-top:14px;">
-            <button type="button" class="card stat-card ${canQuotes ? "report-clickable" : ""}"${jumpAttrs("quotations")}><div class="stat-label">報價單總數</div><div class="stat-value">${quotationStats.total}</div><div class="stat-note">點擊查看全部報價</div></button>
-            <button type="button" class="card stat-card ${canQuotes ? "report-clickable" : ""}"${jumpAttrs("quotations", { status: "已中單" })}><div class="stat-label">已中單</div><div class="stat-value">${quotationStats.won}</div><div class="stat-note">點擊查看已中單報價</div></button>
-            <button type="button" class="card stat-card ${canQuotes ? "report-clickable" : ""}"${jumpAttrs("quotations", { status: "丟單" })}><div class="stat-label">未中單</div><div class="stat-value">${quotationStats.lost}</div><div class="stat-note">點擊查看丟單報價</div></button>
-            <button type="button" class="card stat-card ${canQuotes ? "report-clickable" : ""}"${jumpAttrs("quotations")}><div class="stat-label">中單率</div><div class="stat-value">${winRate}%</div><div class="stat-note">點擊查看報價成效</div></button>
-          </div>
-          
-          <div class="grid cols-2" style="margin-top:14px;">
-            <div class="card">
-              <h2>按客戶統計中單情況</h2>
-              <div class="data-table-wrap">
-                <table>
-                  <thead>
-                    <tr><th>客戶名稱</th><th>報價總數</th><th>中單數</th><th>中單率</th></tr>
-                  </thead>
-                  <tbody>
-                    ${Object.entries(customerQuotationStats).map(([name, stats]) => {
-                      const rate = stats.total > 0 ? ((stats.won / stats.total) * 100).toFixed(1) : 0;
-                      const customerId = custIdByName(name);
-                      const jump = canQuotes ? ` data-report-jump="${escapeHtml("quotations?" + new URLSearchParams(customerId ? { customer: customerId } : { keyword: name }))}" role="button" tabindex="0"` : "";
-                      return `<tr${jump}>
-                        <td>${name}</td>
-                        <td>${stats.total}</td>
-                        <td>${stats.won}</td>
-                        <td><span class="tag ${rate >= 50 ? 'success' : rate >= 30 ? 'warning' : 'danger'}">${rate}%</span></td>
-                      </tr>`;
-                    }).join('')}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <div class="card">
-              <h2>按區域統計中單情況</h2>
-              <div class="data-table-wrap">
-                <table>
-                  <thead>
-                    <tr><th>區域</th><th>報價總數</th><th>中單數</th><th>中單率</th></tr>
-                  </thead>
-                  <tbody>
-                    ${Object.entries(areaQuotationStats).map(([area, stats]) => {
-                      const rate = stats.total > 0 ? ((stats.won / stats.total) * 100).toFixed(1) : 0;
-                      const jump = canQuotes ? ` data-report-jump="${escapeHtml("quotations?" + new URLSearchParams({ area }))}" role="button" tabindex="0"` : "";
-                      return `<tr${jump}>
-                        <td>${area}</td>
-                        <td>${stats.total}</td>
-                        <td>${stats.won}</td>
-                        <td><span class="tag ${rate >= 50 ? 'success' : rate >= 30 ? 'warning' : 'danger'}">${rate}%</span></td>
-                      </tr>`;
-                    }).join('')}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-          
-          <div class="grid cols-1" style="margin-top:14px;">
-            <div class="card">
-              <div class="card-head"><h2>最近 7 天趨勢</h2><span class="chip">基礎趨勢</span></div>
-              <div class="trend">${[3,5,4,7,6,8,9].map((v,i) => `<div class="trend-col"><div class="trend-bar" style="height:${v * 13}px"></div><span>06-${9+i}</span></div>`).join("")}</div>
-              <p>第一版只做狀態、類型、區域、師傅、客戶等基礎統計，不做成本、績效、SLA、財務、採購或複雜 BI。</p>
-            </div>
-          </div>
-        </section>`;
+      const card = (label,value,note,route) => route
+        ? `<button type="button" class="bi-kpi" data-report-jump="${escapeHtml(route)}"><span>${label}</span><strong>${value}</strong><small>${note}</small></button>`
+        : `<div class="bi-kpi"><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`;
+      const distribution = (entries,key) => [...entries].sort((a,b) => b[1]-a[1])
+        .map(([label,value]) => barRow(label,value,records.length,jump("calls",{[key]:label}))).join("") || '<p class="muted">暫無工單</p>';
+      const customerCounts = new Map();
+      for (const quote of offers) {
+        const customer = customers.find(item => item.id === quote.customerId);
+        const name = customer?.nameZh || quote.customerName || "未設定";
+        const key = quote.customerId || name;
+        const row = customerCounts.get(key) || {name,id:quote.customerId,total:0,accepted:0};
+        row.total++;
+        if (won(quote)) row.accepted++;
+        customerCounts.set(key,row);
+      }
+      const customerRows = [...customerCounts.values()].sort((a,b) => b.total-a.total || a.name.localeCompare(b.name,"zh-HK"));
+      const dateKey = new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Hong_Kong",year:"numeric",month:"2-digit",day:"2-digit"});
+      const today = dateKey.format(new Date());
+      const days = Array.from({length:7},(_,index) => new Date(Date.parse(today+"T12:00:00+08:00") - (6-index)*86400000)).map(date => (
+        { date:dateKey.format(date), count:0 }
+      ));
+      for (const ticket of records) {
+        const normalized = String(window.ecUiFormat?.dateText(ticket.createdAt || "") || ticket.createdAt || "");
+        const year = /^WO-(20\d{2})\d{4}/.exec(ticket.id)?.[1] || today.slice(0,4);
+        const day = /^\d{2}-\d{2} /.test(normalized) ? year+"-"+normalized.slice(0,5) : normalized.slice(0,10);
+        const bucket = days.find(item => item.date === day);
+        if (bucket) bucket.count++;
+      }
+      const max = Math.max(1,...days.map(day => day.count));
+      const reminder = (title,value,route) => route
+        ? `<button type="button" data-report-jump="${escapeHtml(route)}">${title} <strong>${value}</strong></button>`
+        : `<span>${title} <strong>${value}</strong></span>`;
+      return `<section class="page active bi-page" aria-label="統計報表">
+        <div class="bi-kpis">
+          ${card("工單總數",records.length,"全部工單",jump("calls"))}
+          ${card("完工率",rate(closed,records.length),`${closed} 張已完成`,jump("calls",{status:"已完成"}))}
+          ${card("報價中單率",rate(accepted,offers.length),`${accepted} / ${offers.length} 張報價`,jump("quotations",{status:"已中單"}))}
+          ${card("待跟進異常",exceptions,"需要跟進的工單",jump("calls",{quick:"todo"}))}
+        </div>
+        <div class="bi-outstanding"><h2>${appIcon("warning",16)} Outstanding 檢查提醒</h2>
+          ${reminder("未完工",unfinished.length,jump("calls",{quick:"todo"}))}
+          ${reminder("SR 欠簽名正本",missingSignature.length,jump("srFolder"))}
+          ${reminder("保養類型未填",missingMaintenance.length,jump("calls",{type:"PM"}))}
+        </div>
+        <div class="bi-columns">
+          <article class="bi-card"><h2>工單狀態與類型分佈</h2>
+            <div class="bi-distribution"><section><h3>按狀態</h3>${distribution(statuses,"status")}</section>
+            <section><h3>按類型</h3>${distribution(types,"type")}</section></div>
+          </article>
+          <article class="bi-card"><div class="bi-card-heading"><h2>報價中單率與客戶明細</h2><strong>${rate(accepted,offers.length)}</strong></div>
+            <div class="data-table-wrap bi-customers"><table><thead><tr><th>客戶</th><th>報價數量</th><th>中單數量</th><th>中單率</th></tr></thead>
+            <tbody>${customerRows.map(row => {
+              const route = jump("quotations",row.id ? {customer:row.id} : {keyword:row.name});
+              return `<tr><td>${route ? `<button type="button" class="link-btn" data-report-jump="${escapeHtml(route)}">${escapeHtml(row.name)}</button>` : escapeHtml(row.name)}</td><td>${row.total}</td><td>${row.accepted}</td><td>${rate(row.accepted,row.total)}</td></tr>`;
+            }).join("") || '<tr><td colspan="4">暫無報價</td></tr>'}</tbody></table></div>
+          </article>
+        </div>
+        <article class="bi-card bi-areas"><div class="bi-card-heading"><h2>按區域統計</h2>
+          <label><input type="checkbox" data-report-zero-areas ${state.reportShowEmptyAreas ? "checked" : ""}> 顯示全部 0 記錄區域</label></div>
+          <div class="bi-area-grid">${shownAreas.map(area => `<div data-report-area-count="${areas.get(area) || 0}">${barRow(area,areas.get(area)||0,records.length,jump("calls",{area}))}</div>`).join("") || '<p class="muted">暫無活躍區域</p>'}</div>
+        </article>
+        <article class="bi-card"><div class="bi-card-heading"><h2>最近 7 天趨勢</h2><small>新建工單數</small></div>
+          <div class="bi-trend">${days.map(day => `<div class="bi-trend-day" aria-label="${day.date}，${day.count} 張工單">
+            <div class="bi-trend-track"><div class="bi-trend-bar" style="--bar-height:${day.count/max*100}%"><strong>${day.count}</strong></div></div>
+            <time datetime="${day.date}">${day.date.slice(5)}</time></div>`).join("")}</div>
+        </article>
+      </section>`;
     }
 
     function renderSettings() {
@@ -15742,22 +15702,17 @@
       }
 
       return `
-        <section class="page active">
+        <section class="page active dm-workspace">
+          <nav class="dm-category-nav" aria-label="字典分類">
+            ${tabs.map(tab => `<button type="button" class="${activeDictTab === tab ? "active" : ""}" data-dict-tab="${tab}" aria-current="${activeDictTab === tab ? "page" : "false"}"><span>${tab}</span><strong class="ui-tab-count">${getDictItems(tab).filter(item => !["待完工確認","待完工确认"].includes(item.name)).length}</strong></button>`).join("")}
+          </nav>
           <div class="dm-list-panel dm-list-freeze">
-            <div class="dm-filter-block">
-              <div class="settings-tabs dm-tabs">
-                ${tabs.map(t => `<button class="${activeDictTab === t ? "active" : ""}" data-dict-tab="${t}">${t}</button>`).join("")}
-              </div>
-              <div class="wo-filters cm-data-filters">
-                <div class="wo-filter-group">
-                  <label>關鍵詞搜尋</label>
-                  <input type="search" placeholder="名稱／編碼／編號" value="${escapeHtml(dictState.searchKeyword || "")}" data-dict-search>
-                </div>
-                <div class="wo-actions-top">
-                  <button type="button" class="secondary-btn wo-search-btn" data-dict-reset>重置</button>
-                  <button type="button" class="primary-btn customer-action-btn" data-dict-add-main>+ 新增</button>
-                </div>
-              </div>
+            <div class="dm-workspace-toolbar">
+              <h2>${activeDictTab}</h2>
+              <input type="search" aria-label="搜尋字典" placeholder="名稱／編碼／編號" value="${escapeHtml(dictState.searchKeyword || "")}" data-dict-search>
+              <button type="button" class="secondary-btn" data-dict-reset>重置</button>
+              ${window.ecCsv?.toolbar("dictionary",filtered,{type:activeDictTab,items}) || ""}
+              <button type="button" class="primary-btn" data-dict-add-main>+ 新增</button>
             </div>
             <div class="data-table-wrap">
               <table class="wo-table cm-data-table dm-data-table">
@@ -16059,6 +16014,7 @@
             </div>
             <div class="wo-actions-top">
               <button type="button" class="secondary-btn wo-search-btn" data-user-reset>重置</button>
+              ${window.ecCsv?.toolbar("users",filtered) || ""}
               <button type="button" class="primary-btn customer-action-btn" data-create-user>+ 新增用戶</button>
             </div>
           </div>
@@ -16556,6 +16512,7 @@
             </div>
             <div class="wo-actions-top">
               <button type="button" class="secondary-btn wo-search-btn" data-customer-reset>重置</button>
+              ${window.ecCsv?.toolbar("customers",filtered) || ""}
               <button type="button" class="primary-btn customer-action-btn" data-create-customer>+ 新增客戶</button>
             </div>
           </div>
@@ -17632,7 +17589,7 @@
             <div class="qm-list-section">
               <div class="qm-status-header">
                 ${renderQuotationStatusTabs()}
-                <div class="qm-status-actions"><button type="button" class="primary-btn" data-create-quotation>新增報價</button></div>
+                <div class="qm-status-actions">${window.ecCsv?.toolbar("quotations") || ""}<button type="button" class="primary-btn" data-create-quotation>新增報價</button></div>
               </div>
               ${renderQuotationFilters()}
               ${renderQuotationTable()}
@@ -17774,6 +17731,7 @@
     // 報價列表表格（模仿工單管理的表格樣式）
     function renderQuotationTable() {
       const filtered = filterQuotations();
+      window.ecCsv?.setRows("quotations",filtered);
       // 分頁計算
       const totalPages = Math.max(1, Math.ceil(filtered.length / quotationState.pageSize));
       if (quotationState.currentPage > totalPages) quotationState.currentPage = totalPages;
@@ -20704,8 +20662,12 @@
     function notifyFinForWonQuotation(quotation) {
       const finUsers = users.filter(u => u.role === "FIN" && u.status === "啓用");
       finUsers.forEach(fin => {
-        createNotification({ module: "quotation", level: "action", title: "報價已確認，待開發票", content: quotation.id, subContent: wonQuotationFinanceSubContent(quotation), targetPage: "finance", targetId: quotation.id, receiverId: fin.id, receiverRole: "FINANCE" });
+        createNotification({ module: "quotation", level: "action", title: "報價已確認，待開發票", content: quotation.id, subContent: wonQuotationFinanceSubContent(quotation), targetPage: "finance", targetId: quotation.id, receiverId: fin.id, receiverRole: "FINANCE", eventKey:"quotation-won:"+quotation.id });
       });
+      const sp = stockPreparations.find(item => item.quotationId === quotation.id);
+      createNotification({module:"quotation",level:"action",title:"報價已中單，採購跟進",content:quotation.id,
+        subContent:quotation.customerName || "",targetPage:"procurement",targetId:quotation.mrId || sp?.id || quotation.id,
+        receiverRole:"PUR",eventKey:"quotation-won:"+quotation.id});
     }
 
     function updateQuotationStatus(formData, quotationId) {
@@ -21166,6 +21128,7 @@
       if (!tender.submittedDate) tender.submittedDate = today;
       if (!tender.resultDate) tender.resultDate = today;
       if (!tender.history) tender.history = [];
+      notifyTenderWon(tender);
       tender.history.push({ action: "標記中標", time: new Date().toLocaleString('zh-TW'), actor: currentRole().name, changes: `由報價 ${quotation.id} 標記中標` });
       saveDataToLocalStorage();
       toast(`標書 ${tender.id} 已標記為中標`, "success");
@@ -21782,7 +21745,7 @@
     // 計算備貨單預計到貨時間：取所有子採購單預計到貨日最晚者（最後一張到齊才算齊貨）
     function getSpExpectedDate(spId) {
       const dates = getSpPurchaseOrders(spId).map(po => po.expectedDate).filter(Boolean);
-      if (dates.length === 0) return "";
+      if (dates.length === 0) return stockPreparations.find(item => item.id === spId)?.expectedDate || "";
       return dates.sort().pop();
     }
 
@@ -21834,9 +21797,9 @@
 
       return `
         <div class="pc-container">
-          ${procurementTabs}
-          <div class="pc-header pc-header-title-only">
-            <h1>備貨管理</h1>
+          <div class="stock-toolbar">
+            ${procurementTabs}
+            ${window.ecCsv?.toolbar("stock",spRows) || ""}
           </div>
 
           <div class="pc-grid">
@@ -21881,7 +21844,8 @@
         <div class="wo-filter-group"><label for="purchaseOrderStatus">採購狀態</label><select id="purchaseOrderStatus" data-purchase-order-filter="status">
           <option value="">全部狀態</option>${PURCHASE_STATUSES.map(status => `<option ${filter.status === status ? "selected" : ""}>${status}</option>`).join("")}
         </select></div>
-        <div class="wo-actions-top"><button type="button" class="secondary-btn" data-purchase-order-reset>重設</button></div>
+        <div class="wo-actions-top"><button type="button" class="secondary-btn" data-purchase-order-reset>重設</button>
+          ${window.ecCsv?.toolbar("purchase",list) || ""}</div>
         </div><div class="pc-table-wrapper"><table class="pc-table purchase-order-table"><thead><tr>
           <th>採購編號</th><th>供應商</th><th>客戶</th><th>備貨單</th><th>狀態</th><th>預計到貨日期</th><th>採購金額（HKD）</th><th>操作</th>
         </tr></thead><tbody>${list.map(po => `<tr>
@@ -23255,7 +23219,8 @@
       const contractPendingCount = maintenanceContracts
         .flatMap(c => generateContractBillingItems(c))
         .filter(item => !invoices.some(inv => inv.contractId === item.contractId && inv.billingPeriod === item.billingPeriod)).length;
-      const pendingTotal = pendingInvoices.length + contractPendingCount;
+      const manualPendingCount = (JSON.parse(localStorage.getItem("ecinfo_fin_pending_copies") || "[]")).length;
+      const pendingTotal = pendingInvoices.length + contractPendingCount + manualPendingCount;
 
       return `
         <div class="pc-container">
@@ -23270,6 +23235,7 @@
                 `}
               </div>
               <div class="fin-tab-actions">
+                ${window.ecCsv?.toolbar(finTab === "invoices" ? (finInvoiceTab === "issued" ? "invoices" : "pending") : finTab === "customers" ? "accounts" : finTab) || ""}
                 <button class="secondary-btn" data-peachtree-sync style="display:none;">${appIcon("refresh", 16)} Peachtree 同步</button>
                 ${finTab === "invoices" ? `<button class="primary-btn" data-create-invoice>開具發票</button>` : ""}
                 ${finTab === "payments" ? '<button class="primary-btn" data-record-payment>登記收款</button>' : ""}
@@ -24133,6 +24099,7 @@
       const selectableIds = new Set(allPending.map(item => String(item.id)));
       state.finSelectedIds = (state.finSelectedIds || []).map(String).filter(id => selectableIds.has(id));
       const selectedIds = new Set(state.finSelectedIds);
+      window.ecCsv?.setRows("pending",filtered);
       const pageSelectableIds = pageItems
         .filter(item => selectableIds.has(String(item.id)))
         .map(item => String(item.id));
@@ -24410,6 +24377,7 @@
       const invStatusOptions = ["已開具", "已收款", "已作廢"];
       const invPager = finTabPagination("invoices", invList.length);
       const invPage = invList.slice(invPager.start, invPager.start + invPager.pageSize);
+      window.ecCsv?.setRows("invoices",invList);
       return `
         <div class="wo-filters fin-wo-filters">
           <label class="wo-filter-group"><span>發票狀態</span>
@@ -24839,6 +24807,7 @@
       const payMethodOptions = [...new Set(payments.map(pay => pay.paymentMethod).filter(Boolean))].sort((a, b) => a.localeCompare(b));
       const payPager = finTabPagination("payments", payList.length);
       const payPage = payList.slice(payPager.start, payPager.start + payPager.pageSize);
+      window.ecCsv?.setRows("payments",payList);
       return `
         ${renderFieldPaymentReconciliation()}
         <div class="wo-filters fin-wo-filters">
@@ -24972,6 +24941,7 @@
       const methodOptions = [...new Set(acctCustomers.map(customer => customer.deliveryMethod || "Post（郵寄）").filter(Boolean))].sort();
       const custPager = finTabPagination("customers", filteredCustomers.length);
       const custPage = filteredCustomers.slice(custPager.start, custPager.start + custPager.pageSize);
+      window.ecCsv?.setRows("accounts",filteredCustomers);
       return `
         <div class="wo-filters fin-wo-filters">
           <label class="wo-filter-group"><span>Customer ID</span><select data-fin-customer-filter="id">${optionsFor(idOptions, filters.id)}</select></label>
@@ -25090,6 +25060,7 @@
       const conFrequencies = [...new Set(contracts.map(c => c.frequency).filter(Boolean))];
       const conPager = finTabPagination("contracts", conList.length);
       const conPage = conList.slice(conPager.start, conPager.start + conPager.pageSize);
+      window.ecCsv?.setRows("contracts",conList);
       return `
         <div class="wo-filters fin-wo-filters">
           <label class="wo-filter-group"><span>客戶</span>
@@ -26240,6 +26211,7 @@
               </button>`).join("")}
             </div>
             <div class="pc-header-actions">
+              ${window.ecCsv?.toolbar("tender",filtered) || ""}
               <button class="secondary-btn" data-tender-import title="匯入系統掃描標書（流程：主動尋找/被動接收→匯入掃描→自動分配類別區域→通知主管）">匯入標書</button>
               <button class="primary-btn" data-tender-create>新建標書</button>
             </div>
@@ -33565,6 +33537,11 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       document.querySelectorAll("[data-po-action]").forEach(btn => btn.addEventListener("click", () => poAction(btn.dataset.poId, btn.dataset.poAction)));
 
       // Notification events
+      document.querySelector("[data-report-zero-areas]")?.addEventListener("change", event => {
+        state.reportShowEmptyAreas = event.target.checked;
+        render();
+        document.querySelector("[data-report-zero-areas]")?.focus();
+      });
       const notiBell = $("#notiBell");
       if (notiBell && !notiBell.dataset.bound) {
         notiBell.dataset.bound = "1";
@@ -33573,13 +33550,22 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
           toggleNotificationPanel();
         });
       }
-      document.querySelectorAll("[data-open-notification]").forEach(card => card.addEventListener("click", () => {
-        openNotification(card.dataset.openNotification);
-      }));
-      document.querySelectorAll("[data-mark-all-read]").forEach(btn => btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        markAllAsRead();
-      }));
+      const notiPanel = $("#notiPanel");
+      if (notiPanel && !notiPanel.dataset.bound) {
+        notiPanel.dataset.bound = "1";
+        notiPanel.addEventListener("click", event => {
+          const card = event.target.closest("[data-open-notification]");
+          if (card) openNotification(card.dataset.openNotification);
+          else if (event.target.closest("[data-mark-all-read]")) markAllAsRead();
+        });
+        notiPanel.addEventListener("keydown", event => {
+          const card = event.target.closest("[data-open-notification]");
+          if (card && ["Enter"," "].includes(event.key)) {
+            event.preventDefault();
+            openNotification(card.dataset.openNotification);
+          }
+        });
+      }
       // 點擊頁面其他地方時關閉通知面板（只綁定一次，防止 render 累加）
       if (!window._notiCloseBound) {
         window._notiCloseBound = true;
@@ -34694,6 +34680,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
 
     // 移動端聯調同步工單；待開票與保養合約詳情即時刷新。
     window.addEventListener("storage", (event) => {
+      if ([ecNoticeStore.key,ecNoticeStore.readKey].includes(event.key)) { refreshNotifications(); return; }
       if (event.key === "ecinfo_quotations" && event.newValue) {
         try {
           const next = JSON.parse(localStorage.getItem("ecinfo_quotations") || "[]");
@@ -34975,6 +34962,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
   </script>
   <script src="maintenance-sync.js"></script>
   <script src="remediation.js?v=20261201-wave1"></script>
+  <script src="table-csv.js"></script>
   <script src="workbench.js"></script>
   <script src="hk-display-characters.js"></script>
   <script src="ui-standard.js"></script>

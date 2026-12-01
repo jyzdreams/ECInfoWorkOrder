@@ -141,6 +141,12 @@
         cell.classList.toggle('ui-money',money);
         if(money)groups[index].push(cell);
         if(index===actionIndex){
+          const directActions=[...cell.children].filter(child=>child.matches(controls));
+          if(directActions.length>1){
+            const group=Object.assign(document.createElement("div"),{className:"ui-action-group"});
+            directActions[0].before(group);
+            group.append(...directActions);
+          }
           for(const button of cell.querySelectorAll(controls)){
             button.toggleAttribute('data-ui-detail',/^(詳情|查看|檢視|查看詳情)$/.test(button.textContent.trim()));
           }
@@ -243,8 +249,30 @@
     display.classList.toggle('ui-date-empty',!input.value);
   }
 
+  function decorateTabCounts() {
+    const tabs = '[role=tab],.proc-tabs button,.settings-tabs button,.pc-subpage-tabs button,.um-role-tabs button,[data-role-filter],[data-call-quick],.home-tabs button,.wo-status-tabs button';
+    for (const tab of document.querySelectorAll(tabs)) {
+      const count = [...tab.children].find(child => /^\(?\d+\)?$/.test(child.textContent.trim()));
+      if (count) {
+        if (!count.classList.contains("ui-tab-count")) {
+          count.classList.add("ui-tab-count");
+          count.textContent = count.textContent.trim().replace(/[()]/g,"");
+        }
+        continue;
+      }
+      const suffix = [...tab.childNodes].find(node => node.nodeType === Node.TEXT_NODE && /\(\d+\)\s*$/.test(node.data));
+      if (!suffix) continue;
+      const pieces = suffix.data.match(/^(.*?)\s*\((\d+)\)\s*$/);
+      if (!pieces) continue;
+      suffix.data = pieces[1];
+      const badge = Object.assign(document.createElement("strong"),{className:"ui-tab-count",textContent:pieces[2]});
+      suffix.after(badge);
+    }
+  }
+
   function refresh() {
     normalizeText(document.body);
+    decorateTabCounts();
     for(const el of document.querySelectorAll('[placeholder],[aria-label],[title]')){
       if(el.closest(printPreview)||el.matches('svg'))continue;
       for(const attr of ['placeholder','aria-label','title']){

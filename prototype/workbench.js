@@ -199,9 +199,8 @@
     const role = currentRole();
     const identityKey = `${state.role}:${state.currentPerson?.id || role.name}`;
     const roleContext = currentUserArea() || role.dept;
-    const roleDetail = roleContext && roleContext !== role.label ? `<small>${e(roleContext)}</small>` : "";
     if (identityKey !== lastIdentity) { customerQuery = ""; showAllInvoices = false; lastIdentity = identityKey; }
-    return `<section class="page active wb-workbench wb-role-${e(state.role)}" data-wb-role="${e(state.role)}"><header class="wb-heading"><div><p>${e(role.name)}，${e({ CS: "受理客戶需求，跟進每次交接。", TL: "安排團隊工作，跟進每次派工。", QUO: "從需求到版本，推進負責的報價。", TENDER: "掌握期限與投標事項。", MASTER: "查看現場安排與本人的執行任務。", PUR: "按採購與到貨事項逐項跟進。", FIN: "獨立核對票款與業務資料。", CR: "協調區域客戶與保養服務。", ADMIN: "查看各業務工作與系統提醒。", BOSS: "關注關鍵客戶與業務進展。" }[state.role] || "查看目前業務工作。")}</p></div><div class="wb-identity">${appIcon("user", 18)}<span>${e(role.label)}${roleDetail}</span></div></header>${(layouts[state.role] || (() => empty("此身份暫無工作台資料")))()}${legacyQueries()}${renderCallLogModal()}${renderDashboardMetricModal()}</section>`;
+    return `<section class="page active wb-workbench wb-role-${e(state.role)}" data-wb-role="${e(state.role)}"><header class="wb-heading"><div class="wb-heading-copy"><strong>${e(role.name)}</strong><p>${e({ CS: "受理客戶需求，跟進每次交接。", TL: "安排團隊工作，跟進每次派工。", QUO: "從需求到版本，推進負責的報價。", TENDER: "掌握期限與投標事項。", MASTER: "查看現場安排與本人的執行任務。", PUR: "按採購與到貨事項逐項跟進。", FIN: "獨立核對票款與業務資料。", CR: "協調區域客戶與保養服務。", ADMIN: "查看各業務工作與系統提醒。", BOSS: "關注關鍵客戶與業務進展。" }[state.role] || "查看目前業務工作。")}</p></div><div class="wb-identity"><span>${e(role.dept || role.label)}</span><span>${e(state.currentPerson?.area || role.area || "全區")}</span></div></header>${(layouts[state.role] || (() => empty("此身份暫無工作台資料")))()}${legacyQueries()}${renderCallLogModal()}${renderDashboardMetricModal()}</section>`;
   };
   const originalShell = renderShell;
   renderShell = function () { originalShell(); if (state.view === "pc" && state.page === "dashboard") document.querySelector("#pageTitle").textContent = "我的工作台"; };

@@ -224,7 +224,7 @@
       "confirmedBy": "李組長",
       "confirmedAt": "2026-10-21 17:10",
       "cpNo": "CP-DEMO-MP-001",
-      "cpSourceImage": "demo-cp-mp-001.jpg",
+      "cpSourceImage": "samples/signed.png",
       "cpSubmittedAt": "2026-10-21 17:00",
       "invoiceDemoTypeSample": true,
       "contractNo": "1P2600005",
@@ -232,9 +232,235 @@
       "scenario": "PC 已完成案例；M+P 整體完成條件仍待確認；M+P 為原 PC 工單類型，合約編號保留，非重新發號",
       "schedule": "2026-11-07T10:00",
       "reportKind": "CP",
-      "submitted": false,
+      "submitted": true,
       "invoiceStatus": "未核對",
-      "paymentStatus": "未核對"
+      "paymentStatus": "未核對",
+      "demoReportVersion": 1,
+      "serviceReportNo": "SR-310103",
+      "completedWork": "更換門禁控制器，完成通電、開門及連動測試。",
+      "faultResult": "無；設備已恢復正常。",
+      "completedAt": "2026-10-21T17:00:00+08:00",
+      "cpSignature": "samples/signature.png",
+      "materials": "門禁控制器 1 件",
+      "transportFee": 22,
+      "beforeServicePhotos": [
+        "samples/before.png"
+      ],
+      "afterServicePhotos": [
+        "samples/after.png"
+      ],
+      "report": {
+        "completedAt": "2026-10-21T17:00:00+08:00",
+        "serviceDate": "2026-10-21",
+        "completedWork": "更換門禁控制器，完成通電、開門及連動測試。",
+        "faultResult": "無；設備已恢復正常。",
+        "signedBy": "陳經理",
+        "srSystems": [
+          "Access Control",
+          "CCTV"
+        ],
+        "srObjectives": [
+          "Routine Check"
+        ],
+        "signature": "samples/signature.png",
+        "materialUse": "門禁控制器 1 件",
+        "transportMode": "公共交通",
+        "transportFee": "22.00",
+        "photos": [
+          {
+            "kind": "Before",
+            "name": "施工前示例",
+            "url": "samples/before.png"
+          },
+          {
+            "kind": "After",
+            "name": "施工後示例",
+            "url": "samples/after.png"
+          },
+          {
+            "kind": "CP正本",
+            "name": "簽署正本示例",
+            "url": "samples/signed.png"
+          }
+        ],
+        "needQuote": "no",
+        "cpNo": "CP-DEMO-MP-001",
+        "cpType": "電子完工紙"
+      },
+      "branchReports": {
+        "M": {
+          "completedAt": "2026-10-21T14:30:00+08:00",
+          "serviceDate": "2026-10-21",
+          "completedWork": "清潔門禁設備，檢查讀卡器及閉門訊號。",
+          "faultResult": "無；設備已恢復正常。",
+          "signedBy": "陳經理",
+          "srSystems": [
+            "Access Control",
+            "CCTV"
+          ],
+          "srObjectives": [
+            "Routine Check"
+          ],
+          "signature": "samples/signature.png",
+          "materialUse": "清潔耗材 1 套",
+          "transportMode": "公共交通",
+          "transportFee": "22.00",
+          "photos": [
+            {
+              "kind": "Before",
+              "name": "施工前示例",
+              "url": "samples/before.png"
+            },
+            {
+              "kind": "After",
+              "name": "施工後示例",
+              "url": "samples/after.png"
+            },
+            {
+              "kind": "SR正本",
+              "name": "簽署正本示例",
+              "url": "samples/signed.png"
+            }
+          ],
+          "needQuote": "no",
+          "serviceReportNo": "SR-310103"
+        },
+        "P": {
+          "completedAt": "2026-10-21T17:00:00+08:00",
+          "serviceDate": "2026-10-21",
+          "completedWork": "更換門禁控制器，完成通電、開門及連動測試。",
+          "faultResult": "無；設備已恢復正常。",
+          "signedBy": "陳經理",
+          "srSystems": [
+            "Access Control",
+            "CCTV"
+          ],
+          "srObjectives": [
+            "Routine Check"
+          ],
+          "signature": "samples/signature.png",
+          "materialUse": "門禁控制器 1 件",
+          "transportMode": "公共交通",
+          "transportFee": "22.00",
+          "photos": [
+            {
+              "kind": "Before",
+              "name": "施工前示例",
+              "url": "samples/before.png"
+            },
+            {
+              "kind": "After",
+              "name": "施工後示例",
+              "url": "samples/after.png"
+            },
+            {
+              "kind": "CP正本",
+              "name": "簽署正本示例",
+              "url": "samples/signed.png"
+            }
+          ],
+          "needQuote": "no",
+          "cpNo": "CP-DEMO-MP-001",
+          "cpType": "電子完工紙"
+        }
+      },
+      "workBranches": {
+        "M": {
+          "master": "周師傅",
+          "status": "已完成",
+          "reportNo": "SR-310103",
+          "completedAt": "2026-10-21T14:30:00+08:00",
+          "hasDocument": true,
+          "hasAfterPhoto": true
+        },
+        "P": {
+          "master": "梁師傅",
+          "status": "已完成",
+          "reportNo": "CP-DEMO-MP-001",
+          "completedAt": "2026-10-21T17:00:00+08:00",
+          "hasDocument": true,
+          "hasAfterPhoto": true
+        }
+      }
+    },
+    {
+      "id": "WO-DEMO-M-SR-001",
+      "customerId": "CUST-0002",
+      "type": "週期保養",
+      "customer": "九龍屋苑管理處",
+      "contact": "何小姐",
+      "area": "2區",
+      "address": "九龍灣宏照道 16 號",
+      "status": "已完成",
+      "owner": "周師傅",
+      "tl": "李組長",
+      "master": "周師傅",
+      "createdAt": "2026-11-28 10:00",
+      "updatedAt": "2026-11-28 11:30",
+      "desc": "CCTV 定期巡檢及錄影核對。",
+      "records": [
+        {
+          "time": "2026-11-28 11:30",
+          "actor": "周師傅",
+          "text": "提交服務報告，完成本次巡檢。"
+        }
+      ],
+      "contractNo": "4M123457",
+      "category": "M",
+      "reportKind": "SR",
+      "submitted": true,
+      "serviceReportNo": "SR-310104",
+      "completedAt": "2026-11-28T11:30:00+08:00",
+      "completedWork": "完成 CCTV 定期巡檢、更換鬆脫接頭並核對錄影。",
+      "faultResult": "無；設備已恢復正常。",
+      "report": {
+        "completedAt": "2026-11-28T11:30:00+08:00",
+        "serviceDate": "2026-11-28",
+        "completedWork": "完成 CCTV 定期巡檢、更換鬆脫接頭並核對錄影。",
+        "faultResult": "無；設備已恢復正常。",
+        "signedBy": "何小姐",
+        "srSystems": [
+          "Access Control",
+          "CCTV"
+        ],
+        "srObjectives": [
+          "Routine Check"
+        ],
+        "signature": "samples/signature.png",
+        "materialUse": "同軸接頭 1 個",
+        "transportMode": "公共交通",
+        "transportFee": "22.00",
+        "photos": [
+          {
+            "kind": "Before",
+            "name": "施工前示例",
+            "url": "samples/before.png"
+          },
+          {
+            "kind": "After",
+            "name": "施工後示例",
+            "url": "samples/after.png"
+          },
+          {
+            "kind": "SR正本",
+            "name": "簽署正本示例",
+            "url": "samples/signed.png"
+          }
+        ],
+        "needQuote": "no",
+        "serviceReportNo": "SR-310104"
+      },
+      "srSourceImage": "samples/signed.png",
+      "signature": "samples/signature.png",
+      "beforeServicePhotos": [
+        "samples/before.png"
+      ],
+      "afterServicePhotos": [
+        "samples/after.png"
+      ],
+      "invoiceStatus": "未核對",
+      "paymentStatus": "未核對",
+      "demoReportVersion": 1
     }
   ],
   "quotes": [
@@ -293,7 +519,8 @@
         "閘機保養報價.pdf"
       ],
       "remark": "年度保養服務，包含季度檢查",
-      "revisions": []
+      "revisions": [],
+      "area": "2區"
     },
     {
       "id": "QT-20260621-003",
@@ -356,7 +583,8 @@
         "設備清單.xlsx"
       ],
       "remark": "已獲客戶確認，準備採購設備",
-      "revisions": []
+      "revisions": [],
+      "area": "3區"
     },
     {
       "id": "QT-20260621-005",

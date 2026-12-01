@@ -3,16 +3,18 @@ import { esc, icon } from './ui.js';
 // One modal surface for details, short forms, pickers and confirmations.
 // Child views retain the parent's live DOM; no nested dialogs or masks.
 export class BottomSheet {
-  constructor({ onClose }) {
+  constructor({ onClose, onViewChange }) {
     this.onClose = onClose;
+    this.onViewChange = onViewChange;
     this.frames = [];
     this.host = document.createElement('div');
     this.host.className = 'sheet-layer';
     this.host.hidden = true;
-    this.host.innerHTML = `<div class="sheet-mask"></div><section class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1"><div class="sheet-grip" aria-label="向上拖動展開，向下拖動關閉"><span></span></div><div class="sheet-heading"><button type="button" class="sheet-back" aria-label="返回上一層">‹</button><h2 id="sheet-title"></h2><button type="button" class="sheet-expand" aria-label="展開彈框">${icon('expand')}</button><button type="button" class="sheet-close" aria-label="關閉彈框">×</button></div><div class="sheet-body"></div><footer class="sheet-footer"></footer></section>`;
+    this.host.innerHTML = `<div class="sheet-mask"></div><section class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1"><div class="sheet-grip" aria-label="向上拖動展開，向下拖動關閉"><span></span></div><div class="sheet-heading"><button type="button" class="sheet-back" aria-label="返回上一層">‹</button><h2 id="sheet-title"></h2><a class="sheet-header-link" hidden>查看全部</a><button type="button" class="sheet-expand" aria-label="展開彈框">${icon('expand')}</button><button type="button" class="sheet-close" aria-label="關閉彈框">×</button></div><div class="sheet-body"></div><footer class="sheet-footer"></footer></section>`;
     document.body.append(this.host);
     this.panel = this.host.querySelector('.bottom-sheet');
     this.body = this.host.querySelector('.sheet-body');
+    this.headerLink = this.host.querySelector('.sheet-header-link');
     this.footer = this.host.querySelector('.sheet-footer');
     this.host.querySelector('.sheet-mask').onclick = () => this.close();
     this.host.querySelector('.sheet-close').onclick = () => this.close();
@@ -45,18 +47,16 @@ export class BottomSheet {
     document.body.style.width = '100%';
     document.querySelector('#app').inert = true;
   }
-  open({ title, html, footer = '', kind = 'detail', guard = true, nested = false }) {
+  open({ title, html, footer = '', headerHref = '', kind = 'detail', guard = true, nested = false }) {
     if (!this.active) { this.lock(); this.host.hidden = false; }
     if (nested) {
       if (this.frames.length >= 3) return false;
       const content = document.createDocumentFragment(), actions = document.createDocumentFragment();
       content.append(...this.body.childNodes); actions.append(...this.footer.childNodes);
-      this.frames.push({ content, actions, title: this.title, kind: this.kind, dirty: this.dirty, guard: this.guard, scroll: this.body.scrollTop, focus: document.activeElement });
+      this.frames.push({ content, actions, title: this.title, headerHref: this.headerHref, kind: this.kind, dirty: this.dirty, guard: this.guard, scroll: this.body.scrollTop, focus: document.activeElement });
     } else this.frames = [];
-    this.title = title; this.kind = kind; this.guard = guard; this.dirty = false;
-    this.host.querySelector('#sheet-title').textContent = title;
-    this.host.querySelector('.sheet-back').hidden = !this.frames.length;
-    this.panel.dataset.kind = kind;
+    this.title = title; this.headerHref = headerHref; this.kind = kind; this.guard = guard; this.dirty = false;
+    this.updateHeading();
     this.body.innerHTML = html;
     this.footer.classList.remove('sheet-footer-stack');
     this.footer.innerHTML = footer;
@@ -65,15 +65,26 @@ export class BottomSheet {
     this.panel.focus({ preventScroll: true });
     return true;
   }
+  updateHeading() {
+    this.host.querySelector('#sheet-title').textContent = this.title;
+    const back=this.host.querySelector('.sheet-back');
+    back.hidden=!this.frames.length;
+    const label=['editor','print'].includes(this.kind)?'返回詳情':'返回上一層';
+    back.textContent=label==='返回詳情'?'← 返回詳情':'‹';
+    back.setAttribute('aria-label',label);
+    this.panel.dataset.kind = this.kind;
+    this.headerLink.hidden = !this.headerHref;
+    if (this.headerHref) this.headerLink.href = this.headerHref;
+    else this.headerLink.removeAttribute('href');
+    this.onViewChange?.(this.kind);
+  }
   restore() {
     const frame = this.frames.pop();
     if (!frame) return this.close();
     this.footer.classList.remove('sheet-footer-stack');
     this.body.replaceChildren(frame.content); this.footer.replaceChildren(frame.actions);
-    Object.assign(this, { title: frame.title, kind: frame.kind, dirty: frame.dirty, guard: frame.guard });
-    this.host.querySelector('#sheet-title').textContent = frame.title;
-    this.host.querySelector('.sheet-back').hidden = !this.frames.length;
-    this.panel.dataset.kind = frame.kind;
+    Object.assign(this, { title: frame.title, headerHref: frame.headerHref, kind: frame.kind, dirty: frame.dirty, guard: frame.guard });
+    this.updateHeading();
     this.footer.hidden = !this.footer.childNodes.length;
     this.body.scrollTop = frame.scroll;
     if (frame.focus?.isConnected) frame.focus.focus({ preventScroll: true });
@@ -123,6 +134,7 @@ export class BottomSheet {
     if (!this.active) return;
     if (this.pending) { const resolve=this.pending; this.pending=null; resolve('stay'); }
     this.host.hidden = true; this.frames = []; this.dirty = false;
+    this.onViewChange?.(null);
     this.panel.classList.remove('expanded');
     document.body.style.position = ''; document.body.style.top = ''; document.body.style.width = '';
     document.querySelector('#app').inert = false;

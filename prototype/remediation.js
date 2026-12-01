@@ -566,6 +566,7 @@
       });
       if (wantCreate) createQuotationFromTender(t);
     }
+    notifyTenderWon(t);
     saveDataToLocalStorage();
     state.selectedTenderId = null;
     toast("標書已中標；請由報價組完成客戶接受及中單確認", "success");
@@ -890,7 +891,8 @@
         mr.arrivalNote = arrivalNote;
       }
       const q = sp.quotationId ? findQuote(sp.quotationId) : null;
-      const t = q && tickets.find(item => item.id === (q.generatedTicketId || q.ticketId || q.sourceTicketId));
+      const ticketId = sp.ticketId || (q && (q.generatedTicketId || q.ticketId || q.sourceTicketId));
+      const t = tickets.find(item => item.id === ticketId);
       if (t) {
         t.materialReadyAt = now;
         t.batchArrivalNotified = true;
@@ -902,6 +904,9 @@
           text: `採購確認本批材料已到貨並通知主管，主管可自行決定是否先派第一階段施工。${arrivalNote ? "備註：" + arrivalNote : ""}`
         });
       }
+      if (t) notifyAreaSupervisor(t,"分批到貨，請確認派工","arrival:"+sp.id+":"+now,"dispatch");
+      else createNotification({module:"procurement",level:"action",title:"採購分批到貨",content:sp.id,targetPage:"procurement",
+        targetId:sp.id,receiverRole:"TL",eventKey:"arrival:"+sp.id+":"+now});
       saveDataToLocalStorage();
       toast("已確認本批到貨並通知主管，主管現可於分派中心決定第一階段派工", "success");
       render();
