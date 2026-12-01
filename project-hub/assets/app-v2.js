@@ -540,8 +540,103 @@
       },
     ];
     const REVIEW_STORAGE_KEY = 'ec_hub_flow_review_v1';
+    const PB_CHECK_KEY = 'ec_hub_playbook_checks_v1';
     const loadFlowReviews = () => { try { return JSON.parse(localStorage.getItem(REVIEW_STORAGE_KEY) || '{}'); } catch { return {}; } };
+    const loadPbChecks = () => { try { return JSON.parse(localStorage.getItem(PB_CHECK_KEY) || '{}'); } catch { return {}; } };
     const reviews = loadFlowReviews();
+    const pbChecks = loadPbChecks();
+    const flowPlaybooks = {
+      'FLOW-1-P': {
+        id: 'FLOW-1-P', title: '1. 普通报价维修（P）｜端到端核对剧本', duration: '约 5 分钟',
+        env: '电脑端 http://127.0.0.1:18863/ ＋ 手机端 http://127.0.0.1:18863/mobile/',
+        accounts: '管理員（林主管）→ 報價王（3区）→ 採購/倉管 → 梁師傅 → 陳會計（FIN）',
+        sample: '新建报价测试 ＋ 现有 P 工程单（如 WO-DEMO-FIN-P-001 或新建 CALL 转报价）',
+        steps: [
+          { role: '報價王（報價組）· 电脑端', action: '右上角切「報價王」→ 左侧进「報價管理」→ 点「新增報價」→ 第 1 行单价填 150、数量填 2；再在下方「折扣（%）」填 10。', expect: '填完单价与数量后，右下角「報價總金額」立刻变成 300.00；填折扣 10 后立刻变成 270.00（不会停在 0.00）。' },
+          { role: '報價王（跨区＋修订）· 电脑端', action: '关闭新建弹窗 → 在「報價管理」点开一张非 3 区的「報價中」报价单点「編輯」→ 改数量保存 → 点「修訂報價」建新版本（如改高金额 900）保存。', expect: '3 区的「報價王」能直接查看并编辑其他区域报价单，改数量时总价实时自动重算，历史版本完整保留。' },
+          { role: '報價王（选旧版中单＋权限）· 电脑端', action: '先切「報價李」打开同一张单确认不能代点中单 → 切回「報價王」点「標記中單」→ 选旧版（如 R1 / 200）作为成交版本，不上传确认文件直接点「確認中單」。', expect: '非接手人被拦截；接手人可不传文件直接中单，报价列表与详情立刻显示成交版金额（200 而非 900）。' },
+          { role: '採購／主管（分批到货派工）· 电脑端', action: '切「管理員（林主管）」进「備貨管理 / 採購」→ 打开对应备货单 → 点「採購確認到貨並通知主管」→ 进「分派中心」安排第一阶段派工给师傅。', expect: '备货抽屉即时刷新到货状态并通知主管；主管无需等全部齐货即可先派第一阶段施工。' },
+          { role: '師傅（手机端 PC 联调交 CP）· 手机端', action: '打开手机端 18863/mobile → 点右下角「我的」开启「PC 聯調」→ 进「任務」打开该 P 工程单（或 WO-DEMO-FIN-P-001）→ 点一次「加入示例照片（模擬）」→ 填 CP 编号 CP-20261201-001 点提交。', expect: '点一次示例照片自动补齐 Before / After / CP 正本；提交后状态立刻变「已完成」（无主管确认门禁），编号不重复拼成 CP-CP-。' },
+          { role: '陳會計（FIN 财务核对）· 电脑端', action: '切回电脑端 18863 → 右上角切「陳會計（FIN）」→ 先看「首頁 → 待開票工作清單」金额，再进「會計管理 → 發票管理 → 待開票」查看同一张单。', expect: '财务首页卡片与待开票列表金额完全一致（均按成交版金额），且手机提交完工后不再报“缺服務報告／完工相”。' },
+        ],
+      },
+      'FLOW-2-FIN': {
+        id: 'FLOW-2-FIN', title: '2. 财务分拆开票与收款｜端到端核对剧本', duration: '约 3 分钟',
+        env: '电脑端 http://127.0.0.1:18863/',
+        accounts: '陳會計（FIN）',
+        sample: '待开票列表任意已中单报价（如 PI-2026-0001 / QT-DEMO-FIN-P-001 HKD 12,800）',
+        steps: [
+          { role: '陳會計（FIN）· 电脑端', action: '右上角切「陳會計（FIN）」→ 进「會計管理 → 發票管理 → 待開票」→ 选中一张待开票单（如 PI-2026-0001）。', expect: '清晰显示报价成交金额、完工文件是否齐全（欠缺文件标红提示）。' },
+          { role: '陳會計（分拆发票）· 电脑端', action: '点击「分拆發票」→ 输入拆分成 12 期（或 3 期）→ 检查各期金额与尾差分配 → 确认拆分。', expect: '自动按期拆分且尾差自动补齐，各期合计严格等于原成交总金额，无精度丢失。' },
+          { role: '陳會計（缺件填理由开票）· 电脑端', action: '挑一张提示缺文件（如缺客戶確認文件）的待开票单 → 点「開具發票」→ 不填理由先点提交，再填例外理由后点提交。', expect: '不填理由被拦截；填写理由后可独立开票并留存理由记录，业务完工与开票状态互不锁死。' },
+          { role: '陳會計（部分＋全额收款）· 电脑端', action: '切到「已開具」发票列表 → 打开刚开的发票点「登記收款」→ 先登记一半金额（部分收款），确认状态后，再登记剩余尾款。', expect: '支持部分收款并准确计算剩余应收余额；收齐尾款后状态才变为「已收款」，其他未收款分期发票不受影响。' },
+        ],
+      },
+      'FLOW-3-M': {
+        id: 'FLOW-3-M', title: '3. 周期保养（M）｜端到端核对剧本', duration: '约 4 分钟',
+        env: '电脑端 http://127.0.0.1:18863/ ＋ 手机端 http://127.0.0.1:18863/mobile/',
+        accounts: '管理員（林主管）→ 周師傅／陳大文 → 陳會計（FIN）',
+        sample: '样例保养单 WO-20260615-004（或新建 M 计划绑定保养合约 4M123458）',
+        steps: [
+          { role: '管理員（林主管）· 电脑端', action: '进「CALL管理 → 新增CALL」选客户「九龍國際廣場」、類型选「M 保養」提交 → 进「分派中心」为该单安排 2 期周期保养排期并派给师傅（如陳大文）。', expect: '自动生成 2 期独立保养任务（M-01 / M-02），不混成单次工单。' },
+          { role: '陳會計（查看合约）· 电脑端', action: '切「陳會計（FIN）」→ 进「會計管理 → 保養合約」→ 打开对应合约（如 4M123458）详情。', expect: '抽屉内显示「保養計劃進度」区块，并保留「整期結束口徑待客戶確認 C-10」提示。' },
+          { role: '師傅（手机端识别 M+SR）· 手机端', action: '打开手机端 18863/mobile 开启「PC 聯調」→ 进「任務」找到保养单（如 WO-20260615-004 或刚派的第 1 期保养单）。', expect: '卡片徽章正确显示「M（保養）」，点进去填写的表单是「SR（服務報告）」，不再错归类成 P + CP。' },
+          { role: '師傅（提交 SR 即完工）· 手机端', action: '打开第 1 期保养单 → 确认接单 → 填写 SR 编号（如 SR-778899）、勾选项目与签名 → 点击提交。', expect: '提交后本期保养立刻变「已完成」（无主管确认门禁），第 2 期保持待排期不被误关。' },
+          { role: '陳會計（复核合约进度联动）· 电脑端', action: '刷新电脑端 18863 → 切「陳會計（FIN）」→ 进「會計管理 → 保養合約」再次打开该合约详情。', expect: '期次进度即时更新为「已完成 1 / 共 2 期」，并显示最新 SR 编号（SR-778899），合约仍保持生效中（不提前强制结案）。' },
+        ],
+      },
+      'FLOW-4-CM': {
+        id: 'FLOW-4-CM', title: '4. 紧急维修（CM）｜端到端核对剧本', duration: '约 4 分钟',
+        env: '电脑端 http://127.0.0.1:18863/ ＋ 手机端 http://127.0.0.1:18863/mobile/',
+        accounts: '管理員（林主管）→ 吳師傅／黃師傅',
+        sample: '新建 1 条「緊急維修（CM）」CALL 单',
+        steps: [
+          { role: '管理員／CS · 电脑端', action: '进「CALL管理 → 新增CALL」→ 选客户「港島商業中心」→ 在「Call類型」下拉选「緊急維修（CM）」。', expect: '选中「緊急維修（CM）」后，下方「優先級」自动从「普通」切换为「緊急」。' },
+          { role: '主管 · 电脑端', action: '提交该 CM 单 → 进「分派中心」查看刚生成的任务行。', expect: '列表中醒目显示红色「CM」徽章且优先级为「緊急」，清晰区别于普通 P 单和 M 保养单。' },
+          { role: '主管（撞期提醒测试）· 电脑端', action: '查看某位师傅（如黃師傅）已有排期的日期与时间 → 打开分派弹窗选同一位师傅、同一天同一时间 → 点击提交。', expect: '系统拦截并弹出「師傅排程衝突」弹窗，列出冲突工单号与时间，提供「返回調整」和「仍確認派工」两按钮（并提示强抢规则待客户 C-05）。' },
+          { role: '主管（返回调整＋正常派工）· 电脑端', action: '先点「返回調整」确认没有误派工 → 再点「仍確認派工」（或改选吳師傅）完成派工。', expect: '点返回不写入；点确认后仅派发新 CM 单，师傅原有旧排期任务完整保留不被自动删除。' },
+          { role: '師傅（手机端 CM 完工回写）· 手机端', action: '打开手机端 18863/mobile 开启「PC 聯調」→ 切对应师傅打开该 CM 工单 → 填写现场记录并提交。', expect: '手机端显示「CM（緊急維修）」徽章；提交后立刻变「已完成」并同步回写 PC 工单状态。' },
+        ],
+      },
+      'FLOW-5-TENDER': {
+        id: 'FLOW-5-TENDER', title: '5. 标书管理（Tender）｜端到端核对剧本', duration: '约 4 分钟',
+        env: '电脑端 http://127.0.0.1:18863/',
+        accounts: '管理員（林主管）或標書組（TENDER）',
+        sample: '待投标标书 T-2026-001 或 T-2026-005',
+        steps: [
+          { role: '管理員／標書組 · 电脑端', action: '左侧进「標書管理」→ 切到「待投標」页签 → 找到 T-2026-001，点击「回標」按钮。', expect: '弹出系统风格回标弹窗（可填回标日期、回标金额、回执编号与备注）。' },
+          { role: '管理員／標書組（正式回标）· 电脑端', action: '填回标日期 2026-12-01、回标金额 820000、回执编号 RCPT-2026-001 → 点击提交。', expect: '提示「已記錄回標，標書狀態為已投標」，标书自动移入「已投標」页签并保留回标金额与回执。' },
+          { role: '管理員／標書組（防误点中标）· 电脑端', action: '在「已投標」打开 T-2026-001 详情 → 点「標記中標」→ 查看弹窗提示后先点「取消」。', expect: '弹窗清楚标明标书编号、项目名称、是否已过截标日期、是否已关联报价；点「取消」状态保持不变，防误操作生效。' },
+          { role: '管理員／標書組（确认中标＋转报价）· 电脑端', action: '再次点「標記中標」→ 点「確認標記中標」→ 在「已中標」页签重新打开该标书详情看底部按钮。', expect: '状态变为「已中標」；详情底部同时提供「生成報價／查看關聯報價」与「無報價申料（MR）」两个下游入口，不再断头。' },
+          { role: '管理員／標書組（无报价申料 MR）· 电脑端', action: '点「無報價申料（MR）」→ 填 1 条物料名称与数量（如控制器 2 件）提交 → 进采购/物料申请列表核对。', expect: '弹窗提示「細則待客戶 C-02 確認」；提交后生成 MR-TENDER-T-2026-001，采购侧可直接看到来源标书、物料与数量。' },
+        ],
+      },
+      'FLOW-6-MP': {
+        id: 'FLOW-6-MP', title: '6. M+P 组合单｜端到端核对剧本', duration: '约 4 分钟',
+        env: '电脑端 http://127.0.0.1:18863/ ＋ 手机端 http://127.0.0.1:18863/mobile/',
+        accounts: '管理員（林主管）→ 梁師傅（2區）',
+        sample: '现成组合单 WO-DEMO-FIN-MP-001（維多利亞酒店，M+P 组合）',
+        steps: [
+          { role: '管理員（林主管）· 电脑端', action: '进「分派中心 → 全部」找到「維多利亞酒店」的 M+P 组合单 WO-DEMO-FIN-MP-001，打开详情抽屉。', expect: '详情页清晰拆成两条独立支线：「M 保養支線（SR）」（待確認）和「P 工程支線（CP）」（已完成 CP-DEMO-MP-001），并保留「組合單整單結案與款項分配待客戶確認 C-14」提示。' },
+          { role: '梁師傅（手机端双支线视图）· 手机端', action: '打开手机端 18863/mobile 开启「PC 聯調」→ 切「梁師傅（2區）」→ 打开 WO-DEMO-FIN-MP-001。', expect: '手机端清楚区分「保養支線（SR）」和「工程支線（CP）」两个独立区块/标签，不再把 SR 和 CP 混在一张单里。' },
+          { role: '梁師傅（独立提交 SR）· 手机端', action: '在 WO-DEMO-FIN-MP-001 中进入「保養支線（SR）」→ 确认接单 → 填写 SR 编号（如 SR-880123）与现场内容 → 点击提交。', expect: '提交后仅更新 M 保养支线为「已完成（SR-880123）」，原有的 P 工程支线（CP-DEMO-MP-001）完整保留不被覆盖；因两条支线均已交齐，顶栏变「雙支線均已完工」。' },
+          { role: '管理員（PC 端回写复核）· 电脑端', action: '刷新电脑端 18863 → 再次打开 WO-DEMO-FIN-MP-001 详情。', expect: 'PC 端同步显示 M 支线（SR-880123 已完成）和 P 支线（CP-DEMO-MP-001 已完成）双线各自独立记录，状态完全一致。' },
+        ],
+      },
+      'FLOW-7-INSTANT': {
+        id: 'FLOW-7-INSTANT', title: '7. 现场即时维修｜端到端核对剧本', duration: '约 4 分钟',
+        env: '手机端 http://127.0.0.1:18863/mobile/ ＋ 电脑端 http://127.0.0.1:18863/',
+        accounts: '梁師傅（2區）→ 報價王（報價組）→ 陳會計（FIN）',
+        sample: '现成待处理工单 WO-20260613-010（灣仔商業大廈）',
+        steps: [
+          { role: '梁師傅（手机端登记现场收款）· 手机端', action: '打开手机端 18863/mobile 开启「PC 聯調」→ 切「梁師傅（2區）」→ 打开 WO-20260613-010 → 进「填寫 CP 現場記錄」→ 找到「現場即時維修（先修後補）」区块。', expect: '清晰看到「現場已收款」（金额＋收款方式）和「需後補報價」选项，以及「先修後補細則待客戶確認 C-06／C-08」提示。' },
+          { role: '梁師傅（提交现场完工＋后补）· 手机端', action: '勾选「現場已收款」（填 4950、选 FPS）并勾选「需後補報價」→ 添加 1 行维修明细、补示例照片与签名 → 点击提交。', expect: '工单立刻变「已完成」并记录现场收款 4,950；系统后台自动向 PC 报价管理生成一条「現場先修後補」待办报价单（Q-INSTANT-WO-20260613-010）。' },
+          { role: '報價王（确认后补归档）· 电脑端', action: '切回电脑端 18863 → 切「報價王」进「報價管理」→ 找到带「後補」标记的 Q-INSTANT-WO-20260613-010 打开详情 → 点「確認後補歸檔（免重走中單／免重複收款）」。', expect: '详情明确展示「現場已收款（HKD 4,950.00）· 免重複收款」；确认后状态变「已後補歸檔」，不会触发普通中单派工或重复建 MR。' },
+          { role: '陳會計（财务免重复收款对账）· 电脑端', action: '切「陳會計（FIN）」→ 进「會計管理 → 收款記錄」查看「現場收款對帳」列表。', expect: '清晰列出 WO-20260613-010｜灣仔商業大廈｜「現場已收款（HKD 4,950.00）· 免重複收款」｜FPS｜「已後補歸檔」，不会要求再次开票收款。' },
+        ],
+      },
+    };
+    window.__HUB_PLAYBOOKS = flowPlaybooks;
     const flowHealthRows = [
       {
         id: 'FLOW-1-P', name: '1. 普通报价维修（P）', task: 'BT-2', status: '已同步正式版·待你核对', tone: 'warn',
@@ -630,6 +725,9 @@
             <tbody>
               ${flowHealthRows.map(r => {
                 const rv = reviews[r.id] || { status: 'pending', reason: '' };
+                const pb = flowPlaybooks[r.id];
+                const totalSteps = pb ? pb.steps.length : 0;
+                const doneSteps = pb ? pb.steps.filter((_, i) => pbChecks[`${r.id}:${i}`]).length : 0;
                 return `<tr class="${rv.status === 'pass' ? 'bt-active-row' : ''}" data-review-row="${esc(r.id)}">
                 <td><strong>${esc(r.name)}</strong><div class="mx-sub">${esc(r.status)}</div></td>
                 <td>
@@ -644,7 +742,7 @@
                 </td>
                 <td>${esc(r.fixed)}</td>
                 <td>${esc(r.gap)}</td>
-                <td><button class="inline-link" data-kind="big-task" data-id="${esc(r.task)}">查看步骤 →</button></td>
+                <td><button class="inline-link" data-kind="flow-playbook" data-id="${esc(r.id)}">核对剧本 (${doneSteps}/${totalSteps}) →</button></td>
               </tr>`;
               }).join('')}
             </tbody>
@@ -1919,6 +2017,54 @@
   function drawer(html) { $('#drawer-content').innerHTML = html; $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden','false'); }
   function detailRow(label, value) { return `<dt>${esc(label)}</dt><dd>${value ?? '<span class="empty-ref">UNLINKED</span>'}</dd>`; }
   function detail(id, kind) {
+    if (kind === 'flow-playbook') {
+      const pb = (window.__HUB_PLAYBOOKS || {})[id];
+      if (!pb) return;
+      let checks = {}, savedReviews = {};
+      try { checks = JSON.parse(localStorage.getItem('ec_hub_playbook_checks_v1') || '{}'); } catch {}
+      try { savedReviews = JSON.parse(localStorage.getItem('ec_hub_flow_review_v1') || '{}'); } catch {}
+      const rv = savedReviews[id] || { status: 'pending', reason: '' };
+      const done = pb.steps.filter((_, i) => checks[`${id}:${i}`]).length;
+      return drawer(`
+        <p class="eyebrow">专属端到端核对剧本 · ${esc(pb.duration)}</p>
+        <h2>${esc(pb.title)}</h2>
+        <div class="pb-meta">
+          <div class="pb-meta-row"><strong>测试入口：</strong><span>${esc(pb.env)}</span></div>
+          <div class="pb-meta-row"><strong>涉及账号：</strong><span>${esc(pb.accounts)}</span></div>
+          <div class="pb-meta-row"><strong>推荐样例：</strong><span>${esc(pb.sample)}</span></div>
+          <div class="file-actions" style="margin-top:8px;flex-wrap:wrap">
+            <a class="btn primary" href="http://127.0.0.1:18863/" target="_blank" rel="noopener">打开正式原型电脑端 (18863) ↗</a>
+            <a class="btn" href="http://127.0.0.1:18863/mobile/" target="_blank" rel="noopener">打开正式原型手机端 (18863) ↗</a>
+          </div>
+        </div>
+        <div class="pb-progress"><span>逐步照做并勾选（自动保存）</span><span>已完成 ${done} / ${pb.steps.length} 步</span></div>
+        <ol class="pb-list">
+          ${pb.steps.map((s, i) => {
+            const key = `${id}:${i}`;
+            const checked = Boolean(checks[key]);
+            return `<li class="pb-step ${checked ? 'is-checked' : ''}">
+              <input type="checkbox" data-pb-check="${esc(key)}" data-pb-flow="${esc(id)}" ${checked ? 'checked' : ''} aria-label="步骤 ${i+1}">
+              <div>
+                <div class="pb-step-head"><span class="pb-step-num">第 ${i+1} 步</span><span class="pb-step-role">${esc(s.role)}</span></div>
+                <div class="pb-step-body"><strong>操作：</strong>${esc(s.action)}</div>
+                <div class="pb-step-expect"><strong>过关标准：</strong>${esc(s.expect)}</div>
+              </div>
+            </li>`;
+          }).join('')}
+        </ol>
+        <div class="pb-footer-box">
+          <strong style="display:block;margin-bottom:8px;font-size:13px">本条流程核对结论（与首页总表同步）</strong>
+          <div class="review-ctrl">
+            <div class="review-btn-group">
+              <button type="button" class="rv-btn is-pending ${rv.status === 'pending' ? 'active' : ''}" data-rv-set="${esc(id)}" data-rv-val="pending" data-rv-in-drawer="1">待核对</button>
+              <button type="button" class="rv-btn is-pass ${rv.status === 'pass' ? 'active' : ''}" data-rv-set="${esc(id)}" data-rv-val="pass" data-rv-in-drawer="1">标记已核对</button>
+              <button type="button" class="rv-btn is-fail ${rv.status === 'fail' ? 'active' : ''}" data-rv-set="${esc(id)}" data-rv-val="fail" data-rv-in-drawer="1">标记不通过</button>
+            </div>
+            <input type="text" class="rv-reason ${rv.status === 'fail' ? 'is-fail' : ''}" data-rv-reason="${esc(id)}" value="${esc(rv.reason || '')}" placeholder="${rv.status === 'fail' ? '请填写不通过原因…' : '核对备注／问题说明（选填，自动保存）'}">
+          </div>
+        </div>
+      `);
+    }
     if (kind === 'big-task') {
       const t = (window.__HUB_BIG_TASKS || []).find(x => x.id === id);
       if (!t) return;
@@ -2010,6 +2156,7 @@
       saved[id] = { ...(saved[id] || {}), status: val, updatedAt: new Date().toISOString() };
       try { localStorage.setItem('ec_hub_flow_review_v1', JSON.stringify(saved)); } catch {}
       render();
+      if (rvBtn.dataset.rvInDrawer) detail(id, 'flow-playbook');
       toast(val === 'pass' ? '已标记为「已核对」' : val === 'fail' ? '已标记为「不通过」，请填写原因' : '已重置为「待核对」');
       return;
     }
@@ -2045,7 +2192,18 @@
     saved[id] = { status: saved[id]?.status || 'pending', reason: reasonEl.value, updatedAt: new Date().toISOString() };
     try { localStorage.setItem('ec_hub_flow_review_v1', JSON.stringify(saved)); } catch {}
   });
-  document.addEventListener('change', event => { if(event.target.id==='requirements-v1-page'){navigate('requirements',event.target.value);return} if(event.target.id==='module-filter'){state.module=event.target.value;render()} if(event.target.id==='fact-status-filter'){state.factStatus=event.target.value;render()} });
+  document.addEventListener('change', event => {
+    const pbChk = event.target.closest('[data-pb-check]');
+    if (pbChk) {
+      let checks = {};
+      try { checks = JSON.parse(localStorage.getItem('ec_hub_playbook_checks_v1') || '{}'); } catch {}
+      checks[pbChk.dataset.pbCheck] = pbChk.checked;
+      try { localStorage.setItem('ec_hub_playbook_checks_v1', JSON.stringify(checks)); } catch {}
+      render();
+      detail(pbChk.dataset.pbFlow, 'flow-playbook');
+      return;
+    }
+    if(event.target.id==='requirements-v1-page'){navigate('requirements',event.target.value);return} if(event.target.id==='module-filter'){state.module=event.target.value;render()} if(event.target.id==='fact-status-filter'){state.factStatus=event.target.value;render()} });
   document.addEventListener('keydown', event => {
     if(event.key==='Escape')closeDrawer();
     if ((event.key==='Enter' || event.key===' ') && event.target.matches('.overview-flowchart .fc-action')) {
