@@ -74,6 +74,7 @@ function stash(){if(module==='edit'&&document.querySelector('#reportForm')){db.d
 function renderQuoteLines(){
   const form=document.querySelector('#reportForm');
   const instant=Boolean(form.elements.instantQuote?.checked);
+  const required=instant||form.elements.needQuote?.value==='yes';
   const general=form.querySelector('[data-general-quote]');
   const destination=form.querySelector(instant?'[data-instant-lines]':'[data-general-lines]');
   const fields=form.querySelector('[data-quote-fields]');
@@ -81,9 +82,9 @@ function renderQuoteLines(){
   general.hidden=instant;
   fields.querySelector('[data-instant-title]').hidden=!instant;
   if(instant&&!media.quoteLines.length)media.quoteLines.push({name:'',model:'',location:''});
-  fields.querySelector('#quoteLines').innerHTML=media.quoteLines.map((line,i)=>`<fieldset><legend>${instant?'項目':'報價需求'} ${i+1}</legend>
-    ${[['name','名稱'],['model','型號'],['location','位置']].map(([key,label])=>`<label>${label}<input data-line="${i}" data-key="${key}" value="${esc(line[key])}"></label>`).join('')}
-    ${!instant||media.quoteLines.length>1?`<button type="button" data-remove-line="${i}">移除此項</button>`:''}</fieldset>`).join('');
+  fields.querySelector('#quoteLines').innerHTML=media.quoteLines.map((line,i)=>`<div class="report-line" role="group" aria-label="${instant?'維修項目':'報價項目'} ${i+1}"><h4>${instant?'維修項目':'報價項目'} ${i+1}</h4>
+    ${[['name','名稱'],['model','型號'],['location','位置']].map(([key,label])=>`<label>${label}${required?'<span class="req" aria-hidden="true">*</span>':''}<input data-line="${i}" data-key="${key}" value="${esc(line[key])}" ${required?'required':''}></label>`).join('')}
+    ${!instant||media.quoteLines.length>1?`<button type="button" data-remove-line="${i}">移除此項</button>`:''}</div>`).join('');
 }
 function mediaRender(){document.querySelectorAll('.ba-slots').forEach(container=>{const kind=container.dataset.kind;const count=parseInt(container.dataset.count||'2',10);const photos=media.photos.filter(p=>p.kind===kind);container.innerHTML=Array.from({length:count},(_,i)=>{const p=photos[i];if(!p)return `<label class="ba-slot ba-empty"><input type="file" accept="${kind==='CP正本'?'image/jpeg,image/png,image/webp,application/pdf':'image/jpeg,image/png,image/webp'}" data-photo-kind="${kind}" hidden><span>+</span><small>${kind}</small></label>`;const idx=media.photos.indexOf(p);return p.pdf?`<div class="ba-slot ba-filled ba-pdf"><a href="${p.url}" target="_blank" rel="noopener">PDF</a><small>${esc(p.name)}</small><button type="button" data-remove-photo="${idx}" aria-label="移除檔案">×</button></div>`:`<div class="ba-slot ba-filled"><img src="${p.url}" alt="${esc(p.name)}"><button type="button" data-remove-photo="${idx}" aria-label="移除照片">×</button></div>`;}).join('');});document.querySelectorAll('.cp-photos').forEach(g=>{const n=parseInt(g.dataset.count||'9',10);const photos=media.cpPhotos||[];const cnt=Math.min(photos.length+1,n);g.innerHTML=Array.from({length:cnt},(_,i)=>{const p=photos[i];if(p)return `<div class="cp-photo"><img src="${p.url}" alt="${esc(p.name)}"><button type="button" data-remove-cp-photo="${i}" aria-label="移除照片">×</button></div>`;return `<label class="cp-photo cp-empty"><input type="file" accept="image/jpeg,image/png,image/webp" data-cp-photo-input hidden><span>+</span></label>`;}).join('');});document.querySelector('#receiptPreview').innerHTML=media.receipt?`<p>${esc(media.receipt.name)} ${'<button type="button" data-action="remove-receipt">移除收據</button>'}</p>`:'';renderQuoteLines();}
 function bindEditor(t){const d=db.drafts[t.draftKey||t.id]||t.report||{};media=structuredClone({photos:d.photos||[],signature:d.signature||'',receipt:d.receipt||null,quoteLines:d.quoteLines||[],cpPhotos:d.cpPhotos||[]});mediaRender();const c=document.querySelector('#signature'),ctx=c.getContext('2d');ctx.strokeStyle='#122d45';ctx.lineWidth=3;ctx.lineCap='round';if(media.signature){const img=new Image();img.onload=()=>ctx.drawImage(img,0,0,c.width,c.height);img.src=media.signature;}c.addEventListener('pointerdown',e=>{drawing=true;c.setPointerCapture(e.pointerId);const r=c.getBoundingClientRect();ctx.beginPath();ctx.moveTo((e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height);});c.addEventListener('pointermove',e=>{if(!drawing)return;const r=c.getBoundingClientRect();ctx.lineTo((e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height);ctx.stroke();media.signature=c.toDataURL();dirty=true;});c.addEventListener('pointerup',()=>{drawing=false;});c.addEventListener('pointercancel',()=>drawing=false);
@@ -96,6 +97,7 @@ if(paid){
   updatePayment();
 }
 form.elements.instantQuote?.addEventListener('change',renderQuoteLines);
+form.elements.needQuote?.addEventListener('change',renderQuoteLines);
 form.addEventListener('submit',event=>{event.preventDefault();submitReport(t);});
 }
 

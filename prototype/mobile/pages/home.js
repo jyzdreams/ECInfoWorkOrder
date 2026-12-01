@@ -11,7 +11,7 @@ export function home({query='',tab='today'}={}){
   const rows=base.filter(matches);
   const total=ts.length;
   const pct=total?Math.round(done.length/total*100):0;
-  const today=new Date().toLocaleDateString('zh-HK',{month:'long',day:'numeric',weekday:'long'});
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Hong_Kong',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const canReports=access[db.role].includes('reports');
   const canMaterials=access[db.role].includes('materials');
   const quick=[

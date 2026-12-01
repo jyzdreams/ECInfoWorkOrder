@@ -1,0 +1,44 @@
+:root {
+  --navy: #122d42;
+  --blue: #0a6b5e;
+  --sky: #0f766e;
+  --ink: #183045;
+  --ice: #e7f4ef;
+  --muted: #52697b;
+  --bg: #eef3f5;
+}
+header, .review-strip, .panel, .task-card, .sheet-footer, nav { border-color: var(--line); }
+.phone-shell header .header-title { font-size: var(--size-section); }
+.phone-shell .home-hero h1 { font-size: var(--size-title); }
+.home-hero { background: var(--navy); }
+.home-hero .hero-line,.home-date,.home-progress { color: #c8dde5; }
+.home-stat { background: #1c3c50; border-color: #426174; color: #e1edf3; }
+.home-task h3,.task-card h3,.card-report-no strong { font-size: var(--size-section); }
+.home-task .meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.home-task .meta .category { background: var(--primary-soft); color: var(--primary-strong); }
+.home-task .meta .serial { color: var(--muted); }
+.phone-shell > nav { background: var(--panel); border-top: 1px solid var(--line); }
+.phone-shell > nav a { color: var(--muted); }
+.phone-shell > nav a.active { color: var(--primary-strong); background: var(--primary-soft); font-weight: 700; }
+.phone-shell > nav a.active svg { color: var(--primary); }
+button.primary, a.primary { background: var(--primary); color: #fff; }
+button.primary:hover, a.primary:hover { background: var(--primary-strong); }
+.payment-details { background: #f2faf6; border-color: #cfe4dc; }
+.report-line {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  margin-block: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.report-line h4 { margin: 0; font-size: var(--size-label); }
+.report-line label { margin: 5px 0; }
+.bottom-sheet .sheet-heading h2 { font-size: var(--size-title); }
+.phone-shell.is-editing .actionbar { background: var(--panel); border-color: var(--line); box-shadow: 0 -5px 15px #122d4208; }
+.phone-shell.is-editing .actionbar button { font-size: var(--size-body); }
+
+.select-popover { box-sizing: border-box; }
+.select-option > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+:is(.report-line,.ba-group) .req { margin-inline-start: 4px; }

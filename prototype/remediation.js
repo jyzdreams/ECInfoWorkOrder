@@ -427,7 +427,16 @@
           <label class="rem-won-field"><span>客戶接受日期 <span style="color:var(--danger);">*</span></span><input type="date" name="customerAcceptedAt" value="${today()}" required></label>
           <label class="rem-won-field"><span>客戶訂單號（如有）</span><input name="customerOrder" value="${safe(q.customerOrder || "")}" placeholder="可選填"></label>
         </div>
-        <div class="rem-won-field rem-won-field-full"><label class="rem-file-label" for="remWonConfirmationFile">客戶確認文件（可選填，支援多檔）</label><div class="rem-file-control"><input id="remWonConfirmationFile" type="file" name="customerConfirmationFile" accept="image/*,.pdf" multiple><button type="button" class="secondary-btn" data-rem-clear-file disabled>清除文件</button></div><small class="muted" data-rem-file-status>${(q.customerConfirmationFiles?.length || q.customerConfirmationFile?.name) ? `已上傳 ${q.customerConfirmationFiles?.length || 1} 個文件：${safe((q.customerConfirmationFiles?.length ? q.customerConfirmationFiles : [q.customerConfirmationFile]).map(f => f.name).join("、"))}（可重新選擇替換）` : "上傳客戶確認郵件、PO 或簽回文件；原型只記錄檔名"}</small></div>
+        <div class="rem-won-field rem-won-field-full">
+          <span id="remWonConfirmationLabel" class="rem-file-label">客戶確認文件（選填，支援多檔）</span>
+          <div class="rem-file-control">
+            <input id="remWonConfirmationFile" type="file" name="customerConfirmationFile" accept="image/*,.pdf" multiple hidden>
+            <button type="button" class="secondary-btn" data-rem-choose-file aria-describedby="remWonConfirmationLabel">選擇檔案</button>
+            <button type="button" class="secondary-btn" data-rem-clear-file disabled>清除文件</button>
+          </div>
+          <small class="muted" data-rem-file-status aria-live="polite"></small>
+          <ul class="rem-file-list" data-rem-file-list hidden></ul>
+        </div>
         <label class="rem-won-field rem-won-field-full"><span>客戶接受依據／回覆紀錄 <span style="color:var(--danger);">*</span></span><textarea name="acceptanceNote" required placeholder="記錄郵件、訂單或確認方式；原型不代替真實憑證"></textarea></label>
         <section class="rem-final-section">
           <div class="rem-final-head"><div><h3>最終成交版明細</h3><p>請逐項標記材料或服務；只有材料行會生成 MR。</p></div><span class="rem-final-badge" data-final-item-count>${gated ? "0" : (q.items || []).length} 項</span></div>
@@ -451,6 +460,8 @@
     });
     const confirmationFileInput = wonForm.elements.customerConfirmationFile;
     const clearFileButton = wonForm.querySelector("[data-rem-clear-file]");
+    wonForm.querySelector("[data-rem-choose-file]").addEventListener("click", () => confirmationFileInput.click());
+    const fileList = wonForm.querySelector("[data-rem-file-list]");
     const fileStatus = wonForm.querySelector("[data-rem-file-status]");
     const savedFiles = Array.isArray(q.customerConfirmationFiles) && q.customerConfirmationFiles.length
       ? q.customerConfirmationFiles
@@ -459,13 +470,19 @@
     // 同一彈窗內多次選擇時累積檔案，避免後一次選擇覆蓋前一次
     let pendingFiles = [];
     const updateConfirmationFileStatus = () => {
+      const files = pendingFiles.length ? pendingFiles : savedFiles;
       fileStatus.textContent = pendingFiles.length
-        ? `已選擇 ${pendingFiles.length} 個文件：${pendingFiles.map(file => file.name).join("、")}`
-        : savedFiles.length
-          ? `已上傳 ${savedFiles.length} 個文件：${savedFiles.map(file => file.name).join("、")}（可重新選擇替換）`
-          : fileHelpText;
+        ? `已選擇 ${pendingFiles.length} 個檔案`
+        : savedFiles.length ? `已上傳 ${savedFiles.length} 個檔案（可重新選擇替換）` : fileHelpText;
+      fileList.replaceChildren(...files.map(file => {
+        const item = document.createElement("li");
+        item.textContent = file.name;
+        return item;
+      }));
+      fileList.hidden = !files.length;
       clearFileButton.disabled = pendingFiles.length === 0;
     };
+    updateConfirmationFileStatus();
     confirmationFileInput.addEventListener("change", () => {
       Array.from(confirmationFileInput.files || []).forEach(file => {
         const exists = pendingFiles.some(item => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified);
@@ -696,13 +713,15 @@
   }
   const originalSaveQuote = saveQuotation;
   saveQuotation = function (form, isEdit = false, id = null) {
-    originalSaveQuote(form, isEdit, id);
+    const result = originalSaveQuote(form, isEdit, id);
+    if (result === false) return false;
     copyCycle(findQuote(id || form.get("id")), form);
     render();
+    return result;
   };
   const originalSaveQuoteEdit = saveQuotationEdit;
   saveQuotationEdit = function (form, id, isRevision) {
-    originalSaveQuoteEdit(form, id, isRevision);
+    if (originalSaveQuoteEdit(form, id, isRevision) === false) return false;
     copyCycle(findQuote(id), form);
     render();
   };
@@ -736,7 +755,7 @@
       </div>
       ${warehouseError}
       ${["QUO", "ADMIN"].includes(state.role) ? `<div class="rem-actions"><button class="secondary-btn" type="button" data-rem-resync="${safe(mr.id)}" ${mr.warehouseSync?.status === "同步中" ? "disabled" : ""}>重新同步</button></div>` : ""}
-      <p class="muted">此演示会写入真实宜搭「MR表單」；所有远端单号统一使用 MR-DEMO 前缀。</p>
+      <p class="muted">此示範會寫入宜搭正式「MR 表單」，所有遠端單號均以 MR-DEMO 開頭。</p>
     </div></div>` : "";
     return html
       .replace('<div class="qm-detail-tab-panel active" role="tabpanel" data-qm-detail-panel="quote">', `<div class="qm-detail-tab-panel active" role="tabpanel" data-qm-detail-panel="quote">${customerPanel}${warehousePanel}`)
@@ -809,20 +828,20 @@
     .rem-item{display:flex;justify-content:space-between;padding:7px;border-bottom:1px solid var(--line)}.rem-note{padding:10px;background:var(--primary-soft);border-radius:7px}
     .rem-won-modal{width:min(680px,calc(100vw - 32px));max-height:min(88vh,760px);padding:0;overflow:hidden;display:flex;flex-direction:column}
     .rem-won-modal .um-modal-head{margin:0;padding:22px 26px 16px;flex:0 0 auto}
-    .rem-won-modal .um-modal-head h2{font-size:18px}
+    .rem-won-modal .um-modal-head h2{font-size:20px}
     .rem-modal-sub{margin:5px 0 0;color:var(--muted);font-size:12px}
     .rem-won-form{display:flex;flex:1 1 auto;flex-direction:column;gap:0;min-height:0;overflow:hidden;padding:0}
     .rem-won-scroll{display:grid;flex:1 1 auto;align-content:start;gap:18px;min-height:0;overflow-y:auto;padding:20px 26px}
     .rem-won-footer{flex:0 0 auto;padding:12px 26px 20px;background:var(--panel);border-top:1px solid var(--line)}
     .rem-won-form .rem-note{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);background:var(--primary-soft);color:var(--muted);font-size:13px}
-    .rem-won-form .rem-note strong{color:var(--text);font-size:14px}
+    .rem-won-form .rem-note strong{color:var(--text);font-size:13px}
     .rem-won-field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
     .rem-won-field{display:grid!important;align-items:stretch!important;gap:7px!important;color:var(--text)!important;font-size:13px!important}
     .rem-won-field>span,.rem-file-label{color:var(--muted);font-size:12px;font-weight:600}
     .rem-file-label{display:block}
     .rem-won-field input,.rem-won-field textarea{width:100%;box-sizing:border-box;min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);font:inherit;font-size:13px;padding:9px 11px}
     .rem-file-control{display:flex;align-items:center;gap:8px;min-width:0}
-    .rem-file-control input{flex:1;min-width:0}
+    .rem-file-list{margin:0;padding-inline-start:20px;font-size:12px;overflow-wrap:anywhere}
     .rem-file-control button{flex:0 0 auto;min-width:88px;height:40px}
     .rem-file-control button:disabled{opacity:.5;cursor:not-allowed}
     .rem-won-field input:focus,.rem-won-field textarea:focus{outline:2px solid rgba(30,107,255,.16);border-color:var(--primary)}
@@ -1042,7 +1061,7 @@
         mode: WAREHOUSE_SYNC_MODE,
         status: "待同步",
         idempotencyKey: `EC-MR:${mr.id}`,
-        errorMessage: "旧版模拟回执已清除，请点击重试写入真实仓库通"
+        errorMessage: "舊版模擬回執已清除，請重試寫入正式倉庫通。"
       };
       migratedDemoReceipt = true;
     }
