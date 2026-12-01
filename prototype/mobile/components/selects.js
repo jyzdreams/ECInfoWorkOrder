@@ -27,6 +27,7 @@ class SelectOverlay {
     }, true);
     window.addEventListener('resize',()=>this.position());
     window.visualViewport?.addEventListener('resize',()=>this.position());
+    window.visualViewport?.addEventListener('scroll',()=>this.position());
     document.addEventListener('scroll',e=>{if(this.popup&&!this.popup.contains(e.target))this.position();},true);
   }
   open(config) {
@@ -63,7 +64,8 @@ class SelectOverlay {
     if(!this.popup)return;
     const {anchor}=this.config;if(!anchor.isConnected){this.close(false);return;}
     const a=anchor.getBoundingClientRect(),view=window.visualViewport;
-    const top=view?.offsetTop||0,height=view?.height||innerHeight,width=view?.width||innerWidth;
+    const top=view?.offsetTop||0, left=view?.offsetLeft||0;
+    const height=view?.height||innerHeight, width=view?.width||innerWidth;
     if(a.bottom<top||a.top>top+height){this.close(false);return;}
     const search=this.popup.querySelector('.select-search')?52:0,actions=this.config.multiple?52:0;
     const below=top+height-a.bottom-12,above=a.top-top-12;
@@ -72,13 +74,15 @@ class SelectOverlay {
     const maxRows=this.config.maxRows;
     const rows=maxRows?Math.min(maxRows*40+8,Math.max(40,space-search-actions-10)):Math.min(260,Math.max(40,space-search-actions-10));
     this.popup.querySelector('.select-options').style.maxHeight=rows+'px';
-    const w=Math.min(Math.max(a.width,220),width-24);
+    const parent=this.parent===document.body?null:this.parent.getBoundingClientRect();
+    const minX=Math.max(left+12,(parent?.left??left)+8);
+    const maxX=Math.min(left+width-12,(parent?.right??left+width)-8);
+    const w=Math.min(Math.max(a.width,220),Math.max(0,maxX-minX));
     this.popup.style.width=w+'px';
     const h=this.popup.getBoundingClientRect().height;
-    const x=Math.max(12,Math.min(a.left,width-w-12));
+    const x=Math.max(minX,Math.min(a.left,maxX-w));
     const y=Math.max(top+8,Math.min(up?a.top-h-5:a.bottom+5,top+height-h-8));
-    const parent=this.parent===document.body?{left:0,top:0}:this.parent.getBoundingClientRect();
-    Object.assign(this.popup.style,{position:this.parent===document.body?'fixed':'absolute',left:(x-parent.left)+'px',top:(y-parent.top)+'px'});
+    Object.assign(this.popup.style,{position:parent?'absolute':'fixed',left:(x-(parent?.left||0))+'px',top:(y-(parent?.top||0))+'px'});
     this.popup.dataset.direction=up?'up':'down';
   }
   close(focus=true) {
