@@ -10,7 +10,7 @@
   };
   const safe = value => escapeHtml(String(value ?? ""));
   let materialRequests = read("ecinfo_material_requests", []);
-  let maintenancePlans = read("ecinfo_maintenance_plans", []);
+  let maintenancePlans = ecMaintenanceSync.refresh(tickets);
   let warehouseSyncLogs = read("ecinfo_warehouse_sync_logs", []);
   const WAREHOUSE_APP = "倉庫通（宜搭）";
   const WAREHOUSE_SYNC_MODE = "REAL · 宜搭線上";
@@ -207,6 +207,51 @@
     return mr;
   }
 
+  function planContractLink(ticket, quote, plan) {
+    const customerId = ticket?.customerId || quote?.customerId || plan?.customerId;
+    const customer = customers.find(item => item.id === customerId);
+    return {
+      contractId: ticket?.contractId || quote?.contractId || plan?.contractId || "",
+      contractNo: ticket?.ecContractNo || ticket?.contractNo || quote?.ecContractNo || quote?.contractNo
+        || plan?.contractNo || customer?.contractNo || ""
+    };
+  }
+
+  function maintenanceContractProgress(contract) {
+    const name = value => String(value || "").trim().toLowerCase();
+    const contractNo = normalizeContractNo(contract.ecContractNo || contract.contractNo || contract.jobCode);
+    const matches = maintenancePlans.filter(plan => {
+      const q = findQuote(plan.quotationId);
+      const ticket = (plan.visits || []).map(visit => ticketById(visit.ticketId)).find(Boolean);
+      const link = planContractLink(ticket, q, plan);
+      if (link.contractId) return String(link.contractId) === String(contract.id);
+      if (!contractNo || normalizeContractNo(link.contractNo) !== contractNo) return false;
+      const customerId = plan.customerId || ticket?.customerId || q?.customerId;
+      const customerName = plan.customerName || ticket?.customer || q?.customerName;
+      const customer = customerId && customers.find(item => item.id === customerId);
+      return contract.customerId && customerId ? String(contract.customerId) === String(customerId)
+        : Boolean(name(contract.customer)) && [customerName, customer?.nameZh, customer?.nameEn].some(value => name(value) === name(contract.customer));
+    });
+    const visits = matches.flatMap(plan => plan.visits || []);
+    const completed = visits.filter(visit => visit.status === "已完成");
+    const visitTime = visit => Date.parse(visit.completedAt) || Date.parse(visit.confirmedAt)
+      || Date.parse(visit.dateTime) || Date.parse(visit.dueDate) || 0;
+    const latest = completed.filter(visit => visit.serviceReportNo).sort((a, b) => visitTime(b) - visitTime(a))[0];
+    return {
+      total: visits.length,
+      completed: completed.length,
+      latestSR: latest ? `SR-${String(latest.serviceReportNo).replace(/^SR-/i, "")}` : "",
+      planIds: matches.map(plan => plan.id)
+    };
+  }
+
+  function refreshMaintenancePlanVisits(syncTickets = true) {
+    const next = syncTickets ? ecMaintenanceSync.refresh(tickets) : ecMaintenanceSync.read();
+    const changed = JSON.stringify(maintenancePlans) !== JSON.stringify(next);
+    maintenancePlans = next;
+    return changed;
+  }
+
   function createMaintenancePlan(q) {
     if (quotePlan(q)) return quotePlan(q);
     const every = Number(q.acceptedServiceEveryMonths || q.serviceEveryMonths);
@@ -221,6 +266,7 @@
       id: `MP-${q.id}`, quotationId: q.id, acceptedRevision: q.acceptedRevision,
       customerId: q.customerId || "", customerName: q.customerName || "", area: q.area || "",
       serviceEveryMonths: every, contractStart, contractEnd,
+      ...planContractLink(null, q),
       createdAt: today(), visits
     };
     maintenancePlans.unshift(plan);
@@ -274,6 +320,7 @@
       };
       maintenancePlans.unshift(plan);
     }
+    Object.assign(plan, planContractLink(ticket, q, plan));
     ticket.maintenancePlanId = plan.id;
     ticket.maintenanceVisitId = visits[0]?.id || "";
     if (q) q.maintenancePlanId = plan.id;
@@ -288,6 +335,7 @@
   }
 
   function confirmWon(q, form) {
+    if (q.isInstantRepair) return false;
     if (state.role !== "QUO" && state.role !== "ADMIN") { toast("由報價組確認中單", "error"); return false; }
     if (isOrdinaryCallP(q) && (state.role !== "QUO" || !q.owner || currentRole().name !== q.owner)) { toast("只有此報價負責人可確認 CALL 報價中單", "error"); return false; }
     if (q.status === "已中單" && q.customerAcceptedAt) { toast("此成交版本已確認，沒有重複生成", "error"); return false; }
@@ -358,7 +406,7 @@
 
   markQuotationWon = function (id) {
     const q = findQuote(id);
-    if (!q) return;
+    if (!q || q.isInstantRepair) return;
     if (isOrdinaryCallP(q) && (state.role !== "QUO" || !q.owner || currentRole().name !== q.owner)) { toast("只有此報價負責人可確認 CALL 報價中單", "error"); return; }
     const tender = q.sourceTenderId ? tenders.find(t => t.id === q.sourceTenderId) : null;
     const gated = isOrdinaryCallP(q);
@@ -472,6 +520,7 @@
   };
   const originalUpdateQuoteStatus = updateQuotationStatus;
   updateQuotationStatus = function (form, id) {
+    if (findQuote(id)?.isInstantRepair) return;
     if (form.get("newStatus") === "已中單") { markQuotationWon(id); return; }
     originalUpdateQuoteStatus(form, id);
   };
@@ -481,11 +530,12 @@
   updateTenderStatus = async function (id, newStatus) {
     if (newStatus !== "已中標") return originalTenderStatus(id, newStatus);
     const t = tenders.find(item => item.id === id);
-    if (!t) return;
+    if (!t || t.status === newStatus || !(await confirmTenderWin(t)) || !tenders.includes(t)) return;
     t.status = "已中標";
     t.resultDate ||= today();
-    const existing = findQuote(t.relatedQuotationId);
+    const existing = tenderLinkedQuotation(t);
     if (existing) {
+      t.relatedQuotationId = existing.id;
       existing.sourceTenderId ||= id;
       existing.category ||= t.tenderCategory || "";
       existing.tenderNo ||= id;
@@ -505,7 +555,126 @@
     render();
   };
 
+  window.addEventListener("storage", event => {
+    if (event.key !== "ecinfo_material_requests") return;
+    materialRequests = read("ecinfo_material_requests", []);
+    if (state.view === "pc" && state.page === "procurement"
+      && !document.querySelector(".um-modal-overlay, .dispatch-modal-overlay, .wo-drawer")) render();
+  });
+
+  const TENDER_MR_SOURCE = "標書中標無報價申料（細則待客戶 C-02 確認）";
+
+  function showTenderMaterialRequest(mr) {
+    openFinDetailModal({
+      title: "標書物料申請",
+      body: `<p><strong>${safe(mr.id)}</strong> · ${safe(mr.sourceTenderId)}</p>
+        <p>${safe(mr.projectName)} · ${safe(mr.customerName)}</p><p>${safe(TENDER_MR_SOURCE)}</p>
+        <div class="pc-table-wrapper"><table class="pc-table"><thead><tr><th>物料</th><th>數量</th></tr></thead>
+          <tbody>${mr.lines.map(line => `<tr><td>${safe(line.name)}</td><td>${safe(line.qty)}</td></tr>`).join("")}</tbody>
+        </table></div>`
+    });
+  }
+
+  function openTenderMaterialRequest(tender) {
+    const existing = materialRequests.find(mr => mr.sourceTenderId === tender.id && mr.source === TENDER_MR_SOURCE);
+    if (existing) { showTenderMaterialRequest(existing); return; }
+    const modal = document.createElement("div");
+    modal.className = "um-modal-overlay";
+    modal.innerHTML = `
+      <section class="um-modal" role="dialog" aria-modal="true" aria-label="無報價申料（MR）">
+        <div class="um-modal-head"><h2>無報價申料（MR）</h2><button type="button" class="um-modal-close" data-mr-cancel aria-label="關閉">×</button></div>
+        <p>${safe(tender.id)} · ${safe(tender.projectName || "")}</p>
+        <p class="muted">${safe(TENDER_MR_SOURCE)}</p>
+        <form data-tender-mr-form>
+          <div data-mr-lines></div>
+          <button type="button" class="secondary-btn" data-mr-add>新增物料</button>
+          <div class="um-modal-actions"><button type="button" class="secondary-btn" data-mr-cancel>取消</button><button type="submit" class="primary-btn">提交申料</button></div>
+        </form>
+      </section>`;
+    const list = modal.querySelector("[data-mr-lines]");
+    const addLine = () => {
+      const row = document.createElement("div");
+      row.className = "um-form-grid";
+      row.innerHTML = `<label class="field">物料<input name="material" required></label>
+        <label class="field">數量<input name="quantity" type="number" min="0.01" step="0.01" value="1" required></label>
+        <div><button type="button" class="secondary-btn" data-mr-remove>移除物料</button></div>`;
+      list.appendChild(row);
+      row.querySelector("[data-mr-remove]").addEventListener("click", () => {
+        if (list.children.length === 1) return;
+        row.remove();
+      });
+    };
+    addLine();
+    modal.querySelector("[data-mr-add]").addEventListener("click", addLine);
+    modal.querySelectorAll("[data-mr-cancel]").forEach(button => button.addEventListener("click", () => modal.remove()));
+    modal.addEventListener("click", event => { if (event.target === modal) modal.remove(); });
+    modal.querySelector("form").addEventListener("submit", event => {
+      event.preventDefault();
+      if (tender.status !== "已中標" || !["TENDER", "ADMIN"].includes(state.role)) return;
+      const fields = new FormData(event.target);
+      const quantities = fields.getAll("quantity");
+      const lines = fields.getAll("material").map((value, index) => ({
+        id: index + 1, name: String(value).trim(), qty: Number(quantities[index]), unit: "件", preparedQty: 0
+      }));
+      if (!lines.length || lines.some(line => !line.name || !Number.isFinite(line.qty) || line.qty <= 0)) {
+        toast("請填寫物料名稱及有效數量", "error");
+        return;
+      }
+      const latest = read("ecinfo_material_requests", materialRequests);
+      const duplicate = latest.find(mr => mr.sourceTenderId === tender.id && mr.source === TENDER_MR_SOURCE);
+      if (duplicate) { modal.remove(); showTenderMaterialRequest(duplicate); return; }
+      const mr = {
+        id: `MR-TENDER-${tender.id}`, source: TENDER_MR_SOURCE, sourceTenderId: tender.id,
+        projectName: tender.projectName || "", customerId: tender.customerId || "", customerName: tender.client || "",
+        requestStatus: "待採購跟進", requestStatusMode: "LOCAL", status: "待採購跟進",
+        createdAt: new Date().toISOString(), createdBy: currentRole().name, lines
+      };
+      materialRequests = [mr, ...latest];
+      tender.materialRequestId = mr.id;
+      saveDataToLocalStorage();
+      modal.remove();
+      toast(`已建立物料申請 ${mr.id}`, "success");
+    });
+    document.body.appendChild(modal);
+  }
+
+  function renderTenderMaterialRequests() {
+    const rows = materialRequests.filter(mr => mr.source === TENDER_MR_SOURCE);
+    if (!rows.length) return "";
+    return `<section class="pc-section" aria-label="物料申請"><h2>物料申請</h2>
+      <div class="pc-table-wrapper"><table class="pc-table"><thead><tr><th>MR 編號</th><th>來源標書</th><th>客戶</th><th>來源</th><th>狀態</th></tr></thead>
+        <tbody>${rows.map(mr => `<tr><td><button type="button" class="link-btn" data-tender-mr-view="${safe(mr.id)}">${safe(mr.id)}</button></td><td>${safe(mr.sourceTenderId)}</td><td>${safe(mr.customerName)}</td><td>${safe(mr.source)}</td><td>${safe(mr.status)}</td></tr>`).join("")}</tbody>
+      </table></div></section>`;
+  }
+
+  document.addEventListener("click", event => {
+    const button = event.target.closest("[data-tender-create-quote],[data-tender-linked-quotation],[data-tender-material-request],[data-tender-mr-view]");
+    if (!button) return;
+    if (button.dataset.tenderMrView) {
+      const mr = findMr(button.dataset.tenderMrView);
+      if (mr?.source === TENDER_MR_SOURCE && hasPagePermission(state.role, "procurement")) showTenderMaterialRequest(mr);
+      return;
+    }
+    if (!["TENDER", "ADMIN"].includes(state.role)) return;
+    if (button.dataset.tenderLinkedQuotation) {
+      state.page = "quotations";
+      quotationState.editMode = false;
+      quotationState.revisionMode = false;
+      openQuotationDrawer(button.dataset.tenderLinkedQuotation);
+      return;
+    }
+    const tender = tenders.find(item => item.id === (button.dataset.tenderCreateQuote || button.dataset.tenderMaterialRequest));
+    if (tender?.status !== "已中標") return;
+    if (button.dataset.tenderCreateQuote) {
+      createQuotationFromTender(tender);
+      render();
+    } else {
+      openTenderMaterialRequest(tender);
+    }
+  });
+
   window.ecRemediation = { get materialRequests() { return materialRequests; }, get maintenancePlans() { return maintenancePlans; },
+    maintenanceContractProgress, refreshMaintenancePlanVisits, renderTenderMaterialRequests,
     get warehouseSyncLogs() { return warehouseSyncLogs; },
     createMr, createMaintenancePlan, recordMaintenanceSchedule, findMr, findPlan, warehousePayload, syncMaterialRequestToWarehouseTong };
 
@@ -541,7 +710,7 @@
   const originalQuoteDrawer = renderQuotationDrawer;
   renderQuotationDrawer = function (q) {
     const html = originalQuoteDrawer(q);
-    if (quotationState.editMode) return html;
+    if (!q || q.isInstantRepair || quotationState.editMode) return html;
     const mr = quoteMr(q);
     const materialPanel = mr ? `<div class="wo-detail-section"><div class="wo-detail-card">
       <h4>材料申請與備齊</h4><div class="wo-detail-grid">
@@ -604,8 +773,8 @@
       <p class="muted">此頁記錄主管在分派時安排的多期保養排程；到期自動建立 CALL，不再於中單時自動生成。</p>
       ${maintenancePlans.map(plan => `<div class="rem-card"><h3>${safe(plan.id)} · ${safe(plan.customerName)}</h3>
         <p>成交報價 ${safe(plan.quotationId)} R${safe(plan.acceptedRevision)} · 每 ${safe(plan.serviceEveryMonths)} 個月 · ${safe(plan.contractStart)} 至 ${safe(plan.contractEnd)}</p>
-        <div class="pc-table-wrapper"><table class="pc-table"><thead><tr><th>期次</th><th>排程時間</th><th>師傅</th><th>CALL</th><th>狀態</th><th>操作</th></tr></thead><tbody>
-        ${plan.visits.map(v => { const t = tickets.find(t => t.id === v.ticketId); return `<tr><td>${safe(v.id)}</td><td>${safe(v.dateTime || v.dueDate || "未排程")}</td><td>${safe(v.master || "-")}</td><td>${safe(v.ticketId || "未建")}</td><td>${safe(t?.status || v.status)}</td><td>${v.ticketId ? `<button class="wo-view-btn" data-rem-call="${safe(v.ticketId)}">查看 CALL</button>` : '<span class="muted">待排程</span>'}</td></tr>`; }).join("")}</tbody></table></div></div>`).join("") || '<div class="rem-card">尚無保養排程記錄。</div>'}
+        <div class="pc-table-wrapper"><table class="pc-table"><thead><tr><th>期次</th><th>排程時間</th><th>師傅</th><th>CALL</th><th>狀態</th><th>SR 編號</th><th>操作</th></tr></thead><tbody>
+        ${plan.visits.map(v => { const t = tickets.find(t => t.id === v.ticketId); return `<tr><td>${safe(v.id)}</td><td>${safe(v.dateTime || v.dueDate || "未排程")}</td><td>${safe(v.master || "-")}</td><td>${safe(v.ticketId || "未建")}</td><td>${safe(v.status || t?.status)}</td><td>${(v.serviceReportNo || t?.serviceReportNo) ? safe(`SR-${String(v.serviceReportNo || t?.serviceReportNo).replace(/^SR-/i, "")}`) : "—"}</td><td>${v.ticketId ? `<button class="wo-view-btn" data-rem-call="${safe(v.ticketId)}">查看 CALL</button>` : '<span class="muted">待排程</span>'}</td></tr>`; }).join("")}</tbody></table></div></div>`).join("") || '<div class="rem-card">尚無保養排程記錄。</div>'}
       </div></section>`;
   }
 
@@ -613,15 +782,7 @@
   updateTicket = function (id, patch, note) {
     originalUpdateTicket(id, patch, note);
     const ticket = ticketById(id);
-    if (ticket?.maintenancePlanId) {
-      const plan = findPlan(ticket.maintenancePlanId);
-      const visit = plan?.visits.find(v => v.id === ticket.maintenanceVisitId);
-      if (visit && patch.status) {
-        visit.status = patch.status;
-        if (patch.status === "已完成") { visit.confirmedAt = ticket.confirmedAt; visit.serviceReportNo = ticket.serviceReportNo; }
-        saveDataToLocalStorage();
-      }
-    }
+    if (ticket && ecMaintenanceSync.syncVisits(maintenancePlans, [ticket])) saveDataToLocalStorage();
     // 工單狀態反寫回報價（含完工時間與確認人）
     if (ticket) {
       const relatedQuote = quotations.find(q => q.id === ticket.quotationId || q.id === ticket.sourceQuotationId)
@@ -855,6 +1016,14 @@
       migratedDemoReceipt = true;
     }
   });
-  if (migratedDemoReceipt) saveDataToLocalStorage();
+  let revisedFieldRecords = ecFieldWorkflow.ensureInstantQuotes(quotations, tickets);
+  for (const ticket of tickets) {
+    if (!isComboTicket(ticket) || ticket.workBranches) continue;
+    ticket.workBranches = ecFieldWorkflow.comboBranches(ticket);
+    ecFieldWorkflow.applyComboStatus(ticket);
+    revisedFieldRecords = true;
+  }
+  if (revisedFieldRecords) ecMaintenanceSync.syncVisits(maintenancePlans, tickets);
+  if (migratedDemoReceipt || revisedFieldRecords) saveDataToLocalStorage();
   render();
 })();

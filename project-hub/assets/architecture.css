@@ -824,6 +824,25 @@ button.business-node{cursor:pointer}.business-node:hover{border-color:var(--acce
 .bt-table { min-width: 760px; }
 .bt-active-row td { background: #f6fbf9; }
 .bt-step-list { list-style: none; padding: 0; margin: 10px 0 18px; display: grid; gap: 10px; }
-.bt-step-list li { display: grid; grid-template-columns: 68px 1fr; gap: 10px; align-items: start; font-size: 13px; line-height: 1.55; color: var(--text); }
+.bt-step-list li { display: grid; grid-template-columns: 74px 1fr; gap: 10px; align-items: start; font-size: 13px; line-height: 1.55; color: var(--text); }
 .bt-step-list .mx-pill { justify-content: center; font-size: 11px; padding: 2px 6px; cursor: default; }
 .bt-step-list .mx-pill:hover { transform: none; filter: none; }
+.bt-review-box { background: #f6fbf9; border: 1px solid #cce7e0; border-radius: 10px; padding: 12px 14px; margin: 10px 0 16px; }
+.bt-review-box ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; line-height: 1.55; }
+.bt-flow-steps { margin: 8px 0 16px; padding-left: 18px; display: grid; gap: 8px; font-size: 13px; line-height: 1.6; color: var(--text); }
+.bt-flow-steps strong { color: var(--accent, #0a6b5e); }
+.bt-evidence-note { font-size: 12px; color: var(--muted); background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 8px 0 16px; line-height: 1.6; }
+.p-quote-diagram .p-instant-declined rect { fill: #f8fafc; stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.p-quote-diagram .p-instant-declined text { fill: #475569; font-size: 13px; font-weight: 600; }
+.review-ctrl { display: flex; flex-direction: column; gap: 6px; min-width: 190px; }
+.review-btn-group { display: flex; gap: 4px; flex-wrap: wrap; }
+.rv-btn { border: 1px solid var(--line); background: #fff; color: var(--muted); font-size: 11px; padding: 3px 7px; border-radius: 6px; cursor: pointer; font-weight: 600; transition: all .15s; }
+.rv-btn:hover { border-color: var(--accent, #0a6b5e); color: var(--text); }
+.rv-btn.is-pending.active { background: #fffbeb; border-color: #f59e0b; color: #b45309; }
+.rv-btn.is-pass.active { background: #ecfdf5; border-color: #10b981; color: #047857; }
+.rv-btn.is-fail.active { background: #fef2f2; border-color: #ef4444; color: #b91c1c; }
+.rv-reason { width: 100%; box-sizing: border-box; font-size: 12px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--text); font-family: inherit; }
+.rv-reason:focus { outline: none; border-color: var(--accent, #0a6b5e); }
+.rv-reason.is-fail { border-color: #fca5a5; background: #fffbfb; }
+.rv-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rv-summary-pill { font-size: 12px; color: var(--muted); background: #f1f5f9; padding: 4px 10px; border-radius: 999px; }

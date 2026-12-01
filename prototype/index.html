@@ -7,6 +7,7 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>ECInfo CALL 系統 UI 原型</title>
+  <link rel="icon" href="assets/ecinfo-official.svg" type="image/svg+xml">
   <style>
     :root {
       --bg: #f4f7fb;
@@ -6385,6 +6386,7 @@
   </div>
   <div class="toast" id="toast"></div>
 
+  <script src="field-workflow.js"></script>
   <script>
     // 本文件爲靜態 UI 原型：僅使用前端模擬數據，不連接後端、數據庫或真實接口。
     const STATUSES = ["待分派", "待確認", "待處理", "處理中", "待審批", "待完工確認", "已完成", "已取消"];
@@ -6542,6 +6544,50 @@
         options.push(`<option value="${escapeHtml(current)}" selected>${escapeHtml(current)}（自訂）</option>`);
       }
       return `<select class="po-input" ${dataAttr}>${options.join("")}</select>`;
+    }
+
+    function bindQuotationTotals(scope, prefix, itemsBody, totalEl) {
+      const amountInput = scope.querySelector(`#${prefix}-amount`);
+      const discountInput = scope.querySelector(`#${prefix}-discount`);
+      const itemsSumEl = scope.querySelector(`#${prefix}ItemsSum`);
+      const recalculate = (syncFromItems = false) => {
+        const itemsSum = [...itemsBody.querySelectorAll(`[data-${prefix}-amount]`)]
+          .reduce((sum, input) => sum + (Number(input.value) || 0), 0);
+        if (syncFromItems && amountInput) amountInput.value = itemsSum.toFixed(2);
+        if (itemsSumEl) itemsSumEl.textContent = `明細合計 HKD ${itemsSum.toFixed(2)}`;
+        const subtotal = Number(amountInput?.value) || 0;
+        const discount = Math.min(Math.max(Number(discountInput?.value) || 0, 0), 100);
+        totalEl.textContent = (subtotal * (1 - discount / 100)).toFixed(2);
+      };
+      amountInput?.addEventListener("input", () => recalculate());
+      discountInput?.addEventListener("input", () => recalculate());
+      return recalculate;
+    }
+
+    function bindQuotationItemPricing(row, prefix, recalculateTotal) {
+      const material = row.querySelector(`[data-${prefix}-name]`);
+      const price = row.querySelector(`[data-${prefix}-price]`);
+      const qty = row.querySelector(`[data-${prefix}-qty]`);
+      const amount = row.querySelector(`[data-${prefix}-amount]`);
+      const updateRow = () => {
+        const nextAmount = ((Number(price.value) || 0) * (Number(qty.value) || 0)).toFixed(2);
+        const changed = amount.value !== nextAmount;
+        amount.value = nextAmount;
+        recalculateTotal(changed);
+      };
+      price.addEventListener("input", updateRow);
+      qty.addEventListener("input", updateRow);
+      material.addEventListener("change", () => {
+        if (!material.value || Number(price.value) !== 0) return;
+        const product = warehouseProducts.find(item => String(item.code || item.name || "").trim() === material.value);
+        if (!product) return;
+        const referencePrice = [product.unitPrice, product.price, product.referencePrice].find(value =>
+          (typeof value === "number" || (typeof value === "string" && value.trim() !== ""))
+          && Number.isFinite(Number(value)) && Number(value) >= 0);
+        if (referencePrice === undefined) return;
+        price.value = Number(referencePrice);
+        updateRow();
+      });
     }
 
     // ===== Unified Dictionary Management System =====
@@ -6724,12 +6770,21 @@
     };
 
     // Initialize dictionary data from localStorage or defaults
+    const CM_CALL_TYPE = { id: "DC-CM", name: "緊急維修（CM）", code: "CM", description: "緊急維修 Call", status: "啓用", createdAt: "2026-12-01" };
+    function isCmCall(ticket) {
+      return ticket?.category === "CM" || ticket?.dispatchTaskType === "CM" || isCmCallType(ticket?.type);
+    }
+    function isCmCallType(type) {
+      return /^CM(?:$|\s|[（(])|[緊紧]急[維维]修/i.test(String(type || "").trim());
+    }
+
     function initDictData() {
       const defaults = {
         "Call類型": [
           { id: "DC001", name: "M（保養）", code: "M", description: "保養類別", status: "啓用", createdAt: "2026-01-01" },
           { id: "DC002", name: "P（工程）", code: "P", description: "工程類別", status: "啓用", createdAt: "2026-01-01" },
-          { id: "DC003", name: "M+P（保養＋工程）", code: "M+P", description: "保養加工程類別", status: "啓用", createdAt: "2026-01-01" }
+          { id: "DC003", name: "M+P（保養＋工程）", code: "M+P", description: "保養加工程類別", status: "啓用", createdAt: "2026-01-01" },
+          { ...CM_CALL_TYPE }
         ],
         "區域": [
           { id: "DR001", name: "1區", code: "1", description: "用於分派和統計", status: "啓用", createdAt: "2026-01-01" },
@@ -6857,8 +6912,11 @@
             { id: "DC003", name: "M+P（保養＋工程）", code: "M+P", description: "保養加工程類別", status: "啓用", createdAt: "2026-01-01" }
           ];
         }
-        // 遷移：Call類型與報價類別共用同一份字典，移除舊的工單類型
-        stored["Call類型"] = stored["報價類別"];
+        // M／P／M+P 保持共用，CM 僅在 Call類型提供。
+        const callOnly = (Array.isArray(stored["Call類型"]) ? stored["Call類型"] : [])
+          .find(item => item.code === "CM") || stored["報價類別"].find(item => item.code === "CM") || CM_CALL_TYPE;
+        stored["報價類別"] = stored["報價類別"].filter(item => item.code !== "CM");
+        stored["Call類型"] = [...stored["報價類別"], { ...callOnly }];
         delete stored["工單類型"];
         // 遷移：補充「標書來源」字典（新功能）
         if (!stored["標書來源"] || !Array.isArray(stored["標書來源"]) || stored["標書來源"].length === 0) {
@@ -6917,11 +6975,14 @@
 
     // dictData 將在 callCodes 定義後初始化
 
-    // Call類型與報價類別共用同一份字典資料
-    const dictStoreKey = type => type === "Call類型" ? "報價類別" : type;
-
-    // Sync dictData back to legacy arrays and callCodes
-    function syncDictToLegacy() {
+    // Sync shared categories and the lists consumed by existing pages.
+    function syncDictToLegacy(changedType) {
+      if (changedType === "Call類型") dictData["報價類別"] = dictData["Call類型"].filter(item => item.code !== "CM");
+      if (changedType === "報價類別") {
+        const callOnly = dictData["Call類型"].filter(item => item.code === "CM");
+        dictData["報價類別"] = dictData["報價類別"].filter(item => item.code !== "CM");
+        dictData["Call類型"] = [...dictData["報價類別"], ...callOnly];
+      }
       const wtItems = dictData["Call類型"] || dictData["報價類別"] || [];
       const newTypes = wtItems.filter(d => isEnabled(d.status)).map(d => d.name);
       if (newTypes.length > 0) { TYPES.length = 0; newTypes.forEach(t => TYPES.push(t)); }
@@ -7715,7 +7776,7 @@
 
     // 報價狀態（簡化為 4 個狀態：待報價 → 報價中 → 已中單/丟單）
     const QUOTATION_STATUSES = ["待報價", "報價中", "需修訂", "已中單", "丟單"];
-    const QUOTATION_UI_STATUSES = ["待報價", "修訂中", "已中單", "丟單"];
+    const QUOTATION_UI_STATUSES = ["待報價", "修訂中", "已中單", "丟單", "待後補歸檔", "已後補歸檔"];
     // 舊狀態 → 新狀態 的遷移映射（用於歷史數據自動遷移）
     const QUOTATION_STATUS_MIGRATION = {
       "待報價": "待報價",
@@ -8962,7 +9023,7 @@
     const STATUS_TONES = {
       "待分派": "warning", "待確認": "warning", "待處理": "info", "處理中": "info", "待審批": "warning", "待完工確認": "warning", "需跟進": "danger",
       "已完成": "success", "已關閉": "success", "已確認": "success", "已收款": "success", "已到貨": "success", "已入庫": "success", "已發送": "success",
-      "已取消": "neutral", "待報價": "neutral", "未啟用": "neutral", "離職": "neutral",
+      "已取消": "neutral", "待報價": "neutral", "待後補歸檔": "warning", "已後補歸檔": "success", "未啟用": "neutral", "離職": "neutral",
       "合作中": "info", "報價中": "info", "需修訂": "warning", "已中單": "success", "丟單": "danger", "未中標": "danger", "不投標": "danger",
       // 備貨流程狀態（備貨單與採購單共用）
       "待備貨": "warning", "待下單": "warning", "已下單": "info", "已發貨": "info", "已驗收": "success"
@@ -9090,21 +9151,10 @@
         || tickets.find(t => t.id === q.sourceTicketId)
         || null;
     };
-    // 該報價區域的報價組負責人（用於報價中點擊【報價】時自動帶入）
-    const quotationAreaOwner = q => {
-      const area = quotationRecordArea(q);
-      const quo = users.find(u => u.role === "QUO" && u.status === "啓用" && u.area === area);
-      return quo ? quo.name : "";
-    };
     // CR 例外：本人創建或提交的報價始終可見（僅該 CR 本人）
     const isOwnQuotation = q => Boolean(q) && [q.preparedBy, q.requestedBy].includes(currentRole().name);
-    const quotationMemberArea = () => (state.currentPerson && state.currentPerson.area) || currentRole().area || "";
     const canReadQuotationRecord = q => {
-      // 報價組只可查看所屬區域的報價（ADMIN／BOSS／TENDER 不受限）
-      if (state.role === "QUO") {
-        const area = quotationMemberArea();
-        return Boolean(area) && quotationRecordArea(q) === area;
-      }
+      if (state.role === "QUO") return Boolean(q);
       return canReadCurrentCRArea(quotationRecordArea(q)) || (state.role === "CR" && isOwnQuotation(q));
     };
 
@@ -9546,6 +9596,9 @@
         <div class="noti-panel-body">
           ${userNotis.map(n => {
             const moduleInfo = NOTIFICATION_MODULES[n.module] || NOTIFICATION_MODULES.system;
+            const quote = n.title === "報價已確認，待開發票" && n.targetPage === "finance"
+              ? quotations.find(q => q.id === n.targetId && q.acceptedTotalAmount != null) : null;
+            const subContent = quote ? wonQuotationFinanceSubContent(quote) : n.subContent;
             return `
               <div class="noti-card ${!n.isRead ? "unread" : ""}" data-open-notification="${n.id}">
                 <div class="noti-icon level-${n.level}">${appIcon(moduleInfo.icon, 18)}</div>
@@ -9555,7 +9608,7 @@
                     ${escapeHtml(n.title)}
                   </p>
                   <p class="noti-content">${escapeHtml(n.content)}</p>
-                  ${n.subContent ? `<p class="noti-sub">${escapeHtml(n.subContent)}</p>` : ""}
+                  ${subContent ? `<p class="noti-sub">${escapeHtml(subContent)}</p>` : ""}
                   <p class="noti-time">${n.createdAt}</p>
                 </div>
               </div>
@@ -9954,6 +10007,10 @@
 
     function performAction(action, id) {
       const t = ticketById(id);
+      if (["submitResult", "closeDirect", "confirmClose"].includes(action) && isComboTicket(t)) {
+        toast("組合單請在聯調手機分別提交保養 SR 與工程 CP", "error");
+        return;
+      }
       if (action === "view") {
         openCallDetail(id);
         return;
@@ -10369,7 +10426,7 @@
           add("收到", "take", "primary-btn");
         }
         if (t.status === "待處理") add("開始處理", "startWork", "primary-btn");
-        if (t.status === "處理中") add("提交處理結果", "submitResult", "primary-btn");
+        if (t.status === "處理中" && !isComboTicket(t)) add("提交處理結果", "submitResult", "primary-btn");
       }
       if (state.role === "ADMIN") {
         if (["待分派", "待確認", "待處理", "處理中"].includes(t.status)) add("取消", "cancel", "danger-btn");
@@ -11038,7 +11095,7 @@
 
     function callTicketCategory(ticket) {
       const customer = customers.find(item => item.id === ticket.customerId) || customers.find(item => item.nameZh === ticket.customer);
-      return categoryCodeFromCallType(ticket.type)
+      return (isCmCall(ticket) ? "CM" : categoryCodeFromCallType(ticket.type))
         || (customer && customer.businessCategory)
         || categoryCodeFromContractNo(customer && customer.contractNo)
         || "—";
@@ -11693,6 +11750,45 @@
       render();
     }
 
+    function isComboTicket(ticket) {
+      if (!ticket || ticket.isDirectDispatchTask) return false;
+      const quote = quotations.find(q => !q.isInstantRepair && (q.id === ticket.quotationId
+        || q.id === ticket.sourceQuotationId || q.generatedTicketId === ticket.id || q.ticketId === ticket.id || q.sourceTicketId === ticket.id));
+      return ecFieldWorkflow.isCombo(ticket, quote);
+    }
+
+    function comboStatusMarkup(ticket) {
+      const state = ecFieldWorkflow.comboBranches(ticket);
+      return ticket.status !== "已取消" && ecFieldWorkflow.comboDone(state)
+        ? '<span class="status-badge tone-success">雙支線均已完工</span>' : "";
+    }
+
+    function renderComboProgress(ticket) {
+      if (!isComboTicket(ticket)) return "";
+      const branches = ecFieldWorkflow.comboBranches(ticket);
+      return `<div class="wo-detail-card" data-combo-ticket="${escapeHtml(ticket.id)}">
+        <div class="wo-detail-card-heading"><h4>組合單支線進度</h4>${comboStatusMarkup(ticket)}</div>
+        ${Object.entries(ecFieldWorkflow.branches).map(([key, meta]) => {
+          const branch = branches[key];
+          const number = branch.reportNo && !String(branch.reportNo).startsWith(meta.reportKind + "-") ? meta.reportKind + "-" + branch.reportNo : branch.reportNo;
+          const time = branch.completedAt && new Date(branch.completedAt);
+          const completedAt = time && !Number.isNaN(+time) ? time.toLocaleString("zh-HK", { hour12: false }) : formatCallDateTime(branch.completedAt || "—");
+          return `<section style="margin:8px 0 16px" data-combo-branch="${key}">
+            <h4>${key} ${meta.name}（${meta.reportKind}）</h4>
+            <div class="wo-detail-grid">
+              ${callDetailValue("支線狀態", statusBadge(ticket.status === "已取消" ? ticket.status : branch.status))}
+              ${callDetailValue("報告編號", escapeHtml(number || "—"))}
+              ${callDetailValue("完工時間", escapeHtml(completedAt))}
+              ${callDetailValue("施工師傅", escapeHtml(branch.master || "—"))}
+              ${callDetailValue("預約時間", escapeHtml(String(branch.scheduleDate || "—").replace("T", " ")))}
+            </div></section>`;
+        }).join("")}
+        <p class="muted">${ecFieldWorkflow.comboNote}</p></div>`;
+    }
+
+    const fieldPaymentAmount = payment => Number(payment.amount).toLocaleString("en-HK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fieldPaymentLabel = payment => `現場已收款（HKD ${fieldPaymentAmount(payment)}）· 免重複收款`;
+
     function renderWorkOrderDrawer(ticket) {
       if (!ticket || !canReadCurrentCRArea(ticket.area)) return "";
       const isEditing = workOrderState.drawerEditMode && workOrderState.selectedWorkOrderId === ticket.id;
@@ -11751,6 +11847,13 @@
         ${callDetailValue("問題描述", editTextarea("desc", ticket.desc), "full-width wo-detail-description", "required")}
       </div></div></div></form>` : "";
       const basicPanel = isEditing ? editingForm : `<div class="wo-detail-section">
+        ${renderComboProgress(ticket)}
+        ${ticket.fieldPayment ? `<div class="wo-detail-card"><div class="wo-detail-card-heading"><h4>現場收款</h4></div><div class="wo-detail-grid">
+          ${callDetailValue("實收", escapeHtml(fieldPaymentLabel(ticket.fieldPayment)))}
+          ${callDetailValue("收款方式", escapeHtml(ticket.fieldPayment.method))}
+          ${callDetailValue("收據備註", escapeHtml(ticket.fieldPayment.receiptNote || "—"))}
+          ${callDetailValue("後補報價", escapeHtml(ticket.instantRepair?.quoteId || "—"))}
+        </div><p class="muted">${ecFieldWorkflow.instantNote}</p></div>` : ""}
         <div class="wo-detail-card"><div class="wo-detail-card-heading"><h4>客戶及聯絡資料</h4></div><div class="wo-detail-grid">
           ${callDetailValue("EC Contract No", escapeHtml(contractNo))}
           ${callDetailValue("客戶名稱", escapeHtml(customerName))}
@@ -11785,7 +11888,7 @@
         <div class="wo-drawer-backdrop" data-wo-close aria-hidden="true"></div>
         <aside class="wo-drawer" role="dialog" aria-modal="true" aria-label="CALL詳情">
           <div class="wo-drawer-header">
-            <div class="wo-drawer-title"><div><h3>${escapeHtml(ticket.id)}</h3><span class="wo-drawer-subtitle">${escapeHtml(customerName)} · EC Contract No ${escapeHtml(contractNo)}</span></div>${statusBadge(ticket.status)}</div>
+            <div class="wo-drawer-title"><div><h3>${escapeHtml(ticket.id)}</h3><span class="wo-drawer-subtitle">${escapeHtml(customerName)} · EC Contract No ${escapeHtml(contractNo)}</span></div><span ${isComboTicket(ticket) ? `data-combo-root="${escapeHtml(ticket.id)}"` : ""}>${statusBadge(ticket.status)}</span></div>
             <button class="wo-drawer-close" type="button" data-wo-close aria-label="關閉">×</button>
           </div>
           <div class="wo-call-detail-tabs" role="tablist" aria-label="CALL詳情分頁">${tabs}</div>
@@ -11894,7 +11997,7 @@
           ...(task.isDirectDispatchTask ? [callDetailValue("派工備註", escapeHtml(task.notes || "—"), "full-width wo-detail-description")] : [])
         ]]
       ];
-      const basicPanel = `<div class="wo-detail-section">${detailGroups.map(([heading, fields]) => `
+      const basicPanel = `<div class="wo-detail-section">${renderComboProgress(task)}${detailGroups.map(([heading, fields]) => `
         <div class="wo-detail-card"><div class="wo-detail-card-heading"><h4>${heading}</h4></div><div class="wo-detail-grid">${fields.join("")}</div></div>
       `).join("")}</div>`;
       const panelContent = activeTab === "records"
@@ -11906,7 +12009,7 @@
         <div class="wo-drawer-backdrop" data-dispatch-task-close aria-hidden="true"></div>
         <aside class="wo-drawer" role="dialog" aria-modal="true" aria-label="分派任務詳情">
           <div class="wo-drawer-header">
-            <div class="wo-drawer-title"><div><h3>分派任務詳情</h3><span class="wo-drawer-subtitle">${escapeHtml(customerName)} · EC Contract No ${escapeHtml(contractNo)}</span></div>${statusBadge(status)}</div>
+            <div class="wo-drawer-title"><div><h3>分派任務詳情</h3><span class="wo-drawer-subtitle">${escapeHtml(customerName)} · EC Contract No ${escapeHtml(contractNo)}</span></div><span ${isComboTicket(task) ? `data-combo-root="${escapeHtml(task.id)}"` : ""}>${statusBadge(status)}</span></div>
             <button class="wo-drawer-close" type="button" data-dispatch-task-close aria-label="關閉">×</button>
           </div>
           <div class="wo-call-detail-tabs" role="tablist" aria-label="分派任務詳情分頁">${tabs}</div>
@@ -11925,7 +12028,7 @@
       container.querySelectorAll("[data-dispatch-task-tab]").forEach(button => button.addEventListener("click", () => {
         const nextTab = button.dataset.dispatchTaskTab;
         const nextDrawer = document.createElement("div");
-        nextDrawer.innerHTML = renderDispatchTaskDrawer(task, nextTab);
+        nextDrawer.innerHTML = renderDispatchTaskDrawer(task.isDirectDispatchTask ? task : ticketById(task.id) || task, nextTab);
         const nextPanel = nextDrawer.querySelector(".wo-call-detail-panel");
         const currentPanel = container.querySelector(".wo-call-detail-panel");
         if (!nextPanel || !currentPanel) return;
@@ -12091,8 +12194,8 @@
                       <select class="qf-select" name="type" required>
                         ${TYPES.map(t => {
                           const typeCode = categoryCodeFromCallType(t) || t;
-                          const selected = isEdit ? (ticket.type === t) : (presetCategoryCode && typeCode === presetCategoryCode);
-                          return `<option value="${escapeHtml(t)}" ${selected ? 'selected' : ''}>${escapeHtml(typeCode)}</option>`;
+                          const selected = isEdit ? (ticket.type === t || (typeCode === "CM" && isCmCall(ticket))) : (presetCategoryCode && typeCode === presetCategoryCode);
+                          return `<option value="${escapeHtml(t)}" ${selected ? 'selected' : ''}>${escapeHtml(typeCode === "CM" ? t : typeCode)}</option>`;
                         }).join("")}
                       </select>
                     </div>
@@ -12122,9 +12225,8 @@
                     <div class="qf-field">
                       <label class="qf-label">優先級</label>
                       <select class="qf-select" name="priority">
-                        <option selected>普通</option>
-                        <option ${isEdit && ticket.urgent ? 'selected' : ''}>緊急</option>
-                        <option ${isEdit && ticket.urgent && ticket.priority === '非常緊急' ? 'selected' : ''}>非常緊急</option>
+                        ${["普通", "緊急", "非常緊急"].map(priority =>
+                          `<option ${priority === (ticket?.priority || (ticket?.urgent || isCmCall(ticket) ? "緊急" : "普通")) ? "selected" : ""}>${priority}</option>`).join("")}
                       </select>
                     </div>
                     <div class="qf-field ${(isEdit ? customers.find(c => c.id === ticket.customerId)?.type === '政府' : presetCustomerType === '政府') ? '' : 'hidden'}" id="callCodeFieldWrap">
@@ -12729,7 +12831,7 @@
 
       // 依客戶類別（M/P/M+P）自動帶出 Call 類型
       const typeSelect = workOrderForm?.querySelector('select[name="type"]');
-      if (typeSelect && customer) {
+      if (typeSelect && customer && !isCmCallType(typeSelect.value)) {
         const category = customer.businessCategory || categoryCodeFromContractNo(customer.contractNo);
         if (category) {
           const option = [...typeSelect.options].find(o => categoryCodeFromCallType(o.value) === category);
@@ -12854,6 +12956,14 @@
     }
 
     function bindWorkOrderModalEvents(container) {
+      const callType = container.querySelector('#workOrderForm [name="type"]');
+      const priority = container.querySelector('#workOrderForm [name="priority"]');
+      callType?.addEventListener("change", () => {
+        if (isCmCallType(callType.value) && priority?.value === "普通") {
+          priority.value = "緊急";
+          syncSearchableSelectDisplay(priority);
+        }
+      });
       // 關閉按鈕
       container.querySelectorAll("[data-wo-modal-close]").forEach(btn => btn.addEventListener("click", closeWorkOrderModal));
       // 新增 CALL 的處理方式控制主管與處理結論；編輯模式不顯示此欄位。
@@ -12990,6 +13100,7 @@
     // 保養類工單（M／M+P）：分派時使用多期保養排程（第 1 期即本次分派）
     function isMultiVisitMaintenanceTicket(ticket) {
       if (!ticket || ticket.maintenanceVisitNo) return false;
+      if (isComboTicket(ticket)) return true;
       const q = quotations.find(x => x.id === ticket.quotationId || x.id === ticket.sourceQuotationId)
         || quotations.find(x => x.ticketId === ticket.id || x.sourceTicketId === ticket.id);
       if (q && q.category) return q.category === "M" || q.category === "M+P";
@@ -13084,6 +13195,8 @@
       const handlingConclusion = !isEdit && handlingMethod === "已解决"
         ? String(formData.get("handlingConclusion") || "").trim() : "";
       
+      const type = formData.get('type');
+      const priority = formData.get('priority') || (isCmCallType(type) ? "緊急" : "普通");
       const ticketData = {
         id: ticketId,
         customerId: formData.get('customerId'),
@@ -13095,7 +13208,7 @@
         area: formData.get('area'),
         address,
         addressRegion: formData.get('addressRegion') || '',
-        type: formData.get('type'),
+        type,
         desc: description,
         status: isEdit ? ticketById(ticketId).status : '待分派',
         owner: isEdit ? ticketById(ticketId).owner : currentRole().name,
@@ -13113,8 +13226,8 @@
         }],
         attachments: formData.get('attachments') ? formData.get('attachments').split(',').map(a => a.trim()).filter(Boolean) : [],
         tags: [],
-        urgent: formData.get('priority') === '緊急' || formData.get('priority') === '非常緊急',
-        priority: formData.get('priority'),
+        urgent: ["緊急", "非常緊急"].includes(priority),
+        priority,
         jNumber: customer?.type === "政府" ? (formData.get('jNumber') || customer.jNumber || '') : '',
         ...(!isEdit ? {
           handlingMethod,
@@ -13661,6 +13774,7 @@
     }
 
     function dispatchCompletionResult(ticket) {
+      if (isComboTicket(ticket) && ecFieldWorkflow.comboDone(ecFieldWorkflow.comboBranches(ticket))) return "雙支線均已完工";
       const explicitResult = [ticket?.completionResult, ticket?.completedResult, ticket?.closeReason, ticket?.resolution,
         ticket?.resolutionNote, ticket?.completedWork, ticket?.finishSummary, ticket?.completionNote, ticket?.workResult]
         .map(value => String(value || "").trim()).find(Boolean);
@@ -13800,8 +13914,8 @@
         || quotations.find(q => q.generatedTicketId === ticket.id || q.ticketId === ticket.id || q.sourceTicketId === ticket.id);
       const tenderId = ticket.sourceTenderId || ticket.tenderNo || quotation?.sourceTenderId || quotation?.tenderNo || "";
       const tender = tenders.find(t => t.id === tenderId || (quotation && t.relatedQuotationId === quotation.id));
-      const category = String(quotation?.category || tender?.tenderCategory || "").trim().replace(/＋/g, "+").toUpperCase();
-      const categoryLabel = category === "M" ? "M（保養）" : category === "P" ? "P（工程）" : category === "M+P" ? "M+P（保養＋工程）" : "未設定";
+      const category = isCmCall(ticket) ? "CM" : String(quotation?.category || tender?.tenderCategory || "").trim().replace(/＋/g, "+").toUpperCase();
+      const categoryLabel = category === "CM" ? CM_CALL_TYPE.name : category === "M" ? "M（保養）" : category === "P" ? "P（工程）" : category === "M+P" ? "M+P（保養＋工程）" : "未設定";
       return {
         source,
         category,
@@ -13886,7 +14000,7 @@
                         ${showTaskNumberColumn ? `<td>${escapeHtml(t.taskNo || "—")}</td>` : ""}
                         <td>${escapeHtml(dispatchTaskContractNo(t))}</td>
                         <td><strong class="dispatch-customer" title="${escapeHtml(t.customer)}">${escapeHtml(t.customer)}</strong></td>
-                        <td><span class="dispatch-desc" title="${escapeHtml(t.desc)}">${escapeHtml(t.desc)}</span></td>
+                        <td>${isCmCall(t) ? '<span class="tag danger" data-cm-badge aria-label="緊急維修（CM）">CM</span> ' : ""}<span class="dispatch-desc" title="${escapeHtml(t.desc)}">${escapeHtml(t.desc)}</span>${isComboTicket(t) ? `<div class="muted">M（SR） ${escapeHtml(ecFieldWorkflow.comboBranches(t).M.status)} · P（CP） ${escapeHtml(ecFieldWorkflow.comboBranches(t).P.status)}</div>` : ""}</td>
                         ${showCompletedColumns ? `<td><span class="dispatch-completion-result">${escapeHtml(dispatchCompletionResult(t))}</span></td><td>${sourceChip}</td>` : `<td>${sourceChip}</td>${showAssignmentColumns ? `<td>${escapeHtml(assignedBy)}</td><td>${escapeHtml(assignedMaster)}</td>` : ""}`}
                         <td>${escapeHtml(dispatchTime)}</td>
                         <td><div class="dispatch-actions">${t.isDirectDispatchTask ? "" : `${["TL", "CR", "ADMIN"].includes(state.role) && t.status === "待分派" ? `<button class="primary-btn" data-dispatch-open="${t.id}">處理</button>` : ["TL", "CR", "ADMIN"].includes(state.role) && t.status === "待審批" ? `<button class="primary-btn" data-dispatch-approve="${t.id}">通過</button><button class="danger-btn" data-dispatch-reject="${t.id}">不通過</button>` : ""}`}<button class="wo-view-btn" data-dispatch-task-detail="${escapeHtml(t.isDirectDispatchTask ? t.taskNo : t.id)}" data-dispatch-task-kind="${t.isDirectDispatchTask ? "direct" : "call"}">詳情</button></div></td>
@@ -13959,6 +14073,75 @@
       if (!finalMasters.some(m => m.name === state.selectedMaster && m.status === "可接單")) state.selectedMaster = finalMasters.find(m => m.status === "可接單")?.name || "";
       if (state.dispatchMasterDetail && !finalMasters.some(m => m.name === state.dispatchMasterDetail)) state.dispatchMasterDetail = "";
       return { ticket, isReassign: ticket.status !== "待分派", candidateMasters, finalMasters, areaHint, skillOptions, statusFilter, skillFilter };
+    }
+
+    function dispatchScheduleSlot(record = {}) {
+      const sources = [record.scheduleStart, record.plannedStart, record.startAt, record.dateTime, record.scheduleDate,
+        record.plannedDate, record.scheduledDate, record.formalAppointmentAt, record.estimatedArrival]
+        .map(value => String(value || "").trim());
+      const datePattern = /^(\d{4})[-/](\d{2})[-/](\d{2})(?=$|[T\s])/;
+      const clockPattern = /(?:^|[T\s–—~～至到-])(\d{1,2}:[0-5]\d)(?!\d)/g;
+      const dateFrom = value => value.match(datePattern)?.slice(1).join("-");
+      const timesFrom = value => [...String(value || "").matchAll(clockPattern)].map(match => match[1].padStart(5, "0"));
+      const date = sources.map(dateFrom).find(Boolean);
+      if (!date) return null;
+      const explicitTime = record.scheduleTime || record.plannedTime || record.scheduledTime || record.startTime;
+      const clocks = timesFrom(explicitTime || sources.find(value => dateFrom(value) === date && timesFrom(value).length));
+      const endValue = String(record.scheduleEnd || record.plannedEnd || record.endAt || record.endDateTime
+        || record.scheduleEndTime || record.plannedEndTime || record.scheduledEndTime || record.endTime || "");
+      const endClock = timesFrom(endValue)[0] || clocks[1];
+      const start = clocks[0] ? `${date}T${clocks[0]}` : "";
+      const end = endClock ? `${dateFrom(endValue) || date}T${endClock}` : "";
+      return { date, start, end: end > start ? end : "" };
+    }
+
+    function dispatchSlotsOverlap(a, b) {
+      if (!a.start || !b.start) return a.date === b.date;
+      if (!a.end && !b.end) return a.start === b.start;
+      if (!a.end) return b.start <= a.start && a.start < b.end;
+      if (!b.end) return a.start <= b.start && b.start < a.end;
+      return a.start < b.end && b.start < a.end;
+    }
+
+    function confirmDispatchAvailability(assignments, excludedTicketId = "") {
+      const proposed = assignments.map(record => ({ master: record.master, slot: dispatchScheduleSlot(record) }))
+        .filter(({ master, slot }) => master && slot);
+      if (!proposed.length) return true;
+      const conflicts = new Map();
+      const inactive = status => ["已完成", "待完工確認", "已取消", "已關閉", "已關單"].includes(status);
+      const check = (id, master, record) => {
+        const slot = dispatchScheduleSlot(record);
+        if (!id || !slot || !proposed.some(item => item.master === master && dispatchSlotsOverlap(item.slot, slot))) return;
+        const time = slot.start ? slot.start.replace("T", " ") : `${slot.date}（時間未定）`;
+        const end = slot.end ? ` 至 ${slot.end.startsWith(slot.date) ? slot.end.slice(11) : slot.end.replace("T", " ")}` : "";
+        conflicts.set(`${id}/${master}/${time}${end}`, `<li><strong>${escapeHtml(id)}</strong> · ${escapeHtml(master)} · ${escapeHtml(time + end)}</li>`);
+      };
+      for (const ticket of [...tickets, ...directDispatchTasks]) {
+        if (ticket.id && ticket.id === excludedTicketId) continue;
+        const id = ticket.id || ticket.taskNo;
+        if (!inactive(ticket.status)) {
+          check(id, ticket.scheduleMaster || ticket.master || ticket.assignedMaster, ticket);
+          if (ticket.dispatchEngineering) check(id, ticket.dispatchEngineering.master, ticket.dispatchEngineering);
+        }
+        if (ticket.status === "已取消" || !Array.isArray(ticket.maintenanceVisits)) continue;
+        for (const visit of ticket.maintenanceVisits) {
+          if (inactive(visit.status) || (visit.ticketId && tickets.some(item => item.id === visit.ticketId))) continue;
+          check(visit.ticketId || `${id}（保養第 ${visit.no} 期）`, visit.master, visit);
+        }
+      }
+      for (const schedule of schedules) {
+        if (schedule.status !== "已排程") continue;
+        const date = schedule.nextRunDate || schedule.scheduleDate;
+        if (tickets.some(ticket => ticket.sourceScheduleId === schedule.scheduleId && dispatchScheduleSlot(ticket)?.date === date)) continue;
+        check(schedule.scheduleId, schedule.master, { ...schedule, scheduleDate: date });
+      }
+      if (!conflicts.size) return true;
+      return openActionConfirmation({
+        title: "師傅排程衝突",
+        body: `<p>以下未完成工單或排程與本次安排有時間衝突。</p><ul>${[...conflicts.values()].join("")}</ul>`,
+        cancelText: "返回調整",
+        confirmText: "仍確認派工"
+      });
     }
 
     // 生成分派彈窗的標題說明（含改派提示與符合條件人數）
@@ -14039,6 +14222,7 @@
       const view = getDispatchMasterView();
       if (!view) return "";
       const { ticket, isReassign, skillOptions, statusFilter, skillFilter } = view;
+      const appointment = dispatchScheduleSlot(ticket);
       const processingContext = dispatchTaskProcessingContext(ticket);
       const displaySource = dispatchListSourceLabel(ticket);
       const showMethodChoice = processingContext.requiresMethodChoice;
@@ -14075,6 +14259,10 @@
                 </div>
                 <div class="dispatch-master-options">
                   ${buildDispatchMasterOptionsHtml(view)}
+                </div>
+                <div class="dispatch-engineering-fields" style="margin-top:18px;">
+                  <div class="field"><label for="dispatchAssignDate">約定施工日期</label><input id="dispatchAssignDate" type="date" value="${escapeHtml(appointment?.date || "")}"></div>
+                  <div class="field"><label for="dispatchAssignTime">約定施工時間</label><input id="dispatchAssignTime" type="time" value="${escapeHtml(appointment?.start.slice(11) || "")}"></div>
                 </div>
                 <div class="field" style="margin-top:18px;"><label>派工備註</label><textarea id="dispatchAssignNote" placeholder="填寫約定施工時間、具體事項或現場注意事項（可電話溝通）"></textarea></div>
               </div>
@@ -15374,10 +15562,7 @@
 
       // 獲取字典數據
       const getDictItems = (type) => {
-        if (type === "Call類型") {
-          // 與報價類別共用同一份字典
-          return dictData["報價類別"] || [];
-        }
+        if (type === "Call類型") return dictData["Call類型"] || [];
         if (type === "區域") {
           return dictData["區域"] || REGIONS.map((r, i) => ({
             id: "DR" + String(i + 1).padStart(3, "0"),
@@ -17458,6 +17643,7 @@
 
     function quotationSourceLabel(quotation) {
       const source = String(quotation?.source || "").trim();
+      if (quotation?.isInstantRepair) return ecFieldWorkflow.instantLabel;
       if (source === "SR" || /service report/i.test(source) || quotation?.sourceSrNo || quotation?.isSupplementary) return "SR";
       if (["自主報價", "CS指派", "主管指派"].includes(source)) return source;
       if (["自主新增", "報價組自主新增", "報價自主新增"].includes(source)) return "自主報價";
@@ -17468,6 +17654,10 @@
       // 舊版邀標／標書及未分類來源收斂到主管指派，避免列表再出現額外來源值。
       return "主管指派";
     }
+
+    const quotationTotalAmount = q => Number(q.acceptedTotalAmount ?? q.totalAmount ?? q.amount ?? 0);
+    const pendingInvoiceAmount = item => Number(item.acceptedTotalAmount ?? (item.tenderAmount || item.amount || item.totalAmount || 0));
+    const wonQuotationFinanceSubContent = q => [q.customerName, `HKD ${pendingInvoiceAmount(q).toLocaleString()}`].filter(Boolean).join(" · ");
 
     // 報價列表表格（模仿工單管理的表格樣式）
     function renderQuotationTable() {
@@ -17520,7 +17710,7 @@
                 <td>${escapeHtml(quotationSourceLabel(q))}</td>
                 <td>${quotationStatusBadge(q.status)}</td>
                 <td>${(() => { const ps = getQuotationProcStatus(q.id); return ps ? `<span class="tag ${poStatusClass(ps)}">${ps}</span>` : `<span style="color: var(--muted);">${getQuotationStockLabel(q)}</span>`; })()}</td>
-                <td><strong style="color: var(--primary);">HKD ${q.totalAmount.toLocaleString()}</strong></td>
+                <td><strong style="color: var(--primary);">HKD ${quotationTotalAmount(q).toLocaleString()}</strong></td>
                 <td>${escapeHtml(q.owner)}</td>
                 <td>${q.createdAt}</td>
                 <td class="wo-td-actions">
@@ -17538,12 +17728,77 @@
     }
 
     // 報價詳情抽屜（模仿工單管理的 drawer 樣式）
+    function renderInstantQuotationDrawer(quote) {
+      const id = escapeHtml(quote.id);
+      const paid = quote.fieldPayment;
+      return `<aside class="wo-drawer">
+        <div class="wo-drawer-header"><div class="wo-drawer-title"><h3>${id}</h3>
+          <span class="tag warning">${ecFieldWorkflow.instantLabel}</span>${quotationStatusBadge(quote.status)}</div>
+          <button class="wo-drawer-close" data-qm-close aria-label="關閉">×</button>
+        </div>
+        <div class="wo-drawer-body"><div class="wo-detail-section">
+          <div class="wo-detail-card"><div class="wo-detail-card-heading"><h4>現場維修及收款</h4></div><div class="wo-detail-grid">
+            ${callDetailValue("客戶", escapeHtml(quote.customerName))}
+            ${callDetailValue("關聯工單", `<button class="wo-id-link" data-open="${escapeHtml(quote.ticketId)}">${escapeHtml(quote.ticketId)}</button>`)}
+            ${callDetailValue("實收", escapeHtml(fieldPaymentLabel(paid)))}
+            ${callDetailValue("收款方式", escapeHtml(paid.method))}
+            ${callDetailValue("收據備註", escapeHtml(paid.receiptNote || "—"))}
+            ${callDetailValue("已完成工作", escapeHtml(quote.remark || "—"), "full-width")}
+          </div></div>
+          <div class="wo-detail-card"><div class="wo-detail-card-heading"><h4>維修明細</h4></div>
+            <div class="pc-table-wrapper"><table class="wo-table"><thead><tr><th>名稱</th><th>型號</th><th>位置</th></tr></thead>
+            <tbody>${quote.items.map(item => `<tr><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.spec)}</td><td>${escapeHtml(item.location)}</td></tr>`).join("")}</tbody></table></div>
+          </div><p class="muted">${ecFieldWorkflow.instantNote}</p>
+        </div></div>
+        <div class="wo-drawer-footer qm-drawer-footer">
+          <button class="secondary-btn" data-quotation-history="${id}">報價歷史</button>
+          ${["QUO", "ADMIN"].includes(state.role) && quote.status === "待後補歸檔" ? `<button class="primary-btn" data-instant-archive="${id}">確認後補歸檔（免重走中單／免重複收款）</button>` : ""}
+        </div></aside>`;
+    }
+
+    async function archiveInstantQuotation(id) {
+      const current = list => list.find(q => q.id === id && q.isInstantRepair && q.status === "待後補歸檔");
+      const pending = current(quotations);
+      if (!["QUO", "ADMIN"].includes(state.role) || !pending) return;
+      const accepted = await openActionConfirmation({
+        title: "確認後補歸檔",
+        body: `<p>${escapeHtml(id)} · ${escapeHtml(fieldPaymentLabel(pending.fieldPayment))}</p><p>${ecFieldWorkflow.instantNote}</p>`,
+        confirmText: "確認後補歸檔"
+      });
+      if (!accepted || !["QUO", "ADMIN"].includes(state.role)) return;
+      const latest = JSON.parse(localStorage.getItem("ecinfo_quotations") || "[]");
+      const quote = current(latest);
+      if (!quote) return;
+      quote.status = "已後補歸檔";
+      quote.archivedAt = new Date().toISOString();
+      quote.history.push({ action: "確認後補歸檔", time: quote.archivedAt, actor: currentRole().name, changes: "免重走中單／免重複收款" });
+      try {
+        localStorage.setItem("ecinfo_quotations", JSON.stringify(latest));
+      } catch {
+        toast("儲存未成功，請重試後補歸檔", "error");
+        return;
+      }
+      quotations = latest;
+      quotationState.statusFilter = "已後補歸檔";
+      render();
+      toast("已後補歸檔", "success");
+    }
+
     function renderQuotationDrawer(quotation) {
       if (!quotation || !canReadQuotationRecord(quotation)) return "";
+      if (quotation.isInstantRepair) return renderInstantQuotationDrawer(quotation);
       // 編輯模式：渲染側邊欄內編輯表單（參考 renderTenderEditForm 的模式）
       if (quotationState.editMode) {
         return renderQuotationEditForm(quotation);
       }
+      const items = quotation.acceptedItems ?? quotation.items ?? [];
+      const totalAmount = quotationTotalAmount(quotation);
+      const revision = quotation.acceptedRevision ?? quotationRevisionNumber(quotation);
+      const priceVersion = Number(revision) === quotationRevisionNumber(quotation) ? quotation
+        : quotation.revisions?.find(version => Number(version.rev ?? version.revision ?? version.version ?? String(version.id || "").match(/^R(\d+)$/)?.[1]) === Number(revision));
+      const grossAmount = Number(priceVersion?.amount ?? totalAmount);
+      const discount = Number(priceVersion?.discount ?? (grossAmount > 0
+        ? Math.round((1 - totalAmount / grossAmount) * 10000) / 100 : 0));
       const ticket = findQuotationWorkOrder(quotation);
       const relatedTicketId = ticket?.id || quotation.ticketId || quotation.generatedTicketId || quotation.sourceTicketId || "";
       const confirmationFiles = Array.isArray(quotation.customerConfirmationFiles) && quotation.customerConfirmationFiles.length
@@ -17579,7 +17834,7 @@
                   </div>
                   <div class="wo-detail-item">
                     <span class="wo-detail-label">Our Ref</span>
-                    <span class="wo-detail-value" style="color: var(--primary); font-weight: 600;">${generateOurRef(quotationRevisionNumber(quotation))}</span>
+                    <span class="wo-detail-value" style="color: var(--primary); font-weight: 600;">${generateOurRef(revision)}</span>
                   </div>
                   <div class="wo-detail-item">
                     <span class="wo-detail-label">類別</span>
@@ -17709,7 +17964,7 @@
                   <div class="wo-detail-grid">
                     <div class="wo-detail-item">
                       <span class="wo-detail-label">報價金額</span>
-                      <span class="wo-detail-value" style="font-weight:700;color:var(--primary-strong);">HKD ${Number(quotation.totalAmount || 0).toLocaleString()}</span>
+                      <span class="wo-detail-value" style="font-weight:700;color:var(--primary-strong);">HKD ${totalAmount.toLocaleString()}</span>
                     </div>
                     <div class="wo-detail-item">
                       <span class="wo-detail-label">付款方式</span>
@@ -17727,7 +17982,7 @@
                 </div>
                 <div class="qm-detail-subsection">
                   <h5>物料明細</h5>
-                ${(quotation.items && quotation.items.length > 0) ? `
+                ${items.length > 0 ? `
                   <div class="po-table-wrap" style="margin-top:8px;">
                     <table class="po-table qm-material-table" style="width:100%;min-width:0;table-layout:fixed;">
                       <thead>
@@ -17741,7 +17996,7 @@
                         </tr>
                       </thead>
                       <tbody>
-                        ${quotation.items.map(item => {
+                        ${items.map(item => {
                           const qty = Number(item.qty || 1);
                           const netPrice = Number(item.unitPrice || 0);
                           const amount = Number(item.amount != null ? item.amount : qty * netPrice);
@@ -17761,15 +18016,15 @@
                   <div class="po-total-bar qm-quotation-detail-total">
                     <div class="qm-detail-total-item">
                       <span>總價</span>
-                      <strong><span class="po-currency">HKD</span>${Number(quotation.amount || 0).toFixed(2)}</strong>
+                      <strong><span class="po-currency">HKD</span>${grossAmount.toFixed(2)}</strong>
                     </div>
                     <div class="qm-detail-total-item">
                       <span>折扣</span>
-                      <strong>${Number(quotation.discount || 0)}<span class="qm-detail-total-unit">%</span></strong>
+                      <strong>${discount}<span class="qm-detail-total-unit">%</span></strong>
                     </div>
                     <div class="qm-detail-total-item is-final">
                       <span>報價總金額</span>
-                      <strong><span class="po-currency">HKD</span>${Number(quotation.totalAmount || 0).toFixed(2)}</strong>
+                      <strong><span class="po-currency">HKD</span>${totalAmount.toFixed(2)}</strong>
                     </div>
                   </div>
                 ` : '<div style="text-align:center;padding:20px;color:var(--muted);">暫無物料明細</div>'}
@@ -18437,19 +18692,6 @@
     function openQuotationEditDrawer(quotationId) {
       const quotation = quotations.find(q => q.id === quotationId);
       if (!quotation || !canReadQuotationRecord(quotation)) { toast("只能查看所屬區域的報價", "error"); return; }
-      // 報價中：點擊【報價】時，負責人改為該區域的報價組人員
-      if (quotation.status === "報價中") {
-        const areaOwner = quotationAreaOwner(quotation);
-        if (areaOwner && quotation.owner !== areaOwner) {
-          quotation.owner = areaOwner;
-          const ownerUser = users.find(u => u.name === areaOwner);
-          if (ownerUser) {
-            quotation.ownerPhone = ownerUser.phone || "";
-            quotation.ownerTeam = ownerUser.area || "";
-          }
-          saveDataToLocalStorage();
-        }
-      }
       quotationState.editMode = true;
       quotationState.revisionMode = false;
       // 若抽屜已打開則局部刷新為編輯表單，否則打開新抽屜
@@ -18476,7 +18718,7 @@
         const itemsJson = formData.get("items");
         if (itemsJson) items = JSON.parse(itemsJson);
       } catch (e) { items = []; }
-      // 簡化：物料明細不逐行填價，總價由側邊欄底部「總價」輸入（name=amount）
+      // 總價由明細彙總，也可在儲存前手動調整。
       const amount = parseFloat(formData.get("amount")) || 0;
       // 折扣（減免百分比，填10=9折）：報價總金額＝總價×(1−折扣%)
       const discount = Math.min(Math.max(parseFloat(formData.get("discount")) || 0, 0), 100);
@@ -18588,6 +18830,7 @@
       syncMaintenanceScheduleFields(drawer);
       bindLeadTimeFields(drawer);
       bindQuotationDetailTabs(drawer);
+      drawer.querySelectorAll("[data-instant-archive]").forEach(btn => btn.addEventListener("click", () => archiveInstantQuotation(btn.dataset.instantArchive)));
       drawer.querySelectorAll("[data-qm-close]").forEach(btn => btn.addEventListener("click", closeQuotationDrawer));
       drawer.querySelectorAll("[data-open]").forEach(btn => btn.addEventListener("click", () => performAction("view", btn.dataset.open)));
       drawer.querySelectorAll("[data-qm-owner-phone]").forEach(btn => btn.addEventListener("click", () => {
@@ -18628,23 +18871,8 @@
         const qeItemsBody = drawer.querySelector("#qeItemsBody");
         const qeTotalEl = drawer.querySelector("#qeTotalAmount");
         const qeAmountInput = drawer.querySelector("#qe-amount");
-        const qeDiscountEl = drawer.querySelector("#qe-discount");
-        const qeItemsSumEl = drawer.querySelector("#qeItemsSum");
         if (qeItemsBody && qeTotalEl) {
-          // 總價仍由底部手動輸入；明細合計依 Net Price × 數量實時彙總供核對
-          const recalcQeTotal = () => {
-            const subtotal = parseFloat(qeAmountInput?.value) || 0;
-            const discount = Math.min(Math.max(parseFloat(qeDiscountEl?.value) || 0, 0), 100);
-            qeTotalEl.textContent = (subtotal * (1 - discount / 100)).toFixed(2);
-            if (qeItemsSumEl) {
-              const itemsSum = [...qeItemsBody.querySelectorAll("[data-qe-amount]")]
-                .reduce((sum, el) => sum + (Number(el.value) || 0), 0);
-              qeItemsSumEl.textContent = `明細合計 HKD ${itemsSum.toFixed(2)}`;
-            }
-          };
-          if (qeAmountInput) qeAmountInput.addEventListener("input", recalcQeTotal);
-          if (qeDiscountEl) qeDiscountEl.addEventListener("input", recalcQeTotal);
-          // 新增一列物料行（若傳入 item 則帶入數據；不填單價）
+          const recalcQeTotal = bindQuotationTotals(drawer, "qe", qeItemsBody, qeTotalEl);
           const addQeItemRow = (item = {}) => {
             const tr = document.createElement("tr");
             tr.innerHTML = `
@@ -18659,16 +18887,12 @@
               <td style="text-align:center;"><button type="button" class="po-remove" data-qe-remove title="刪除">×</button></td>
             `;
             qeItemsBody.appendChild(tr);
-            const syncQeRowAmount = () => {
-              const price = Number(tr.querySelector("[data-qe-price]")?.value) || 0;
-              const qty = Number(tr.querySelector("[data-qe-qty]")?.value) || 0;
-              const amountEl = tr.querySelector("[data-qe-amount]");
-              if (amountEl) amountEl.value = (price * qty).toFixed(2);
-              recalcQeTotal();
-            };
-            tr.querySelector("[data-qe-price]")?.addEventListener("input", syncQeRowAmount);
-            tr.querySelector("[data-qe-qty]")?.addEventListener("input", syncQeRowAmount);
-            tr.querySelector("[data-qe-remove]").addEventListener("click", () => { tr.remove(); recalcQeTotal(); });
+            bindQuotationItemPricing(tr, "qe", recalcQeTotal);
+            tr.querySelector("[data-qe-remove]").addEventListener("click", () => {
+              const changesSum = Number(tr.querySelector("[data-qe-amount]").value) !== 0;
+              tr.remove();
+              recalcQeTotal(changesSum);
+            });
             if (item.unit) tr.querySelector("[data-qe-unit]").value = item.unit;
             recalcQeTotal();
           };
@@ -18682,7 +18906,7 @@
           } else {
             addQeItemRow();
           }
-          recalcQeTotal();
+          recalcQeTotal(!Number(qeAmountInput?.value));
         }
 
         editForm.addEventListener("submit", (e) => {
@@ -18746,7 +18970,8 @@
         srNo: quotation.srNo || "",
         amount: Number(quotation.amount || 0),
         taxRate: Number(quotation.taxRate || 0),
-        totalAmount: Number(quotation.totalAmount || quotation.amount || 0),
+        totalAmount: Number(quotation.totalAmount ?? quotation.amount ?? 0),
+        discount: Number(quotation.discount || 0),
         paymentMethod: quotation.paymentMethod || "",
         deliveryTime: quotation.deliveryTime || "",
         warrantyPeriod: quotation.warrantyPeriod || "",
@@ -19392,15 +19617,20 @@
       document.body.appendChild(modal);
       // 從工單帶出的客戶已有 Contract No 時，開啟即填好報價編號；類別跟隨工單的 Call 類型
       generateQuotationNo(modal.querySelector("form"));
-      applyQuotationCategory(modal.querySelector("form"), categoryCodeFromCallType(ticket.type));
+      applyQuotationCategory(modal.querySelector("form"), quotationCategoryFromCall(ticket));
       bindQuotationModalEvents(modal);
     }
 
     // 生成報價編號：優先使用客戶 Contract No（即報價編號），舊客戶未設定時才按區域＋類別＋序號生成
     // 從 Call 類型反查報價類別代碼（Call類型與報價類別共用同一套字典）
+    function quotationCategoryFromCall(ticket) {
+      return isCmCall(ticket) ? "P" : categoryCodeFromCallType(ticket.type);
+    }
+
     function categoryCodeFromCallType(type) {
       const value = String(type || "").replace(/＋/g, "+").trim();
       if (!value) return "";
+      if (isCmCallType(value)) return "CM";
       const items = dictData["Call類型"] || dictData["報價類別"] || [];
       const item = items.find(d => d.code === value || d.name === value);
       if (item) return item.code;
@@ -19460,7 +19690,7 @@
       const srField = form.querySelector('[name="srNo"]');
       if (srField) srField.value = ticket.srNo || "";
       // 類別優先跟隨被關聯的 Call 類型，其次使用客戶已保存類別；舊客戶才由 Contract No 推斷
-      applyQuotationCategory(form, categoryCodeFromCallType(ticket.type) || (customer && customer.businessCategory) || categoryCodeFromContractNo(customer && customer.contractNo));
+      applyQuotationCategory(form, quotationCategoryFromCall(ticket) || (customer && customer.businessCategory) || categoryCodeFromContractNo(customer && customer.contractNo));
       generateQuotationNo(form);
     }
 
@@ -20080,7 +20310,7 @@
         ownerPhone: "",
         ownerTeam: "",
         srNo: (ticket && ticket.srNo) || "",
-        category: ticket ? categoryCodeFromCallType(ticket.type) : "",
+        category: ticket ? quotationCategoryFromCall(ticket) : "",
         createdAt: new Date().toISOString().slice(0, 10),
         validUntil: "",
         deadline: "",
@@ -20140,7 +20370,7 @@
           if (!ticket.quotationRequested) { ticket.quotationRequested = true; changed = true; }
           if (!ticket.quotationId) { ticket.quotationId = existing.id; changed = true; }
           if (!existing.category) {
-            existing.category = categoryCodeFromCallType(ticket.type);
+            existing.category = quotationCategoryFromCall(ticket);
             changed = true;
           }
           return;
@@ -20338,7 +20568,7 @@
     function notifyFinForWonQuotation(quotation) {
       const finUsers = users.filter(u => u.role === "FIN" && u.status === "啓用");
       finUsers.forEach(fin => {
-        createNotification({ module: "quotation", level: "action", title: "報價已確認，待開發票", content: quotation.id, subContent: `${quotation.customerName || ""} · ${quotation.amount ? "HKD " + quotation.amount.toLocaleString() : ""}`, targetPage: "finance", targetId: quotation.id, receiverId: fin.id, receiverRole: "FINANCE" });
+        createNotification({ module: "quotation", level: "action", title: "報價已確認，待開發票", content: quotation.id, subContent: wonQuotationFinanceSubContent(quotation), targetPage: "finance", targetId: quotation.id, receiverId: fin.id, receiverRole: "FINANCE" });
       });
     }
 
@@ -20367,6 +20597,48 @@
 
       saveDataToLocalStorage();
       render();
+    }
+
+    function openActionConfirmation({ title, body, confirmText, cancelText = "取消" }) {
+      if (document.querySelector("[data-action-confirmation]")) return Promise.resolve(false);
+      return new Promise(resolve => {
+        const trigger = document.activeElement;
+        const overlay = document.createElement("div");
+        overlay.className = "um-modal-overlay";
+        overlay.setAttribute("data-action-confirmation", "");
+        overlay.innerHTML = `
+          <section class="um-modal" role="dialog" aria-modal="true" aria-labelledby="actionConfirmationTitle">
+            <div class="um-modal-head"><h2 id="actionConfirmationTitle">${escapeHtml(title)}</h2></div>
+            <div style="margin-bottom:18px;">${body}</div>
+            <div class="um-modal-actions">
+              <button type="button" class="secondary-btn" data-action-cancel>${escapeHtml(cancelText)}</button>
+              <button type="button" class="primary-btn" data-action-confirm>${escapeHtml(confirmText)}</button>
+            </div>
+          </section>`;
+        const cancel = overlay.querySelector("[data-action-cancel]");
+        const confirm = overlay.querySelector("[data-action-confirm]");
+        const close = accepted => {
+          overlay.remove();
+          if (trigger?.isConnected) trigger.focus();
+          resolve(accepted);
+        };
+        cancel.addEventListener("click", () => close(false));
+        confirm.addEventListener("click", () => close(true));
+        overlay.addEventListener("click", event => { if (event.target === overlay) close(false); });
+        overlay.addEventListener("keydown", event => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            close(false);
+          }
+          if (event.key === "Tab") {
+            event.preventDefault();
+            (document.activeElement === cancel ? confirm : cancel).focus();
+          }
+        });
+        document.body.appendChild(overlay);
+        cancel.focus();
+      });
     }
 
     // 通用自定義確認彈窗（替代原生 confirm，頁面內彈出樣式美觀的確認窗口）
@@ -20726,10 +20998,7 @@
         quotation.tenderAmount = tenderAmount;
         quotation.status = "已中單";
         // 通知會計部：新發票待開具（財務閉環）
-        const finUsers = users.filter(u => u.role === "FIN" && u.status === "啓用");
-        finUsers.forEach(fin => {
-          createNotification({ module: "quotation", level: "action", title: "報價已確認，待開發票", content: quotation.id, subContent: `${quotation.customerName || ""} · ${tenderAmount ? "HKD " + tenderAmount.toLocaleString() : ""}`, targetPage: "finance", targetId: quotation.id, receiverId: fin.id, receiverRole: "FINANCE" });
-        });
+        notifyFinForWonQuotation(quotation);
         // 按類別通知相屬主管（+CR for M線）
         notifyQuotationCategory(quotation, "已確認中標");
 
@@ -21016,24 +21285,8 @@
       // 物料明細管理：新增一列、自動計算小計與總金額、刪除物料（從採購單移植）
       const qfItemsBody = modal.querySelector("#qfItemsBody");
       const qfTotalEl = modal.querySelector("#qfTotalAmount");
-      const qfAmountInput = modal.querySelector("#qf-amount");
-      const qfDiscountEl = modal.querySelector("#qf-discount");
-      const qfItemsSumEl = modal.querySelector("#qfItemsSum");
       if (qfItemsBody && qfTotalEl) {
-        // 總價仍由底部手動輸入；明細合計依 Net Price × 數量實時彙總供核對
-        const recalcQfTotal = () => {
-          const subtotal = parseFloat(qfAmountInput?.value) || 0;
-          const discount = Math.min(Math.max(parseFloat(qfDiscountEl?.value) || 0, 0), 100);
-          qfTotalEl.textContent = (subtotal * (1 - discount / 100)).toFixed(2);
-          if (qfItemsSumEl) {
-            const itemsSum = [...qfItemsBody.querySelectorAll("[data-qf-amount]")]
-              .reduce((sum, el) => sum + (Number(el.value) || 0), 0);
-            qfItemsSumEl.textContent = `明細合計 HKD ${itemsSum.toFixed(2)}`;
-          }
-        };
-        if (qfAmountInput) qfAmountInput.addEventListener("input", recalcQfTotal);
-        if (qfDiscountEl) qfDiscountEl.addEventListener("input", recalcQfTotal);
-        // 新增一列物料行（item 可從參考報價單帶入預填；不填單價，總價於底部輸入）
+        const recalcQfTotal = bindQuotationTotals(modal, "qf", qfItemsBody, qfTotalEl);
         const addQfItemRow = (item = {}) => {
           const tr = document.createElement("tr");
           const unitEl = document.createElement("select");
@@ -21064,23 +21317,16 @@
           `;
           tr.querySelector(".po-unit-cell").appendChild(unitEl);
           qfItemsBody.appendChild(tr);
-          const syncQfRowAmount = () => {
-            const price = Number(tr.querySelector("[data-qf-price]")?.value) || 0;
-            const qty = Number(tr.querySelector("[data-qf-qty]")?.value) || 0;
-            const amountEl = tr.querySelector("[data-qf-amount]");
-            if (amountEl) amountEl.value = (price * qty).toFixed(2);
-            recalcQfTotal();
-          };
-          tr.querySelector("[data-qf-price]")?.addEventListener("input", syncQfRowAmount);
-          tr.querySelector("[data-qf-qty]")?.addEventListener("input", syncQfRowAmount);
+          bindQuotationItemPricing(tr, "qf", recalcQfTotal);
           const syncQfRemoveControls = () => {
             const hasMultipleRows = qfItemsBody.querySelectorAll("tr").length > 1;
             qfItemsBody.querySelectorAll("[data-qf-remove]").forEach(button => { button.hidden = !hasMultipleRows; });
           };
           tr.querySelector("[data-qf-remove]").addEventListener("click", () => {
+            const changesSum = Number(tr.querySelector("[data-qf-amount]").value) !== 0;
             tr.remove();
             syncQfRemoveControls();
-            recalcQfTotal();
+            recalcQfTotal(changesSum);
           });
           syncQfRemoveControls();
           recalcQfTotal();
@@ -21102,7 +21348,7 @@
             } else {
               addQfItemRow();
             }
-            recalcQfTotal();
+            recalcQfTotal(true);
           });
         }
         // 預設新增一行空物料
@@ -21511,6 +21757,7 @@
           <div class="pc-section">
             ${renderSpList(spRows)}
           </div>
+          ${window.ecRemediation?.renderTenderMaterialRequests() || ""}
         </div>
       `;
     }
@@ -22333,7 +22580,9 @@
         if (normalized === "P" || /(^|[^A-Z])P([^A-Z]|$)/.test(normalized) || normalized.includes("工程")) return "P";
         return "M";
       };
-      const selectedTaskCategory = normalizeTaskCategory(ticket.dispatchTaskType || processingContext.category || taskType);
+      const isCm = isCmCall(ticket);
+      const isMaintenanceVisit = Boolean(ticket.maintenanceVisitNo);
+      const selectedTaskCategory = isCm ? "CM" : isMaintenanceVisit ? "M" : isComboTicket(ticket) ? "M+P" : normalizeTaskCategory(ticket.dispatchTaskType || processingContext.category || taskType);
       const infoItem = (label, value, wide = false) => {
         const widthClass = wide === "double" ? " double-wide" : wide === "triple" ? " triple-wide" : wide ? " wide" : "";
         const safeValue = escapeHtml(value || "—");
@@ -22362,9 +22611,9 @@
           <option value="resolve">解決問題</option>
         </select>
       </div>` : `<div class="dispatch-process-auto-route"><div><span>根據分派來源與報價類別帶出的處理選項</span><strong>${escapeHtml(autoProcessOption)}</strong></div><small>來源：${escapeHtml(displaySource)} · ${escapeHtml(processingContext.categoryLabel)}</small></div>`;
-      const taskTypeFieldMarkup = showMethodChoice ? `<div class="field dispatch-process-task-type" data-ms-task-type-field>
+      const taskTypeFieldMarkup = showMethodChoice && !isCm && !isMaintenanceVisit ? `<div class="field dispatch-process-task-type" data-ms-task-type-field>
         <label for="maintenanceTaskType">任務類型 <span class="required-mark">*</span></label>
-        <select id="maintenanceTaskType" class="dispatch-filter-select" data-ms-task-type>
+        <select id="maintenanceTaskType" class="dispatch-filter-select" data-ms-task-type ${isComboTicket(ticket) ? "disabled" : ""}>
           ${[["M", "M（保養）"], ["P", "P（工程）"], ["M+P", "M+P（保養＋工程）"]].map(([value, label]) => `<option value="${value}" ${selectedTaskCategory === value ? "selected" : ""}>${label}</option>`).join("")}
         </select>
       </div>` : "";
@@ -22397,7 +22646,8 @@
         };
       });
       const engineeringAssignment = ticket.dispatchEngineering && typeof ticket.dispatchEngineering === "object" ? ticket.dispatchEngineering : {};
-      const engineeringMaster = engineeringAssignment.master || ticket.engineeringMaster || "";
+      const engineeringMaster = engineeringAssignment.master || ticket.engineeringMaster
+        || (isMaintenanceVisit ? ticket.master || ticket.scheduleMaster : "") || "";
       const engineeringDateTime = engineeringAssignment.dateTime || ticket.engineeringDateTime || (ticket.scheduleDate ? ticket.scheduleDate.replace(" ", "T").slice(0, 16) : defaultFirst);
       const engineeringNote = engineeringAssignment.note || ticket.engineeringNote || "";
       const masterOptionsHtml = selected => {
@@ -22438,12 +22688,13 @@
             </div>
             </div>
             <div class="dispatch-engineering-panel" data-ms-category-panel="P" hidden>
-              <h4 class="dispatch-process-subgroup-title">工程安排</h4>
+              <h4 class="dispatch-process-subgroup-title">${isCm ? "CM 緊急維修安排" : isMaintenanceVisit ? "本期保養安排" : "工程安排"}</h4>
               <div class="dispatch-engineering-fields">
                 <div class="field"><label for="maintenanceEngineeringMaster">工程師傅 <span class="required-mark">*</span></label><select id="maintenanceEngineeringMaster" data-native-select data-ms-p-master>${engineeringMasterOptionsHtml}</select></div>
                 <div class="field"><label for="maintenanceEngineeringTime">工程時間 <span class="required-mark">*</span></label><input id="maintenanceEngineeringTime" type="datetime-local" data-ms-p-datetime value="${escapeHtml(engineeringDateTime)}"></div>
               </div>
               <div class="field"><label for="maintenanceEngineeringNote">工程備註</label><textarea id="maintenanceEngineeringNote" data-ms-p-note placeholder="填寫工程安排或現場注意事項（選填）">${escapeHtml(engineeringNote)}</textarea></div>
+              ${isCm ? '<p class="muted">強搶規則待客戶確認 C-05</p>' : ""}
             </div>
             </div>
             ${showMethodChoice ? `<div data-ms-panel="quotation" hidden>
@@ -22483,13 +22734,15 @@
         const category = taskTypeSelect?.value || selectedTaskCategory;
         submitButton.textContent = method === "quotation" ? "提交報價任務"
           : method === "resolve" ? "確認問題已解決"
+          : category === "CM" ? "確認緊急維修安排"
+          : isMaintenanceVisit ? "確認本期保養安排"
           : category === "P" ? "確認工程安排"
           : category === "M+P" ? "確認 M+P 排程" : "確認保養排程";
       };
       const updateCategoryPanels = () => {
         const category = taskTypeSelect?.value || selectedTaskCategory;
         modal.querySelectorAll("[data-ms-category-panel]").forEach(panel => {
-          panel.hidden = category !== "M+P" && panel.dataset.msCategoryPanel !== category;
+          panel.hidden = category !== "M+P" && panel.dataset.msCategoryPanel !== (category === "CM" || isMaintenanceVisit ? "P" : category);
         });
         updateSubmitLabel();
       };
@@ -22603,7 +22856,7 @@
       modal.querySelectorAll("[data-ms-close]").forEach(btn => btn.addEventListener("click", closeProcessModal));
       modal.addEventListener("click", event => { if (event.target === modal) closeProcessModal(); });
 
-      modal.querySelector("[data-ms-confirm]").addEventListener("click", () => {
+      modal.querySelector("[data-ms-confirm]").addEventListener("click", async () => {
         const method = methodSelect?.value || "assign";
         if (method === "assign" && !canConfirmFirstDispatch(ticket)) {
           toast("材料尚未備齊，不能確認正式分派", "error");
@@ -22622,6 +22875,7 @@
           return;
         }
         if (method === "resolve") {
+          if (isComboTicket(ticket)) { toast("組合單需分別提交保養 SR 與工程 CP", "error"); return; }
           if (ticket.serviceCheckInAt || ticket.serviceReportNo || ticket.quotationId || quotations.some(q => q.ticketId === ticket.id || q.sourceTicketId === ticket.id)) {
             toast("已進入現場服務或報價流程，請提交 SR 後由 CR／主管確認完工", "error");
             return;
@@ -22642,14 +22896,16 @@
         const engineeringMasterValue = engineeringMasterInput?.value || "";
         const engineeringDateTimeValue = engineeringTimeInput?.value || "";
         const engineeringNoteValue = engineeringNoteInput?.value.trim() || "";
-        if (selectedCategory === "P") {
+        if (["P", "CM"].includes(selectedCategory) || isMaintenanceVisit) {
           if (!engineeringMasterValue) { toast("請選擇工程師傅", "error"); engineeringMasterInput?.focus(); return; }
           if (!engineeringDateTimeValue) { toast("請填寫工程時間", "error"); engineeringTimeInput?.focus(); return; }
+          if (!(await confirmDispatchAvailability([{ master: engineeringMasterValue, dateTime: engineeringDateTimeValue }], ticket.id)) || !modal.isConnected) return;
           const assignedAt = new Date().toLocaleString("zh-HK", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).replace(/\//g, "-");
           const paperType = typeof resolvePaperTypeByMaterial === "function" ? resolvePaperTypeByMaterial(ticket).type : "";
           const engineering = { master: engineeringMasterValue, dateTime: engineeringDateTimeValue, note: engineeringNoteValue };
+          const taskLabel = selectedCategory === "CM" ? "CM 緊急維修" : isMaintenanceVisit ? "M 本期保養" : "P 工程";
           updateTicket(ticket.id, {
-            dispatchTaskType: "P",
+            dispatchTaskType: selectedCategory,
             dispatchEngineering: engineering,
             status: "待確認",
             owner: engineeringMasterValue,
@@ -22665,12 +22921,12 @@
             maintenanceCount: 0,
             maintenanceVisits: [],
             assignNote: engineeringNoteValue,
-            assignmentHistory: [...(ticket.assignmentHistory || []), { time: assignedAt, assignedBy: currentRole().name, master: engineeringMasterValue, note: `P 工程單次安排（${engineeringDateTimeValue}）${engineeringNoteValue ? `；${engineeringNoteValue}` : ""}`, previousMaster: ticket.master || "" }]
-          }, `P 工程任務已安排給 ${engineeringMasterValue}（${engineeringDateTimeValue}）${engineeringNoteValue ? `；${engineeringNoteValue}` : ""}`);
+            assignmentHistory: [...(ticket.assignmentHistory || []), { time: assignedAt, assignedBy: currentRole().name, master: engineeringMasterValue, note: `${taskLabel}單次安排（${engineeringDateTimeValue}）${engineeringNoteValue ? `；${engineeringNoteValue}` : ""}`, previousMaster: ticket.master || "" }]
+          }, `${taskLabel}任務已安排給 ${engineeringMasterValue}（${engineeringDateTimeValue}）${engineeringNoteValue ? `；${engineeringNoteValue}` : ""}`);
           triggerNotification("ticket.assigned", { ticketId: ticket.id });
           modal.remove();
           render();
-          toast(`P 工程任務已安排給 ${engineeringMasterValue}`, "success");
+          toast(`${taskLabel}任務已安排給 ${engineeringMasterValue}`, "success");
           return;
         }
         if (selectedCategory === "M+P") {
@@ -22686,6 +22942,9 @@
         if (!rows.length) { toast("請先設定保養排期", "error"); openMaintenanceScheduleEditor(); return; }
         if (rows.some(r => !r.master)) { toast("請為每一期選擇師傅", "error"); return; }
         if (rows.some(r => !r.dateTime)) { toast("請為每一期填寫時間", "error"); return; }
+        const assignments = selectedCategory === "M+P"
+          ? [...rows, { master: engineeringMasterValue, dateTime: engineeringDateTimeValue }] : rows;
+        if (!(await confirmDispatchAvailability(assignments, ticket.id)) || !modal.isConnected) return;
         const first = rows[0];
         const rest = rows.slice(1).map(r => ({ no: r.no, master: r.master, dateTime: r.dateTime, status: "待排期", ticketId: "" }));
         const assignedAt = new Date().toLocaleString("zh-HK", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).replace(/\//g, "-");
@@ -22696,10 +22955,22 @@
         const assignmentNote = selectedCategory === "M+P"
           ? `M+P 保養第 1 期分派給 ${first.master}（${first.dateTime}）；P 工程安排給 ${engineeringMasterValue}（${engineeringDateTimeValue}）${engineeringNoteValue ? `；${engineeringNoteValue}` : ""}`
           : `M 保養第 1 期分派給 ${first.master}（${first.dateTime}），其餘 ${rest.length} 期已排程`;
+        const comboPatch = {};
+        if (selectedCategory === "M+P") {
+          comboPatch.workBranches = ecFieldWorkflow.comboBranches(ticketById(ticket.id) || ticket);
+          for (const [key, assignment] of [["M", first], ["P", engineering]]) {
+            const branch = comboPatch.workBranches[key];
+            if (branch.status !== "已完成") Object.assign(branch, {
+              master: assignment.master, scheduleDate: assignment.dateTime, status: "待確認"
+            });
+          }
+          ecFieldWorkflow.applyComboStatus(comboPatch);
+        }
         updateTicket(ticket.id, {
           dispatchTaskType: selectedCategory,
           dispatchEngineering: engineering,
           status: "待確認",
+          ...comboPatch,
           owner: first.master,
           master: first.master,
           tl: isValidSupervisorName(ticket.tl) ? ticket.tl : (state.role === "TL" ? currentRole().name : ""),
@@ -22784,14 +23055,16 @@
               master: visit.master,
               createdAt: dateStr,
               updatedAt: dateStr,
-              desc: `${t.id} P+M 保養第 ${visit.no} 期（到期自動建立）`,
-              records: [{ time: dateStr.slice(-5), actor: "系統", text: `P+M 保養第 ${visit.no} 期到期，自動建立工單並分派給 ${visit.master}。` }],
+              desc: `${t.id} 保養第 ${visit.no} 期（到期自動建立）`,
+              records: [{ time: dateStr.slice(-5), actor: "系統", text: `保養第 ${visit.no} 期到期，自動建立工單，排期師傅為 ${visit.master}。` }],
               attachments: [],
               tags: [],
               urgent: false,
               parentTicketId: t.id,
               quotationId: t.quotationId || t.sourceQuotationId || "",
               sourceQuotationId: t.sourceQuotationId || t.quotationId || "",
+              contractId: t.contractId || "",
+              contractNo: t.contractNo || t.ecContractNo || "",
               maintenancePlanId: t.maintenancePlanId || "",
               maintenanceVisitId: visit.planVisitId || "",
               maintenanceVisitNo: visit.no,
@@ -22832,7 +23105,7 @@
       // 文件是否齊全由欠缺文件欄顯示，缺件仍可開票但需填理由
       return quotations.filter(q => {
         if (invoices.some(i => i.quoteId === q.id || i.quotationId === q.id)) return false;
-        return q.status === "已中單";
+        return !q.isInstantRepair && q.status === "已中單";
       });
     }
 
@@ -23394,17 +23667,48 @@
       return items;
     }
 
+    function getMobileCompletionEvidence(ticket) {
+      if (ticket?.status !== "已完成") return null;
+      if (ticket.mobileCompletionEvidence?.submittedAt) return ticket.mobileCompletionEvidence;
+
+      // 舊版聯調已提交的報告仍存於手機端，從原記錄核對文件而不複製影像。
+      if (!ticket.submitted) return null;
+      try {
+        const mobile = JSON.parse(localStorage.getItem("ecinfo_mobile_review_v1") || "null");
+        if (!mobile?.link || !Array.isArray(mobile.tickets)) return null;
+        const saved = mobile.tickets.find(t => t.id === ticket.id && t.submitted && t.status === "已完成");
+        if (!saved?.report || (saved.reportKind === "CP" && (!ticket.cpNo || saved.cpNo !== ticket.cpNo))) return null;
+        const photos = saved.report.photos || [];
+        return {
+          kind: saved.reportKind,
+          hasDocument: saved.reportKind === "CP"
+            ? photos.some(photo => photo.kind === "CP正本" && photo.url)
+            : Boolean(saved.report.signature),
+          hasAfterPhoto: photos.some(photo => photo.kind === "After" && photo.url)
+        };
+      } catch {
+        return null;
+      }
+    }
+
     // 會計部會議（0928）②：判斷報價「開票文件」是否齊全
     // 必要文件＝服務報告或完工單其中之一＋客戶確認文件；缺文件仍可開票，但需填寫理由。
     function getQuotationMissingDocs(quotation) {
       if (!quotation || quotation.isMaintenance) return [];
       const missing = [];
       const ticket = findQuotationWorkOrder(quotation);
+      const mobileEvidence = getMobileCompletionEvidence(ticket);
+      const hasMobileReport = mobileEvidence?.hasDocument && ["CP", "SR"].includes(mobileEvidence.kind);
       const hasServiceReport = Boolean(ticket?.serviceReportNo || ticket?.serviceReportSourceImage);
       const hasCompletionPaper = Boolean(ticket?.cpNo && ticket.cpSourceImage && ticket.cpSubmittedAt);
-      if (!hasServiceReport && !hasCompletionPaper) missing.push("服務報告／完工單");
+      if (isComboTicket(ticket)) {
+        const branches = ecFieldWorkflow.comboBranches(ticket);
+        if (!branches.M.reportNo) missing.push("保養支線 SR");
+        if (!branches.P.reportNo) missing.push("工程支線 CP");
+      } else if (!hasServiceReport && !hasCompletionPaper && !hasMobileReport) missing.push("服務報告／完工單");
       // 2026-11-17 客戶要求：需交完工單的工單，欠缺完工相（After Service 照片）亦須顯示
-      if (ticket && requiresCompletionPaper(ticket) && !(ticket.afterServicePhotos || []).length) missing.push("完工相");
+      const hasAfterPhoto = ticket?.workBranches?.P?.hasAfterPhoto || mobileEvidence?.hasAfterPhoto || (ticket?.afterServicePhotos || []).some(Boolean);
+      if (ticket && requiresCompletionPaper(ticket) && !hasAfterPhoto) missing.push("完工相");
       const hasConfirmationFile = (Array.isArray(quotation.customerConfirmationFiles) && quotation.customerConfirmationFiles.length > 0)
         || Boolean(quotation.customerConfirmationFile && quotation.customerConfirmationFile.name);
       if (!hasConfirmationFile) missing.push("客戶確認文件");
@@ -23473,7 +23777,10 @@
     }
 
     // 會計詳情抽屜：沿用 CALL 管理詳情頁的右側抽屜、分頁籤與卡片式資料區
+    let finDetailKeyHandler;
     function closeFinDetailDrawer() {
+      if (finDetailKeyHandler) document.removeEventListener("keydown", finDetailKeyHandler);
+      finDetailKeyHandler = null;
       const el = document.getElementById("finDetailDrawer");
       if (el) el.remove();
       if (!document.getElementById("woDrawerOverlay") && !document.getElementById("custDrawerOverlay")) {
@@ -23559,12 +23866,10 @@
         closeFinDetailDrawer();
         action?.run?.();
       }));
-      const onKeyDown = event => {
-        if (event.key !== "Escape") return;
-        closeFinDetailDrawer();
-        document.removeEventListener("keydown", onKeyDown);
+      finDetailKeyHandler = event => {
+        if (event.key === "Escape") closeFinDetailDrawer();
       };
-      document.addEventListener("keydown", onKeyDown);
+      document.addEventListener("keydown", finDetailKeyHandler);
       if (typeof onReady === "function") onReady(container);
       return container;
     }
@@ -23595,7 +23900,7 @@
         source = {
           customerName: sourceQuotation.customerName,
           customerId: sourceQuotation.customerId,
-          tenderAmount: sourceQuotation.tenderAmount || sourceQuotation.amount || 0,
+          tenderAmount: pendingInvoiceAmount(sourceQuotation),
           title: sourceQuotation.title,
           ourRef: sourceQuotation.id,
           sourceQuotationId: sourceQuotation.id,
@@ -23665,7 +23970,6 @@
         .filter(item => !hiddenPending.includes(String(item.id)));
       const finFilter = state.finFilter || {};
       const customerOptions = [...new Set(allPending.map(item => item.customerName).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-      const amountValue = item => Number(item.tenderAmount ?? item.amount ?? 0);
       const itemCategory = item => {
         const category = String(item.category || item.tenderCategory || "").trim().toUpperCase().replace(/＋/g, "+");
         if (/M\s*\+\s*P/.test(category) || category === "MP") return "M+P";
@@ -23686,7 +23990,7 @@
         const matchDateTo = !finFilter.dateTo || (dateRange.start && dateRange.start <= finFilter.dateTo);
         const matchCustomer = !finFilter.customer || item.customerName === finFilter.customer;
         const matchType = !finFilter.type || itemCategory(item) === finFilter.type;
-        const amount = amountValue(item);
+        const amount = pendingInvoiceAmount(item);
         const matchAmountMin = finFilter.amountMin === "" || finFilter.amountMin == null || amount >= Number(finFilter.amountMin);
         const matchAmountMax = finFilter.amountMax === "" || finFilter.amountMax == null || amount <= Number(finFilter.amountMax);
         return matchDateFrom && matchDateTo && matchCustomer && matchType && matchAmountMin && matchAmountMax;
@@ -23801,7 +24105,7 @@
                   <td>${escapeHtml(pendingItemNumber(q))}</td>
                   <td>${escapeHtml(ecContractNo)}</td>
                   <td>${escapeHtml(customerId)}</td>
-                  <td>${(q.tenderAmount || q.amount || 0).toLocaleString()}</td>
+                  <td>${pendingInvoiceAmount(q).toLocaleString()}</td>
                   <td><span class="chip fin-type-chip fin-type-${itemCategory(q) === "M+P" ? "mp" : itemCategory(q).toLowerCase()}">${escapeHtml(itemCategory(q))}</span></td>
                   <td>${q.billingPeriod || '—'}</td>
                   <td>${q.serviceStart ? `${q.serviceStart} ~ ${q.serviceEnd}` : '—'}</td>
@@ -23857,7 +24161,7 @@
       );
       const ecContractNo = item.ecContractNo || item.contractNo || sourceQuotation?.ecContractNo || sourceQuotation?.contractNo
         || maintenanceContract?.ecContractNo || maintenanceContract?.contractNo || linkedCustomer?.contractNo || "—";
-      const amount = Number(item.tenderAmount ?? item.amount ?? 0);
+      const amount = pendingInvoiceAmount(item);
       const category = String(item.category || item.tenderCategory || (item.isMaintenance ? "M" : "P"));
       const missingDocs = sourceQuotation ? getQuotationMissingDocs(sourceQuotation) : [];
       const field = (label, content, className = "") => callDetailValue(label, content == null || content === "" ? "—" : escapeHtml(String(content)), className);
@@ -23920,7 +24224,11 @@
           { key: "basic", label: "基礎資料", html: basicPanel },
           { key: "related", label: "相關記錄", html: relatedPanel }
         ],
-        actions
+        actions,
+        onReady: container => {
+          container.dataset.pendingItemId = itemId;
+          if (ticket) container.dataset.pendingTicketId = ticket.id;
+        }
       });
     }
 
@@ -24352,6 +24660,24 @@
     }
 
     // 渲染收款記錄：加 Job ID；收據編號自動生成為 EC + invoice no；加列印收據功能
+    function renderFieldPaymentReconciliation() {
+      const collected = tickets.filter(t => t.fieldPayment);
+      if (!collected.length) return "";
+      return `<section class="wo-detail-card" aria-label="現場收款對帳">
+        <div class="wo-detail-card-heading"><h4>現場收款對帳</h4></div>
+        <div class="pc-table-wrapper"><table class="wo-table"><thead><tr>
+          <th>工單</th><th>客戶</th><th>收款核對</th><th>收款方式</th><th>收據備註</th><th>後補報價</th>
+        </tr></thead><tbody>${collected.map(t => {
+          const quote = quotations.find(q => q.isInstantRepair && q.sourceInstantTicketId === t.id);
+          const paid = t.fieldPayment;
+          return `<tr data-field-recon="${escapeHtml(t.id)}">
+            <td>${escapeHtml(t.id)}</td><td>${escapeHtml(t.customer)}</td><td><strong>${escapeHtml(fieldPaymentLabel(paid))}</strong></td>
+            <td>${escapeHtml(paid.method)}</td><td>${escapeHtml(paid.receiptNote || "—")}</td>
+            <td>${quote ? escapeHtml(quote.id + " · " + quote.status) : "—"}</td></tr>`;
+        }).join("")}</tbody></table></div>
+      </section>`;
+    }
+
     function renderFinPayments() {
       // Job ID：報價項目用報價編號，保養合約帳單沿用合約 jobCode
       const getJobId = (invoiceId) => {
@@ -24383,6 +24709,7 @@
       const payPager = finTabPagination("payments", payList.length);
       const payPage = payList.slice(payPager.start, payPager.start + payPager.pageSize);
       return `
+        ${renderFieldPaymentReconciliation()}
         <div class="wo-filters fin-wo-filters">
           <label class="wo-filter-group"><span>客戶</span>
             <select data-fin-pay-filter="customer">
@@ -24677,6 +25004,8 @@
                 <th>開始日期</th>
                 <th>結束日期</th>
                 <th>開單頻率</th>
+                <th>保養期次</th>
+                <th>最新 SR</th>
                 <th>狀態</th>
                 <th>操作</th>
               </tr>
@@ -24684,18 +25013,21 @@
             <tbody>
               ${conPage.map(c => {
                 const isActive = c.startDate <= today && c.endDate >= today;
+                const progress = window.ecRemediation?.maintenanceContractProgress(c);
                 return `
                 <tr>
-                  <td><strong>${c.jobCode}</strong></td>
+                  <td><strong>${escapeHtml(c.jobCode)}</strong></td>
                   <td>${c.customer}</td>
                   <td>HKD ${c.amount.toLocaleString()}</td>
                   <td>${c.startDate}</td>
                   <td>${c.endDate}</td>
                   <td><span class="chip">${c.frequency}</span></td>
+                  <td>${progress?.total ? `已完成 ${progress.completed} / 共 ${progress.total} 期` : "未關聯保養計劃"}</td>
+                  <td>${escapeHtml(progress?.latestSR || "—")}</td>
                   <td><span class="tag ${isActive ? 'success' : 'warning'}">${isActive ? '生效中' : '已過期'}</span></td>
                   <td><button class="fin-pending-detail-btn" type="button" data-fin-contract-detail="${c.id}">詳情</button></td>
                 </tr>
-              `}).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--muted);">暫無保養合約</td></tr>'}
+              `}).join('') || '<tr><td colspan="10" style="text-align:center;color:var(--muted);">暫無保養合約</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -24712,6 +25044,7 @@
       const isActive = contract.startDate <= today && contract.endDate >= today;
       const periods = generateContractBillingItems(contract) || [];
       const billed = periods.filter(item => invoices.some(inv => inv.contractId === item.contractId && inv.billingPeriod === item.billingPeriod)).length;
+      const progress = window.ecRemediation?.maintenanceContractProgress(contract);
       const field = (label, content, className = "") => callDetailValue(label, content == null || content === "" ? "—" : escapeHtml(String(content)), className);
       const panel = `
         <div class="wo-detail-section">
@@ -24719,6 +25052,7 @@
             <div class="wo-detail-card-heading"><h4>合約資料</h4></div>
             <div class="wo-detail-grid">
               ${field("Job Code", contract.jobCode)}
+              ${field("EC Contract No", contract.ecContractNo || contract.contractNo)}
               ${field("客戶", contract.customer)}
               ${field("金額", `HKD ${Number(contract.amount || 0).toLocaleString()}`)}
               ${field("開始日期", contract.startDate)}
@@ -24734,6 +25068,15 @@
               ${field("已開票期數", billed)}
             </div>
           </div>
+          <div class="wo-detail-card" data-maintenance-contract-progress>
+            <div class="wo-detail-card-heading"><h4>保養計劃進度</h4></div>
+            <div class="wo-detail-grid">
+              ${field("關聯計劃", progress?.planIds.join("、") || "未關聯保養計劃")}
+              ${field("期次進度", progress?.total ? `已完成 ${progress.completed} / 共 ${progress.total} 期` : "—")}
+              ${field("最新 SR", progress?.latestSR)}
+            </div>
+            <p class="muted">整期結束口徑待客戶確認 C-10</p>
+          </div>
         </div>`;
       openFinDetailDrawer({
         label: "保養合約詳情",
@@ -24741,6 +25084,7 @@
         subtitle: `${escapeHtml(contract.customer || "—")} · ${escapeHtml(contract.frequency || "—")}`,
         badge: `<span class="tag ${isActive ? "success" : "warning"}">${isActive ? "生效中" : "已過期"}</span>`,
         tabs: [{ key: "basic", label: "合約資料", html: panel }],
+        onReady: container => { container.dataset.maintenanceContractId = contract.id; },
         actions: [
           { label: "變更", run: () => openEditContractModal(contract.id) },
           { label: "生成當月發票", primary: true, run: () => genContractInvoice(contract.id) }
@@ -24770,8 +25114,8 @@
       const lowItems = selected.map(id => {
         const q = quotations.find(item => item.id === id);
         if (!q) return null;
-        const total = Number(q.totalAmount || q.amount || 0);
-        const amt = Number(q.tenderAmount || q.amount || 0);
+        const total = quotationTotalAmount(q);
+        const amt = pendingInvoiceAmount(q);
         return amt < total ? { id, amount: amt, total } : null;
       }).filter(Boolean);
       const needReason = lowItems.length > 0;
@@ -24851,7 +25195,7 @@
             const copyDocs = sourceQuote ? getQuotationMissingDocs(sourceQuote) : [];
             const copyInvoice = {
               id: invoiceNo, invoiceNo: invoiceNo, quotationId: "", jobCode: copy.ourRef || copy.id,
-              customerName: copy.customerName, amount: copy.tenderAmount || copy.amount || 0,
+              customerName: copy.customerName, amount: pendingInvoiceAmount(copy),
               invoiceDate: invDate, dueDate: invDate, paymentTerms: "C.O.D.", status: "已開具", taxRate: 0,
               remark: copy.title || "", amountChanged: false,
               missingDocs: copyDocs.length ? copyDocs : undefined,
@@ -24869,13 +25213,13 @@
           // 查找對應的待開票項目（報價或保養合約）
           const q = quotations.find(item => item.id === id);
           if (q) {
-            const total = Number(q.totalAmount || q.amount || 0);
-            const amt = Number(q.tenderAmount || q.amount || 0);
+            const total = quotationTotalAmount(q);
+            const amt = pendingInvoiceAmount(q);
             const isLow = amt < total;
             const qDocs = getQuotationMissingDocs(q);
             invoices.push({
               id: invoiceNo, invoiceNo: invoiceNo, quotationId: q.id, customerName: q.customerName,
-              amount: q.tenderAmount || q.amount, invoiceDate: invDate, dueDate: invDate,
+              amount: amt, invoiceDate: invDate, dueDate: invDate,
               paymentTerms: "C.O.D.", status: "已開具", taxRate: 0, remark: q.title || "", amountChanged: false,
               lowAmountReason: isLow ? lowReason : "",
               referenceTotal: isLow ? total : undefined,
@@ -25595,6 +25939,7 @@
             <div class="form-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
               <div class="field"><label class="required">Job Code</label><input id="mcJobCode" placeholder="如 4M123459"></div>
               <div class="field"><label class="required">客戶</label><input id="mcCustomer"></div>
+              <div class="field"><label for="mcEcContractNo">EC Contract No</label><input id="mcEcContractNo" placeholder="用於關聯同一客戶的保養計劃"></div>
               <div class="field"><label class="required">金額</label><input type="number" id="mcAmount" value="0"></div>
               <div class="field"><label>開單頻率</label><select id="mcFreq"><option>每月</option><option>每季</option><option>每半年</option><option>每年</option></select></div>
               <div class="field"><label class="required">開始日期</label><input type="date" id="mcStart"></div>
@@ -25617,7 +25962,7 @@
         const contracts = JSON.parse(localStorage.getItem('ecinfo_maintenance_contracts')) || DEFAULT_MAINTENANCE_CONTRACTS;
         contracts.unshift({
           id: `MC-${String(contracts.length + 1).padStart(3, '0')}`,
-          jobCode, customer,
+          jobCode, customer, ecContractNo: modal.querySelector("#mcEcContractNo").value.trim(),
           amount: parseFloat(modal.querySelector("#mcAmount").value) || 0,
           startDate: modal.querySelector("#mcStart").value,
           endDate: modal.querySelector("#mcEnd").value,
@@ -25656,7 +26001,8 @@
           <div style="padding:20px 24px;">
             <div class="form-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
               <div class="field"><label>Job Code</label><input id="mcJobCode" value="${c.jobCode || ''}"></div>
-              <div class="field"><label>客戶</label><input id="mcCustomer" value="${c.customer || ''}"></div>
+              <div class="field"><label>客戶</label><input id="mcCustomer" value="${escapeHtml(c.customer || "")}"></div>
+              <div class="field"><label for="mcEcContractNo">EC Contract No</label><input id="mcEcContractNo" value="${escapeHtml(c.ecContractNo || c.contractNo || "")}"></div>
               <div class="field"><label>金額</label><input type="number" id="mcAmount" value="${c.amount || 0}"></div>
               <div class="field"><label>開單頻率</label><select id="mcFreq"><option ${c.frequency === '每月' ? 'selected' : ''}>每月</option><option ${c.frequency === '每季' ? 'selected' : ''}>每季</option><option ${c.frequency === '每半年' ? 'selected' : ''}>每半年</option><option ${c.frequency === '每年' ? 'selected' : ''}>每年</option></select></div>
               <div class="field"><label>開始日期</label><input type="date" id="mcStart" value="${c.startDate || ''}"></div>
@@ -25675,6 +26021,7 @@
       modal.querySelector("#saveEditContractBtn").addEventListener("click", () => {
         c.jobCode = modal.querySelector("#mcJobCode").value.trim();
         c.customer = modal.querySelector("#mcCustomer").value.trim();
+        c.ecContractNo = modal.querySelector("#mcEcContractNo").value.trim();
         c.amount = parseFloat(modal.querySelector("#mcAmount").value) || 0;
         c.frequency = modal.querySelector("#mcFreq").value;
         c.startDate = modal.querySelector("#mcStart").value;
@@ -25704,7 +26051,7 @@
       const filters = state.tenderFilters || {};
       const search = (state.tenderSearch || "").toLowerCase().trim();
       const filtered = tenders.filter(t => {
-        if (tab !== "all" && t.status !== tab) return false;
+        if (tab !== "all" && (tab === "待投標" ? !isTenderPreparing(t) : t.status !== tab)) return false;
         if (filters.category && filters.category !== "全部" && getTenderFilterValue(t, "category") !== filters.category) return false;
         if (filters.region && filters.region !== "全部" && getTenderFilterValue(t, "region") !== filters.region) return false;
         if (filters.owner && filters.owner !== "全部" && getTenderFilterValue(t, "owner") !== filters.owner) return false;
@@ -25723,7 +26070,7 @@
     function renderTender() {
       const counts = {
         all: tenders.length,
-        "待投標": tenders.filter(t => t.status === "待投標").length,
+        "待投標": tenders.filter(isTenderPreparing).length,
         "已中標": tenders.filter(t => t.status === "已中標").length,
         "未中標": tenders.filter(t => t.status === "未中標").length,
         "已投標": tenders.filter(t => t.status === "已投標").length,
@@ -25865,7 +26212,7 @@
                   <td>${linkedQuotation ? `<button class="link-btn" data-jump-quotation="${linkedQuotation.id}">${escapeHtml(linkedQuotation.id)}</button>` : '<span style="color:var(--muted);">無</span>'}</td>
                   <td class="wo-td-actions tender-actions-cell">
                     <div class="wo-actions-group">
-                      ${false ? `<button class="wo-view-btn" data-tender-submit="${t.id}">回標</button>` : '<span class="dispatch-action-placeholder"></span>'}
+                      ${canSubmitTender(t) ? `<button class="wo-view-btn" data-tender-submit="${t.id}">回標</button>` : '<span class="dispatch-action-placeholder"></span>'}
                       <button class="wo-view-btn" data-tender-view="${t.id}">查看詳情</button>
                     </div>
                   </td>
@@ -25900,7 +26247,7 @@
       if (state.tenderEditMode) {
         return renderTenderEditForm(t);
       }
-      const linkedQuotation = t.relatedQuotationId ? quotations.find(q => q.id === t.relatedQuotationId) : null;
+      const linkedQuotation = tenderLinkedQuotation(t);
       const statusColor = (s) => s === "已中標" ? "success" : s === "未中標" || s === "不投標" ? "danger" : s === "已取消" ? "danger" : s === "已投標" ? "info" : s === "待投標" || s === "投標中" ? "warning" : "";
       const isOverdue = (t) => ["待投標", "已投標", "投標中"].includes(t.status) && t.deadline && new Date(t.deadline) < new Date();
       const tenderStatusTag = `<span class="tag ${statusColor(t.status)}">${escapeHtml(t.status)}</span>`;
@@ -26004,6 +26351,9 @@
                     <span class="wo-detail-label">回標方式</span>
                     <span class="wo-detail-value">${escapeHtml(t.replyMethod || '未設定')}</span>
                   </div>
+                  ${t.submittedAmount != null ? callDetailValue("回標金額", escapeHtml(`HKD ${Number(t.submittedAmount).toLocaleString("en-HK")}`)) : ""}
+                  ${t.submissionReceiptNo ? callDetailValue("回執編號", escapeHtml(t.submissionReceiptNo)) : ""}
+                  ${t.submissionNote ? callDetailValue("回標備註", escapeHtml(t.submissionNote), "full-width") : ""}
                   <div class="wo-detail-item">
                     <span class="wo-detail-label">關聯報價</span>
                     <span class="wo-detail-value">${linkedQuotation ? `<button class="link-btn" data-jump-quotation="${linkedQuotation.id}">${escapeHtml(linkedQuotation.id)}</button>` : '未關聯'}</span>
@@ -26043,6 +26393,13 @@
 
           <div class="wo-drawer-footer tender-drawer-footer">
             <button class="ghost-btn" data-tender-edit="${t.id}">編輯</button>
+            ${canSubmitTender(t) ? `<button class="primary-btn" data-tender-submit="${t.id}">回標</button>` : ""}
+            ${t.status === "已中標" && ["TENDER", "ADMIN"].includes(state.role) ? `
+              ${linkedQuotation
+                ? `<button class="secondary-btn" data-tender-linked-quotation="${escapeHtml(linkedQuotation.id)}">查看關聯報價</button>`
+                : `<button class="primary-btn" data-tender-create-quote="${escapeHtml(t.id)}">生成報價</button>`}
+              <button class="secondary-btn" data-tender-material-request="${escapeHtml(t.id)}">無報價申料（MR）</button>
+            ` : ""}
             ${t.status === "已中標" ? `<button class="secondary-btn" data-tender-schedule="${t.id}">${schedules.some(schedule => schedule.sourceType === "tender" && schedule.sourceId === t.id) ? "查看／變更排程" : "安排排程"}</button>` : ""}
             ${t.status !== "已中標" && t.status !== "未中標" && t.status !== "不投標" ? `<button class="primary-btn" data-tender-mark-won="${t.id}">標記中標</button>` : ""}
             ${t.status !== "已中標" && t.status !== "未中標" && t.status !== "不投標" ? `<button class="primary-btn" data-tender-status="${t.id}">更新狀態</button>` : ""}
@@ -27363,10 +27720,35 @@
       });
     }
 
+    function tenderLinkedQuotation(tender) {
+      return quotations.find(q => q.id === tender.relatedQuotationId)
+        || quotations.find(q => q.sourceTenderId === tender.id || q.tenderNo === tender.id);
+    }
+
+    function confirmTenderWin(tender) {
+      const deadline = normalizeTenderDeadline(tender.deadline);
+      const deadlineTime = deadline ? Date.parse(`${deadline}+08:00`) : NaN;
+      const deadlineStatus = Number.isFinite(deadlineTime)
+        ? `${Date.now() > deadlineTime ? "已過截標時間" : "尚未過截標時間"}（${deadline.replace("T", " ")}）`
+        : "未記錄有效截標時間";
+      const linkedQuote = tenderLinkedQuotation(tender);
+      return openActionConfirmation({
+        title: "標記中標",
+        body: `<div class="wo-detail-grid">
+          ${callDetailValue("標書編號", escapeHtml(tender.id))}
+          ${callDetailValue("項目名稱", escapeHtml(tender.projectName || "—"))}
+          ${callDetailValue("截標狀態", escapeHtml(deadlineStatus))}
+          ${callDetailValue("關聯報價", linkedQuote ? escapeHtml(`已關聯 ${linkedQuote.id}`) : "尚未關聯報價單")}
+        </div>`,
+        confirmText: "確認標記中標"
+      });
+    }
+
     // 更新標書狀態（點擊標記中標/不投標後關閉詳情頁，返回列表）
     async function updateTenderStatus(tenderId, newStatus) {
       const t = tenders.find(x => x.id === tenderId);
       if (!t) return;
+      if (newStatus === "已中標" && (t.status === newStatus || !(await confirmTenderWin(t)) || !tenders.includes(t))) return;
       t.status = newStatus;
       // 自動填充狀態對應的日期
       const today = new Date().toISOString().slice(0, 10);
@@ -27383,16 +27765,14 @@
       // - 已關聯報價 → 直接沿用（不重複創建）
       // - 無關聯報價 → 詢問是否創建報價（是→自動創建；否→稍後手動創建並關聯）
       if (newStatus === "已中標") {
-        const existingQuotation = quotations.find(q => q.id === t.relatedQuotationId);
+        const existingQuotation = tenderLinkedQuotation(t);
         if (existingQuotation) {
+          t.relatedQuotationId = existingQuotation.id;
           // 沿用已關聯報價：標記為已中標/已中單（與報價模組「已中單」行為一致，進入財務待開票）
           existingQuotation.bidStatus = "已中標";
           existingQuotation.status = "已中單";
           existingQuotation.tenderNo = existingQuotation.tenderNo || t.id;
-          const finUsers = users.filter(u => u.role === "FIN" && u.status === "啓用");
-          finUsers.forEach(fin => {
-            createNotification({ module: "quotation", level: "action", title: "報價已確認，待開發票", content: existingQuotation.id, subContent: `${existingQuotation.customerName || ""} · ${existingQuotation.amount ? "HKD " + existingQuotation.amount.toLocaleString() : ""}`, targetPage: "finance", targetId: existingQuotation.id, receiverId: fin.id, receiverRole: "FINANCE" });
-          });
+          notifyFinForWonQuotation(existingQuotation);
           saveDataToLocalStorage();
           toast(`標書已中標，已沿用關聯報價 ${existingQuotation.id}`);
         } else {
@@ -27416,14 +27796,28 @@
 
     // 標書中標後自動創建報價
     function createQuotationFromTender(tender) {
+      if (!tender || tender.status !== "已中標") return;
+      const existing = tenderLinkedQuotation(tender);
+      if (existing) {
+        if (tender.relatedQuotationId !== existing.id) {
+          tender.relatedQuotationId = existing.id;
+          saveDataToLocalStorage();
+        }
+        return existing;
+      }
+      const customer = customers.find(item => item.id === tender.customerId)
+        || customers.find(item => item.nameZh === tender.client || item.nameEn === tender.client);
+      const amount = Number(tender.submittedAmount ?? tender.tenderValue ?? 0) || 0;
       // 從字典讀取區域編號，生成報價編號
       const areaDict = dictData["區域"] || [];
       const areaItem = areaDict.find(r => r.name === tender.tenderRegion);
       const areaCode = areaItem?.code || tender.tenderRegion || "";
       const catCode = (tender.tenderCategory || "").replace("+", "");
       const yy = String(new Date().getFullYear()).slice(-2);
-      const seq = String(quotations.length + 1).padStart(5, "0");
-      const newQuotationId = `${areaCode}${catCode}${yy}${seq}`;
+      const prefix = `${areaCode}${catCode}${yy}`;
+      let seq = quotations.length + 1;
+      while (quotations.some(item => item.id === prefix + String(seq).padStart(5, "0"))) seq++;
+      const newQuotationId = prefix + String(seq).padStart(5, "0");
 
       const today = new Date().toISOString().slice(0, 10);
       const newQuotation = {
@@ -27432,16 +27826,16 @@
         revision: 0,
         title: tender.projectName || `${tender.client} - 標書報價`,
         ticketId: "",
-        customerId: "",
-        customerName: tender.client || "",
-        amount: tender.tenderValue || 0,
+        customerId: customer?.id || tender.customerId || "",
+        customerName: customer?.nameZh || tender.client || "",
+        amount,
         taxRate: 0,
-        totalAmount: tender.tenderValue || 0,
+        totalAmount: amount,
         status: "待報價",
         bidStatus: "已中標",
         customerOrder: "",
         tenderNo: tender.id,
-        tenderAmount: tender.tenderValue || 0,
+        tenderAmount: amount,
         procurementStatus: "無需採購",
         completionPaperStatus: "無需完工紙",
         completionPaperHolder: "",
@@ -27541,40 +27935,57 @@
       return tender;
     }
 
-    // 確認投遞標書（保留投標中狀態，僅記錄投遞日期）
-    async function submitTender(tenderId) {
-      const t = tenders.find(x => x.id === tenderId);
-      if (!t) return;
-      const today = new Date().toISOString().slice(0, 10);
-      if (t.submittedDate && t.submittedDate === today) {
-        toast("今日已記錄回標，無需重複操作", "error");
-        return;
-      }
-      // 回標：已有投遞日期（非今天）時詢問是否覆蓋，避免靜默覆蓋錄入時填寫的實際投遞日期
-      if (t.submittedDate) {
-        const overwrite = await showConfirmDialog({
-          title: "覆蓋投遞日期",
-          message: `標書「${t.projectName || t.id}」已有投遞日期 ${t.submittedDate}，是否改為今天（${today}）？選擇「否」則保留原投遞日期。`,
-          confirmText: "是，改為今天",
-          cancelText: "否，保留原值"
-        });
-        if (overwrite) {
-          t.submittedDate = today;
-        }
-      } else {
-        t.submittedDate = today;
-      }
-      // 流程：回標 → 系統自動更新記錄（掃描標書/回標標書）
-      if (!t.history) t.history = [];
-      t.history.push({ action: "回標標書", time: new Date().toLocaleString('zh-TW'), actor: currentRole().name, changes: `投遞日期 ${t.submittedDate}` });
-      saveDataToLocalStorage();
-      toast("已回標，系統自動更新記錄");
-      // 側邊欄打開時局部刷新，避免閃動
-      if (state.selectedTenderId === tenderId && !state.tenderEditMode) {
-        refreshTenderDrawer();
-      } else {
+    function isTenderPreparing(tender) {
+      return ["待投標", "投標中", "準備中"].includes(tender?.status);
+    }
+
+    function canSubmitTender(tender) {
+      return ["TENDER", "ADMIN"].includes(state.role) && isTenderPreparing(tender);
+    }
+
+    function submitTender(tenderId) {
+      const tender = tenders.find(item => item.id === tenderId);
+      if (!canSubmitTender(tender)) return;
+      const modal = document.createElement("div");
+      modal.className = "um-modal-overlay";
+      modal.innerHTML = `
+        <section class="um-modal" role="dialog" aria-modal="true" aria-label="回標">
+          <div class="um-modal-head"><h2>回標</h2><button type="button" class="um-modal-close" data-close-modal aria-label="關閉">×</button></div>
+          <p>${escapeHtml(tender.id)} · ${escapeHtml(tender.projectName || "")}</p>
+          <form id="tenderReturnForm">
+            <div class="um-form-grid">
+              <div class="field"><label for="tenderReturnDate">回標日期</label><input id="tenderReturnDate" name="submittedDate" type="date" required value="${escapeHtml(tender.submittedDate || localDateInputValue())}"></div>
+              <div class="field"><label for="tenderReturnAmount">回標金額（HKD）</label><input id="tenderReturnAmount" name="submittedAmount" type="number" min="0" step="0.01" required value="${Number(tender.submittedAmount ?? tender.tenderValue ?? 0)}"></div>
+              <div class="field"><label for="tenderReturnReceipt">回執編號</label><input id="tenderReturnReceipt" name="receiptNo" value="${escapeHtml(tender.submissionReceiptNo || "")}"></div>
+              <div class="field"><label for="tenderReturnNote">備註</label><textarea id="tenderReturnNote" name="note">${escapeHtml(tender.submissionNote || "")}</textarea></div>
+            </div>
+            <div class="um-modal-actions"><button type="button" class="secondary-btn" data-close-modal>取消</button><button type="submit" class="primary-btn">確認回標</button></div>
+          </form>
+        </section>`;
+      document.body.appendChild(modal);
+      modal.querySelectorAll("[data-close-modal]").forEach(button => button.addEventListener("click", () => modal.remove()));
+      modal.addEventListener("click", event => { if (event.target === modal) modal.remove(); });
+      modal.querySelector("form").addEventListener("submit", event => {
+        event.preventDefault();
+        if (!canSubmitTender(tender)) return;
+        const fields = new FormData(event.target);
+        const submittedDate = String(fields.get("submittedDate") || "");
+        const submittedAmount = Number(fields.get("submittedAmount"));
+        if (!submittedDate || !Number.isFinite(submittedAmount) || submittedAmount < 0) return;
+        tender.submittedDate = submittedDate;
+        tender.submittedAmount = submittedAmount;
+        tender.submissionReceiptNo = String(fields.get("receiptNo") || "").trim();
+        tender.submissionNote = String(fields.get("note") || "").trim();
+        tender.status = "已投標";
+        (tender.history ||= []).push({ action: "回標標書", time: new Date().toLocaleString("zh-HK"), actor: currentRole().name,
+          changes: `${submittedDate} · HKD ${submittedAmount.toFixed(2)}${tender.submissionReceiptNo ? " · 回執 " + tender.submissionReceiptNo : ""}` });
+        saveDataToLocalStorage();
+        modal.remove();
+        state.tenderTab = "已投標";
+        state.tenderPage = 1;
         render();
-      }
+        toast("已記錄回標，標書狀態為已投標", "success");
+      });
     }
 
     // 匯出標書（流程：入系統填寫報價表 → 匯出標書 → 回標）
@@ -28366,11 +28777,11 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
         : quotations.find(q => q.id === pendingId);
       const contracts = JSON.parse(localStorage.getItem('ecinfo_maintenance_contracts')) || DEFAULT_MAINTENANCE_CONTRACTS;
       const contractItem = copyItem ? null : (quotation ? null : contracts.flatMap(c => generateContractBillingItems(c)).find(item => item.id === pendingId));
-      if (!copyItem && !quotation && !contractItem) return;
+      if ((!copyItem && !quotation && !contractItem) || quotation?.isInstantRepair) return;
       const base = copyItem
-        ? { customerName: copyItem.customerName || "", amount: copyItem.tenderAmount || copyItem.amount || 0, taxRate: 0, title: copyItem.title || "", jobCode: copyItem.ourRef || copyItem.id }
+        ? { customerName: copyItem.customerName || "", amount: pendingInvoiceAmount(copyItem), taxRate: 0, title: copyItem.title || "", jobCode: copyItem.ourRef || copyItem.id }
         : quotation
-        ? { customerName: quotation.customerName, amount: quotation.tenderAmount || quotation.amount || 0, taxRate: 0, title: quotation.title || "", jobCode: quotation.id }
+        ? { customerName: quotation.customerName, amount: pendingInvoiceAmount(quotation), taxRate: 0, title: quotation.title || "", jobCode: quotation.id }
         : { customerName: contractItem.customerName, amount: contractItem.tenderAmount || 0, taxRate: 0, title: contractItem.title || "", jobCode: contractItem.ourRef };
 
       // 欠文件仍可開票，但必須先填寫理由（客戶要求先開發票／其他）
@@ -28383,7 +28794,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
         return;
       }
       // 會計部會議（0928）⑧：開票金額低於報價總金額時需填寫原因
-      const quotationTotal = quotation ? Number(quotation.totalAmount || quotation.amount || 0) : 0;
+      const quotationTotal = quotation ? quotationTotalAmount(quotation) : 0;
       const lowAmount = Boolean(quotation) && base.amount < quotationTotal;
 
       const defaultInvoiceNo = generateInvoiceNo();
@@ -28621,7 +29032,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       if (!source) { toast("找不到待開票項目", "error"); return; }
       const { item, copyItem, quotation } = source;
       const customerName = item.customerName || item.customer || "—";
-      const totalAmount = Number(item.tenderAmount ?? item.amount ?? 0);
+      const totalAmount = pendingInvoiceAmount(item);
       const title = item.title || quotation?.title || customerName;
       const today = new Date().toISOString().slice(0, 10);
       const defaultStart = String(item.serviceStart || item.createdAt || today).slice(0, 10);
@@ -31315,7 +31726,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
           } catch (_) {}
           renderDirectDispatchFileNames(files);
         });
-        directDispatchForm.addEventListener("submit", event => {
+        directDispatchForm.addEventListener("submit", async event => {
           event.preventDefault();
           if (!directDispatchForm.reportValidity()) return;
           const formData = new FormData(directDispatchForm);
@@ -31336,7 +31747,6 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
           const stamp = new Date().toLocaleString("zh-HK", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).replaceAll("/", "-");
           const task = {
             isDirectDispatchTask: true,
-            taskNo: generateTaskNo(),
             source: "直接新增",
             customerId: customer.id,
             customer: customer.nameZh || customer.id,
@@ -31361,6 +31771,8 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
             createdAt: stamp,
             updatedAt: stamp
           };
+          if (!(await confirmDispatchAvailability([task])) || !directDispatchForm.isConnected) return;
+          task.taskNo = generateTaskNo();
           directDispatchTasks.unshift(task);
           saveDirectDispatchTasks();
           state.directDispatchModalOpen = false;
@@ -31548,7 +31960,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
         }
         if (warning) warning.hidden = method !== "assign";
       }));
-      document.querySelectorAll("[data-dispatch-process]").forEach(btn => btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-dispatch-process]").forEach(btn => btn.addEventListener("click", async () => {
         const t = ticketById(state.selectedDispatchId);
         const modal = btn.closest(".dispatch-assign-modal");
         const method = modal?.querySelector("[data-dispatch-standard-method]")?.value || "assign";
@@ -31585,19 +31997,29 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
         }
 
         // 首次分派或 Leader 改派（待分派/待確認/待處理/處理中）
-        if (!state.selectedMaster) return;
+        const master = state.selectedMaster;
+        if (!master) return;
         if (!canConfirmFirstDispatch(t)) { toast("材料尚未備齊，不能確認正式分派", "error"); return; }
+        const date = modal.querySelector("#dispatchAssignDate").value;
+        const time = modal.querySelector("#dispatchAssignTime").value;
+        if (!date && time) { toast("請先填寫施工日期", "error"); return; }
+        const scheduleDate = date ? `${date}${time ? ` ${time}` : ""}` : "";
+        const existingSlot = dispatchScheduleSlot(t);
+        const keptTime = existingSlot && date === existingSlot.date && time === existingSlot.start.slice(11);
+        const assignmentSlot = keptTime || !scheduleDate ? t : { dateTime: scheduleDate };
+        if (!(await confirmDispatchAvailability([{ ...assignmentSlot, master }], t.id)) || !btn.isConnected) return;
         // 領取單據類型一律由系統依任務來源判定（不再手動選擇），此處僅作兜底
         const assignNote = document.querySelector("#dispatchAssignNote")?.value.trim() || "";
         const dispatchPaperType = resolvePaperTypeByMaterial(t).type;
         const assignedAt = new Date().toLocaleString("zh-HK", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).replace(/\//g, "-");
         const previousMaster = t.master || "";
         const isReassign = t.status !== "待分派";
-        const assignment = { time: assignedAt, assignedBy: currentRole().name, master: state.selectedMaster, note: assignNote, previousMaster };
+        const assignment = { time: assignedAt, assignedBy: currentRole().name, master, note: assignNote, previousMaster };
         updateTicket(t.id, {
           status: "待確認",
-          owner: state.selectedMaster,
-          master: state.selectedMaster,
+          owner: master,
+          master,
+          ...(scheduleDate ? { scheduleDate, scheduleMaster: master } : {}),
           // 未指定或無效主管的工單：由操作的主管認領
           tl: isValidSupervisorName(t.tl) ? t.tl : (state.role === "TL" ? currentRole().name : ""),
           assignedAt,
@@ -31626,10 +32048,11 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
         toast(`${isReassign ? "已改派" : "已分派"}，狀態變為待確認，已通知師傅領取${dispatchPaperType}`);
       }));
       // 申請接單審批：通過 → 分派給申請師傅（待確認）；不通過 → 退回待分派並通知申請師傅
-      document.querySelectorAll("[data-dispatch-approve]").forEach(btn => btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-dispatch-approve]").forEach(btn => btn.addEventListener("click", async () => {
         const ticketId = btn.dataset.dispatchApprove;
         const t = ticketById(ticketId);
         if (!t || t.status !== "待審批" || !t.applyMaster) return;
+        if (!(await confirmDispatchAvailability([{ ...t, master: t.applyMaster }], ticketId)) || !btn.isConnected) return;
         updateTicket(ticketId, {
           status: "待確認",
           master: t.applyMaster,
@@ -33458,7 +33881,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       const deleteDrawerBtn = target.closest("[data-dict-delete-drawer]");
       if (deleteDrawerBtn) {
         const type = dictState.manageType;
-        const storeKey = dictStoreKey(type);
+        const storeKey = type;
         const idx = (dictData[storeKey] || []).findIndex(i => i.id === dictState.editItem?.id);
         if (idx >= 0) {
           dictState.deleteTarget = idx;
@@ -33485,7 +33908,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
         const idx = parseInt(editMainBtn.dataset.dictEditMain);
         const type = state.dictTab || "Call類型";
         dictState.manageType = type;
-        dictState.editItem = { ...dictData[dictStoreKey(type)][idx] };
+        dictState.editItem = { ...dictData[type][idx] };
         dictState.drawerOpen = true;
         render();
         return;
@@ -33520,7 +33943,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
         });
         const missing = config.fields.filter(f => f.required && !item[f.key]);
         if (missing.length > 0) { toast("請填寫必填字段：" + missing.map(f => f.label).join("、")); return; }
-        const storeKey = dictStoreKey(type);
+        const storeKey = type;
         const items = dictData[storeKey] || [];
         const isNew = !dictState.editItem.id;
         if (isNew) {
@@ -33533,7 +33956,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
           if (idx >= 0) items[idx] = { ...items[idx], ...item };
         }
         dictData[storeKey] = items;
-        syncDictToLegacy();
+        syncDictToLegacy(type);
         dictState.drawerOpen = false;
         dictState.editItem = null;
         toast(isNew ? "新增成功" : "保存成功");
@@ -33546,10 +33969,10 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       if (confirmBtn) {
         const type = dictState.manageType;
         const idx = dictState.deleteTarget;
-        const storeKey = dictStoreKey(type);
+        const storeKey = type;
         if (type && idx !== null && dictData[storeKey] && dictData[storeKey][idx]) {
           dictData[storeKey].splice(idx, 1);
-          syncDictToLegacy();
+          syncDictToLegacy(type);
           toast("刪除成功");
         }
         dictState.deleteTarget = null;
@@ -34067,13 +34490,63 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
 
     render();
 
-    // 移動端聯調：另一分頁改寫 ecinfo_tickets 時同步本頁（畫面有彈窗/抽屜時只提示，避免打斷操作）
+    function refreshMaintenanceContractView() {
+      if (state.view !== "pc" || state.page !== "finance" || state.finTab !== "contracts") return false;
+      if (document.querySelector(".um-modal-overlay, .fin-more-menu")) return false;
+      const drawer = document.querySelector("#finDetailDrawer[data-maintenance-contract-id]");
+      const scroll = drawer?.querySelector(".wo-drawer-body").scrollTop;
+      render();
+      if (drawer) {
+        openContractDetailModal(drawer.dataset.maintenanceContractId);
+        const drawerBody = document.querySelector("#finDetailDrawer .wo-drawer-body");
+        if (drawerBody) drawerBody.scrollTop = scroll;
+      }
+      return true;
+    }
+
+    // 移動端聯調同步工單；待開票與保養合約詳情即時刷新。
     window.addEventListener("storage", (event) => {
+      if (event.key === "ecinfo_quotations" && event.newValue) {
+        try {
+          const next = JSON.parse(localStorage.getItem("ecinfo_quotations") || "[]");
+          if (!Array.isArray(next)) return;
+          quotations = next;
+          if (["finance", "quotations"].includes(state.page) && !document.querySelector(".wo-drawer, .um-modal-overlay, .qm-drawer")) render();
+        } catch { /* 無效的本機報價資料 */ }
+        return;
+      }
+      if (event.key === "ecinfo_maintenance_plans") {
+        if (window.ecRemediation?.refreshMaintenancePlanVisits(false)) refreshMaintenanceContractView();
+        return;
+      }
       if (event.key !== "ecinfo_tickets" || !event.newValue) return;
       try {
         const next = JSON.parse(event.newValue);
         if (!Array.isArray(next)) return;
+        const pendingDrawer = document.querySelector("#finDetailDrawer[data-pending-ticket-id]");
+        const ticketId = pendingDrawer?.dataset.pendingTicketId;
+        const pendingTicketChanged = ticketId
+          && JSON.stringify(tickets.find(t => t.id === ticketId)) !== JSON.stringify(next.find(t => t.id === ticketId));
         tickets = next;
+        document.querySelectorAll("[data-combo-ticket]").forEach(panel => {
+          const ticket = ticketById(panel.dataset.comboTicket);
+          if (ticket) panel.outerHTML = renderComboProgress(ticket);
+        });
+        document.querySelectorAll("[data-combo-root]").forEach(badge => {
+          const ticket = ticketById(badge.dataset.comboRoot);
+          if (ticket) badge.innerHTML = statusBadge(badge.closest("#dispatchTaskDrawerOverlay") ? dispatchListStatusLabel(ticket) : ticket.status);
+        });
+        if (window.ecRemediation?.refreshMaintenancePlanVisits() && refreshMaintenanceContractView()) return;
+        if (pendingTicketChanged && !document.querySelector(".um-modal-overlay, .fin-more-menu")) {
+          const activeTab = pendingDrawer.querySelector("[aria-selected='true']")?.dataset.finDetailTab;
+          const scrollTop = pendingDrawer.querySelector(".wo-drawer-body").scrollTop;
+          render();
+          openFinPendingDetail(pendingDrawer.dataset.pendingItemId);
+          const drawer = document.getElementById("finDetailDrawer");
+          if (activeTab === "related") drawer?.querySelector("[data-fin-detail-tab='related']")?.click();
+          if (drawer) drawer.querySelector(".wo-drawer-body").scrollTop = scrollTop;
+          return;
+        }
         const busy = document.querySelector(".wo-drawer, .um-modal-overlay, .dispatch-modal-overlay, .qm-drawer");
         if (busy) {
           toast("移動端已更新工單資料，關閉目前彈窗後重新整理可見", "warning");
@@ -34317,7 +34790,8 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       initCalendarPicker();
     }, 50);
   </script>
-  <script src="remediation.js?v=20261110-customer-confirmation-file"></script>
+  <script src="maintenance-sync.js"></script>
+  <script src="remediation.js?v=20261201-wave1"></script>
   <script src="workbench.js"></script>
 </body>
 </html>

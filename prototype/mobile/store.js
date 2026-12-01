@@ -1,3 +1,6 @@
+import '../maintenance-sync.js';
+import '../field-workflow.js';
+
 export const KEY='ecinfo_mobile_review_v1';
 export const LINK_KEY='ecinfo_mobile_link';
 export const roles={MASTER:['師傅','周師傅'],CS:['CS','陳小姐'],CR:['CR','何關係'],TL:['主管','李組長'],QUO:['報價組','鄒組長'],TENDER:['標書組','郭標書'],WAREHOUSE:['倉庫（邊界）','外部系統'],PUR:['採購','張採購'],FIN:['財務','陳會計'],ADMIN:['管理員','林主管'],BOSS:['管理層','黃老闆']};
@@ -41,15 +44,36 @@ export function setIdentity(role,person){
   db.persons[role]=person;
 }
 export function setLinkMode(on){linkMode=Boolean(on);try{localStorage.setItem(LINK_KEY,linkMode?'1':'0');}catch{}return linkMode;}
+const workflow=globalThis.ecFieldWorkflow;
 const LINK_SCENARIO='聯調模式：工單資料來自 PC，操作會寫回 PC；照片、簽名與草稿只保存在手機端。';
-function quotationFor(t,quotations){return quotations.find(q=>q.id===t.quotationId||q.id===t.sourceQuotationId||q.ticketId===t.id||q.sourceTicketId===t.id||q.generatedTicketId===t.id)||null;}
+export function quotationFor(t, quotations) {
+  const linked = q => !q.isInstantRepair && (q.ticketId === t.id || q.sourceTicketId === t.id || q.generatedTicketId === t.id);
+  return quotations.find(q => q.id === t.quotationId)
+    || quotations.find(q => q.id === t.sourceQuotationId)
+    || quotations.find(q => linked(q) && q.status === '已中單')
+    || quotations.find(linked)
+    || null;
+}
 function categoryFor(t,customer,quotation){
+  if(t.maintenanceVisitNo)return 'M';
+  if(workflow.isCombo(t,quotation))return 'M+P';
+  const categories=[t.category,t.dispatchTaskType].map(value=>String(value??'').trim().toUpperCase().replace(/\s/g,'').replaceAll('＋','+'));
+  const type=String(t.type??'').trim().replaceAll('＋','+');
+  if(categories.includes('CM')||/^CM(?:$|\s|[（(])/i.test(type)||/緊急[維维]修|紧急[維维]修/.test(type))return 'CM';
+  const maintenanceType=/保[養养]/.test(type);
+  if(categories.includes('M+P')||/M\s*\+\s*P/i.test(type)||(maintenanceType&&type.includes('工程')))return 'M+P';
+  if(categories.includes('M')||t.isMaintenance===true||maintenanceType)return 'M';
+  if(categories.includes('P')||/^P(?:$|\s|[（(])/i.test(type))return 'P';
   if(['M','P','M+P'].includes(quotation?.category))return quotation.category;
+  if(/工程|[維维]修/.test(type))return 'P';
   if(['M','P','M+P'].includes(customer?.businessCategory))return customer.businessCategory;
   const contract=String(customer?.contractNo||'');
   if(contract.includes('M+P'))return 'M+P';
   if(/M/.test(contract))return 'M';
   return 'P';
+}
+function pcSchedule(t){
+  return String(t.scheduleDate || t.plannedDate || t.scheduledDate || '').trim().replace(' ', 'T').slice(0,16);
 }
 function mapPcTicket(t,ctx,overlay){
   const customer=ctx.customers.find(c=>c.id===t.customerId)||ctx.customers.find(c=>c.nameZh===t.customer);
@@ -59,8 +83,10 @@ function mapPcTicket(t,ctx,overlay){
     category,
     contractNo:customer?.contractNo||'',
     scenario:LINK_SCENARIO,
-    schedule:t.scheduleDate?`${t.scheduleDate}T10:00`:'',
-    reportKind:category.startsWith('M')?'SR':'CP',
+    schedule:pcSchedule(t),
+    reportKind:category === 'CM'
+      ? (t.cpNo || t.dispatchPaperType === '完工單' || quotation?.status === '已中單' ? 'CP' : 'SR')
+      : (category.startsWith('M') ? 'SR' : 'CP'),
     submitted:Boolean(t.cpNo||t.serviceReportNo||t.submitted),
     invoiceStatus:t.invoiceStatus||'未核對',
     paymentStatus:t.paymentStatus||'未核對',
@@ -70,6 +96,12 @@ function mapPcTicket(t,ctx,overlay){
   const keep=['arrivedAt','report','submitted','completedWork','faultResult','transportFee','beforeServicePhotos','afterServicePhotos','cpNo','cpSignature','cpSourceImage','cpStatus','cpSubmittedAt','srSystems','srObjectives','signature','schedule'];
   if(overlay)keep.forEach(key=>{if(overlay[key]!==undefined&&mapped[key]===undefined)mapped[key]=overlay[key];});
   if(overlay?.report&&!mapped.report)mapped.report=overlay.report;
+  if(category==='M+P'){
+    mapped.workBranches=workflow.comboBranches(t);
+    mapped.branchReports=overlay?.branchReports||{};
+    workflow.applyComboStatus(mapped);
+    mapped.submitted=Object.values(mapped.workBranches).some(branch=>branch.status==='已完成');
+  }
   return mapped;
 }
 function linkContext(){return {customers:readJSON(PC_CUSTOMERS,[]),quotations:readJSON(PC_QUOTATIONS,[])};}
@@ -78,7 +110,13 @@ function applyLinkTickets(){
   const previous=Array.isArray(db?.tickets)?db.tickets:[];
   const pcTickets=readJSON(PC_TICKETS,[]);
   db.tickets=pcTickets.map(t=>mapPcTicket(t,ctx,previous.find(x=>x.id===t.id)));
-  db.quotes=readJSON(PC_QUOTATIONS,[]).map(q=>({id:q.id,customerName:q.customerName,status:q.status,revision:q.revision,owner:q.owner,category:q.category,totalAmount:q.totalAmount,items:q.items||[]}));
+  db.quotes=ctx.quotations.map(q=>({
+    id:q.id, title:q.title, customerName:q.customerName, status:q.status, owner:q.owner, category:q.category, isInstantRepair:q.isInstantRepair,
+    ticketId:q.ticketId, sourceTicketId:q.sourceTicketId, generatedTicketId:q.generatedTicketId,
+    revision:q.acceptedRevision ?? q.revision,
+    totalAmount:q.acceptedTotalAmount ?? q.totalAmount ?? q.amount,
+    items:q.acceptedItems ?? q.items ?? []
+  }));
 }
 export async function load(){
   const response=await fetch('fixtures.json');
@@ -100,29 +138,85 @@ export async function load(){
 }
 function syncDirtyToPC(){
   const pc=readJSON(PC_TICKETS,null);
-  if(!Array.isArray(pc))return;
-  let changed=false;
+  if(!Array.isArray(pc))return true;
+  const changed=[];
+  let branchConflict=false;
   db.tickets.filter(t=>t.__dirty).forEach(t=>{
     const target=pc.find(x=>x.id===t.id);
     if(!target)return;
-    ['status','master','tl','records','updatedAt','cpNo','serviceReportNo','serviceDate','completedWork','faultResult','transportFee','arrivedAt','confirmedAt','confirmedBy','submitted','cpCompletionDate'].forEach(key=>{if(t[key]!==undefined)target[key]=t[key];});
-    if(t.schedule)target.scheduleDate=String(t.schedule).slice(0,10);
-    changed=true;
-    delete t.__dirty;
+    if(t.__branchChange){
+      const {key,previous}=t.__branchChange;
+      const branches=workflow.comboBranches(target);
+      const latest=branches[key];
+      if(target.status==='已取消'||latest.master!==previous.master||latest.status!==previous.status){
+        branchConflict=true;
+        t.workBranches=branches;
+        workflow.applyComboStatus(t);
+        t.records=target.records||[];
+        delete t.__dirty;
+        delete t.__branchChange;
+        return;
+      }
+      branches[key]=t.workBranches[key];
+      target.workBranches=branches;
+      workflow.applyComboStatus(target);
+      if(key==='M'&&branches.M.reportNo)target.serviceReportNo=branches.M.reportNo;
+      if(key==='P'&&branches.P.reportNo)target.cpNo=branches.P.reportNo;
+      target.records=[...(target.records||[]),t.records.at(-1)];
+      target.updatedAt=t.records.at(-1).time;
+      t.workBranches=branches;
+      t.records=target.records;
+      workflow.applyComboStatus(t);
+      changed.push(t);
+      return;
+    }
+    ['status','master','tl','records','updatedAt','cpNo','serviceReportNo','serviceDate','completedWork','faultResult','transportFee','arrivedAt','confirmedAt','confirmedBy','submitted','cpCompletionDate','completedAt','srSystems','srObjectives','mobileCompletionEvidence','fieldPayment','instantRepair'].forEach(key=>{if(t[key]!==undefined)target[key]=t[key];});
+    if(t.schedule && t.schedule !== pcSchedule(target))target.scheduleDate=t.schedule.replace('T',' ');
+    changed.push(t);
   });
-  if(changed){try{localStorage.setItem(PC_TICKETS,JSON.stringify(pc));}catch{storageProblem='寫回 PC 工單失敗：本機儲存空間不足或瀏覽器禁止儲存。';}}
+  if(branchConflict){
+    storageProblem='此支線的派工或進度已更新，請返回工單查看最新資料。';
+    return false;
+  }
+  if(!changed.length)return true;
+  try{
+    localStorage.setItem(PC_TICKETS,JSON.stringify(pc));
+    changed.forEach(t=>{delete t.__dirty;delete t.__branchChange;});
+    if(changed.some(t=>t.maintenancePlanId||t.mobileCompletionEvidence?.kind==='SR'||t.workBranches))globalThis.ecMaintenanceSync.refresh(pc);
+    if(changed.some(t=>t.instantRepair)){
+      const quotes=readJSON(PC_QUOTATIONS,[]);
+      if(workflow.ensureInstantQuotes(quotes,pc))localStorage.setItem(PC_QUOTATIONS,JSON.stringify(quotes));
+    }
+    return true;
+  }catch{
+    storageProblem='寫回 PC 工單或保養計劃失敗：本機儲存空間不足或瀏覽器禁止儲存。';
+    return false;
+  }
 }
 export function save(){
-  if(linkMode)syncDirtyToPC();
-  const tickets=db.tickets.map(t=>{const{__dirty,...rest}=t;return rest;});
-  try{localStorage.setItem(KEY,JSON.stringify({...db,tickets,link:linkMode}));storageProblem='';return true;}catch{storageProblem='本機儲存空間不足或瀏覽器禁止儲存。資料尚在本頁，請勿重新整理。';return false;}
+  const pcSaved=!linkMode||syncDirtyToPC();
+  const tickets=db.tickets.map(t=>{const{__dirty,__branchChange,...rest}=t;return rest;});
+  try{localStorage.setItem(KEY,JSON.stringify({...db,tickets,link:linkMode}));if(pcSaved)storageProblem='';return pcSaved;}catch{storageProblem='本機儲存空間不足或瀏覽器禁止儲存。資料尚在本頁，請勿重新整理。';return false;}
 }
 export function reloadFromPC(){if(!linkMode)return false;applyLinkTickets();return true;}
 export function reset(){
   if(linkMode){Object.assign(db,{messages:[],drafts:{},callNotes:{},quoteRequests:[]});applyLinkTickets();save();return;}
   Object.assign(db,structuredClone(initial),{version:1,role:db.role,messages:[],drafts:{},callNotes:{},quoteRequests:[]});save();
 }
-export const visible=()=>db.tickets.filter(t=>db.role==='MASTER'?t.master===roles.MASTER[1]:db.role==='TL'?t.tl===roles.TL[1]:true);
+export const visible=()=>db.tickets.filter(t=>db.role==='MASTER'?(t.workBranches?Object.values(t.workBranches).some(b=>b.master===roles.MASTER[1]):t.master===roles.MASTER[1]):db.role==='TL'?t.tl===roles.TL[1]:true);
+export function branchTicket(t,key){
+  const branch=t?.workBranches?.[key];
+  if(!branch||t.status==='已取消')return null;
+  return {...t,...branch,branchKey:key,draftKey:t.id+'::'+key,report:t.branchReports?.[key],
+    reportKind:workflow.branches[key].reportKind,serviceReportNo:key==='M'?branch.reportNo:'',cpNo:key==='P'?branch.reportNo:''};
+}
+export const taskStatus=t=>t.status==='已完成'&&t.workBranches&&workflow.comboDone(t.workBranches)?'雙支線均已完工':t.status;
 export const allowed=m=>['home','me','messages'].includes(m)||access[db.role].includes(m);
 export const editable=t=>db.role==='MASTER'&&t.master===roles.MASTER[1]&&['待處理','處理中'].includes(t.status);
-export function log(t,text){t.records.push({time:new Date().toLocaleString('zh-HK'),actor:roles[db.role][1],text});t.__dirty=true;db.messages.unshift({text:`${t.id}：${text}`,read:false});save();}
+export function log(t,text){
+  const record={time:new Date().toLocaleString('zh-HK'),actor:roles[db.role][1],text};
+  (t.records ||= []).push(record);
+  t.__dirty=true;
+  db.messages.unshift({text:`${t.id}：${text}`,read:false});
+  return save();
+}

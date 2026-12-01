@@ -1,4 +1,4 @@
-import{db,roles,access,visible,linkMode,storageProblem}from'../store.js';
+import{db,roles,access,visible,linkMode,storageProblem,taskStatus}from'../store.js';
 import{esc,icon,tag,empty,categoryLabel,heading,link,note}from'../components/ui.js';
 const isDone=t=>['已完成','已取消'].includes(t.status);
 export function home({query='',tab='today'}={}){
@@ -27,7 +27,7 @@ export function home({query='',tab='today'}={}){
       <div class="meta"><span class="serial">${esc(t.id)}</span><span>·</span><span>${esc(categoryLabel(t.category))}</span></div>
       <p class="description">${esc(t.desc||'')}</p>
     </div>
-    ${tag(t.status)}
+    ${tag(taskStatus(t))}
     <span class="chev">${icon('arrow')}</span>
   </a>`;
   return `<div class="home-fixed"><section class="hero home-hero">

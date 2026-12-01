@@ -114,15 +114,15 @@
   }
 
   function tender() {
-    const mine = tenders.filter(t => own(t.owner) && t.status === "待投標");
-    const pending = tenders.filter(t => t.status === "待投標");
+    const pending = tenders.filter(isTenderPreparing);
+    const mine = pending.filter(t => own(t.owner));
     const submitted = tenders.filter(t => t.status === "已投標");
     const deadlineRows = [...pending].sort((a, b) => (sortDate(a.deadline) || Infinity) - (sortDate(b.deadline) || Infinity));
     const table = deadlineRows.length ? `<div class="wb-table-wrap"><table class="wb-table wb-deadline-table"><thead><tr><th>截止日期</th><th>標書／項目</th><th>負責人</th><th>狀態</th></tr></thead><tbody>${deadlineRows.slice(0, 6).map(t => `<tr><td><strong>${e(dateKey(t.deadline) || "時間待確認")}</strong><small>${e(dateKey(t.deadline) ? (dateKey(t.deadline) < today() ? "已過截止日" : "依原截止日期跟進") : "不推算逾期")}</small></td><td>${route(t.id, { kind: "tender", id: t.id })}<strong>${e(t.projectName)}</strong><small>${e(t.client)}</small></td><td>${e(t.owner || "未指定")}</td><td>${badge(t.status)}</td></tr>`).join("")}</tbody></table></div>` : empty("暫無待投標項目");
     return `<div class="wb-section-title"><h2>期限與提交事項</h2>${tools([["新建標書", { kind: "newTender", page: "tender" }], ["標書管理", { page: "tender" }], ["報價查閱", { page: "quotations" }]])}</div>
       ${stats([["本人待處理", mine.length, "本人負責的待投標標書"], ["部門待投標", pending.length, "含未指派及其他負責人"], ["已投標跟蹤", submitted.length, "等待原業務結果更新"]])}
       ${group("標書期限清單", "有完整來源日期才顯示期限", table)}<div class="wb-grid">${group("本人標書任務", "製作進度沿用標書原狀態", taskRows(mine, { mode: "tender", limit: 3 }))}${group("結果跟蹤", "已投標不等於已中標", taskRows(submitted, { mode: "tender", limit: 3 }))}</div>
-      ${tbd("正式回標與回執 · TBD", "目前列表未開放正式回標按鈕；請沿用原標書詳情及線下交付安排。")}${activity(tenders.filter(t => own(t.owner)), t => ({ kind: "tender", id: t.id }), "history")}`;
+      ${activity(tenders.filter(t => own(t.owner)), t => ({ kind: "tender", id: t.id }), "history")}`;
   }
 
   function master() {
@@ -149,7 +149,7 @@
   }
   function finance() {
     const { pending, unpaid, docs } = financialData();
-    const table = pending.length ? `<div class="wb-table-wrap"><table class="wb-table"><thead><tr><th>待開票事項／客戶</th><th>類別</th><th>金額</th><th>原操作</th></tr></thead><tbody>${(showAllInvoices ? pending : pending.slice(0, 8)).map(q => `<tr><td><strong>${e(q.id)}</strong><span>${e(q.customerName || q.title)}</span><small>${e(q.billingPeriod || q.title || "")}</small></td><td>${e(q.isMaintenance ? "合約帳期" : q.category || "報價")}</td><td>${money(q.tenderAmount ?? q.totalAmount ?? q.amount)}</td><td>${route("開票表單", { kind: "invoiceForm", id: q.id })}</td></tr>`).join("")}</tbody></table>${pending.length > 8 && !showAllInvoices ? `<div class="wb-list-note">顯示前 8 項，共 ${pending.length} 項。${route("展開完整清單", { kind: "allInvoices" })}</div>` : ""}</div>` : empty("暫無可列入原開票清單的事項");
+    const table = pending.length ? `<div class="wb-table-wrap"><table class="wb-table"><thead><tr><th>待開票事項／客戶</th><th>類別</th><th>金額</th><th>原操作</th></tr></thead><tbody>${(showAllInvoices ? pending : pending.slice(0, 8)).map(q => `<tr><td><strong>${e(q.id)}</strong><span>${e(q.customerName || q.title)}</span><small>${e(q.billingPeriod || q.title || "")}</small></td><td>${e(q.isMaintenance ? "合約帳期" : q.category || "報價")}</td><td>${money(pendingInvoiceAmount(q))}</td><td>${route("開票表單", { kind: "invoiceForm", id: q.id })}</td></tr>`).join("")}</tbody></table>${pending.length > 8 && !showAllInvoices ? `<div class="wb-list-note">顯示前 8 項，共 ${pending.length} 項。${route("展開完整清單", { kind: "allInvoices" })}</div>` : ""}</div>` : empty("暫無可列入原開票清單的事項");
     return `<div class="wb-finance-head"><h2>票款與業務完成分開跟進</h2>${tools([["發票管理", { page: "finance", tab: "invoices" }], ["收款記錄", { page: "finance", tab: "payments" }], ["登記收款", { kind: "paymentForm", page: "finance" }]])}</div>
       ${stats([["部門待開票", pending.length, "報價與未開票合約帳期"], ["待收款發票", unpaid.length, "沿用已開具狀態，非欠款金額推算"], ["資料欠件提示", docs.length, "原模組口徑，可能與待開票重疊"]])}
       <div class="wb-grid wb-finance-main"><div>${group("待開票工作清單", "部門工作，未新增個人核對狀態", table)}${group("待收款", "點擊進入原發票管理", unpaid.length ? `<div class="wb-receivables">${unpaid.slice(0, 4).map(i => `<article><div>${route(i.invoiceNo || i.id, { page: "finance", tab: "invoices" })}<strong>${e(i.customerName)}</strong></div><strong>${money(i.amount)}</strong><span>${e(i.dueDate || "到期日未記錄")}</span>${badge(i.status)}</article>`).join("")}</div>` : empty("暫無已開具而未標記收款的發票"))}</div>
