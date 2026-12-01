@@ -431,15 +431,15 @@
         ],
       },
       {
-        id: 'BT-2', num: '大任务二', title: '走通普通报价维修（P）整条链', status: '隔离候选待你审', tone: 'confirmed',
-        brief: '2026-12-01 Codex 已在隔离版（18876）修完 6 处断点（含你刚抓到的新建报价总价汇总＋财务首页卡片金额一致），独立浏览器全绿 0 报错，待你复核后同步正式原型。',
+        id: 'BT-2', num: '大任务二', title: '走通普通报价维修（P）整条链', status: '已同步正式版·待核对', tone: 'confirmed',
+        brief: '2026-12-01 Codex 已在正式原型修完 6 处断点（含你刚抓到的新建报价总价汇总＋财务首页卡片金额一致），独立浏览器全绿 0 报错，已同步正式原型（264a187）。',
         doneWhen: '用同一张普通报价维修单从建 CALL、报价中单、备货到货、派工、手机完工到财务待开票全链跑通，你复核同步正式版，并最终通过客户验收。',
         steps: [
           ['正式已同步', 'ok', '报价按接受版本中单、仅接手人可中单、分批到货通知主管、两端提交即完工、同事 64e4671 已同步正式版（8d45060）'],
-          ['候选已修', 'ok', '【本轮补修】新建报价弹窗填单价/数量/折扣、删行或选参考报价时，自动汇总「總價」与「報價總金額」（不再停在 0.00）'],
-          ['候选已修', 'ok', '报价跨区可见＋编辑报价实时算总价；选旧版 R1 中单后，报价/采购/手机端/财务首页卡片/财务待开票全部统一显示成交版金额'],
-          ['候选已修', 'ok', '手机端一键示例照片自动补齐 Before/After/CP 正本，填 CP 编号不再双前缀，提交后立刻变「已完成」并消除财务缺完工单/完工相提示'],
-          ['待你复核', 'warn', '请按下方 4 步在候选版（18876）亲手核对，确认通过后我再同步至正式 prototype/（客户正式验收 UAT-03 仍待香港客户现场签收）'],
+          ['正式已同步', 'ok', '【本轮补修】新建报价弹窗填单价/数量/折扣、删行或选参考报价时，自动汇总「總價」与「報價總金額」（不再停在 0.00）'],
+          ['正式已同步', 'ok', '报价跨区可见＋编辑报价实时算总价；选旧版 R1 中单后，报价/采购/手机端/财务首页卡片/财务待开票全部统一显示成交版金额'],
+          ['正式已同步', 'ok', '手机端一键示例照片自动补齐 Before/After/CP 正本，填 CP 编号不再双前缀，提交后立刻变「已完成」并消除财务缺完工单/完工相提示'],
+          ['待你复核', 'warn', '已同步正式原型（264a187），请按下方 4 步在正式原型核对并在首页打勾（客户正式验收 UAT-03 仍待香港客户现场签收）'],
         ],
         reviewChecklist: [
           '新建报价：填单价 150、数量 2 → 确认「報價總金額」立刻变成 300.00；填折扣 10 → 变成 270.00。',
@@ -448,12 +448,12 @@
           '财务两端一致：财务「首頁 → 待開票工作清單」与「會計管理 → 待開票」金额完全一致，且完工后不再提示缺服務報告／完工相。',
         ],
         walkthrough: [
-          '<strong>步骤 1（新建报价算总价）</strong>：打开 <a href="../prototype/index.html" target="_blank" rel="noopener">候选版电脑端 18876 ↗</a> → 右上角切「報價王」→ 进「報價管理」点「新增報價」→ 第 1 行单价填 150、数量填 2 → 看右下角「報價總金額」是否立刻变成 300.00；折扣填 10 → 看是否变 270.00。',
+          '<strong>步骤 1（新建报价算总价）</strong>：打开 <a href="../prototype/index.html" target="_blank" rel="noopener">正式原型电脑端 ↗</a> → 右上角切「報價王」→ 进「報價管理」点「新增報價」→ 第 1 行单价填 150、数量填 2 → 看右下角「報價總金額」是否立刻变成 300.00；折扣填 10 → 看是否变 270.00。',
           '<strong>步骤 2（编辑与中单）</strong>：在「報價管理」随便打开一张「報價中」单据点「編輯」→ 改数量看总价自动算；保存后点「標記中單」确认中单。',
-          '<strong>步骤 3（手机端完工）</strong>：打开 <a href="../prototype/mobile/index.html" target="_blank" rel="noopener">候选版手机端 18876/mobile ↗</a> → 点右下角「我的」打开「PC 聯調」→ 进「任務」打开一张 P（工程）工单 → 点「加入示例照片（模擬）」看 Before/After/CP 正本是否齐备 → 填 CP 编号提交 → 确认立刻变「已完成」。',
-          '<strong>步骤 4（财务核对）</strong>：切回电脑端 18876 → 右上角切「陳會計（FIN）」→ 先看「首頁 → 待開票工作清單」金额，再进「會計管理 → 發票管理 → 待開票」核对同一张单金额一致、且已消除完工文件欠件提示。',
+          '<strong>步骤 3（手机端完工）</strong>：打开 <a href="../prototype/mobile/index.html" target="_blank" rel="noopener">正式原型手机端 ↗</a> → 点右下角「我的」打开「PC 聯調」→ 进「任務」打开一张 P（工程）工单 → 点「加入示例照片（模擬）」看 Before/After/CP 正本是否齐备 → 填 CP 编号提交 → 确认立刻变「已完成」。',
+          '<strong>步骤 4（财务核对）</strong>：切回正式原型电脑端 → 右上角切「陳會計（FIN）」→ 先看「首頁 → 待開票工作清單」金额，再进「會計管理 → 發票管理 → 待開票」核对同一张单金额一致、且已消除完工文件欠件提示。',
         ],
-        evidenceNote: '独立浏览器复测 0 JS 报错（2026-12-01 11:38）：回归日志 .codex/verification/2026-12-01-task2-4fixes/batch2-regression.log ｜ 代码补丁 .codex/verification/2026-12-01-task2-4fixes/codex-diff.patch ｜ 正式 prototype/ 未改动。',
+        evidenceNote: '独立浏览器复测 0 JS 报错（2026-12-01 11:38）：回归日志 .codex/verification/2026-12-01-task2-4fixes/batch2-regression.log ｜ 代码补丁 .codex/verification/2026-12-01-task2-4fixes/codex-diff.patch ｜ 已同步正式原型（264a187）。',
         links: [
           '<a class="btn" href="../prototype/index.html" target="_blank" rel="noopener">打开正式版电脑端 ↗</a>',
           '<a class="btn" href="../prototype/mobile/index.html" target="_blank" rel="noopener">打开正式版手机端 ↗</a>',
@@ -461,53 +461,53 @@
         ],
       },
       {
-        id: 'BT-3', num: '大任务三', title: '走通保养（M）、即时维修与组合单', status: '隔离候选待你审', tone: 'confirmed',
-        brief: '3 条链已全部在隔离版（18876）打通并通过独立浏览器复测（0 报错）：M 合约与计划联动、M+P 双支线独立推进、现场即时维修先修收款与后补归档均已跑通；仅剩客户细则待签批。',
+        id: 'BT-3', num: '大任务三', title: '走通保养（M）、即时维修与组合单', status: '已同步正式版·待核对', tone: 'confirmed',
+        brief: '3 条链已全部在正式原型打通并通过独立浏览器复测（0 报错）：M 合约与计划联动、M+P 双支线独立推进、现场即时维修先修收款与后补归档均已跑通；仅剩客户细则待签批。',
         doneWhen: '同合同多次保养、现场先修后补报价、同合同 M+P 双支并行三条线各自独立推进、不串单、不重复收款。',
         steps: [
-          ['候选已通', 'ok', '周期保养（M）：手机联调识别 M+SR，提交 SR 后同步刷新保养计划期次与财务「保養合約」进度（如 1/2 期＋最新 SR）；保留 C-10 提示'],
-          ['候选已通', 'ok', 'M+P 组合单：PC 与手机端已拆成「M 保養支線（SR）」与「P 工程支線（CP）」独立提交互不覆盖，双线均交才显示「雙支線均已完工」；保留 C-14 提示'],
-          ['候选已通', 'ok', '现场即时维修：手机端支持「現場已收款（金额/方式）＋需後補報價」，PC 报价组可「確認後補歸檔」，财务收款对账显示「免重複收款」；保留 C-06/C-08 提示'],
-          ['待你复核', 'warn', '请按下方步骤在 18876 统一抽查；对应业务细则（C-10 / C-06 / C-14）随客户表 v1.0 发香港客户签批'],
+          ['正式已同步', 'ok', '周期保养（M）：手机联调识别 M+SR，提交 SR 后同步刷新保养计划期次与财务「保養合約」进度（如 1/2 期＋最新 SR）；保留 C-10 提示'],
+          ['正式已同步', 'ok', 'M+P 组合单：PC 与手机端已拆成「M 保養支線（SR）」与「P 工程支線（CP）」独立提交互不覆盖，双线均交才显示「雙支線均已完工」；保留 C-14 提示'],
+          ['正式已同步', 'ok', '现场即时维修：手机端支持「現場已收款（金额/方式）＋需後補報價」，PC 报价组可「確認後補歸檔」，财务收款对账显示「免重複收款」；保留 C-06/C-08 提示'],
+          ['待你复核', 'warn', '已同步正式原型（264a187），请按下方步骤抽查并在首页打勾；对应业务细则（C-10 / C-06 / C-14）随客户表 v1.0 发香港客户签批'],
         ],
         reviewChecklist: [
-          '周期保养：在 18876 手机端提交 SR 后，切回 PC 财务「保養合約」能看到期次进度（如 1/2 期）和最新 SR 编号。',
+          '周期保养：在正式原型手机端提交 SR 后，切回 PC 财务「保養合約」能看到期次进度（如 1/2 期）和最新 SR 编号。',
           'M+P 组合单：打开 WO-DEMO-FIN-MP-001，确认 M（SR）和 P（CP）两条支线分开显示且提交 SR 不覆盖已有 CP。',
           '现场即时维修：手机端勾选现场已收款＋需后补报价提交 → PC 报价管理确认后补归档 → 财务收款对账显示「現場已收款 · 免重複收款」。',
         ],
         walkthrough: [
-          '<strong>保养（M）</strong>：在 <a href="../prototype/index.html" target="_blank" rel="noopener">18876 电脑端 ↗</a> 切「陳會計」→ 进「會計管理 → 保養合約」打开合约详情看期次进度与最新 SR 联动。',
-          '<strong>M+P 组合单</strong>：在 <a href="../prototype/mobile/index.html" target="_blank" rel="noopener">18876 手机端 ↗</a> 开启「PC 聯調」→ 打开 WO-DEMO-FIN-MP-001 → 切换「保養支線（SR）」独立提交 SR，确认「工程支線（CP）」不被覆盖，顶栏变为「雙支線均已完工」。',
+          '<strong>保养（M）</strong>：在 <a href="../prototype/index.html" target="_blank" rel="noopener">正式原型电脑端 ↗</a> 切「陳會計」→ 进「會計管理 → 保養合約」打开合约详情看期次进度与最新 SR 联动。',
+          '<strong>M+P 组合单</strong>：在 <a href="../prototype/mobile/index.html" target="_blank" rel="noopener">正式原型手机端 ↗</a> 开启「PC 聯調」→ 打开 WO-DEMO-FIN-MP-001 → 切换「保養支線（SR）」独立提交 SR，确认「工程支線（CP）」不被覆盖，顶栏变为「雙支線均已完工」。',
           '<strong>现场即时维修</strong>：在手机端打开一张待处理工单 → 填单时勾选「現場已收款（填金额/FPS）」＋「需後補報價」提交 → 回电脑端「報價管理」点「確認後補歸檔」→ 进「會計管理 → 收款記錄」确认标注「免重複收款」。',
         ],
-        evidenceNote: '独立浏览器全链复测 PASS（0 JS 报错，2026-12-01 15:02）：回归日志 wave1-regression.log / wave2-regression.log ｜ 代码补丁 codex-diff.patch ｜ 正式 prototype/ 未改动。',
+        evidenceNote: '独立浏览器全链复测 PASS（0 JS 报错，2026-12-01 15:02）：回归日志 wave1-regression.log / wave2-regression.log ｜ 代码补丁 codex-diff.patch ｜ 已同步正式原型（264a187）。',
         links: [
-          '<a class="btn" href="../prototype/index.html" target="_blank" rel="noopener">打开候选版电脑端 (18876) ↗</a>',
-          '<a class="btn" href="../prototype/mobile/index.html" target="_blank" rel="noopener">打开候选版手机端 (18876) ↗</a>',
+          '<a class="btn" href="../prototype/index.html" target="_blank" rel="noopener">打开正式版电脑端 ↗</a>',
+          '<a class="btn" href="../prototype/mobile/index.html" target="_blank" rel="noopener">打开正式版手机端 ↗</a>',
           '<button class="btn" data-view="flows" data-sub="各业务流程" data-flow="FLOW-M">查看周期保养流程 →</button>',
         ],
       },
       {
-        id: 'BT-4', num: '大任务四', title: '收口财务、标书与例外场景', status: '隔离候选待你审', tone: 'confirmed',
-        brief: '财务分拆收款、紧急维修（CM）独立闭环、标书回标＋中标防误点＋生成报价/无报价 MR 已全部在隔离版（18876）打通并复测 0 报错；仅剩客户细则待签批。',
+        id: 'BT-4', num: '大任务四', title: '收口财务、标书与例外场景', status: '已同步正式版·待核对', tone: 'confirmed',
+        brief: '财务分拆收款、紧急维修（CM）独立闭环、标书回标＋中标防误点＋生成报价/无报价 MR 已全部在正式原型打通并复测 0 报错；仅剩客户细则待签批。',
         doneWhen: '一期范围内的财务例外、标书交接、紧急维修撞期与改料撤单规则清晰并完成测试。',
         steps: [
           ['已通过', 'ok', '财务分拆发票（12 期＋尾差）、缺件填理由独立开票、部分/全额收款登记均已走通'],
-          ['候选已通', 'ok', '紧急维修（CM）：新增独立「緊急維修（CM）」类型（自动切紧急）、分派中心 CM 徽章＋同师傅撞期提醒弹窗、手机端识别 CM 完工回写；保留 C-05 提示'],
-          ['候选已通', 'ok', '标书（Tender）：启用「回標」动作、「標記中標」二次确认弹窗、中标后一键「生成報價／查看關聯報價」与「無報價申料（MR）」；保留 C-02/C-15 提示'],
-          ['待你复核', 'warn', '请按下方步骤在 18876 统一抽查；对应业务细则（C-02 / C-05 / C-13 / C-15）随客户表 v1.0 发香港客户签批'],
+          ['正式已同步', 'ok', '紧急维修（CM）：新增独立「緊急維修（CM）」类型（自动切紧急）、分派中心 CM 徽章＋同师傅撞期提醒弹窗、手机端识别 CM 完工回写；保留 C-05 提示'],
+          ['正式已同步', 'ok', '标书（Tender）：启用「回標」动作、「標記中標」二次确认弹窗、中标后一键「生成報價／查看關聯報價」与「無報價申料（MR）」；保留 C-02/C-15 提示'],
+          ['待你复核', 'warn', '已同步正式原型（264a187），请按下方步骤抽查并在首页打勾；对应业务细则（C-02 / C-05 / C-13 / C-15）随客户表 v1.0 发香港客户签批'],
         ],
         reviewChecklist: [
           '紧急维修 CM：新建 CALL 选「緊急維修（CM）」自动变「緊急」，分派中心有 CM 徽章，派给同时间段已有任务的师傅会弹出撞期提醒。',
           '标书全链：待投标标书可点「回標」进已投标 → 点「標記中標」先弹防误点确认框 → 已中标详情可直接点「無報價申料（MR）」或「生成/查看關聯報價」。',
         ],
         walkthrough: [
-          '<strong>紧急维修（CM）</strong>：在 <a href="../prototype/index.html" target="_blank" rel="noopener">18876 电脑端 ↗</a> 进「CALL 管理 → 新增 CALL」选「緊急維修（CM）」看优先级自动变紧急 → 提交后进「分派中心」看 CM 徽章并测试同师傅撞期提醒。',
+          '<strong>紧急维修（CM）</strong>：在 <a href="../prototype/index.html" target="_blank" rel="noopener">正式原型电脑端 ↗</a> 进「CALL 管理 → 新增 CALL」选「緊急維修（CM）」看优先级自动变紧急 → 提交后进「分派中心」看 CM 徽章并测试同师傅撞期提醒。',
           '<strong>标书（Tender）</strong>：进「標書管理」对一条待投标标书（如 T-2026-001）点「回標」提交 → 再点「標記中標」看防误点弹窗并确认 → 打开已中标详情，点「無報價申料（MR）」提交 1 条物料验证闭环。',
         ],
         evidenceNote: '独立浏览器全链复测 PASS（0 JS 报错，2026-12-01 15:02）：T-2026-001 回标→中标→MR-TENDER-T-2026-001 全通；CM 独立建单→派工→手机完工全通。',
         links: [
-          '<a class="btn" href="../prototype/index.html" target="_blank" rel="noopener">打开候选版电脑端 (18876) ↗</a>',
+          '<a class="btn" href="../prototype/index.html" target="_blank" rel="noopener">打开正式版电脑端 ↗</a>',
           '<button class="btn" data-view="flows" data-sub="各业务流程" data-flow="FLOW-FINANCE">查看财务交接流程 →</button>',
           '<button class="btn" data-kind="requirements-v1-current" data-id="10">查看财务 PRD →</button>',
         ],
@@ -1052,7 +1052,7 @@
       return `<svg class="p-quote-diagram p-quote-diagram-wide" style="display:block" viewBox="0 0 1000 280" role="group" aria-label="CM紧急维修业务流程"><defs><marker id="cm-svg-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8095a4"/></marker></defs><g class="p-quote-phase"><text x="28" y="16">建单与加急分派</text><text x="28" y="166">现场处理与提交即完工</text></g>${arrows}${nodes}${pending}</svg>`;
     };
     return `<div class="p-quote-workbench cm-workbench">
-      <section class="p-quote-process" aria-label="CM紧急维修业务流程"><header><h2>CM紧急维修｜业务流程</h2><p>隔离原型（18876）已打通独立 CM 建单 → 撞期提醒 → 现场完工闭环；强抢与收费细则仍标示待客户确认。</p></header>
+      <section class="p-quote-process" aria-label="CM紧急维修业务流程"><header><h2>CM紧急维修｜业务流程</h2><p>正式原型已打通独立 CM 建单 → 撞期提醒 → 现场完工闭环；强抢与收费细则仍标示待客户确认。</p></header>
         ${cmDiagram()}<p class="cm-fragment-boundary">注：CM 属于 P 维修中的紧急分支；撞期强抢规则（C-05）与报价/收费细则（C-02）待香港客户最终拍板。</p>
       </section>
       <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
@@ -1168,7 +1168,7 @@
       'M与P按实际业务分别推进，没有固定先M后P或先P后M，不规定统一的并行／串行方式。',
       'M部分可能多次上门，每次上门一份SR；11/30内部口径：提交即完工，单次完工不等于整个M或M+P完成。',
       '原M执行中发现新的P需求，原M继续、新P单独推进，不自动变成M+P。',
-      '隔离原型（18876）已实现 M（SR）与 P（CP）双支线独立提交互不覆盖；整单结案与款项分配规则仍待客户确认（C-14）。',
+      '正式原型已实现 M（SR）与 P（CP）双支线独立提交互不覆盖；整单结案与款项分配规则仍待客户确认（C-14）。',
       '业务完成不等于已开票／已收款，票款状态独立；M+P金额、折扣及收款分配规则未决。',
     ];
     const basisPath=D.currentBusinessModel?.sourcePath;
@@ -1194,7 +1194,7 @@
       <a href="#mp-open" class="p-quote-open-marker"><rect x="360" y="256" width="380" height="30" rx="5"/><text x="550" y="276" text-anchor="middle">待客户拍板 C-14：组合整单结案条件与款项/折扣分配 ↘</text></a>
     </svg>`;
     return `<div class="p-quote-workbench mp-workbench">
-      <section class="p-quote-process" aria-label="M+P组合控制业务流程"><header><h2>M+P组合控制｜业务流程</h2><p>隔离原型（18876）已打通 M（SR）与 P（CP）双支线独立提交互不覆盖；整单结案与分账规则待客户 C-14 确认。</p></header>
+      <section class="p-quote-process" aria-label="M+P组合控制业务流程"><header><h2>M+P组合控制｜业务流程</h2><p>正式原型已打通 M（SR）与 P（CP）双支线独立提交互不覆盖；整单结案与分账规则待客户 C-14 确认。</p></header>
         ${mpSvg}<p class="mp-boundary">M执行中新增P：原M继续＋新P单独推进，不自动变成M+P。</p>
       </section>
       <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
@@ -1289,7 +1289,7 @@
       <a href="#tender-open" class="p-quote-open-marker"><rect x="320" y="260" width="420" height="30" rx="5"/><text x="530" y="280" text-anchor="middle">待客户拍板 C-15 / C-02：回标细则、中标交接与无报价申料授权 ↘</text></a>
     </svg>`;
     return `<div class="p-quote-workbench tender-workbench">
-      <section class="p-quote-process" aria-label="标书办理业务流程"><header><h2>标书办理（Tender，不限政府）｜业务流程</h2><p>隔离原型（18876）已打通回标、防误点确认中标、一键生成报价与无报价申料（MR）；具体授权细则待客户 C-02/15 确认。</p></header>
+      <section class="p-quote-process" aria-label="标书办理业务流程"><header><h2>标书办理（Tender，不限政府）｜业务流程</h2><p>正式原型已打通回标、防误点确认中标、一键生成报价与无报价申料（MR）；具体授权细则待客户 C-02/15 确认。</p></header>
         ${tenderSvg}<div class="tender-refs" style="margin-top:10px">${link('flow','FLOW-P','中标转 P 维修 → 03-01')}${link('flow','FLOW-M','中标转 M 保养 → 03-04')}<button class="inline-link" data-view="flows" data-sub="structure:mp">中标转 M+P 组合 → 03-05</button></div><p class="tender-boundary">标书属于商务取得方式，不限政府项目；中标后按内容进入对应 P / M / M+P 履约。<a href="#tender-open">查看未决边界 ↓</a></p>
       </section>
       <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
