@@ -942,6 +942,37 @@
       saveDataToLocalStorage(); toast(`已建立本期 CALL ${id}`, "success"); render(); return;
     }
   });
+  // 內置合約的演示服務期次，以合約 ID 關聯，獨立於發票帳期。
+  if (!localStorage.getItem("ecinfo_default_contract_visit_seed_v1")) {
+    const progress = { "MC-001": [1, 4, 310100], "MC-002": [1, 5, 310200], "MC-003": [3, 3, 310300] };
+    const savedContracts = read("ecinfo_maintenance_contracts", DEFAULT_MAINTENANCE_CONTRACTS);
+    let changed = false;
+    for (const contract of DEFAULT_MAINTENANCE_CONTRACTS) {
+      if (!savedContracts.some(item => item.id === contract.id && item.jobCode === contract.jobCode
+        && item.customer === contract.customer && item.startDate === contract.startDate && item.endDate === contract.endDate)
+        || maintenanceContractProgress(contract).planIds.length) continue;
+      const [interval, completed, startSr] = progress[contract.id];
+      const visits = [];
+      for (let i = 0, dueDate = contract.startDate; dueDate <= contract.endDate;
+           i++, dueDate = datePlusMonths(contract.startDate, i * interval)) {
+        const dateTime = dueDate + "T10:00";
+        visits.push({
+          id: `${contract.id}-M-${String(i + 1).padStart(2, "0")}`, no: i + 1, dueDate, dateTime, ticketId: "",
+          ...(i < completed ? { status: "已完成", serviceReportNo: String(startSr + i + 1), completedAt: dateTime }
+            : { status: "待排期" })
+        });
+      }
+      maintenancePlans.push({
+        id: `MP-${contract.jobCode}`, contractId: contract.id, contractNo: contract.jobCode,
+        customerName: contract.customer, contractStart: contract.startDate, contractEnd: contract.endDate,
+        serviceEveryMonths: interval, source: "演示合約", visits
+      });
+      changed = true;
+    }
+    if (changed) localStorage.setItem("ecinfo_maintenance_plans", JSON.stringify(maintenancePlans));
+    localStorage.setItem("ecinfo_default_contract_visit_seed_v1", "true");
+  }
+
   /* R-15：只在原始种子数据的浏览器环境加入可走查样例；不覆盖已有用户数据。 */
   const freshSeed = !localStorage.getItem("ecinfo_remediation_demo_seed_v1") &&
     quotations.length === DEFAULT_QUOTATIONS.length &&

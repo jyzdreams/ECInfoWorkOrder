@@ -3544,7 +3544,7 @@
     .qm-table-scroll > .qm-table th,
     .qm-table-scroll > .qm-table td { vertical-align: middle; padding-left: 12px; padding-right: 12px; }
     .qm-table-scroll > .qm-table th:nth-child(1) { width: 125px; }
-    .qm-table-scroll > .qm-table th:nth-child(2) { width: 155px; }
+    .qm-table-scroll > .qm-table th:nth-child(2) { width: auto; }
     .qm-table-scroll > .qm-table th:nth-child(3) { width: 120px; }
     .qm-table-scroll > .qm-table th:nth-child(4) { width: 62px; }
     .qm-table-scroll > .qm-table th:nth-child(5) { width: 145px; padding-right: 18px; }
@@ -3553,7 +3553,7 @@
     .qm-table-scroll > .qm-table th:nth-child(8) { width: 100px; }
     .qm-table-scroll > .qm-table th:nth-child(9) { width: 105px; }
     .qm-table-scroll > .qm-table th:nth-child(10) { width: 82px; }
-    .qm-table-scroll > .qm-table th:nth-child(11) { width: 92px; }
+    .qm-table-scroll > .qm-table th:nth-child(11) { width: 146px; }
     .qm-table-scroll > .qm-table th:nth-child(12) { width: 160px; text-align: center; }
     .qm-table-scroll > .qm-table td:nth-child(1),
     .qm-table-scroll > .qm-table td:nth-child(5),
@@ -5227,7 +5227,7 @@
     .tender-table .tender-col-id { width: 112px; }
     .tender-table .tender-col-project { width: 168px; }
     .tender-table .tender-col-client { width: 118px; }
-    .tender-table .tender-col-amount { width: 98px; }
+    .tender-table .tender-col-amount { width: 132px; }
     .tender-table .tender-col-date { width: 94px; }
     .tender-table .tender-col-countdown { width: 96px; }
     .tender-table .tender-col-status { width: 88px; }
@@ -6285,7 +6285,7 @@
   </div>
 
   <!-- 角色切換浮動面板：登入後點擊用戶下拉菜單中的「切換角色」時顯示 -->
-  <div class="role-switch-panel hidden" id="roleSwitchPanel">
+  <div class="role-switch-panel hidden" id="roleSwitchPanel" role="dialog" aria-label="切換角色">
     <div class="rsp-left" id="rspRoleList"></div>
     <div class="rsp-right" id="rspPersonList"></div>
   </div>
@@ -7325,7 +7325,7 @@
         channel: "WhatsApp", area: "1區", address: "灣仔告士打道 55 號", status: "處理中", owner: "梁師傅", tl: "李組長", master: "梁師傅", createdAt: "06-13 14:35", updatedAt: "06-13 15:10",
         desc: "臨時協助現場設備移位，需補充位置照片後繼續處理。", records: [{ time: "14:35", actor: "李組長", text: "創建特殊任務並分派。" }, { time: "15:10", actor: "梁師傅", text: "現場空間受限，需要客戶確認設備位置。" }],
         attachments: ["現場位置照片"], tags: ["無法完成示例"], urgent: false,
-        serviceReportNo: "250412", srSystems: ["IT", "Doorphone"], srObjectives: ["Others"], srArea: "1區"
+        cpNo: "250412", srSystems: ["IT", "Doorphone"], srObjectives: ["Others"], srArea: "1區"
       },
       {
         id: "WO-20260612-011", customerId: "CUST-0002", type: "保養維修", customer: "九龍屋苑管理處", contact: "何小姐", phone: "+852 6123 9800",
@@ -7851,7 +7851,7 @@
         channel: "WhatsApp", area: "1區", address: "灣仔告士打道 55 號", status: "處理中", owner: "梁師傅", tl: "李組長", master: "梁師傅", createdAt: "06-13 14:35", updatedAt: "06-13 15:10",
         desc: "臨時協助現場設備移位，需補充位置照片後繼續處理。", records: [{ time: "14:35", actor: "李組長", text: "創建特殊任務並分派。" }, { time: "15:10", actor: "梁師傅", text: "現場空間受限，需要客戶確認設備位置。" }],
         attachments: ["現場位置照片"], tags: ["無法完成示例"], urgent: false,
-        serviceReportNo: "250412", srSystems: ["IT", "Doorphone"], srObjectives: ["Others"], srArea: "1區"
+        cpNo: "250412", srSystems: ["IT", "Doorphone"], srObjectives: ["Others"], srArea: "1區"
       },
       {
         id: "WO-20260612-011", customerId: "CUST-0002", type: "保養維修", customer: "九龍屋苑管理處", contact: "何小姐", phone: "+852 6123 9800",
@@ -7877,8 +7877,8 @@
         customerId: "CUST-0002",
         customerName: "九龍國際廣場",
         amount: 12000,
-        taxRate: 0.1,
-        totalAmount: 13200,
+        taxRate: 0,
+        totalAmount: 12000,
         items: [
           { name: "閘機保養服務", spec: "年度保養及現場檢查", qty: 1, unit: "項", unitPrice: 9000, amount: 9000, location: "九龍國際廣場", remark: "包含季度檢查" },
           { name: "服務報告及測試記錄", spec: "完工文件", qty: 1, unit: "項", unitPrice: 3000, amount: 3000, location: "九龍國際廣場", remark: "隨服務完成提交" }
@@ -7914,8 +7914,8 @@
         customerId: "CUST-0003",
         customerName: "新界花園住宅",
         amount: 25000,
-        taxRate: 0.1,
-        totalAmount: 27500,
+        taxRate: 0,
+        totalAmount: 25000,
         status: "待報價",
         bidStatus: "未中標",
         customerOrder: "",
@@ -7944,8 +7944,8 @@
         customerId: "CUST-0004",
         customerName: "香港政府大樓",
         amount: 45000,
-        taxRate: 0.1,
-        totalAmount: 49500,
+        taxRate: 0,
+        totalAmount: 45000,
         status: "已確認",
         bidStatus: "已中標",
         customerOrder: "PO-2026-001",
@@ -7974,8 +7974,8 @@
         customerId: "CUST-0005",
         customerName: "維多利亞酒店",
         amount: 6800,
-        taxRate: 0.1,
-        totalAmount: 7480,
+        taxRate: 0,
+        totalAmount: 6800,
         status: "需修訂",
         bidStatus: "待確認",
         customerOrder: "",
@@ -8007,8 +8007,8 @@
         customerId: "CUST-0001",
         customerName: "港島商業中心",
         amount: 3500,
-        taxRate: 0.1,
-        totalAmount: 3850,
+        taxRate: 0,
+        totalAmount: 3500,
         status: "已發出",
         bidStatus: "待確認",
         customerOrder: "",
@@ -8037,8 +8037,8 @@
         customerId: "CUST-0006",
         customerName: "九龍灣工業大廈",
         amount: 5200,
-        taxRate: 0.1,
-        totalAmount: 5720,
+        taxRate: 0,
+        totalAmount: 5200,
         status: "待報價",
         bidStatus: "未中標",
         customerOrder: "",
@@ -8067,8 +8067,8 @@
         customerId: "CUST-0003",
         customerName: "新界花園住宅",
         amount: 2800,
-        taxRate: 0.1,
-        totalAmount: 3080,
+        taxRate: 0,
+        totalAmount: 2800,
         status: "已確認",
         bidStatus: "已中標",
         customerOrder: "PO-2026-002",
@@ -8097,8 +8097,8 @@
         customerId: "CUST-0005",
         customerName: "維多利亞酒店",
         amount: 4500,
-        taxRate: 0.1,
-        totalAmount: 4950,
+        taxRate: 0,
+        totalAmount: 4500,
         status: "已取消",
         bidStatus: "未中標",
         customerOrder: "",
@@ -8127,8 +8127,8 @@
         customerId: "CUST-0002",
         customerName: "九龍國際廣場",
         amount: 7500,
-        taxRate: 0.1,
-        totalAmount: 8250,
+        taxRate: 0,
+        totalAmount: 7500,
         status: "等待客戶確認",
         bidStatus: "待確認",
         customerOrder: "",
@@ -8195,7 +8195,7 @@
         deadline: "2026-07-15",
         status: "投標中",
         owner: "張經理",
-        relatedQuotationId: "QT-20260621-002",
+        relatedQuotationId: "QT-20260621-004",
         description: "含 Access Control、CCTV、Alarm 系統整合升級",
         submittedDate: "",
         resultDate: "",
@@ -8214,7 +8214,7 @@
         deadline: "2026-06-10",
         status: "已中標",
         owner: "李組長",
-        relatedQuotationId: "QT-20260621-004",
+        relatedQuotationId: "QT-20260621-008",
         description: "8棟住宅樓門禁系統改造",
         submittedDate: "2026-06-08",
         resultDate: "2026-06-20",
@@ -8409,7 +8409,7 @@
         id: "PO-20260620-001",
         spId: "SP-260620-0001",
         quotationId: "QT-20260621-004",
-        ticketId: "WO-20260615-003",
+        ticketId: "WO-20260615-004",
         customerName: "香港政府大樓",
         supplierName: "中控科技設備有限公司",
         items: [
@@ -8428,7 +8428,7 @@
         id: "PO-20260622-004",
         spId: "SP-260620-0001",
         quotationId: "QT-20260621-004",
-        ticketId: "WO-20260615-003",
+        ticketId: "WO-20260615-004",
         customerName: "香港政府大樓",
         supplierName: "天線工程器材公司",
         items: [
@@ -8446,8 +8446,8 @@
       {
         id: "PO-20260618-002",
         spId: "SP-260618-0002",
-        quotationId: "QT-20260621-006",
-        ticketId: "WO-20260615-004",
+        quotationId: "QT-20260621-008",
+        ticketId: "WO-20260613-009",
         customerName: "新界花園住宅",
         supplierName: "天線工程器材公司",
         items: [
@@ -8459,7 +8459,7 @@
         orderDate: "2026-06-18",
         expectedDate: "2026-06-28",
         arrivedDate: "",
-        remark: "廣播系統維修",
+        remark: "攝像頭離線故障維修報價",
         createdBy: "張採購"
       },
       {
@@ -8488,7 +8488,7 @@
       {
         id: "SP-260620-0001",
         quotationId: "QT-20260621-004",
-        ticketId: "WO-20260615-003",
+        ticketId: "WO-20260615-004",
         customerName: "香港政府大樓",
         status: "已下單",
         remark: "",
@@ -8497,11 +8497,11 @@
       },
       {
         id: "SP-260618-0002",
-        quotationId: "QT-20260621-006",
-        ticketId: "WO-20260615-004",
+        quotationId: "QT-20260621-008",
+        ticketId: "WO-20260613-009",
         customerName: "新界花園住宅",
         status: "已發貨",
-        remark: "",
+        remark: "攝像頭離線故障維修報價",
         createdBy: "張採購",
         createdAt: "2026-06-18"
       },
@@ -10023,7 +10023,7 @@
       }
       if (action === "closeDirect") {
         if (t.serviceCheckInAt || t.serviceReportNo || t.quotationId || quotations.some(q => q.ticketId === id || q.sourceTicketId === id)) {
-          toast("已進入現場服務或報價流程，請提交 SR 後由 CR／主管確認完工", "error");
+          toast("此工單已有現場或報價記錄，請提交適用的 SR 或 CP。", "error");
           return;
         }
         const closeReason = prompt("請輸入關單原因（現場解決/電話解決/簡單諮詢等）：", "現場解決");
@@ -10392,7 +10392,7 @@
       if (context === "list") add("查看詳情", "view", "ghost-btn");
       if (context === "drawer") {
         if (currentRole().key === "CR" && t.status !== "已取消") add("新建報價", "createQuotationFromTicket", "primary-btn");
-        if (!["已完成", "已取消"].includes(t.status)) add("編輯CALL", "editTicket", "secondary-btn");
+        if (!["已完成", "已取消"].includes(t.status)) add("編輯CALL", "editTicket", currentRole().key === "CR" ? "secondary-btn" : "primary-btn");
         return buttons.join("");
       }
       
@@ -10446,7 +10446,7 @@
       const role = currentRole();
       $("#avatarText").textContent = role.avatar;
       $("#userName").textContent = role.name;
-      $("#userRoleLine").textContent = `${role.label} · ${role.dept}`;
+      $("#userRoleLine").textContent = [...new Set([role.label, role.dept].filter(Boolean))].join(" · ");
       $("#pcShell").classList.toggle("hidden", state.view !== "pc");
       $("#mobileShell").classList.toggle("hidden", state.view !== "mobile");
       
@@ -10607,12 +10607,12 @@
     // 2026-11-08：主管 PC 首頁，只讀復用分派中心的角色範圍與狀態分組。
     function renderSupervisorWorkbench() {
       const buckets = getDispatchBuckets(false);
-      const todo = [...buckets.pendingCompletion, ...buckets.pendingApproval, ...buckets.pending];
+      const todo = [...buckets.pendingApproval, ...buckets.pending];
       const active = [...todo, ...buckets.assigned];
       const exceptions = active.filter(t => t.urgent || t.rejectReason || (t.tags || []).includes("無法完成示例"));
       const selected = ["todo", "assigned", "exceptions"].includes(state.tlHomeFilter) ? state.tlHomeFilter : "todo";
       const groups = {
-        todo: { title: "我的待辦", rows: todo, note: "待分派、待審批及待完工確認" },
+        todo: { title: "我的待辦", rows: todo, note: "待分派及待審批" },
         assigned: { title: "進行中的任務", rows: buckets.assigned, note: "已分派予師傅，跟進接單與現場處理" },
         exceptions: { title: "異常提醒", rows: exceptions, note: "未完成任務中的緊急、拒單及無法完成記錄" }
       };
@@ -10627,17 +10627,17 @@
       };
       const recent = [...buckets.all].sort((a, b) => activityTime(b).localeCompare(activityTime(a))).slice(0, 5);
       return `<section class="page active tl-workbench" aria-label="主管工作台">
-        <header class="tl-welcome"><div><h1>我的工作台</h1><p>${escapeHtml(currentRole().name)}，從待辦開始安排團隊工作。</p></div><div class="tl-role">${appIcon("user", 17)}<span>當前角色<strong>主管</strong></span><span class="tl-area">${escapeHtml(currentUserArea() || "未設定區域")}</span></div></header>
+        <header class="tl-welcome"><div><p>${escapeHtml(currentRole().name)}，從待辦開始安排團隊工作。</p></div><div class="tl-role">${appIcon("user", 17)}<span>當前角色<strong>主管</strong></span><span class="tl-area">${escapeHtml(currentUserArea() || "未設定區域")}</span></div></header>
         <div class="tl-metrics" aria-label="工作概況">
           ${[
-            ["todo", "待我處理", todo.length, `${buckets.pending.length} 待分派 · ${buckets.pendingApproval.length} 待審批 · ${buckets.pendingCompletion.length} 待完工確認`, "clipboard"],
+            ["todo", "待我處理", todo.length, `${buckets.pending.length} 待分派 · ${buckets.pendingApproval.length} 待審批`, "clipboard"],
             ["assigned", "進行中", buckets.assigned.length, "已分派、待接單及現場處理", "route"],
             ["exceptions", "異常提醒", exceptions.length, "緊急、拒單及無法完成的未結任務", "bell"]
           ].map(([key, label, count, note, icon]) => `<button type="button" class="tl-metric ${selected === key ? "is-selected" : ""}" data-tl-home-filter="${key}" aria-pressed="${selected === key}"><span class="tl-metric-top">${label}${appIcon(icon, 19)}</span><strong>${count}<small>項</small></strong><span class="tl-metric-note">${note}</span></button>`).join("")}
         </div>
         <div class="tl-work-grid">
           <section class="tl-panel"><div class="tl-panel-head"><div><h2>${group.title}<span class="tl-count">${group.rows.length}</span></h2><p>${group.note}</p></div><button type="button" class="link-btn" data-tl-home-dispatch="${selected === "assigned" ? "assigned" : "all"}">查看全部任務</button></div>
-            <div class="tl-task-list">${group.rows.length ? group.rows.slice(0, 6).map(t => `<button type="button" class="tl-task" ${detailAttrs(t)}><span class="tl-task-top"><span class="tl-task-id">${escapeHtml(t.taskNo || t.id)}</span>${statusBadge(t.status)}${t.urgent ? '<span class="tag urgent">緊急</span>' : ""}</span><strong>${escapeHtml(t.customer || "未設定客戶")}</strong><span class="tl-task-desc">${escapeHtml(t.rejectReason || t.desc || t.notes || "查看任務資料")}</span><span class="tl-task-bottom"><span>${escapeHtml(t.type || "分派任務")} · ${escapeHtml(t.area || "—")}</span><span>${t.status === "待完工確認" ? "核對完工記錄" : t.status === "待審批" ? "查看接單申請" : t.status === "待分派" ? "查看並安排分派" : "查看處理進度"} ${'<span aria-hidden="true">›</span>'}</span></span></button>`).join("") : '<div class="tl-empty">'+(selected === "exceptions" ? '暫無異常提醒' : selected === "assigned" ? '暫無進行中的任務' : '暫無待辦，可查看分派中心的其他任務')+'</div>'}</div>
+            <div class="tl-task-list">${group.rows.length ? group.rows.slice(0, 6).map(t => `<button type="button" class="tl-task" ${detailAttrs(t)}><span class="tl-task-top"><span class="tl-task-id">${escapeHtml(t.taskNo || t.id)}</span>${statusBadge(t.status)}${t.urgent ? '<span class="tag urgent">緊急</span>' : ""}</span><strong>${escapeHtml(t.customer || "未設定客戶")}</strong><span class="tl-task-desc">${escapeHtml(t.rejectReason || t.desc || t.notes || "查看任務資料")}</span><span class="tl-task-bottom"><span>${escapeHtml(t.type || "分派任務")} · ${escapeHtml(t.area || "—")}</span><span>${t.status === "待審批" ? "查看接單申請" : t.status === "待分派" ? "查看並安排分派" : "查看處理進度"} ${'<span aria-hidden="true">›</span>'}</span></span></button>`).join("") : '<div class="tl-empty">'+(selected === "exceptions" ? '暫無異常提醒' : selected === "assigned" ? '暫無進行中的任務' : '暫無待辦，可查看分派中心的其他任務')+'</div>'}</div>
             ${group.rows.length > 6 ? `<div class="tl-list-footer">顯示前 6 項，共 ${group.rows.length} 項；其餘請至分派中心查看。</div>` : ""}
           </section>
           <aside class="tl-panel tl-shortcuts"><div class="tl-panel-head"><h2>快捷操作</h2></div><div class="tl-shortcut-list">
@@ -11863,6 +11863,8 @@
         </div></div>
         <div class="wo-detail-card"><div class="wo-detail-card-heading"><h4>CALL資料</h4></div><div class="wo-detail-grid">
           ${callDetailValue("類型", escapeHtml(callType))}
+          ${!isComboTicket(ticket) && (ticket.cpNo || ticket.serviceReportNo) ? callDetailValue("報告編號",
+            escapeHtml(ticket.cpNo ? `CP-${String(ticket.cpNo).replace(/^CP-/i, "")}` : `SR-${String(ticket.serviceReportNo).replace(/^SR-/i, "")}`)) : ""}
           ${callDetailValue("來源渠道", escapeHtml(ticket.channel || "—"))}
           ${callDetailValue("優先級", escapeHtml(priority))}
           ${callDetailValue("創建時間", escapeHtml(formatCallDateTime(ticket.createdAt)))}
@@ -13980,7 +13982,7 @@
                 <div class="wo-filters dispatch-filters">
                   ${activeFilterDefinitions.map(([key, label]) => `<div class="wo-filter-group"><label>${label}</label><select class="qf-select" data-dispatch-filter="${key}">${filterOptions[key].map(option => `<option value="${escapeHtml(option.value)}" ${filter[key] === option.value ? "selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}</select></div>`).join("")}
                   <div class="wo-filter-group dispatch-keyword-filter"><label for="dispatchKeywordFilter">關鍵詞搜尋</label><input id="dispatchKeywordFilter" type="search" data-dispatch-keyword placeholder="任務編號、客戶名稱或內容摘要" value="${escapeHtml(filter.keyword || "")}" aria-label="按任務編號、客戶名稱或內容摘要搜尋"></div>
-                  <div class="wo-actions-top"><button class="secondary-btn" data-dispatch-filter-reset>重置</button><button class="secondary-btn" data-dispatch-simulate-timeout title="演示：將活躍工單的分派/接單/處理時間回撥5分鐘並立即觸發超時通知">模擬超時</button></div>
+                  <div class="wo-actions-top"><button class="secondary-btn" data-dispatch-filter-reset>重置</button></div>
                 </div>
               </div>
               <div class="pc-table-wrapper">
@@ -14170,7 +14172,7 @@
             <td class="master-load">${escapeHtml(String(m.load ?? 0))}</td>
             <td>${escapeHtml(m.skills || "-")}</td>
             <td class="master-status"><span class="tag ${isLeave ? 'danger' : m.status === '可接單' ? 'success' : 'warning'}">${escapeHtml(tagText)}</span></td>
-            <td><button type="button" class="dispatch-master-detail-btn" data-dispatch-master-detail="${escapeHtml(m.name)}">详情</button></td>
+            <td><button type="button" class="dispatch-master-detail-btn" data-dispatch-master-detail="${escapeHtml(m.name)}">詳情</button></td>
           </tr>`;
         }).join("")}</tbody>
       </table>`;
@@ -14275,7 +14277,7 @@
                 <div class="field"><label for="dispatchResolveNote">問題解決說明 <span class="required-mark">*</span></label><textarea id="dispatchResolveNote" placeholder="請填寫如何解決問題" required></textarea></div>
               </div>` : ""}
             </div>
-            <footer class="dispatch-modal-footer">${canConfirmFirstDispatch(ticket) ? "" : '<p class="muted" data-dispatch-material-warning>材料尚未備齊，可先預排；MR 申請完成不代表可以施工。</p>'}<button class="primary-btn" data-dispatch-process data-dispatch-confirm ${canConfirmFirstDispatch(ticket) ? "" : "disabled"}>確認分派</button></footer>
+            <footer class="dispatch-modal-footer">${canConfirmFirstDispatch(ticket) ? "" : '<p class="muted" data-dispatch-material-warning>可先預約；正式分派前請查看物料狀態。</p>'}<button class="primary-btn" data-dispatch-process data-dispatch-confirm ${canConfirmFirstDispatch(ticket) ? "" : "disabled"}>確認分派</button></footer>
           </section>
           ${detailMaster ? `<aside class="dispatch-master-drawer wo-drawer" role="dialog" aria-modal="true" aria-label="${escapeHtml(detailMaster.name)} 的師傅詳情">
             <header class="wo-drawer-header">
@@ -17624,11 +17626,10 @@
           </div>
           <div class="wo-filter-group qm-keyword-group">
             <label for="qmKeywordFilter">關鍵詞</label>
-            <input id="qmKeywordFilter" class="qf-input" type="search" data-qm-keyword value="${escapeHtml(quotationState.keyword || "")}" placeholder="報價編號、客戶或標題">
-          </div>
-          <div class="wo-filter-group qm-reset-group">
-            <label>&nbsp;</label>
-            <button type="button" class="secondary-btn wo-search-btn qm-reset-btn" data-qm-reset>重置</button>
+            <div class="qm-keyword-controls">
+              <input id="qmKeywordFilter" class="qf-input" type="search" data-qm-keyword value="${escapeHtml(quotationState.keyword || "")}" placeholder="報價編號、客戶或標題">
+              <button type="button" class="secondary-btn wo-search-btn qm-reset-btn" data-qm-reset>重置</button>
+            </div>
           </div>
         </div>
       `;
@@ -17681,9 +17682,9 @@
               <th>來源</th>
               <th>報價狀態</th>
               <th>備貨狀態</th>
-              <th>報價金額</th>
               <th>負責人</th>
               <th>報價日期</th>
+              <th class="qm-amount">報價金額</th>
               <th style="text-align:center;">操作</th>
             </tr>
           </thead>
@@ -17710,13 +17711,13 @@
                 <td>${escapeHtml(quotationSourceLabel(q))}</td>
                 <td>${quotationStatusBadge(q.status)}</td>
                 <td>${(() => { const ps = getQuotationProcStatus(q.id); return ps ? `<span class="tag ${poStatusClass(ps)}">${ps}</span>` : `<span style="color: var(--muted);">${getQuotationStockLabel(q)}</span>`; })()}</td>
-                <td><strong style="color: var(--primary);">HKD ${quotationTotalAmount(q).toLocaleString()}</strong></td>
                 <td>${escapeHtml(q.owner)}</td>
                 <td>${q.createdAt}</td>
+                <td class="qm-amount"><strong>HKD ${quotationTotalAmount(q).toLocaleString()}</strong></td>
                 <td class="wo-td-actions">
                   <div class="wo-actions-group">
                     ${["待報價", "報價中", "需修訂"].includes(q.status) ? `<button class="wo-view-btn" data-edit-quotation-drawer="${q.id}">${q.status === "待報價" ? "報價" : "修訂"}</button>` : '<span class="dispatch-action-placeholder"></span>'}
-                    <button class="wo-view-btn" data-view-quotation="${q.id}">详情</button>
+                    <button class="wo-view-btn" data-view-quotation="${q.id}">詳情</button>
                   </div>
                 </td>
               </tr>
@@ -17804,6 +17805,14 @@
       const confirmationFiles = Array.isArray(quotation.customerConfirmationFiles) && quotation.customerConfirmationFiles.length
         ? quotation.customerConfirmationFiles
         : (quotation.customerConfirmationFile?.name ? [quotation.customerConfirmationFile] : []);
+
+      const canRevise = !["已中單", "丟單"].includes(quotation.status);
+      const canMarkWon = quotation.status === "報價中";
+      const canManagePaper = ["已到貨", "已入庫", "已驗收"].includes(quotation.procurementStatus) && quotation.completionPaperStatus !== "已完工";
+      const canCloseProcurement = quotation.completionPaperStatus === "已完工" && quotation.procurementStatus !== "已關單";
+      const primaryAction = canCloseProcurement ? "close" : canMarkWon ? "won" : quotation.isInviteTender ? "tender"
+        : canManagePaper ? "paper" : canRevise ? "revise" : "";
+      const actionStyle = name => name === primaryAction ? "primary-btn" : "secondary-btn";
 
       return `
         <aside class="wo-drawer">
@@ -18237,11 +18246,11 @@
 
           <div class="wo-drawer-footer qm-drawer-footer" style="padding: 16px 20px; border-top: 1px solid var(--line); display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end;">
             <button class="secondary-btn" data-quotation-history="${quotation.id}">報價歷史</button>
-            ${quotation.status !== "已中單" && quotation.status !== "丟單" ? `<button class="secondary-btn" data-create-revision="${quotation.id}">修訂報價</button>` : ""}
-            ${quotation.status === "報價中" ? `<button class="${quotation.isInviteTender ? "primary-btn" : "secondary-btn"}" data-mark-won="${quotation.id}">標記中單</button>` : ""}
-            ${quotation.isInviteTender ? `<button class="primary-btn" data-mark-tender-won="${quotation.id}">標記中標</button>` : ""}
-            ${(["已到貨", "已入庫", "已驗收"].includes(quotation.procurementStatus)) && quotation.completionPaperStatus !== "已完工" ? `<button class="secondary-btn" data-manage-paper="${quotation.id}">完工紙管理</button>` : ""}
-            ${quotation.completionPaperStatus === "已完工" && quotation.procurementStatus !== "已關單" ? `<button class="primary-btn" data-close-procurement="${quotation.id}">採購部關單</button>` : ""}
+            ${canRevise ? `<button class="${actionStyle("revise")}" data-create-revision="${quotation.id}">修訂報價</button>` : ""}
+            ${canMarkWon ? `<button class="${actionStyle("won")}" data-mark-won="${quotation.id}">標記中單</button>` : ""}
+            ${quotation.isInviteTender ? `<button class="${actionStyle("tender")}" data-mark-tender-won="${quotation.id}">標記中標</button>` : ""}
+            ${canManagePaper ? `<button class="${actionStyle("paper")}" data-manage-paper="${quotation.id}">完工紙管理</button>` : ""}
+            ${canCloseProcurement ? `<button class="${actionStyle("close")}" data-close-procurement="${quotation.id}">採購部關單</button>` : ""}
             ${quotation.procurementStatus === "已關單" ? `<span class="tag success" style="align-self:center;">已關單</span>` : ""}
           </div>
         </aside>
@@ -21815,6 +21824,7 @@
               <div class="wo-detail-card">
                 <h4>備貨單資訊</h4>
                 <div class="wo-detail-grid">
+                  ${quotation ? callDetailValue("項目", escapeHtml(quotation.title), "full-width") : ""}
                   <div class="wo-detail-item">
                     <span class="wo-detail-label">備貨編號</span>
                     <span class="wo-detail-value">${escapeHtml(sp.id)}</span>
@@ -21935,12 +21945,12 @@
             <tbody>
               ${(po.items || []).map(item => `
                 <tr>
-                  <td>${escapeHtml(item.name)}</td>
-                  <td>${escapeHtml(item.spec) || '-'}</td>
-                  <td style="text-align:center;">${item.qty}</td>
-                  <td style="text-align:center;">${escapeHtml(item.unit) || '-'}</td>
-                  <td style="text-align:right;">${(item.unitPrice || 0).toLocaleString()}</td>
-                  <td style="text-align:right;">${(item.amount || 0).toLocaleString()}</td>
+                  <td data-label="物料名稱">${escapeHtml(item.name)}</td>
+                  <td data-label="規格／型號">${escapeHtml(item.spec) || '—'}</td>
+                  <td data-label="數量">${escapeHtml(item.qty)}</td>
+                  <td data-label="單位">${escapeHtml(item.unit) || '—'}</td>
+                  <td data-label="單價" class="sp-price">HKD ${(item.unitPrice || 0).toLocaleString()}</td>
+                  <td data-label="小計" class="sp-price">HKD ${(item.amount || 0).toLocaleString()}</td>
                 </tr>
               `).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted);">暫無物料明細</td></tr>'}
             </tbody>
@@ -22859,7 +22869,7 @@
       modal.querySelector("[data-ms-confirm]").addEventListener("click", async () => {
         const method = methodSelect?.value || "assign";
         if (method === "assign" && !canConfirmFirstDispatch(ticket)) {
-          toast("材料尚未備齊，不能確認正式分派", "error");
+          toast("請先查看物料狀態及本次施工安排。", "error");
           return;
         }
         if (method === "quotation") {
@@ -22877,7 +22887,7 @@
         if (method === "resolve") {
           if (isComboTicket(ticket)) { toast("組合單需分別提交保養 SR 與工程 CP", "error"); return; }
           if (ticket.serviceCheckInAt || ticket.serviceReportNo || ticket.quotationId || quotations.some(q => q.ticketId === ticket.id || q.sourceTicketId === ticket.id)) {
-            toast("已進入現場服務或報價流程，請提交 SR 後由 CR／主管確認完工", "error");
+            toast("此工單已有現場或報價記錄，請提交適用的 SR 或 CP。", "error");
             return;
           }
           const resolution = modal.querySelector("#msResolveNote")?.value.trim() || "";
@@ -23127,10 +23137,6 @@
 
       return `
         <div class="pc-container">
-          <div class="pc-header">
-            <h1>會計管理</h1>
-          </div>
-
           <div class="pc-section fin-list-freeze fin-list-section">
             <div class="proc-tabs fin-proc-tabs">
               <div class="fin-tabs-list">
@@ -23144,7 +23150,8 @@
               <div class="fin-tab-actions">
                 <button class="secondary-btn" data-peachtree-sync style="display:none;">${appIcon("refresh", 16)} Peachtree 同步</button>
                 ${finTab === "invoices" ? `<button class="primary-btn" data-create-invoice>開具發票</button>` : ""}
-                ${finTab === "payments" ? `<button class="secondary-btn" data-record-payment>登記收款</button>` : ""}
+                ${finTab === "payments" ? '<button class="primary-btn" data-record-payment>登記收款</button>' : ""}
+                ${finTab === "contracts" ? '<button class="primary-btn" data-add-contract>新增合約</button>' : ""}
               </div>
             </div>
 
@@ -24068,11 +24075,11 @@
               <tr>
                 <th style="width:44px;"></th>
                 <th>開票編號</th>
-                <th>EC Contract No</th>
-                <th>Customer ID</th>
+                <th>EC 合約編號</th>
+                <th>客戶編號</th>
                 <th>金額(HKD)</th>
                 <th>類型</th>
-                <th>Billing Period</th>
+                <th>帳期</th>
                 <th>服務起止日期</th>
                 <th>付款週期</th>
                 <th>附件</th>
@@ -24316,8 +24323,8 @@
           <table class="pc-table fin-invoice-table">
             <thead>
               <tr>
-                <th>發票號</th>
-                <th>Job ID</th>
+                <th>發票編號</th>
+                <th>工作編號</th>
                 <th>客戶</th>
                 <th>金額</th>
                 <th>開票日期</th>
@@ -24519,7 +24526,7 @@
             <div class="wo-detail-card-heading"><h4>發票資料</h4></div>
             <div class="wo-detail-grid">
               ${field("發票號", inv.invoiceNo)}
-              ${field("Job ID", jobId)}
+              ${field("工作編號", jobId)}
               ${field("客戶", inv.customerName)}
               ${field("開票日期", inv.invoiceDate)}
               ${field("到期日", inv.dueDate)}
@@ -24678,6 +24685,10 @@
       </section>`;
     }
 
+    function displayedPaymentInvoiceNo(pay) {
+      return invoices.find(inv => inv.id === pay.invoiceId || inv.invoiceNo === pay.invoiceId)?.invoiceNo || pay.invoiceId || "—";
+    }
+
     function renderFinPayments() {
       // Job ID：報價項目用報價編號，保養合約帳單沿用合約 jobCode
       const getJobId = (invoiceId) => {
@@ -24691,8 +24702,6 @@
         if (/^EC\d{8}$/.test(String(pay.receiptNo || ""))) return pay.receiptNo;
         return generateReceiptNo(pay.paymentDate);
       };
-      // For Payment of 顯示發票編號（invoice number）
-      const getInvoiceNo = invoiceId => invoices.find(item => item.id === invoiceId || item.invoiceNo === invoiceId)?.invoiceNo || invoiceId || "—";
       const payFilter = state.finPaymentFilter || {};
       const payList = payments.filter(pay => {
         if (payFilter.customer && pay.customerName !== payFilter.customer) return false;
@@ -24745,13 +24754,12 @@
             <thead>
               <tr>
                 <th>收據編號</th>
-                <th>發票號</th>
-                <th>Job ID</th>
+                <th>發票編號</th>
+                <th>工作編號</th>
                 <th>客戶</th>
                 <th>金額</th>
                 <th>收款日期</th>
                 <th>收款方式</th>
-                <th>For Payment of</th>
                 <th>操作</th>
               </tr>
             </thead>
@@ -24759,16 +24767,15 @@
               ${payPage.map(pay => `
                 <tr>
                   <td><strong>${formatReceiptNo(pay)}</strong></td>
-                  <td>${pay.invoiceId}</td>
+                  <td>${escapeHtml(displayedPaymentInvoiceNo(pay))}</td>
                   <td>${getJobId(pay.invoiceId)}</td>
                   <td>${pay.customerName}</td>
                   <td>HKD ${pay.amount.toLocaleString()}</td>
                   <td>${pay.paymentDate}</td>
                   <td><span class="chip">${pay.paymentMethod}</span></td>
-                  <td>${getInvoiceNo(pay.invoiceId)}</td>
                   <td><button class="fin-pending-detail-btn" type="button" data-fin-payment-detail="${pay.id}">詳情</button></td>
                 </tr>
-              `).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--muted);">暫無收款記錄</td></tr>'}
+              `).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--muted);">暫無收款記錄</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -24792,13 +24799,12 @@
             <div class="wo-detail-card-heading"><h4>收款資料</h4></div>
             <div class="wo-detail-grid">
               ${field("收據編號", receiptNo)}
-              ${field("發票號", pay.invoiceId)}
-              ${field("Job ID", jobId)}
+              ${field("發票編號", displayedPaymentInvoiceNo(pay))}
+              ${field("工作編號", jobId)}
               ${field("客戶", pay.customerName)}
               ${field("金額", `HKD ${Number(pay.amount || 0).toLocaleString()}`)}
               ${field("收款日期", pay.paymentDate)}
               ${field("收款方式", pay.paymentMethod)}
-              ${field("For Payment of", inv?.invoiceNo || pay.invoiceId)}
               ${field("備註", pay.remark, "full-width wo-detail-description")}
             </div>
           </div>
@@ -24806,7 +24812,7 @@
       openFinDetailDrawer({
         label: "收款詳情",
         title: receiptNo,
-        subtitle: `${escapeHtml(pay.customerName || "—")} · 發票 ${escapeHtml(pay.invoiceId || "—")}`,
+        subtitle: `${escapeHtml(pay.customerName || "—")} · 發票 ${escapeHtml(displayedPaymentInvoiceNo(pay))}`,
         badge: `<span class="tag">${escapeHtml(pay.paymentMethod || "收款")}</span>`,
         tabs: [{ key: "basic", label: "收款資料", html: panel }],
         actions: [{ label: "列印收據", primary: true, run: () => openPrintReceiptModal(pay.id) }]
@@ -24991,7 +24997,6 @@
           </label>
           <div class="fin-wo-actions">
             <button class="secondary-btn" data-fin-filter-reset="contracts">重置</button>
-            <button class="primary-btn" data-add-contract>新增合約</button>
           </div>
         </div>
         <div class="pc-table-wrapper">
@@ -25052,7 +25057,7 @@
             <div class="wo-detail-card-heading"><h4>合約資料</h4></div>
             <div class="wo-detail-grid">
               ${field("Job Code", contract.jobCode)}
-              ${field("EC Contract No", contract.ecContractNo || contract.contractNo)}
+              ${field("EC 合約編號", contract.ecContractNo || contract.contractNo || contract.jobCode)}
               ${field("客戶", contract.customer)}
               ${field("金額", `HKD ${Number(contract.amount || 0).toLocaleString()}`)}
               ${field("開始日期", contract.startDate)}
@@ -26119,7 +26124,7 @@
                 <label>搜索</label>
                 <div class="wo-search-wrap">
                   <input type="text" class="qf-input tender-list-search" value="${escapeHtml(state.tenderSearch || '')}" data-tender-search placeholder="標書編號／項目名稱／客戶">
-                  <button type="button" class="primary-btn wo-search-btn" data-tender-search-btn>搜索</button>
+                  <button type="button" class="primary-btn wo-search-btn" data-tender-search-btn>搜尋</button>
                 </div>
               </div>
             </div>
@@ -26184,7 +26189,7 @@
                 <th>標書編號</th>
                 <th>項目名稱</th>
                 <th>客戶</th>
-                <th>標書金額</th>
+                <th class="tender-amount">標書金額</th>
                 <th>接受標書日期</th>
                 <th>截止日期</th>
                 <th>距離截止日期</th>
@@ -26203,7 +26208,7 @@
                   <td><button class="wo-id-link" data-tender-view="${t.id}">${escapeHtml(t.id)}</button></td>
                   <td class="tender-project-cell">${escapeHtml(t.projectName)}</td>
                   <td>${escapeHtml(t.client)}</td>
-                  <td>HKD ${(t.tenderValue || 0).toLocaleString()}</td>
+                  <td class="tender-amount">HKD ${(t.tenderValue || 0).toLocaleString()}</td>
                   <td>${escapeHtml(t.tenderDate ? t.tenderDate.slice(0, 10) : '-')}</td>
                   <td>${escapeHtml(t.deadline ? t.deadline.slice(0, 10) : '-')}</td>
                   <td><strong style="color:${countdown.color};">${countdown.label}</strong></td>
@@ -26401,8 +26406,8 @@
               <button class="secondary-btn" data-tender-material-request="${escapeHtml(t.id)}">無報價申料（MR）</button>
             ` : ""}
             ${t.status === "已中標" ? `<button class="secondary-btn" data-tender-schedule="${t.id}">${schedules.some(schedule => schedule.sourceType === "tender" && schedule.sourceId === t.id) ? "查看／變更排程" : "安排排程"}</button>` : ""}
-            ${t.status !== "已中標" && t.status !== "未中標" && t.status !== "不投標" ? `<button class="primary-btn" data-tender-mark-won="${t.id}">標記中標</button>` : ""}
-            ${t.status !== "已中標" && t.status !== "未中標" && t.status !== "不投標" ? `<button class="primary-btn" data-tender-status="${t.id}">更新狀態</button>` : ""}
+            ${t.status !== "已中標" && t.status !== "未中標" && t.status !== "不投標" ? `<button class="${canSubmitTender(t) ? "secondary-btn" : "primary-btn"}" data-tender-mark-won="${t.id}">標記中標</button>` : ""}
+            ${t.status !== "已中標" && t.status !== "未中標" && t.status !== "不投標" ? `<button class="secondary-btn" data-tender-status="${t.id}">更新狀態</button>` : ""}
             ${false ? `<button class="secondary-btn" data-tender-export="${t.id}">匯出標書</button>` : ""}
           </div>
         </aside>
@@ -28016,7 +28021,7 @@
         <table>
           <tr><th>項目名稱</th><td>${t.projectName || ""}</td><th>客戶</th><td>${t.client || ""}</td></tr>
           <tr><th>類別</th><td>${t.tenderCategory || ""}</td><th>區域</th><td>${t.tenderRegion || ""}</td></tr>
-          <tr><th>EC負責人</th><td>${t.owner || ""}</td><th>標書金額</th><td>HKD ${(t.tenderValue || 0).toLocaleString()}</td></tr>
+          <tr><th>EC負責人</th><td>${t.owner || ""}</td><th class="tender-amount">標書金額</th><td class="tender-amount">HKD ${(t.tenderValue || 0).toLocaleString()}</td></tr>
           <tr><th>接受標書日期</th><td>${(t.tenderDate || "").slice(0, 10) || "N/A"}</td><th>投遞日期</th><td>${(t.submittedDate || "").slice(0, 10) || "N/A"}</td></tr>
           <tr><th>標書來源</th><td>${t.tenderSource || ""}</td><th>回標方式</th><td>${t.replyMethod || ""}</td></tr>
         </table>
@@ -28210,6 +28215,8 @@
 
     // 渲染角色切換浮動面板：左側角色列表 + 右側人員列表
     function renderSwitchRolePanel() {
+      const roleIcons = { CS: "phone", CR: "users", TL: "clipboard", MASTER: "route", QUO: "fileText",
+        TENDER: "fileCheck", PUR: "box", FIN: "wallet", ADMIN: "settings", BOSS: "chart" };
       const roleListEl = $("#rspRoleList");
       const personListEl = $("#rspPersonList");
       if (!roleListEl || !personListEl) return;
@@ -28220,7 +28227,7 @@
       roleListEl.innerHTML = ROLES.map(r => {
         const count = getUsersByRole(r.key).length;
         return `<div class="rsp-role-item ${switchPanelSelectedRole === r.key ? "active" : ""}" data-rsp-role="${r.key}">
-          <div class="rsp-role-icon">${r.avatar}</div>
+          <span class="rsp-role-icon" aria-hidden="true">${appIcon(roleIcons[r.key] || "user", 16)}</span>
           <div class="rsp-role-label">${r.label}</div>
           <div class="rsp-role-count">${count}</div>
         </div>`;
@@ -28236,10 +28243,10 @@
           return `<div class="rsp-person-item ${isCurrent ? "current" : ""}" data-rsp-user="${u.id}" data-rsp-userrole="${switchPanelSelectedRole}">
             <div class="rsp-person-avatar">${u.name.slice(0, 1)}</div>
             <div class="rsp-person-info">
-              <div class="rsp-person-name">${u.name}${isCurrent ? ' <span style="font-size:11px;color:#2563eb;">當前</span>' : ''}</div>
+              <div class="rsp-person-name">${u.name}${isCurrent ? ' <span class="tag rsp-current-tag">當前</span>' : ''}</div>
               <div class="rsp-person-meta">${u.employeeNo || u.id} · ${u.area || roleInfo.dept}</div>
             </div>
-            ${isCurrent ? '<span class="rsp-person-check">✓</span>' : ''}
+            ${isCurrent ? `<span class="rsp-person-check" aria-hidden="true">${appIcon("check", 16)}</span>` : ''}
           </div>`;
         }).join("")}
       `;
@@ -29602,7 +29609,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
         : !isProcessing
         ? `<span class="mobile-process-required-hint">${canStartProcessing ? "已完成必填項" : "請完成現場打卡"}</span><button class="primary-btn" data-mobile-process-submit ${canStartProcessing ? "" : "disabled"}>提交並開始處理</button>`
         : activeStep === "report"
-          ? `<span class="mobile-process-save-hint">${requiresCompletionPaper(t) ? "提交完工紙後先交主管核對" : "提交 SR 後待 CR／主管確認完工"}</span><button class="secondary-btn" data-mobile-process-step="service">返回服務中</button>`
+          ? `<span class="mobile-process-save-hint">提交單據後會更新本次工單狀態</span><button class="secondary-btn" data-mobile-process-step="service">返回服務中</button>`
           : activeStep === "service"
             ? `<span class="mobile-process-save-hint">已即時保存</span><button class="primary-btn" data-mobile-process-step="report">下一步：${paperLabel}</button>`
             : '<span class="mobile-process-save-hint">已完成簽到資料</span><button class="primary-btn" data-mobile-process-step="service">下一步：服務中</button>';
@@ -30222,7 +30229,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       if (requiresCompletionPaper(t) && t.status !== "已完成") return renderCompletionPaperPage(t);
       // D1：單據類型優先使用分派時設定，未設定時依領料記錄自動判定（師傅端無需手動選擇）
       const paperType = t.dispatchPaperType || resolvePaperTypeByMaterial(t).type;
-      // 最新業務確認：現場服務先提交 SR，再由 CR／主管確認完工；CP 映射仍待決。
+      // 提交現場單據即更新本次工單。
       const hasCompletionPaper = t.quotationId && quotations.find(q => q.id === t.quotationId)?.procurementStatus === "已到貨";
       const customer = customers.find(c => c.id === t.customerId);
       const isGovCustomer = customer && customer.type === "政府";
@@ -31117,7 +31124,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
     function renderMdSheetFoot(ticket) {
       const masters = getFilteredMastersForDispatch(ticket);
       const selectedMaster = masters.find(master => master.name === state.mdSelectedMaster);
-      return `${selectedMaster ? "" : '<p class="muted" data-md-master-hint>請先選擇師傅，再確認分派。</p>'}${canConfirmFirstDispatch(ticket) ? "" : '<p class="muted">材料尚未備齊，可先預排；MR 申請完成不代表可以施工。</p>'}<button class="primary-btn" data-md-submit ${selectedMaster && canConfirmFirstDispatch(ticket) ? "" : "disabled"} title="${selectedMaster ? "確認分派" : "請先選擇師傅"}">確認分派</button>`;
+      return `${selectedMaster ? "" : '<p class="muted" data-md-master-hint>請先選擇師傅，再確認分派。</p>'}${canConfirmFirstDispatch(ticket) ? "" : '<p class="muted">可先預約；正式分派前請查看物料狀態。</p>'}<button class="primary-btn" data-md-submit ${selectedMaster && canConfirmFirstDispatch(ticket) ? "" : "disabled"} title="${selectedMaster ? "確認分派" : "請先選擇師傅"}">確認分派</button>`;
     }
 
     // 局部刷新師傅列表、分派確認和底部按鈕（不重建搜索框，避免焦點丟失）
@@ -31157,7 +31164,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
           toast("請選擇工單和師傅", "error");
           return;
         }
-        if (!canConfirmFirstDispatch(ticket)) { toast("材料尚未備齊，不能確認正式分派", "error"); return; }
+        if (!canConfirmFirstDispatch(ticket)) { toast("請先查看物料狀態及本次施工安排。", "error"); return; }
         // M+P：改用分派與多期保養排程彈窗
         if (isMultiVisitMaintenanceTicket(ticket)) {
           state.mdDispatchSheetOpen = false;
@@ -31982,7 +31989,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
 
         if (method === "resolve") {
           if (t.serviceCheckInAt || t.serviceReportNo || t.quotationId || quotations.some(q => q.ticketId === t.id || q.sourceTicketId === t.id)) {
-            toast("已進入現場服務或報價流程，請提交 SR 後由 CR／主管確認完工", "error");
+            toast("此工單已有現場或報價記錄，請提交適用的 SR 或 CP。", "error");
             return;
           }
           const resolution = modal.querySelector("#dispatchResolveNote")?.value.trim() || "";
@@ -31999,7 +32006,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
         // 首次分派或 Leader 改派（待分派/待確認/待處理/處理中）
         const master = state.selectedMaster;
         if (!master) return;
-        if (!canConfirmFirstDispatch(t)) { toast("材料尚未備齊，不能確認正式分派", "error"); return; }
+        if (!canConfirmFirstDispatch(t)) { toast("請先查看物料狀態及本次施工安排。", "error"); return; }
         const date = modal.querySelector("#dispatchAssignDate").value;
         const time = modal.querySelector("#dispatchAssignTime").value;
         if (!date && time) { toast("請先填寫施工日期", "error"); return; }
@@ -32467,7 +32474,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
           const remark = state.mdRemark || "";
           const note = `分派給${masterName}，領取${mdPaperType}` + (remark ? `，備註：${remark}` : "");
           // 更新工單狀態爲待確認，設置 owner、master 與領取單據類型
-          if (!canConfirmFirstDispatch(t)) { toast("材料尚未備齊，不能確認正式分派", "error"); return; }
+          if (!canConfirmFirstDispatch(t)) { toast("請先查看物料狀態及本次施工安排。", "error"); return; }
           updateTicket(t.id, { status: "待確認", owner: masterName, master: masterName, assignedAtTs: Date.now(), assignedBy: currentRole().name, assignNote: remark.trim(), dispatchPaperType: mdPaperType }, note);
           toast(`已分派，狀態變爲待確認，已通知師傅領取${mdPaperType}`, "success");
           state.mdDispatchSheetOpen = false;

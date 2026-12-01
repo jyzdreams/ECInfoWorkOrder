@@ -24,7 +24,7 @@ export function home({query='',tab='today'}={}){
     <time>${esc(clock(t))}</time>
     <div class="main">
       <h3>${esc(t.customer)}</h3>
-      <div class="meta"><span class="serial">${esc(t.id)}</span><span>·</span><span>${esc(categoryLabel(t.category))}</span></div>
+      <div class="meta"><span class="serial">${esc(t.id)}</span><span class="category">${esc(categoryLabel(t.category))}</span></div>
       <p class="description">${esc(t.desc||'')}</p>
     </div>
     ${tag(taskStatus(t))}

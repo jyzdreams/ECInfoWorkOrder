@@ -9,7 +9,7 @@ export class BottomSheet {
     this.host = document.createElement('div');
     this.host.className = 'sheet-layer';
     this.host.hidden = true;
-    this.host.innerHTML = `<div class="sheet-mask"></div><section class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1"><div class="sheet-grip" aria-label="向上拖動展開，向下拖動關閉"><span></span></div><div class="sheet-heading"><button type="button" class="sheet-back" aria-label="返回上一層">‹</button><h2 id="sheet-title"></h2><button type="button" class="sheet-expand" aria-label="展開彈框">↕</button><button type="button" class="sheet-close" aria-label="關閉彈框">×</button></div><div class="sheet-body"></div><footer class="sheet-footer"></footer></section>`;
+    this.host.innerHTML = `<div class="sheet-mask"></div><section class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1"><div class="sheet-grip" aria-label="向上拖動展開，向下拖動關閉"><span></span></div><div class="sheet-heading"><button type="button" class="sheet-back" aria-label="返回上一層">‹</button><h2 id="sheet-title"></h2><button type="button" class="sheet-expand" aria-label="展開彈框">${icon('expand')}</button><button type="button" class="sheet-close" aria-label="關閉彈框">×</button></div><div class="sheet-body"></div><footer class="sheet-footer"></footer></section>`;
     document.body.append(this.host);
     this.panel = this.host.querySelector('.bottom-sheet');
     this.body = this.host.querySelector('.sheet-body');
@@ -58,6 +58,7 @@ export class BottomSheet {
     this.host.querySelector('.sheet-back').hidden = !this.frames.length;
     this.panel.dataset.kind = kind;
     this.body.innerHTML = html;
+    this.footer.classList.remove('sheet-footer-stack');
     this.footer.innerHTML = footer;
     this.footer.hidden = !footer;
     this.body.scrollTop = 0;
@@ -67,6 +68,7 @@ export class BottomSheet {
   restore() {
     const frame = this.frames.pop();
     if (!frame) return this.close();
+    this.footer.classList.remove('sheet-footer-stack');
     this.body.replaceChildren(frame.content); this.footer.replaceChildren(frame.actions);
     Object.assign(this, { title: frame.title, kind: frame.kind, dirty: frame.dirty, guard: frame.guard });
     this.host.querySelector('#sheet-title').textContent = frame.title;
@@ -92,6 +94,7 @@ export class BottomSheet {
       this.pending = resolve;
       this.open({ title, html, kind: 'confirm', guard: false, nested,
         footer: choices.map(([key,label]) => `<button type="button" class="${key==='stay'?'secondary':key==='leave'&&choices.length>2?'danger':'primary'}" data-sheet-answer="${key}">${esc(label)}</button>`).join('') });
+      this.footer.classList.toggle('sheet-footer-stack', choices.length>2);
       this.host.querySelectorAll('[data-sheet-answer]').forEach(b => b.onclick = e => { e.stopPropagation(); this.answer(b.dataset.sheetAnswer); });
     });
   }

@@ -10,7 +10,6 @@
   const route = (label, target, style = "wb-link") => `<button type="button" class="${style}" data-wb-route="${e(JSON.stringify(target))}">${e(label)}</button>`;
   const empty = text => `<div class="wb-empty">${e(text || "暫無符合條件的工作")}</div>`;
   const note = text => `<p class="wb-note">${e(text)}</p>`;
-  const tbd = (title, text) => `<div class="wb-boundary"><strong>${e(title)}</strong><p>${e(text)}</p></div>`;
   const number = n => Number(n || 0).toLocaleString("zh-HK");
   const money = n => `HKD ${number(n)}`;
   const customerFor = t => customers.find(c => c.id === t.customerId) || customers.find(c => c.nameZh === (t.customer || t.customerName));
@@ -29,11 +28,9 @@
   const taskTarget = t => ({ kind: "task", id: t.id, direct: Boolean(t.isDirectDispatchTask) });
   const taskRows = (list, { mode = "call", limit = 6, action = "查看詳情" } = {}) => list.length ? `<div class="wb-task-list">${list.slice(0, limit).map(t => {
     const target = mode === "task" ? taskTarget(t) : { kind: mode, id: t.id };
-    const footer = mode === "task" && state.role === "TL" && t.tl === person() && t.status === "待完工確認"
-      ? `<div class="wb-original-actions">${actionButtons(t)}</div>`
-      : mode === "task" && state.role === "TL" && t.tl === person() && t.status === "待分派" && !t.isDirectDispatchTask
+    const footer = mode === "task" && state.role === "TL" && t.tl === person() && t.status === "待分派" && !t.isDirectDispatchTask
         ? route("安排分派", { kind: "processTask", id: t.id }) : route(action, target);
-    return `<article class="wb-task"><div class="wb-task-top">${route(t.taskNo || t.id, target)}${badge(t.status)}${t.urgent ? '<span class="wb-urgent">緊急</span>' : ""}</div><h3>${e(identity(t) || t.id)}</h3><p>${e(t.rejectReason || t.desc || t.notes || t.title || "查看原業務資料")}</p><div class="wb-task-foot"><span>${e([t.area, t.master || t.tl || t.owner, t.updatedAt || t.createdAt].filter(Boolean).join(" · "))}</span>${footer}</div></article>`;
+    return `<article class="wb-task"><div class="wb-task-top">${route(t.taskNo || t.id, target)}${badge(t.status === "待完工確認" ? "已完成" : t.status)}${t.urgent ? '<span class="wb-urgent">緊急</span>' : ""}</div><h3>${e(identity(t) || t.id)}</h3><p>${e(t.rejectReason || t.desc || t.notes || t.title || "查看原業務資料")}</p><div class="wb-task-foot"><span>${e([t.area, t.master || t.tl || t.owner, t.updatedAt || t.createdAt].filter(Boolean).join(" · "))}</span>${footer}</div></article>`;
   }).join("")}${list.length > limit ? `<div class="wb-list-note">顯示 ${limit} 項，共 ${list.length} 項；其餘請到對應業務列表查看。</div>` : ""}</div>` : empty();
   const activity = (objects, targetFor, field = "records") => {
     const entries = objects.flatMap(t => (Array.isArray(t[field]) ? t[field] : []).map((r, index) => ({ t, r, index })));
@@ -76,7 +73,7 @@
     return `<div class="wb-intake"><div><h2>先受理，再交接</h2><p>以合同與客戶定位需求，讓每次來電都有去向。</p></div>${route("新增 CALL", { kind: "newCall", page: "workorder" }, "wb-primary")}</div>
       ${statCards}
       <div class="wb-grid wb-cs-main"><div>${group("CALL 工作清單", "未結 CALL 的工單編號、客戶、內容摘要與狀態", workTable, route("更多篩選", { page: "workorder", view: "calls" }))}</div>
-      <aside>${group("客戶服務", "合同／客戶查詢、客戶列表與全部來電記錄", `<form class="wb-search" data-wb-customer-search><label for="wbCustomerQuery">合同編號或客戶名稱</label><input id="wbCustomerQuery" name="query" value="${e(customerQuery)}" placeholder="輸入合同編號或客戶名稱"><button class="wb-primary" type="submit">查詢客戶</button></form>${customerMatches()}${tools([["客戶列表", { page: "workorder", view: "customers" }], ["全部來電記錄", { kind: "callLogs" }]])}`)}${tbd("待客戶回覆 · TBD", "目前沒有可獨立核算的回覆狀態，請在原 CALL 資料中跟進。")}
+      <aside>${group("客戶服務", "合同／客戶查詢、客戶列表與全部來電記錄", `<form class="wb-search" data-wb-customer-search><label for="wbCustomerQuery">合同編號或客戶名稱</label><input id="wbCustomerQuery" name="query" value="${e(customerQuery)}" placeholder="輸入合同編號或客戶名稱"><button class="wb-primary" type="submit">查詢客戶</button></form>${customerMatches()}${tools([["客戶列表", { page: "workorder", view: "customers" }], ["全部來電記錄", { kind: "callLogs" }]])}`)}
       ${group("最近來電", "保留來電決策與原始記錄", logs.length ? `<div class="wb-call-log">${logs.slice(0, 4).map(l => `<article>${badge(l.decision)}<strong>${e(l.customer || "來電")}</strong><p>${e(l.content || "無補充內容")}</p><small>${e(l.time || "時間未記錄")}</small></article>`).join("")}</div>` : empty("暫無來電記錄"), route("全部來電", { kind: "callLogs" }))}</aside></div>
       ${activity(all, t => ({ kind: "call", id: t.id }))}`;
   }
@@ -84,9 +81,9 @@
   function supervisor() {
     const b = getDispatchBuckets(false);
     const scope = t => t.tl === person();
-    const pending = b.pending.filter(scope), approval = b.pendingApproval.filter(scope), completion = b.pendingCompletion.filter(scope);
-    const pool = [...b.pending, ...b.pendingApproval, ...b.pendingCompletion].filter(t => !scope(t));
-    const mine = [...completion, ...approval, ...pending];
+    const pending = b.pending.filter(scope), approval = b.pendingApproval.filter(scope);
+    const pool = [...b.pending, ...b.pendingApproval].filter(t => !scope(t));
+    const mine = [...approval, ...pending];
     const abnormal = b.all.filter(t => !terminal(t) && (t.urgent || (t.rejectReason && t.status === "待分派")));
     return `${stats([["我的待處理", mine.length, "分派及接單申請"], ["本區待認領", pool.length, "未指定有效主管的區域任務"], ["相關異常", abnormal.length, "緊急或退回待重新分派"]])}
       <div class="wb-grid wb-supervisor-main"><div>${group("我的待辦", `${approval.length} 項接單申請 · ${pending.length} 項待分派`, taskRows(mine, { mode: "task" }), route("分派中心", { page: "dispatch", tab: "all" }))}
@@ -108,7 +105,7 @@
     const work = mine.length ? mine : department;
     return `<div class="wb-quote-banner"><div><h2>需求有來源，報價有版本</h2><p>公共需求與本人負責的報價分開查看。</p></div>${tools([["新增報價", { kind: "newQuote", page: "quotations" }], ["報價管理", { page: "quotations" }]])}</div>
       ${stats([["公共待報價", pool.length, "CALL／SR來源，未指定負責人"], ["本人待報價", mine.filter(q => q.status === "待報價").length, "按現有負責人標註"], ["本人修訂中", mine.filter(q => q.status !== "待報價").length, "沿用原合併狀態口徑"]])}
-      <div class="wb-grid wb-quote-main ${pool.length ? "" : "wb-quote-no-pool"}"><aside>${group("公共報價需求", "共用需求，不計入個人待辦", pool.length ? pool.slice(0, 5).map(q => `<article class="wb-pool-item">${route(q.id, { kind: "quote", id: q.id })}<h3>${e(identity(q))}</h3><p>${e(q.remark || q.title)}</p>${badge("待報價")}</article>`).join("") : empty("暫無未指定負責人的 CALL／SR 報價需求"))}${tbd("接手辦理 · TBD", "現有接手機制尚未閉環；保留查閱及原報價管理，首頁不自動更改負責人。")}</aside>
+      <div class="wb-grid wb-quote-main ${pool.length ? "" : "wb-quote-no-pool"}"><aside>${group("公共報價需求", "共用需求，不計入個人待辦", pool.length ? pool.slice(0, 5).map(q => `<article class="wb-pool-item">${route(q.id, { kind: "quote", id: q.id })}<h3>${e(identity(q))}</h3><p>${e(q.remark || q.title)}</p>${badge("待報價")}</article>`).join("") : empty("暫無未指定負責人的 CALL／SR 報價需求"))}</aside>
       <div>${group(mine.length ? "本人報價工作" : "部門報價跟進", mine.length ? "依現有負責人標註；查看版本與跟進記錄" : "目前沒有本人在辦報價；以下是部門可見業務，不計個人待辦", quoteRows(work), route("全部報價", { page: "quotations" }))}${activity(work, q => ({ kind: "quote", id: q.id }), "history")}</div></div>
       ${mine.length ? group("部門報價跟進", "部門可見業務，不計入個人待辦", quoteRows(department, 5)) : ""}${supplementary.length ? group("後補報價記錄", "已存在的後補標記；不重走接受、中單或收款", quoteRows(supplementary, 3)) : note("目前沒有後補報價記錄；後補不重走接受、中單或收款。")}`;
   }
@@ -132,10 +129,10 @@
     const todayRows = active.filter(t => dateKey(scheduled(t)) === today());
     const next = [...active].sort((a, b) => (sortDate(scheduled(a)) || Infinity) - (sortDate(scheduled(b)) || Infinity))[0];
     return `<div class="wb-field-hero"><div><span>下一項現場工作</span><h2>${e(next ? (next.customer || "現場任務") : "暫無待執行任務")}</h2><p>${e(next ? next.address || "地址請查看任務資料" : "已分派的工作會顯示在這裡")}</p><small>${e(next ? `${next.id} · ${scheduled(next) || "時間待確認"}` : "")}</small></div>${next ? route("查看任務", { kind: "masterTask", id: next.id }, "wb-primary") : ""}</div>
-      ${stats([["待確認", active.filter(t => t.status === "待確認").length, "本人待接單任務"], ["現場執行中", active.filter(t => t.status !== "待確認").length, "待處理及處理中"], ["已交待核對", mine.filter(t => t.status === "待完工確認").length, "交主管接續，不是本人待做"]])}
+      ${stats([["待確認", active.filter(t => t.status === "待確認").length, "本人待接單任務"], ["現場執行中", active.filter(t => t.status !== "待確認").length, "待處理及處理中"], ["已完成", mine.filter(t => t.status === "已完成").length, "已提交現場單據"]])}
       <div class="wb-grid wb-master-main">${group("今日工作", "只依現有完整排程日期", taskRows(todayRows, { mode: "masterTask" }), tools([["現場執行入口", { kind: "mobile" }]]))}
       ${group("本人現場任務", "包含時間待確認的已分派工作", taskRows(active, { mode: "masterTask", limit: 4 }), route("服務記錄", { page: "srFolder" }))}</div>
-      ${note("請在現場執行入口接單、填寫或提交 SR／CP；已交待核對的任務由主管接續。")}${activity(mine, t => ({ kind: "masterTask", id: t.id }))}`;
+      ${note("請從現場執行入口接單及提交 SR／CP。")}${activity(mine, t => ({ kind: "masterTask", id: t.id }))}`;
   }
 
   const readContracts = () => { try { return JSON.parse(localStorage.getItem("ecinfo_maintenance_contracts")) || DEFAULT_MAINTENANCE_CONTRACTS; } catch { return DEFAULT_MAINTENANCE_CONTRACTS; } };
@@ -150,10 +147,10 @@
   function finance() {
     const { pending, unpaid, docs } = financialData();
     const table = pending.length ? `<div class="wb-table-wrap"><table class="wb-table"><thead><tr><th>待開票事項／客戶</th><th>類別</th><th>金額</th><th>原操作</th></tr></thead><tbody>${(showAllInvoices ? pending : pending.slice(0, 8)).map(q => `<tr><td><strong>${e(q.id)}</strong><span>${e(q.customerName || q.title)}</span><small>${e(q.billingPeriod || q.title || "")}</small></td><td>${e(q.isMaintenance ? "合約帳期" : q.category || "報價")}</td><td>${money(pendingInvoiceAmount(q))}</td><td>${route("開票表單", { kind: "invoiceForm", id: q.id })}</td></tr>`).join("")}</tbody></table>${pending.length > 8 && !showAllInvoices ? `<div class="wb-list-note">顯示前 8 項，共 ${pending.length} 項。${route("展開完整清單", { kind: "allInvoices" })}</div>` : ""}</div>` : empty("暫無可列入原開票清單的事項");
-    return `<div class="wb-finance-head"><h2>票款與業務完成分開跟進</h2>${tools([["發票管理", { page: "finance", tab: "invoices" }], ["收款記錄", { page: "finance", tab: "payments" }], ["登記收款", { kind: "paymentForm", page: "finance" }]])}</div>
+    return `<div class="wb-finance-head"><h2>票款與業務完成分開跟進</h2>${tools([["發票管理", { page: "finance", tab: "invoices" }], ["收款記錄", { page: "finance", tab: "payments" }], ["登記收款", { kind: "paymentForm", page: "finance", tab: "payments" }]])}</div>
       ${stats([["部門待開票", pending.length, "報價與未開票合約帳期"], ["待收款發票", unpaid.length, "沿用已開具狀態，非欠款金額推算"], ["資料欠件提示", docs.length, "原模組口徑，可能與待開票重疊"]])}
       <div class="wb-grid wb-finance-main"><div>${group("待開票工作清單", "部門工作，未新增個人核對狀態", table)}${group("待收款", "點擊進入原發票管理", unpaid.length ? `<div class="wb-receivables">${unpaid.slice(0, 4).map(i => `<article><div>${route(i.invoiceNo || i.id, { page: "finance", tab: "invoices" })}<strong>${e(i.customerName)}</strong></div><strong>${money(i.amount)}</strong><span>${e(i.dueDate || "到期日未記錄")}</span>${badge(i.status)}</article>`).join("")}</div>` : empty("暫無已開具而未標記收款的發票"))}</div>
-      <aside>${group("待核對資料", "原開票欠件提示，不代表業務未完成", docs.length ? docs.slice(0, 4).map(({ q, missing }) => `<article class="wb-doc-item"><strong>${e(q.id)}</strong><p>${e(q.customerName)}</p><span>${e(missing.join("、"))}</span></article>`).join("") : empty("原清單暫無欠件提示"))}${tbd("財務原頁既有問題", "原待開票列表有既有載入問題；此處可查清單並開啟原開票表單。特殊票款與獨立核對流程仍待確認。")}</aside></div>
+      <aside>${group("待核對資料", "原開票欠件提示，不代表業務未完成", docs.length ? docs.slice(0, 4).map(({ q, missing }) => `<article class="wb-doc-item"><strong>${e(q.id)}</strong><p>${e(q.customerName)}</p><span>${e(missing.join("、"))}</span></article>`).join("") : empty("原清單暫無欠件提示"))}</aside></div>
       ${group("最近收款記錄", "沿用現有收款資料，不代替對帳", payments.length ? `<div class="wb-receivables">${payments.slice(0, 4).map(p => `<article><div>${route(p.receiptNo || p.id, { page: "finance", tab: "payments" })}<strong>${e(p.customerName || p.invoiceId)}</strong></div><strong>${money(p.amount)}</strong><span>${e(p.paymentDate || p.date || "時間未記錄")}</span></article>`).join("")}</div>` : empty("暫無收款記錄"))}${reminders()}`;
   }
 
@@ -163,7 +160,7 @@
     return `<div class="wb-section-title"><div><h2>從下單到到貨，逐項跟進</h2><p>採購 PO 與備貨 SP 分別記錄</p></div>${tools([["備貨管理", { page: "procurement" }], ["統計報表", { page: "report" }]])}</div>
       ${stats([["待下單 PO", pending.length, "部門採購工作"], ["採購跟進 PO", tracking.length, "已下單及已發貨"], ["到貨事項 PO", arrival.length, "已到貨及已入庫"]])}
       ${group("待採購", "進入備貨詳情，沿用原採購單動作", orders(pending))}<div class="wb-grid">${group("採購進度", "既有供應商與原狀態", orders(tracking))}${group("到貨事項", "到貨不等於施工放行", orders(arrival))}</div>
-      ${group("材料與備貨背景", "SP 與 MR 分開；收到知會不自動變成採購待辦", stockPreparations.length ? `<div class="wb-stock-strip">${stockPreparations.slice(0, 4).map(s => `<article>${route(s.id, { kind: "sp", id: s.id })}<strong>${e(s.customerName)}</strong>${badge(s.status)}</article>`).join("")}</div>` : empty("暫無備貨單"))}${tbd("階段供料 · TBD", "本次材料可供施工的確認責任與憑據仍未定；不新增倉庫角色或首頁放行操作。")}${activity(purchaseOrders, p => ({ page: "procurement" }), "history")}`;
+      ${group("材料與備貨背景", "SP 與 MR 分開；收到知會不自動變成採購待辦", stockPreparations.length ? `<div class="wb-stock-strip">${stockPreparations.slice(0, 4).map(s => `<article>${route(s.id, { kind: "sp", id: s.id })}<strong>${e(s.customerName)}</strong>${badge(s.status)}</article>`).join("")}</div>` : empty("暫無備貨單"))}${activity(purchaseOrders, p => ({ page: "procurement" }), "history")}`;
   }
 
   function cr() {
@@ -193,7 +190,7 @@
   // Retain the old homepage's usable queries in a collapsed utility, never as the main dashboard.
   function legacyQueries() {
     const list = currentVisibleTickets();
-    return `<details class="wb-legacy"><summary>CALL 與來電查詢 <span>保留原首頁查詢功能</span></summary><div class="wb-legacy-body"><div>${["全部", ...STATUSES].map(s => `<button type="button" class="wb-legacy-query" data-dashboard-metric="${e(s)}">${e(s === "全部" ? "全部 CALL" : s)} <strong>${s === "全部" ? list.length : list.filter(t => t.status === s).length}</strong></button>`).join("")}</div><button type="button" class="wb-tool" data-call-log-all>全部來電記錄</button></div></details>`;
+    return `<details class="wb-legacy"><summary>CALL 與來電查詢 <span>保留原首頁查詢功能</span></summary><div class="wb-legacy-body"><div>${["全部", ...STATUSES.filter(status => status !== "待完工確認")].map(s => `<button type="button" class="wb-legacy-query" data-dashboard-metric="${e(s)}">${e(s === "全部" ? "全部 CALL" : s)} <strong>${s === "全部" ? list.length : list.filter(t => t.status === s).length}</strong></button>`).join("")}</div><button type="button" class="wb-tool" data-call-log-all>全部來電記錄</button></div></details>`;
   }
 
   let lastIdentity = "";
@@ -201,8 +198,10 @@
   renderDashboard = function () {
     const role = currentRole();
     const identityKey = `${state.role}:${state.currentPerson?.id || role.name}`;
+    const roleContext = currentUserArea() || role.dept;
+    const roleDetail = roleContext && roleContext !== role.label ? `<small>${e(roleContext)}</small>` : "";
     if (identityKey !== lastIdentity) { customerQuery = ""; showAllInvoices = false; lastIdentity = identityKey; }
-    return `<section class="page active wb-workbench wb-role-${e(state.role)}" data-wb-role="${e(state.role)}"><header class="wb-heading"><div><h1>我的工作台</h1><p>${e(role.name)}，${e({ CS: "受理客戶需求，跟進每次交接。", TL: "安排團隊工作，跟進每次派工。", QUO: "從需求到版本，推進負責的報價。", TENDER: "掌握期限與投標事項。", MASTER: "查看現場安排與本人的執行任務。", PUR: "按採購與到貨事項逐項跟進。", FIN: "獨立核對票款與業務資料。", CR: "協調區域客戶與保養服務。", ADMIN: "查看各業務工作與系統提醒。", BOSS: "關注關鍵客戶與業務進展。" }[state.role] || "查看目前業務工作。")}</p></div><div class="wb-identity">${appIcon("user", 18)}<span>${e(role.label)}<small>${e(currentUserArea() || role.dept || "")}</small></span></div></header>${(layouts[state.role] || (() => empty("此身份暫無工作台資料")))()}${legacyQueries()}${renderCallLogModal()}${renderDashboardMetricModal()}</section>`;
+    return `<section class="page active wb-workbench wb-role-${e(state.role)}" data-wb-role="${e(state.role)}"><header class="wb-heading"><div><p>${e(role.name)}，${e({ CS: "受理客戶需求，跟進每次交接。", TL: "安排團隊工作，跟進每次派工。", QUO: "從需求到版本，推進負責的報價。", TENDER: "掌握期限與投標事項。", MASTER: "查看現場安排與本人的執行任務。", PUR: "按採購與到貨事項逐項跟進。", FIN: "獨立核對票款與業務資料。", CR: "協調區域客戶與保養服務。", ADMIN: "查看各業務工作與系統提醒。", BOSS: "關注關鍵客戶與業務進展。" }[state.role] || "查看目前業務工作。")}</p></div><div class="wb-identity">${appIcon("user", 18)}<span>${e(role.label)}${roleDetail}</span></div></header>${(layouts[state.role] || (() => empty("此身份暫無工作台資料")))()}${legacyQueries()}${renderCallLogModal()}${renderDashboardMetricModal()}</section>`;
   };
   const originalShell = renderShell;
   renderShell = function () { originalShell(); if (state.view === "pc" && state.page === "dashboard") document.querySelector("#pageTitle").textContent = "我的工作台"; };
