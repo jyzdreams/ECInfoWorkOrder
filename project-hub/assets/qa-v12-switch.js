@@ -84,44 +84,54 @@
           <a class="btn" href="${encodeURI('../' + V12.source)}" target="_blank" rel="noopener">打开 Excel 复核版 ↗</a>
         </div>
         <div class="toolbar">
+          <button type="button" class="qa-collapse-btn ${state.pagesCollapsed ? 'active' : ''}" id="v12-toggle-pages">${state.pagesCollapsed ? '▶ 展开页面列表 (' + pages.length + ')' : '◀ 收起页面列表'}</button>
           <select id="v12-env">
-            ${['全部', 'PC 端', 'PC 内置移动', '独立 Mobile'].map(e => `<option value="${e}" ${state.env === e ? 'selected' : ''}>端：${e}</option>`).join('')}
+            ${['全部', 'PC 端', '独立 Mobile'].map(e => `<option value="${e}" ${state.env === e ? 'selected' : ''}>端：${e}</option>`).join('')}
           </select>
           <select id="v12-st">
             ${['全部', '新增（v1.3全量对齐）', '新增（12/02 PC+移动对齐）', '新增（12/01流程对齐）', '新增', '修訂（v1.3對齊）', '修訂', '保留', '待確認'].map(s => `<option value="${s}" ${state.status === s ? 'selected' : ''}>评审状态：${s}</option>`).join('')}
           </select>
           <input id="v12-q" type="search" value="${esc(state.q)}" placeholder="搜索当前页用例编号、标题或步骤…">
         </div>
-        <div class="v12-layout">
+        <div class="v12-layout ${state.pagesCollapsed ? 'pages-collapsed' : ''}">
           <div class="v12-pages" aria-label="测试页面列表">
             ${pages.map(p => `<button type="button" class="v12-page-btn ${p.id === active?.id ? 'active' : ''}" data-pid="${esc(p.id)}">
               <span>${esc(p.id.replace('PAGE-', ''))} · ${esc(p.name)}</span>
               <small>${p.cases.length} 条</small>
             </button>`).join('')}
           </div>
-          <div>
-            ${active ? `<p class="sub" style="margin-bottom:10px"><strong>${esc(active.id)} · ${esc(active.name)}</strong>（${esc(active.env)}）— ${esc(active.entryNote || '')}</p>` : ''}
+          <div style="min-width:0">
+            ${active ? `<p class="sub" style="margin-bottom:8px"><strong>${esc(active.id)} · ${esc(active.name)}</strong>（${esc(active.env)}）— ${esc(active.entryNote || '')}</p>` : ''}
             <div class="table-wrap">
-              <table style="min-width:720px">
+              <table class="v12-table" style="min-width:760px;width:100%">
                 <thead>
                   <tr>
-                    <th style="width:140px">用例 ID</th>
-                    <th style="width:200px">测试项</th>
-                    <th style="width:90px">评审状态</th>
-                    <th>操作步骤与预期结果</th>
-                    <th style="width:160px">实测记录</th>
+                    <th style="width:220px">用例编号与测试项</th>
+                    <th>前置入口 · 操作步骤（左）與预期结果（右）</th>
+                    <th style="width:185px">实测记录</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${cases.length ? cases.map(c => `<tr>
-                    <td><strong>${esc(c.id)}</strong><div class="mx-sub">${esc(c.priority || '')} · ${esc(c.category || '')}</div></td>
-                    <td><strong>${esc(c.title)}</strong>${c.reqRef && c.reqRef !== '—' ? `<div class="mx-sub">${esc(c.reqRef)}</div>` : ''}</td>
-                    <td><span class="badge ${badgeClass(c.reviewStatus)}">${esc(c.reviewStatus || '—')}</span></td>
                     <td>
-                      <div class="v12-case-detail"><strong>入口：</strong>${esc(c.precondition)}\n<strong>步骤：</strong>${esc(c.steps)}\n<strong>预期：</strong>${esc(c.expected)}</div>
+                      <strong>${esc(c.id)}</strong>
+                      <div style="font-weight:600;color:#101828;margin-top:2px;line-height:1.35">${esc(c.title)}</div>
+                      <div class="v12-case-meta">
+                        <span class="badge ${badgeClass(c.reviewStatus)}">${esc(c.reviewStatus || '—')}</span>
+                        ${c.priority ? `<span class="mx-sub">${esc(c.priority)}</span>` : ''}
+                        ${c.category ? `<span class="mx-sub">· ${esc(c.category)}</span>` : ''}
+                      </div>
+                      ${c.reqRef && c.reqRef !== '—' ? `<div class="mx-sub" style="margin-top:3px">${esc(c.reqRef)}</div>` : ''}
+                    </td>
+                    <td>
+                      ${c.precondition ? `<div class="v12-pre"><strong>入口／前置：</strong>${esc(String(c.precondition).replace(/\n+/g, ' ｜ '))}</div>` : ''}
+                      <div class="v12-split">
+                        <div class="v12-col-box"><strong>操作步骤</strong>${esc(c.steps)}</div>
+                        <div class="v12-col-box"><strong>预期结果</strong>${esc(c.expected)}</div>
+                      </div>
                     </td>
                     <td>${pilotTag(c.pilot)}</td>
-                  </tr>`).join('') : '<tr><td colspan="5" class="empty-state">当前筛选下无匹配用例</td></tr>'}
+                  </tr>`).join('') : '<tr><td colspan="3" class="empty-state">当前筛选下无匹配用例</td></tr>'}
                 </tbody>
               </table>
             </div>
@@ -130,6 +140,11 @@
       </section>
     `;
 
+    root.querySelector('#v12-toggle-pages').addEventListener('click', () => {
+      state.pagesCollapsed = !state.pagesCollapsed;
+      try { localStorage.setItem('ec_qa_pages_collapsed', state.pagesCollapsed ? '1' : '0'); } catch {}
+      renderV12();
+    });
     root.querySelector('#v12-env').addEventListener('change', e => { state.env = e.target.value; renderV12(); });
     root.querySelector('#v12-st').addEventListener('change', e => { state.status = e.target.value; renderV12(); });
     root.querySelector('#v12-q').addEventListener('input', e => { state.q = e.target.value; renderV12(); });
@@ -137,6 +152,27 @@
       state.pageId = b.dataset.pid;
       renderV12();
     }));
+  }
+
+  // Restore & wire left main sidebar collapse toggle
+  const sidebarBtn = document.getElementById('btn-toggle-sidebar');
+  function applySidebar(collapsed) {
+    document.body.classList.toggle('sidebar-collapsed', collapsed);
+    if (sidebarBtn) {
+      sidebarBtn.classList.toggle('active', collapsed);
+      sidebarBtn.textContent = collapsed ? '▶ 展开导航栏' : '◀ 收起导航栏';
+    }
+  }
+  try {
+    state.pagesCollapsed = localStorage.getItem('ec_qa_pages_collapsed') === '1';
+    applySidebar(localStorage.getItem('ec_qa_sidebar_collapsed') === '1');
+  } catch {}
+  if (sidebarBtn) {
+    sidebarBtn.addEventListener('click', () => {
+      const next = !document.body.classList.contains('sidebar-collapsed');
+      applySidebar(next);
+      try { localStorage.setItem('ec_qa_sidebar_collapsed', next ? '1' : '0'); } catch {}
+    });
   }
 
   btn12.addEventListener('click', () => setMode('v12'));

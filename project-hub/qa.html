@@ -11,14 +11,27 @@
     .qa-ver-tabs{display:inline-flex;background:#e8edf1;padding:3px;border-radius:8px;gap:4px}
     .qa-ver-btn{border:0;background:transparent;padding:7px 14px;border-radius:6px;font:600 13px/1.3 inherit;color:#475467;cursor:pointer}
     .qa-ver-btn.active{background:#fff;color:#0a6b5e;box-shadow:0 1px 3px rgba(16,24,40,.1)}
-    .v12-layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px;align-items:start}
-    .v12-pages{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;max-height:72vh;overflow:auto;display:grid;gap:4px}
-    .v12-page-btn{border:0;background:transparent;text-align:left;padding:8px 10px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:6px;font:13px/1.35 inherit;color:var(--text)}
+    body.sidebar-collapsed{grid-template-columns:0 1fr!important}
+    body.sidebar-collapsed .sidebar{display:none!important}
+    .qa-collapse-btn{border:1px solid var(--line);background:#fff;color:#344054;padding:6px 11px;border-radius:7px;font:600 12px/1.2 inherit;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+    .qa-collapse-btn:hover{background:#f2f6f8;border-color:#cbd5e1}
+    .qa-collapse-btn.active{background:#e6f4f1;color:#0a6b5e;border-color:#99d5c9}
+    .v12-layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:14px;align-items:start}
+    .v12-layout.pages-collapsed{grid-template-columns:minmax(0,1fr)}
+    .v12-layout.pages-collapsed .v12-pages{display:none}
+    .v12-pages{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px;max-height:74vh;overflow:auto;display:grid;gap:3px}
+    .v12-page-btn{border:0;background:transparent;text-align:left;padding:7px 9px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:6px;font:12.5px/1.3 inherit;color:var(--text)}
     .v12-page-btn:hover{background:#f2f6f8}
     .v12-page-btn.active{background:#dff4ef;color:#064e45;font-weight:600}
     .v12-page-btn small{color:var(--muted);font-size:11px;white-space:nowrap}
-    .v12-case-detail{white-space:pre-line;font-size:12px;color:#344054;line-height:1.55}
+    .v12-case-meta{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px}
+    .v12-pre{font-size:11.5px;color:#475467;background:#f8fafc;border:1px solid #eaecf0;border-radius:6px;padding:4px 8px;margin-bottom:6px;line-height:1.4}
+    .v12-split{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+    .v12-col-box{font-size:12px;color:#344054;line-height:1.48;white-space:pre-line}
+    .v12-col-box strong{display:block;font-size:11px;color:#0a6b5e;margin-bottom:2px;letter-spacing:.2px}
+    .v12-table td{vertical-align:top;padding:9px 10px!important}
     .v12-hidden{display:none!important}
+    @media(max-width:1050px){.v12-split{grid-template-columns:1fr}}
     @media(max-width:900px){.v12-layout{grid-template-columns:1fr}.v12-pages{max-height:240px}}
   </style>
 </head>
@@ -39,19 +52,22 @@
   </aside>
   <main>
     <header class="topbar">
-      <div>
-        <p class="eyebrow">EC 工单系统 · Project Hub</p>
-        <h1>测试用例（QA）</h1>
+      <div style="display:flex;align-items:center;gap:12px">
+        <button type="button" class="qa-collapse-btn" id="btn-toggle-sidebar" title="收起或展开左侧主导航栏">◀ 收起导航栏</button>
+        <div>
+          <p class="eyebrow">EC 工单系统 · Project Hub</p>
+          <h1>测试用例（QA）</h1>
+        </div>
       </div>
       <a class="file-link" href="index.html">返回总览看板</a>
     </header>
     <div class="view qa-view">
       <div class="qa-ver-bar">
         <div class="qa-ver-tabs" role="tablist" aria-label="用例版本切换">
-          <button type="button" class="qa-ver-btn active" id="btn-mode-v12" role="tab" aria-selected="true">v1.3 对齐版（32 页 · 270 条）</button>
-          <button type="button" class="qa-ver-btn" id="btn-mode-v11" role="tab" aria-selected="false">11/06 v1.1 历史执行快照（263 条 · 45 BUG）</button>
+          <button type="button" class="qa-ver-btn active" id="btn-mode-v12" role="tab" aria-selected="true">现行基线：v1.3 对齐版（32 页 · 270 条）</button>
+          <button type="button" class="qa-ver-btn" id="btn-mode-v11" role="tab" aria-selected="false" title="仅作 11/06 老原型历史追溯，不作当前测试依据">历史存档：11/06 v1.1 快照（263 条 · 仅追溯）</button>
         </div>
-        <span class="badge pending" id="qa-mode-note">当前展示：唯一评审稿 v1.2 复核版草稿（未冻结）</span>
+        <span class="badge pending" id="qa-mode-note">当前展示：v1.3 原型 1:1 对齐基线（80 PASS / 1 FAIL / 待用户验收）</span>
       </div>
       <div id="v12-root"></div>
       <div id="v11-root" class="v12-hidden">
@@ -63,9 +79,9 @@
   </main>
   <dialog id="qa-drawer" aria-labelledby="qa-drawer-title"></dialog>
   <dialog id="qa-image" aria-labelledby="qa-caption"><button class="qa-close" type="button" autofocus>关闭 ×</button><p id="qa-caption"></p><img alt="原始测试截图"><p><a target="_blank" rel="noopener">查看原图 ↗</a></p></dialog>
-  <script src="data/qa-v12.js?v=20261130-hub-v2"></script>
+  <script src="data/qa-v12.js?v=20261202-v13.1"></script>
   <script src="data/qa-tests.js"></script>
   <script src="assets/qa.js?v=20261109-bug012-021-review-batch-2"></script>
-  <script src="assets/qa-v12-switch.js?v=20261130-hub-v2.1"></script>
+  <script src="assets/qa-v12-switch.js?v=20261202-v13.1"></script>
 </body>
 </html>
