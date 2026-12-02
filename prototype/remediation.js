@@ -1,4 +1,4 @@
-/* 2026-09-28 Prototype 演示：报价中单后可把演示 MR 写入真实宜搭仓库通。 */
+/* 報價及現場流程的候選版聯動。成交 MR 交由 EC 倉庫管理處理。 */
 (() => {
   const read = (key, fallback) => {
     try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch { return fallback; }
@@ -11,9 +11,7 @@
   const safe = value => escapeHtml(String(value ?? ""));
   let materialRequests = read("ecinfo_material_requests", []);
   let maintenancePlans = ecMaintenanceSync.refresh(tickets);
-  let warehouseSyncLogs = read("ecinfo_warehouse_sync_logs", []);
-  const WAREHOUSE_APP = "倉庫通（宜搭）";
-  const WAREHOUSE_SYNC_MODE = "REAL · 宜搭線上";
+  const warehouseSyncLogs = read("ecinfo_warehouse_sync_logs", []);
   const originalSave = saveDataToLocalStorage;
   saveDataToLocalStorage = function () {
     originalSave();
@@ -64,127 +62,36 @@
   };
   const materialLines = q => (q.acceptedItems || q.items || []).filter(item => item.itemType === "物料" && Number(item.qty) > 0);
 
-  function warehousePayload(mr) {
-    const remoteMrId = mr.remoteMrId || `MR-DEMO-${mr.quotationId}-${today().replaceAll("-", "")}`;
-    return {
-      sourceSystem: "EC 工單原型",
-      sourceRecordId: remoteMrId,
-      idempotencyKey: `EC-MR:${mr.id}`,
-      quotationId: mr.quotationId,
-      quotationRevision: mr.acceptedRevision,
-      ticketId: mr.ticketId || "",
-      stockPreparationId: mr.spId || "",
-      customerName: mr.customerName || "",
-      contractTotal: Number(mr.contractTotal || 0),
-      requestStatus: mr.status,
-      requestedAt: mr.createdAt,
-      materials: mr.lines.map(line => ({
-        lineNo: line.id,
-        name: line.name,
-        specification: line.spec,
-        unit: line.unit,
-        quantity: line.qty,
-        code: warehouseProducts.find(p => String(p.code) === String(line.name))?.code || line.code || `DEMO-${mr.quotationId}-${line.id}`,
-        category: line.category || "演示材料",
-        brand: line.brand || "Demo",
-        unitPrice: Number(line.unitPrice || 0),
-        amount: Number(line.amount || (Number(line.qty) * Number(line.unitPrice || 0)))
-      }))
-    };
+  // 獨立工程成交直接進入分派中心。原 CALL、標書和現場後補沿用各自入口。
+  function ensureIndependentWonTicket(q) {
+    if (!isP(q) || q.isInstantRepair || q.isSupplementary || q.sourceSrNo || q.srNo
+        || q.sourceTenderId || q.tenderNo || q.isInviteTender || q.sourceType === "CALL"
+        || q.sourceCallId || q.sourceTicketId || (q.ticketId && q.ticketId !== q.generatedTicketId)) return null;
+    const ticket = tickets.find(t => t.id === q.generatedTicketId || t.sourceQuotationId === q.id)
+      || createIndependentQuotationWorkOrder(q);
+    Object.assign(q, { ticketId: ticket.id, generatedTicketId: ticket.id, workOrderStatus: ticket.status });
+    return ticket;
   }
 
-  /*
-   * 仓库通适配层通过同源本地代理写入真实宜搭 MR 表单。
-   * 代理只写入 MR-DEMO 演示记录，并在创建前按 MR 号码回查去重。
-   */
-  async function syncMaterialRequestToWarehouseTong(mr, options = {}) {
-    if (!mr) return null;
-    if (mr.warehouseSync?.status === "已同步" && !options.force) return mr.warehouseSync;
-    const payload = warehousePayload(mr);
-    const startedAt = new Date().toLocaleString("zh-HK");
-    mr.remoteMrId = payload.sourceRecordId;
-    mr.warehouseSync = {
-      ...(mr.warehouseSync || {}),
-      targetApp: WAREHOUSE_APP,
-      mode: WAREHOUSE_SYNC_MODE,
-      status: "同步中",
-      idempotencyKey: payload.idempotencyKey,
-      lastAttemptAt: startedAt,
-      payload
-    };
-    saveDataToLocalStorage();
-    render();
-    try {
-      const response = await fetch("/api/warehouse-tong/material-requests", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      const receipt = await response.json().catch(() => ({}));
-      if (!response.ok || !receipt.success || !receipt.formInstId) {
-        throw new Error(receipt.message || `宜搭接口返回 ${response.status}`);
-      }
-      const syncedAt = new Date().toLocaleString("zh-HK");
-      mr.warehouseSync = {
-        ...mr.warehouseSync,
-        status: "已同步",
-        externalRecordId: receipt.formInstId,
-        remoteMrId: receipt.mrId,
-        remoteStatus: receipt.status,
-        verifiedMaterialCount: receipt.verifiedMaterialCount,
-        workbenchUrl: receipt.workbenchUrl,
-        syncedAt,
-        errorMessage: ""
-      };
-      if (!warehouseSyncLogs.some(log => log.idempotencyKey === payload.idempotencyKey && log.status === "已同步")) {
-        warehouseSyncLogs.unshift({
-          id: `WS-${Date.now()}-${warehouseSyncLogs.length + 1}`,
-          mrId: mr.id,
-          remoteMrId: receipt.mrId,
-          quotationId: mr.quotationId,
-          targetApp: WAREHOUSE_APP,
-          mode: WAREHOUSE_SYNC_MODE,
-          status: "已同步",
-          idempotencyKey: payload.idempotencyKey,
-          externalRecordId: receipt.formInstId,
-          syncedAt
-        });
-      }
-      saveDataToLocalStorage();
-      render();
-      toast(`已寫入真實倉庫通：${receipt.formInstId}`, "success");
-      return mr.warehouseSync;
-    } catch (error) {
-      mr.warehouseSync = {
-        ...mr.warehouseSync,
-        status: "同步失敗",
-        errorMessage: error.message || String(error)
-      };
-      saveDataToLocalStorage();
-      render();
-      toast(`倉庫通同步失敗：${mr.warehouseSync.errorMessage}`, "error");
-      return mr.warehouseSync;
-    }
+  function linkWonMaterials(q, ticket, mr) {
+    if (!ticket || !mr) return;
+    const sp = stockPreparations.find(row => row.id === mr.spId || row.quotationId === q.id);
+    Object.assign(mr, { ticketId: ticket.id, site: ticket.address || mr.site, warehouseManaged: true });
+    Object.assign(ticket, { sourceMRId: mr.id, sourceSPId: sp?.id || "", warehouseMaterialStatus: "待備貨" });
+    if (sp) Object.assign(sp, { ticketId: ticket.id, generatedTicketId: ticket.id, warehouseMrId: mr.id, warehouseManaged: true });
   }
-  // SOURCE-022最新说明按服务阶段分流，不以物料数量或存在报价本身判定。
-  resolvePaperTypeByMaterial = function (ticket) {
-    return requiresCompletionPaper(ticket)
-      ? {type:"完工單",reason:"關聯報價已中單，交完工紙CP，先交主管核對"}
-      : {type:"服務報告",reason:"無成交報價，交Service Report"};
-  };
 
-  function createMr(q, options = {}) {
-    if (quoteMr(q)) {
-      const existing = quoteMr(q);
-      if (options.sync !== false && existing.warehouseSync?.status !== "已同步") syncMaterialRequestToWarehouseTong(existing);
-      return existing;
-    }
+  function createMr(q) {
+    const existing = quoteMr(q);
+    if (existing) return existing;
     const lines = materialLines(q);
     if (!lines.length) return null;
     const mr = {
       id: `MR-${q.id}`,
       quotationId: q.id,
       acceptedRevision: q.acceptedRevision,
+      quoteRef: q.ourRef || "",
+      category: q.category === "M" ? "M" : "P",
       ticketId: q.ticketId || q.sourceTicketId || "",
       customerName: q.customerName || "",
       contractTotal: Number(q.acceptedTotalAmount ?? (q.totalAmount || q.amount || 0)),
@@ -194,7 +101,8 @@
       status: "待備貨",
       createdAt: new Date().toLocaleString("zh-HK"),
       lines: lines.map((item, index) => ({
-        id: index + 1, name: item.name || "", spec: item.spec || "", unit: item.unit || "件",
+        id: index + 1, code: item.code || item.materialCode || item.productCode || item.name || "",
+        name: item.name || "", spec: item.spec || "", unit: item.unit || "件",
         qty: Number(item.qty), unitPrice: Number(item.unitPrice || 0), amount: Number(item.amount || 0), preparedQty: 0
       }))
     };
@@ -202,8 +110,6 @@
     q.mrId = mr.id;
     const sp = createSpFromQuotation(q.id);
     if (sp) { sp.mrId = mr.id; mr.spId = sp.id; }
-    saveDataToLocalStorage();
-    if (options.sync !== false) syncMaterialRequestToWarehouseTong(mr);
     return mr;
   }
 
@@ -388,7 +294,9 @@
     }
     if (q.sourceTenderId || q.tenderNo) q.bidStatus = "已中標";
     q.status = "已中單";
-    if (materialLines(q).length) createMr(q);
+    const independentTicket = ensureIndependentWonTicket(q);
+    const mr = createMr(q);
+    if (mr) linkWonMaterials(q, independentTicket, mr);
     else q.materialReadiness = "無需物料";
     // 整期保養計劃不再於中單時自動生成；改由主管多期排程確認時記錄
     if (!q.history) q.history = [];
@@ -397,8 +305,7 @@
     notifyFinForWonQuotation(q);
     notifyQuotationCategory(q, "已確認中單");
     saveDataToLocalStorage();
-    const mr = q.mrId ? findMr(q.mrId) : null;
-    const syncText = mr ? `，正在同步${WAREHOUSE_APP}` : "";
+    const syncText = mr ? "，材料需求單已送倉庫管理" : "";
     toast(`已確認 R${q.acceptedRevision} 中單${q.mrId ? `，MR ${q.mrId}` : ""}${syncText}`, "success");
     render();
     return true;
@@ -498,9 +405,24 @@
       confirmationFileInput.value = "";
       updateConfirmationFileStatus();
     });
-    wonForm.addEventListener("submit", event => {
+    wonForm.addEventListener("submit", async event => {
       event.preventDefault();
-      if (confirmWon(q, event.currentTarget)) {
+      const submit = wonForm.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      const accept = () => {
+        if (!modal.isConnected) return false;
+        quotations = read("ecinfo_quotations", quotations);
+        tickets = read("ecinfo_tickets", tickets);
+        stockPreparations = read("ecinfo_stock_preparations", stockPreparations);
+        materialRequests = read("ecinfo_material_requests", materialRequests);
+        const latest = findQuote(id);
+        return latest && confirmWon(latest, wonForm);
+      };
+      const accepted = navigator.locks?.request
+        ? await navigator.locks.request(window.ecWarehouse?.key || "ecinfo_quotation_won", accept)
+        : accept();
+      submit.disabled = false;
+      if (accepted) {
         modal.remove();
         return;
       }
@@ -694,7 +616,7 @@
   window.ecRemediation = { get materialRequests() { return materialRequests; }, get maintenancePlans() { return maintenancePlans; },
     maintenanceContractProgress, refreshMaintenancePlanVisits, renderTenderMaterialRequests,
     get warehouseSyncLogs() { return warehouseSyncLogs; },
-    createMr, createMaintenancePlan, recordMaintenanceSchedule, findMr, findPlan, warehousePayload, syncMaterialRequestToWarehouseTong };
+    createMr, createMaintenancePlan, recordMaintenanceSchedule, findMr, findPlan };
 
   /* 报价阶段维护服务周期；Billing Cycle 仍归财务模块，二者互不读取。 */
   const cycleFields = q => `<div class="wo-detail-section" data-maintenance-schedule-fields>
@@ -732,53 +654,29 @@
     const html = originalQuoteDrawer(q);
     if (!q || q.isInstantRepair || quotationState.editMode) return html;
     const mr = quoteMr(q);
+    const materialStatus = mr && (window.ecWarehouse?.materialStatus(mr.id) || mr.status);
     const materialPanel = mr ? `<div class="wo-detail-section"><div class="wo-detail-card">
       <h4>材料申請與備齊</h4><div class="wo-detail-grid">
         <div class="wo-detail-item"><span class="wo-detail-label">材料申請單</span><span class="wo-detail-value">${safe(mr.id)}</span></div>
         <div class="wo-detail-item"><span class="wo-detail-label">MR 申請狀態</span><span class="wo-detail-value">${safe(mr.requestStatus || "未記錄審批結果")}${mr.requestStatusMode === "DEMO" ? "（演示）" : ""}</span></div>
-        <div class="wo-detail-item"><span class="wo-detail-label">材料狀態</span><span class="wo-detail-value">${safe(mr.status || "未記錄")}</span></div>
+        <div class="wo-detail-item"><span class="wo-detail-label">材料狀態</span><span class="wo-detail-value" data-wh-quote-material="${safe(mr.id)}">${safe(materialStatus || "未記錄")}</span></div>
       </div>
     </div></div>` : "";
     const customerPanel = `<div class="wo-detail-section"><div class="wo-detail-card"><h4>客戶信息</h4><div class="wo-detail-grid">
       <div class="wo-detail-item"><span class="wo-detail-label">客戶名稱</span><span class="wo-detail-value">${safe(q.customerName || "未設定")}</span></div>
       <div class="wo-detail-item"><span class="wo-detail-label">客戶編號</span><span class="wo-detail-value" style="color:var(--primary);font-weight:600;">${safe(q.customerId || "未設定")}</span></div>
     </div></div></div>`;
-    // 上次同步失敗時顯示具體原因，方便手動重試
-    const warehouseError = mr && mr.warehouseSync?.errorMessage
-      ? `<p class="rem-warning">上次同步失敗：${safe(mr.warehouseSync.errorMessage)}</p>` : "";
-    const warehousePanel = mr ? `<div class="wo-detail-section"><div class="wo-detail-card rem-card rem-warehouse-card">
-      <div class="wo-detail-card-heading"><h4>倉庫通同步</h4><span class="tag ${mr.warehouseSync?.status === "已同步" ? "success" : "warning"}">${safe(mr.warehouseSync?.status || "待同步")}</span></div>
-      <div class="rem-grid">
-        <div><span class="rem-label">材料申請單</span><strong>${safe(mr.id)}</strong></div>
-        <div><span class="rem-label">倉庫通記錄</span><strong>${safe(mr.warehouseSync?.externalRecordId || "尚未取得")}</strong></div>
-        <div><span class="rem-label">同步模式</span><strong>${safe(mr.warehouseSync?.mode || WAREHOUSE_SYNC_MODE)}</strong></div>
-        <div><span class="rem-label">同步時間</span><strong>${safe(mr.warehouseSync?.syncedAt || "待同步")}</strong></div>
-      </div>
-      ${warehouseError}
-      ${["QUO", "ADMIN"].includes(state.role) ? `<div class="rem-actions"><button class="secondary-btn" type="button" data-rem-resync="${safe(mr.id)}" ${mr.warehouseSync?.status === "同步中" ? "disabled" : ""}>重新同步</button></div>` : ""}
-      <p class="muted">此示範會寫入宜搭正式「MR 表單」，所有遠端單號均以 MR-DEMO 開頭。</p>
+    const warehousePanel = mr ? `<div class="wo-detail-section"><div class="wo-detail-card">
+      <div class="wo-detail-card-heading"><h4>倉庫管理</h4><span class="tag success">已建立 MR</span></div>
+      <div class="rem-grid"><div><span class="rem-label">材料需求單</span><strong>${safe(mr.id)}</strong></div>
+      ${mr.warehouseSync?.externalRecordId && mr.warehouseSync.mode !== "DEMO" && !String(mr.warehouseSync.externalRecordId).startsWith("CKT-") ? `<div><span class="rem-label">歷史宜搭記錄</span><strong>${safe(mr.warehouseSync.externalRecordId)}</strong></div>` : ""}</div>
+      ${hasPagePermission(state.role,"warehouse") ? `<div class="rem-actions"><button type="button" class="secondary-btn" data-rem-mr="${safe(mr.id)}">查看材料需求單</button></div>` : ""}
     </div></div>` : "";
     return html
       .replace('<div class="qm-detail-tab-panel active" role="tabpanel" data-qm-detail-panel="quote">', `<div class="qm-detail-tab-panel active" role="tabpanel" data-qm-detail-panel="quote">${customerPanel}${warehousePanel}`)
       .replace('<div class="qm-detail-tab-panel" role="tabpanel" data-qm-detail-panel="delivery">', `<div class="qm-detail-tab-panel" role="tabpanel" data-qm-detail-panel="delivery">${q.status === "已中單" ? materialPanel : ""}`);
   };
 
-  // 手動重新同步：報價詳情「倉庫通同步」卡片上的按鈕，供同步失敗或需重試時補救
-  document.addEventListener("click", async (event) => {
-    const button = event.target.closest("[data-rem-resync]");
-    if (!button) return;
-    const mr = findMr(button.dataset.remResync);
-    if (!mr || !["QUO", "ADMIN"].includes(state.role) || mr.warehouseSync?.status === "同步中") return;
-    const label = button.textContent;
-    button.disabled = true;
-    button.textContent = "同步中…";
-    const result = await syncMaterialRequestToWarehouseTong(mr, { force: true });
-    // 同步函式會自行 toast 並 render()；若成功再補一則明確提示
-    if (result && result.status === "已同步") toast("已重新同步倉庫通", "success");
-    else { button.disabled = false; button.textContent = label; }
-  });
-
-  if (!PAGES.some(p => p.key === "maintenance")) PAGES.splice(3, 0, { key: "maintenance", label: "保養計劃", icon: "calendar", sub: "成交 M 報價的整期上門計劃" });
   ["CR", "TL", "QUO"].forEach(role => { if (Array.isArray(ROLE_PAGES[role]) && !ROLE_PAGES[role].includes("maintenance")) ROLE_PAGES[role].push("maintenance"); });
   const originalPc = renderPc;
   renderPc = function () {
@@ -874,7 +772,7 @@
       if (!["PUR", "ADMIN"].includes(state.role)) { toast("請由採購角色確認本批到貨並通知主管", "error"); return; }
       const spId = spNotifyBtn.dataset.spNotifyArrival;
       const sp = stockPreparations.find(item => item.id === spId);
-      if (!sp) return;
+      if (!sp || window.ecWarehouse?.stockProgress(sp)) return;
       const noteInput = document.querySelector(`[data-sp-arrival-note="${CSS.escape(spId)}"]`);
       const arrivalNote = (noteInput?.value || "").trim();
       const now = new Date().toLocaleString("zh-HK");
@@ -913,7 +811,7 @@
       if (typeof refreshSpDrawer === "function") refreshSpDrawer(spId);
       return;
     }
-    const target = event.target.closest("[data-rem-call],[data-rem-confirm],[data-rem-return],[data-rem-formal-save],[data-rem-mr],[data-rem-mr-save],[data-rem-mr-ready],[data-rem-warehouse-sync],[data-rem-plan-page],[data-rem-create-visit]");
+    const target = event.target.closest("[data-rem-call],[data-rem-confirm],[data-rem-return],[data-rem-formal-save],[data-rem-mr],[data-rem-mr-save],[data-rem-mr-ready],[data-rem-plan-page],[data-rem-create-visit]");
     if (!target) return;
     if (target.dataset.remCall) { showWorkOrderDrawer(target.dataset.remCall); return; }
     if (target.dataset.remConfirm) { performAction("confirmClose", target.dataset.remConfirm); render(); return; }
@@ -926,12 +824,8 @@
       updateTicket(t.id, { formalAppointmentAt: input.value, formalConfirmedBy: currentRole().name, formalConfirmedAt: new Date().toLocaleString("zh-HK") }, "CR／主管與客戶確認正式施工時間。");
       hideWorkOrderDrawer(); showWorkOrderDrawer(t.id); toast("正式施工時間已記錄", "success"); return;
     }
-    if (target.dataset.remMr) { window.ecRemediation.selectedMrId = target.dataset.remMr; state.page = "procurement"; state.view = "pc"; render(); return; }
-    if (target.dataset.remWarehouseSync) {
-      const mr = findMr(target.dataset.remWarehouseSync);
-      if (!mr) return;
-      target.disabled = true;
-      await syncMaterialRequestToWarehouseTong(mr, { force: true });
+    if (target.dataset.remMr) {
+      window.ecWarehouseUi?.openMr(target.dataset.remMr);
       return;
     }
     if (target.dataset.remMrSave || target.dataset.remMrReady) {
@@ -1044,7 +938,7 @@
     firstVisit.ticketId = "WO-DEMO-M-01";
     firstVisit.status = "待處理";
     Object.assign(tickets.find(t => t.id === "WO-DEMO-M-01"), { maintenancePlanId: quotePlan(m).id, maintenanceVisitId: firstVisit.id });
-    createMr(mp, { sync: false });
+    createMr(mp);
     tenders.unshift({ id: "TD-DEMO-2026", projectName: "政府門禁工程走查", client: "香港政府大樓", customerId: "CUST-0004", tenderRegion: "2區",
       tenderCategory: "P", tenderValue: 36000, tenderDate: "2026-09-27", deadline: "2026-10-30", status: "待投標",
       relatedQuotationId: "", owner: "李組長", remark: "整改走查：中標後應進 P 報價鏈，不直接中單", history: [] });
@@ -1057,21 +951,14 @@
     localStorage.setItem("ecinfo_remediation_demo_seed_v1", "true");
     saveDataToLocalStorage();
   }
-  // 旧版浏览器缓存中的模拟回执不能冒充真实宜搭记录；改为待人工点击重试。
-  let migratedDemoReceipt = false;
-  materialRequests.forEach(mr => {
-    if (mr.warehouseSync?.mode === "DEMO" || String(mr.warehouseSync?.externalRecordId || "").startsWith("CKT-")) {
-      mr.warehouseSync = {
-        targetApp: WAREHOUSE_APP,
-        mode: WAREHOUSE_SYNC_MODE,
-        status: "待同步",
-        idempotencyKey: `EC-MR:${mr.id}`,
-        errorMessage: "舊版模擬回執已清除，請重試寫入正式倉庫通。"
-      };
-      migratedDemoReceipt = true;
-    }
-  });
   let revisedFieldRecords = ecFieldWorkflow.ensureInstantQuotes(quotations, tickets);
+  for (const q of quotations) {
+    if (q.status !== "已中單" || !q.customerAcceptedAt || q.generatedTicketId || q.ticketId) continue;
+    const ticket = ensureIndependentWonTicket(q);
+    if (!ticket) continue;
+    linkWonMaterials(q, ticket, quoteMr(q) || createMr(q));
+    revisedFieldRecords = true;
+  }
   for (const ticket of tickets) {
     if (!isComboTicket(ticket) || ticket.workBranches) continue;
     ticket.workBranches = ecFieldWorkflow.comboBranches(ticket);
@@ -1079,6 +966,6 @@
     revisedFieldRecords = true;
   }
   if (revisedFieldRecords) ecMaintenanceSync.syncVisits(maintenancePlans, tickets);
-  if (migratedDemoReceipt || revisedFieldRecords) saveDataToLocalStorage();
+  if (revisedFieldRecords) saveDataToLocalStorage();
   render();
 })();

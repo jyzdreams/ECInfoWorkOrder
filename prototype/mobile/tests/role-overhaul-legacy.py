@@ -3,7 +3,8 @@ from pathlib import Path
 import re
 import sys
 
-verification = Path(__file__).resolve().parents[4]
+here = Path(__file__).resolve()
+verification = next((p / '.codex' / 'verification' for p in here.parents if (p / '.codex' / 'verification').is_dir()), here.parents[4])
 case = sys.argv[1]
 filename = {
     'p': 'focused-regression.cjs',

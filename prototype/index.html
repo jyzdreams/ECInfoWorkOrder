@@ -6230,6 +6230,7 @@
   <link rel="stylesheet" href="ec-brand.css">
   <link rel="stylesheet" href="workbench.css">
   <link rel="stylesheet" href="ui-standard.css">
+  <link rel="stylesheet" href="warehouse.css">
   <script src="notice-store.js"></script>
 </head>
 <body>
@@ -6495,56 +6496,16 @@
       return matched ? MATERIAL_SUPPLIER_MOCK[matched] : "未指定供應商";
     }
 
-    // ===== 倉庫通產品清單（來源：宜搭「產品信息」表單）=====
-    // 報價物料明細的「物料名稱」改為單選下拉，選項與倉庫通一致，避免同步時匹配不到產品
-    let warehouseProducts = [];
-    // 先讀取 localStorage 快取，讓尚未向代理取得清單時也能顯示單選
-    (function loadWarehouseProductsFromCache() {
-      try {
-        const cached = JSON.parse(localStorage.getItem("ecinfo_warehouse_products") || "[]");
-        if (Array.isArray(cached)) warehouseProducts = cached;
-      } catch (e) { warehouseProducts = []; }
-    })();
-
-    // 向本地代理查詢倉庫通產品清單；無代理或離線時沿用快取（沒有則維持手填）
-    async function loadWarehouseProducts() {
-      try {
-        const res = await fetch("/api/warehouse-tong/products");
-        const data = await res.json();
-        if (data && data.success && Array.isArray(data.products)) {
-          warehouseProducts = data.products;
-          localStorage.setItem("ecinfo_warehouse_products", JSON.stringify(data.products));
-        }
-      } catch (e) { /* 無代理或離線：沿用快取或手填 */ }
-    }
-
-    // 產品選項清單：以倉庫通「貨品編號」為顯示值（同名不同編號僅取其一，去重）
-    function warehouseProductCodes() {
-      const seen = new Set();
-      const codes = [];
-      warehouseProducts.forEach(p => {
-        const c = String(p.code || p.name || "").trim();
-        if (c && !seen.has(c)) { seen.add(c); codes.push(c); }
-      });
-      return codes;
-    }
-
-    // 渲染物料名稱欄位：有倉庫通產品清單時為單選下拉（顯示貨品編號），否則回退為文字輸入
-    // value：目前值；dataAttr：如 "data-qf-name"（保留原資料屬性供既有收集邏輯使用）
+    // 報價可選用 EC 貨品編號，亦可輸入尚未建檔的名稱以供倉管配對。
     function materialNameFieldHtml(value, dataAttr) {
       const current = String(value || "").trim();
-      const codes = warehouseProductCodes();
-      if (!codes.length) {
-        return `<input class="po-input" ${dataAttr} value="${escapeHtml(current)}" placeholder="請輸入物料名稱">`;
-      }
-      const options = [`<option value="">請選擇物料</option>`].concat(
-        codes.map(c => `<option value="${escapeHtml(c)}" ${c === current ? "selected" : ""}>${escapeHtml(c)}</option>`)
-      );
-      // 既有報價可能含非產品主檔的自訂名稱，保留為可選項避免遺失
-      if (current && !codes.includes(current)) {
-        options.push(`<option value="${escapeHtml(current)}" selected>${escapeHtml(current)}（自訂）</option>`);
-      }
-      return `<select class="po-input" ${dataAttr}>${options.join("")}</select>`;
+      return `<input class="po-input" ${dataAttr} list="ec-warehouse-products" value="${escapeHtml(current)}" placeholder="請選擇或輸入物料">`;
+    }
+
+    function updateWarehouseProductOptions() {
+      const options = document.getElementById("ec-warehouse-products");
+      if (!options || !window.ecWarehouse) return;
+      options.innerHTML = window.ecWarehouse.catalog().map(product => `<option value="${escapeHtml(product.code)}">${escapeHtml(product.name)}</option>`).join("");
     }
 
     function bindQuotationTotals(scope, prefix, itemsBody, totalEl) {
@@ -6580,9 +6541,9 @@
       qty.addEventListener("input", updateRow);
       material.addEventListener("change", () => {
         if (!material.value || Number(price.value) !== 0) return;
-        const product = warehouseProducts.find(item => String(item.code || item.name || "").trim() === material.value);
+        const product = (window.ecWarehouse?.catalog() || []).find(item => [item.code, item.name].includes(material.value));
         if (!product) return;
-        const referencePrice = [product.unitPrice, product.price, product.referencePrice].find(value =>
+        const referencePrice = [product.salesPrice, product.unitPrice, product.price, product.referencePrice].find(value =>
           (typeof value === "number" || (typeof value === "string" && value.trim() !== ""))
           && Number.isFinite(Number(value)) && Number(value) >= 0);
         if (referencePrice === undefined) return;
@@ -7016,6 +6977,7 @@
       { key: "QUO", label: "報價組", name: "鄒組長", dept: "報價組", avatar: "報" },
       { key: "TENDER", label: "標書組", name: "郭標書", dept: "標書組", avatar: "標" },
       { key: "PUR", label: "採購部", name: "張採購", dept: "採購部", avatar: "採" },
+      { key: "WAREHOUSE", label: "倉管", name: "林倉管", dept: "倉庫管理", avatar: "倉" },
       { key: "FIN", label: "會計部", name: "陳會計", dept: "會計部", avatar: "會" },
       { key: "ADMIN", label: "管理員", name: "林主管", dept: "管理部", avatar: "管" },
       { key: "BOSS", label: "管理層", name: "黃老闆", dept: "管理部", avatar: "闆" }
@@ -7091,6 +7053,7 @@
       { key: "dispatch", label: "分派中心", icon: "route", sub: "Team Leader 分派，師傅接單" },
       { key: "quotations", label: "報價管理", icon: "fileText", sub: "管理報價記錄、狀態和關聯工單" },
       { key: "tender", label: "標書管理", icon: "fileCheck", sub: "管理招標項目、投標狀態和中標記錄" },
+      { key: "warehouse", label: "倉庫管理", icon: "package", sub: "材料需求、採購收貨、備料及出入庫" },
       { key: "procurement", label: "備貨管理", icon: "package", sub: "管理採購單、供應商和物流到貨" },
       { key: "finance", label: "會計管理", icon: "receipt", sub: "發票開具、收款登記和財務報表" },
       { key: "srFolder", label: "報告管理", icon: "folder", sub: "服務報告與完工單 檔案查詢與管理" },
@@ -7100,14 +7063,15 @@
     // 角色權限矩陣：定義每個角色可訪問的頁面；"*" 表示擁有全部頁面權限
     const ROLE_PAGES = {
       CS: ["dashboard", "create", "workorder", "dispatch", "srFolder", "settings"],
-      CR: ["dashboard", "workorder", "dispatch", "srFolder", "quotations", "procurement", "report", "settings"],
-      TL: ["dashboard", "workorder", "dispatch", "srFolder", "report", "settings"],
-      MASTER: ["dashboard", "srFolder"],
+      CR: ["dashboard", "workorder", "dispatch", "srFolder", "quotations", "warehouse", "procurement", "report", "settings"],
+      TL: ["dashboard", "workorder", "dispatch", "srFolder", "warehouse", "report", "settings"],
+      MASTER: ["dashboard", "srFolder", "warehouse"],
       // 標書組：報價管理＋標書管理（會議確認：標書由標書組/管理層負責）
       TENDER: ["dashboard", "quotations", "tender"],
       // 報價組不含標書管理入口（會議確認：標書僅標書組/管理層可見）
-      QUO: ["dashboard", "quotations"],
-      PUR: ["dashboard", "procurement", "report"],
+      QUO: ["dashboard", "quotations", "warehouse"],
+      PUR: ["dashboard", "warehouse", "procurement", "report"],
+      WAREHOUSE: ["warehouse"],
       FIN: ["dashboard", "finance", "report"],
       ADMIN: "*",
       BOSS: "*"
@@ -7370,12 +7334,14 @@
       { code: "QUO", name: "報價組" },
       { code: "TENDER", name: "標書組" },
       { code: "PUR", name: "採購部" },
+      { code: "WAREHOUSE", name: "倉管" },
       { code: "FIN", name: "會計部" },
       { code: "ADMIN", name: "管理員" },
       { code: "BOSS", name: "管理層" }
     ];
 
     const ROLE_PERMISSIONS = {
+      WAREHOUSE: ["維護物料及供應商價格", "建立及查看 MR", "採購轉單與登記入庫", "鎖庫及備齊確認", "登記領料及退庫", "查看關聯工單與備貨"],
       CS: ["查看工單", "新建工單", "受理工單", "取消工單", "查看客戶信息", "操作日誌"],
       CR: ["查看工單", "新建工單", "分派工單", "查看報價", "編輯報價", "查看標書", "查看採購", "查看客戶信息", "操作日誌"],
       TL: ["查看工單", "分派工單", "改派工單", "確認關閉", "退回處理", "查看客戶信息", "操作日誌"],
@@ -7413,6 +7379,9 @@
     // 遷移：確保老闆角色用戶存在
     if (!users.find(u => u.role === "BOSS")) {
       users.push({ id: "U016", name: "黃老闆", employeeNo: "EMP0000", role: "BOSS", area: "1區", phone: "+85291000000", email: "boss.wong@ecinfo.com", manager: "", status: "啓用", lastLogin: "2026-06-21 09:00", createdAt: "2026-01-01" });
+    }
+    if (!users.some(u => u.role === "WAREHOUSE")) {
+      users.push({ id: "U-WH-01", name: "林倉管", employeeNo: "WH001", role: "WAREHOUSE", area: "", phone: "+85291005055", email: "", manager: "", status: "啓用", lastLogin: "", createdAt: "2026-12-02" });
     }
     // 遷移：將已廢棄的 SUPERVISOR 角色統一改為 TL（主管）
     users.forEach(u => {
@@ -9048,6 +9017,7 @@
         QUO: "QUO",
         TENDER: "TENDER",
         PUR: "PUR",
+        WAREHOUSE: "WAREHOUSE",
         FIN: "FIN",
         ADMIN: "ADMIN",
         BOSS: "BOSS"
@@ -9354,7 +9324,7 @@
       const defaultPageMap = {
         CS: "dashboard", CR: "dashboard", TL: "dashboard", MASTER: "dashboard",
         QUO: "dashboard", TENDER: "dashboard", PUR: "dashboard", FIN: "dashboard",
-        ADMIN: "dashboard", BOSS: "dashboard"
+        WAREHOUSE: "warehouse", ADMIN: "dashboard", BOSS: "dashboard"
       };
       let targetPage = defaultPageMap[roleKey] || "dashboard";
       // 確保默認頁面在權限範圍內，否則取第一個有權限的頁面
@@ -10481,6 +10451,7 @@
 
     function renderShell() {
       // 更新頂部欄用戶信息（登入後人物固定，不再支持頁內切換）
+      $("#viewSwitch").hidden = state.role === "WAREHOUSE";
       $("#viewSwitch").querySelectorAll("button").forEach(btn => btn.classList.toggle("active", btn.dataset.view === state.view));
       const role = currentRole();
       $("#avatarText").textContent = role.avatar;
@@ -10528,6 +10499,7 @@
       if (["MASTER", "TL", "CR"].includes(state.role)) navSource.push(MOBILE_WORKSPACE);
       // 移動端是獨立工作入口，固定放在所有 PC 模組（含基礎設置）之後。
       $("#navList").innerHTML = navSource.map(p => {
+        if (p.key === "warehouse" && window.ecWarehouseUi) return window.ecWarehouseUi.nav(collapsed);
         if (p.key === "mobileWorkspace") {
           if (collapsed) {
             return `<button class="nav-item nav-collapsed-btn ${state.view === "mobile" ? "active" : ""}" data-mobile-workspace data-collapsed-label="${p.label}"><span class="nav-collapsed-char">${appIcon(p.icon, 20)}</span></button>`;
@@ -14105,7 +14077,7 @@
                         ${showTaskNumberColumn ? `<td>${escapeHtml(t.taskNo || "—")}</td>` : ""}
                         <td>${escapeHtml(dispatchTaskContractNo(t))}</td>
                         <td><strong class="dispatch-customer" title="${escapeHtml(t.customer)}">${escapeHtml(t.customer)}</strong></td>
-                        <td>${isCmCall(t) ? '<span class="tag danger" data-cm-badge aria-label="緊急維修（CM）">CM</span> ' : ""}<span class="dispatch-desc" title="${escapeHtml(t.desc)}">${escapeHtml(t.desc)}</span>${isComboTicket(t) ? `<div class="muted">M（SR） ${escapeHtml(ecFieldWorkflow.comboBranches(t).M.status)} · P（CP） ${escapeHtml(ecFieldWorkflow.comboBranches(t).P.status)}</div>` : ""}</td>
+                        <td>${isCmCall(t) ? '<span class="tag danger" data-cm-badge aria-label="緊急維修（CM）">CM</span> ' : ""}<span class="dispatch-desc" title="${escapeHtml(t.desc)}">${escapeHtml(t.desc)}</span>${warehouseDispatchBadge(t)}${isComboTicket(t) ? `<div class="muted">M（SR） ${escapeHtml(ecFieldWorkflow.comboBranches(t).M.status)} · P（CP） ${escapeHtml(ecFieldWorkflow.comboBranches(t).P.status)}</div>` : ""}</td>
                         ${showCompletedColumns ? `<td><span class="dispatch-completion-result">${escapeHtml(dispatchCompletionResult(t))}</span></td><td>${sourceChip}</td>` : `<td>${sourceChip}</td>${showAssignmentColumns ? `<td>${escapeHtml(assignedBy)}</td><td>${escapeHtml(assignedMaster)}</td>` : ""}`}
                         <td>${escapeHtml(dispatchTime)}</td>
                         <td><div class="dispatch-actions">${t.isDirectDispatchTask ? "" : `${["TL", "CR", "ADMIN"].includes(state.role) && t.status === "待分派" ? `<button class="primary-btn" data-dispatch-open="${t.id}">處理</button>` : ["TL", "CR", "ADMIN"].includes(state.role) && t.status === "待審批" ? `<button class="primary-btn" data-dispatch-approve="${t.id}">通過</button><button class="danger-btn" data-dispatch-reject="${t.id}">不通過</button>` : ""}`}<button class="wo-view-btn" data-dispatch-task-detail="${escapeHtml(t.isDirectDispatchTask ? t.taskNo : t.id)}" data-dispatch-task-kind="${t.isDirectDispatchTask ? "direct" : "call"}">詳情</button></div></td>
@@ -14125,6 +14097,8 @@
 
     function hasReadyMaterialsForTicket(ticket) {
       if (!ticket) return false;
+      const warehouse = window.ecWarehouse?.forTicket(ticket);
+      if (warehouse) return warehouse.ready;
       const quotation = quotations.find(q => q.id === ticket.quotationId || q.id === ticket.sourceQuotationId)
         || quotations.find(q => (q.generatedTicketId === ticket.id || q.ticketId === ticket.id || q.sourceTicketId === ticket.id) && q.status === "已中單");
       const mr = window.ecRemediation?.materialRequests?.find(m => m.ticketId === ticket.id
@@ -14135,6 +14109,11 @@
       // 已成交且需要物料，缺失 MR 不能視為已備齊；無材料/其他來源沿用既有流程。
       return !(quotation?.status === "已中單" && (quotation.acceptedItems || quotation.items || [])
         .some(item => item.itemType === "物料" && Number(item.qty) > 0));
+    }
+
+    function warehouseDispatchBadge(ticket) {
+      const material = window.ecWarehouse?.forTicket(ticket);
+      return material ? `<div><span data-wh-dispatch-state class="tag ${material.ready ? "success" : "warning"}">${escapeHtml(material.label)}</span></div>` : "";
     }
 
     function canConfirmFirstDispatch(ticket) {
@@ -14380,7 +14359,7 @@
                 <div class="field"><label for="dispatchResolveNote">問題解決說明 <span class="required-mark">*</span></label><textarea id="dispatchResolveNote" placeholder="請填寫如何解決問題" required></textarea></div>
               </div>` : ""}
             </div>
-            <footer class="dispatch-modal-footer">${canConfirmFirstDispatch(ticket) ? "" : '<p class="muted" data-dispatch-material-warning>可先預約；正式分派前請查看物料狀態。</p>'}<button class="primary-btn" data-dispatch-process data-dispatch-confirm ${canConfirmFirstDispatch(ticket) ? "" : "disabled"}>確認分派</button></footer>
+            <footer class="dispatch-modal-footer">${warehouseDispatchBadge(ticket)}${canConfirmFirstDispatch(ticket) ? "" : '<p class="muted" data-dispatch-material-warning>可先預約；正式分派前請查看物料狀態。</p>'}<button class="primary-btn" data-dispatch-process data-dispatch-confirm ${canConfirmFirstDispatch(ticket) ? "" : "disabled"}>確認分派</button></footer>
           </section>
           ${detailMaster ? `<aside class="dispatch-master-drawer wo-drawer" role="dialog" aria-modal="true" aria-label="${escapeHtml(detailMaster.name)} 的師傅詳情">
             <header class="wo-drawer-header">
@@ -17779,7 +17758,7 @@
                 <td>${q.ticketId ? `<button class="wo-id-link" data-open="${q.ticketId}">${q.ticketId}</button>` : '<span style="color: var(--muted);">-</span>'}</td>
                 <td>${escapeHtml(quotationSourceLabel(q))}</td>
                 <td>${quotationStatusBadge(q.status)}</td>
-                <td>${(() => { const ps = getQuotationProcStatus(q.id); return ps ? `<span class="tag ${poStatusClass(ps)}">${ps}</span>` : `<span style="color: var(--muted);">${getQuotationStockLabel(q)}</span>`; })()}</td>
+                <td>${(() => { const ps = getQuotationProcStatus(q.id); return ps ? `<span class="tag ${spStatusClass(ps)}">${ps}</span>` : `<span style="color: var(--muted);">${getQuotationStockLabel(q)}</span>`; })()}</td>
                 <td>${escapeHtml(q.owner)}</td>
                 <td class="qm-quote-date">${escapeHtml(String(q.createdAt || "—").match(/^\d{4}-\d{2}-\d{2}/)?.[0] || q.createdAt || "—")}</td>
                 <td class="qm-amount"><strong>HKD ${quotationTotalAmount(q).toLocaleString()}</strong></td>
@@ -18206,7 +18185,7 @@
                       ${(() => {
                         const stockStatus = getQuotationProcStatus(quotation.id);
                         return stockStatus
-                          ? `<span class="tag ${spStatusClass(stockStatus)}">${escapeHtml(stockStatus)}</span>`
+                          ? `<span class="tag ${spStatusClass(stockStatus)}" data-wh-quote-stock="${escapeHtml(quotation.id)}">${escapeHtml(stockStatus)}</span>`
                           : `<span class="tag">${getQuotationStockLabel(quotation)}</span>`;
                       })()}
                     </span>
@@ -20655,7 +20634,7 @@
         return;
       }
       const sp = createSpFromQuotation(quotationId);
-      toast(`已自動建立備貨單 ${sp.id}，採購單請於倉庫通建立`);
+      toast(`已自動建立備貨單 ${sp.id}，後續可在倉庫管理處理`);
     }
 
     // 報價「已中單」時通知會計部待開發票（財務閉環）
@@ -21514,6 +21493,7 @@
         quotations: renderQuotationPage,
         tender: renderTender,
         procurement: renderProcurement,
+        warehouse: () => window.ecWarehouseUi?.render() || "",
         finance: renderFinance,
         report: renderReport,
         settings: renderSettings
@@ -21557,13 +21537,13 @@
     // 取得備貨單狀態（手動維護欄位；列表與詳情共用同一來源，確保兩處一致）
     function getSpStatus(spId) {
       const sp = stockPreparations.find(s => s.id === spId);
-      return (sp && sp.status) || "待備貨";
+      return window.ecWarehouse?.stockProgress(sp)?.status || sp?.status || "待備貨";
     }
 
     // 變更備貨單狀態（詳情下拉單選觸發）：備貨單是進度與動作的觸發點，採購單僅記錄各自狀態
     async function changeSpStatus(spId, newStatus) {
       const sp = stockPreparations.find(s => s.id === spId);
-      if (!sp || !SP_STATUSES.includes(newStatus) || sp.status === newStatus) return false;
+      if (!sp || window.ecWarehouse?.stockProgress(sp) || !SP_STATUSES.includes(newStatus) || sp.status === newStatus) return false;
       const oldStatus = sp.status;
       // 驗收門檻：所有有效採購單都必須先驗收，避免提早建立工單
       if (newStatus === "已驗收") {
@@ -21627,6 +21607,29 @@
       refreshSpDrawer(spId);
       refreshSpList(spId);
       return true;
+    }
+
+    // 獨立工程報價在確認成交時建立待分派工單，由分派中心決定排程。
+    function createIndependentQuotationWorkOrder(quotation) {
+      const customer = customers.find(c => c.id === quotation.customerId)
+        || customers.find(c => c.nameZh === quotation.customerName);
+      const address = customer?.addresses?.find(a => a.area === quotation.area) || customer?.addresses?.[0];
+      const contact = customer?.contacts?.[0];
+      const now = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Hong_Kong", dateStyle: "short", timeStyle: "short" }).format(new Date());
+      const ticket = {
+        id: generateWorkOrderId(customer), taskNo: generateTaskNo(), customerId: customer?.id || quotation.customerId || "",
+        customer: quotation.customerName || customer?.nameZh || "",
+        area: quotation.area || address?.area || customer?.area || "",
+        address: quotation.serviceAddress || quotation.address || address?.addressZh || address?.address || "",
+        contact: contact?.name || "", phone: contact?.phone || "",
+        type: callTypeNameFromCategory(quotation.category), category: quotation.category,
+        status: "待分派", owner: currentRole().name, tl: "", master: "", dispatchSource: "中單分派",
+        channel: "報價中單", createdAt: now, updatedAt: now, desc: quotation.title || "",
+        quotationId: quotation.id, sourceQuotationId: quotation.id, urgent: false, tags: [], attachments: [],
+        records: [{ time: now, actor: currentRole().name, text: `由成交報價 ${quotation.id} 建立待分派工單。` }]
+      };
+      tickets.unshift(ticket);
+      return ticket;
     }
 
     // 備貨單驗收後建立待分派工單：有關聯工單時以原工單號加 (N) 後綴，否則依報價客戶新建
@@ -21744,14 +21747,17 @@
 
     // 計算備貨單預計到貨時間：取所有子採購單預計到貨日最晚者（最後一張到齊才算齊貨）
     function getSpExpectedDate(spId) {
-      const dates = getSpPurchaseOrders(spId).map(po => po.expectedDate).filter(Boolean);
-      if (dates.length === 0) return stockPreparations.find(item => item.id === spId)?.expectedDate || "";
+      const sp = stockPreparations.find(row => row.id === spId);
+      const warehouseOrders = window.ecWarehouse?.stockProgress(sp)?.orders || [];
+      const dates = [...getSpPurchaseOrders(spId), ...warehouseOrders].map(po => po.expectedDate).filter(Boolean);
+      if (dates.length === 0) return sp?.expectedDate || "";
       return dates.sort().pop();
     }
 
     // 依備貨單狀態返回列表用標籤樣式
     function spStatusClass(status) {
-      if (status === "待備貨") return "warning";
+      if (["待備貨", "待入庫", "部分入庫"].includes(status)) return "warning";
+      if (["階段備齊", "全部備齊", "已領料"].includes(status)) return "success";
       return poStatusClass(status);
     }
 
@@ -21781,16 +21787,18 @@
       const procurementTabs = `<div class="pc-subpage-tabs" role="tablist" aria-label="採購及備貨">
         <button class="secondary-btn" type="button" role="tab" aria-selected="${!purchaseMode}" data-procurement-tab="stock">備貨單</button>
         <button class="secondary-btn" type="button" role="tab" aria-selected="${purchaseMode}" data-procurement-tab="purchase">採購單管理</button>
+        ${hasPagePermission(state.role, "warehouse") ? `<button class="secondary-btn" type="button" data-wh-toggle>前往倉庫管理</button>` : ""}
       </div>`;
       if (purchaseMode) return `<div class="pc-container">${procurementTabs}${renderPurchaseOrderList()}</div>`;
       // 列表資料：狀態取備貨單自身欄位（與詳情下拉一致），預計到貨時間由子採購單取最晚日期
       const spRows = stockPreparations.map(sp => ({
         ...sp,
+        status: getSpStatus(sp.id),
         expectedDate: getSpExpectedDate(sp.id)
       }));
       const pendingCount = spRows.filter(sp => sp.status === "待備貨").length;
-      const inProgressCount = spRows.filter(sp => ["待下單", "已下單", "已發貨"].includes(sp.status)).length;
-      const arrivedCount = spRows.filter(sp => ["已到貨", "已入庫", "已驗收"].includes(sp.status)).length;
+      const inProgressCount = spRows.filter(sp => ["待下單", "已下單", "已發貨", "待入庫", "部分入庫", "備料中"].includes(sp.status)).length;
+      const arrivedCount = spRows.filter(sp => ["已到貨", "已入庫", "已驗收", "階段備齊", "全部備齊", "部分領料", "已領料"].includes(sp.status)).length;
       const monthTotal = purchaseOrders
         .filter(p => p.orderDate && p.orderDate.startsWith("2026-06") && p.status !== "已取消")
         .reduce((sum, p) => sum + (p.totalAmount || 0), 0);
@@ -21811,12 +21819,12 @@
             <div class="pc-card">
               <h3>採購中</h3>
               <div class="pc-metric" data-sp-metric="inProgress">${inProgressCount}</div>
-              <div class="pc-label">待下單 / 已下單 / 已發貨</div>
+              <div class="pc-label">待下單、待入庫或備料中</div>
             </div>
             <div class="pc-card">
               <h3>已到貨</h3>
               <div class="pc-metric" data-sp-metric="arrived">${arrivedCount}</div>
-              <div class="pc-label">已到貨 / 已入庫 / 已驗收</div>
+              <div class="pc-label">已到貨、備齊或已領料</div>
             </div>
             <div class="pc-card">
               <h3>本月採購額</h3>
@@ -21857,6 +21865,12 @@
         </tr>`).join("") || '<tr><td colspan="8">暫無符合條件的採購單</td></tr>'}</tbody></table></div></section>`;
     }
 
+    function getSpOrderCount(sp) {
+      const ids = new Set(getSpPurchaseOrders(sp.id).map(po => po.id));
+      for (const po of window.ecWarehouse?.stockProgress(sp)?.orders || []) ids.add(po.id);
+      return ids.size;
+    }
+
     // 備貨單列表：僅呈現備貨編號、客戶名稱、關聯報價、狀態、預計到貨時間
     function renderSpList(spRows) {
       return `
@@ -21868,6 +21882,7 @@
                 <th>客戶名稱</th>
                 <th>關聯報價</th>
                 <th>狀態</th>
+                <th>採購單數量</th>
                 <th>預計到貨時間</th>
                 <th style="text-align:center;">操作</th>
               </tr>
@@ -21878,11 +21893,12 @@
                   <td><button class="link-btn" data-sp-view="${sp.id}">${sp.id}</button></td>
                   <td>${escapeHtml(sp.customerName) || '<span style="color:var(--muted);">-</span>'}</td>
                   <td>${sp.quotationId ? `<button class="link-btn" data-jump-quotation="${sp.quotationId}">${escapeHtml(sp.quotationId)}</button>` : '<span style="color:var(--muted);">-</span>'}</td>
-                  <td><span class="tag ${spStatusClass(sp.status)}" data-sp-list-status="${sp.id}">${sp.status}</span></td>
+                  <td><span class="tag ${spStatusClass(sp.status)}" data-sp-list-status="${sp.id}">${escapeHtml(sp.status)}</span></td>
+                  <td data-wh-sp-count="${escapeHtml(sp.id)}">${getSpOrderCount(sp)}</td>
                   <td>${sp.expectedDate || '<span style="color:var(--muted);">-</span>'}</td>
                   <td><div class="po-actions"><button class="wo-view-btn" data-sp-view="${sp.id}">查看</button></div></td>
                 </tr>
-              `).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted);">暫無備貨單</td></tr>'}
+              `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted);">暫無備貨單</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -21892,12 +21908,18 @@
     // 備貨單詳情抽屜：頭部為備貨單資訊，內文為下掛的採購單（含供應商與物料明細）
     function renderSpDetailDrawer(sp) {
       const pos = getSpPurchaseOrders(sp.id, true);
-      const activePOs = pos.filter(po => po.status !== "已取消");
-      const totalAmount = activePOs.reduce((sum, po) => sum + (po.totalAmount || 0), 0);
+      const progress = window.ecWarehouse?.stockProgress(sp);
+      const warehouseOrders = progress?.orders || [];
+      const warehouseIds = new Set(warehouseOrders.map(po => po.id));
+      const legacyOrders = pos.filter(po => !warehouseIds.has(po.id));
+      const activePOs = legacyOrders.filter(po => po.status !== "已取消");
+      const orderCount = activePOs.length + warehouseOrders.length;
+      const totalAmount = activePOs.reduce((sum, po) => sum + (po.totalAmount || 0), 0)
+        + warehouseOrders.reduce((sum, po) => sum + po.lines.reduce((amount, line) => amount + line.qty * line.unitPrice, 0), 0);
       const quotation = sp.quotationId ? quotations.find(q => q.id === sp.quotationId) : null;
       return `
         <div class="wo-drawer-backdrop" data-sp-close aria-hidden="true"></div>
-        <aside class="wo-drawer" role="dialog" aria-modal="true" aria-label="備貨單詳情">
+        <aside class="wo-drawer" role="dialog" aria-modal="true" aria-label="備貨單詳情" data-wh-sp-detail="${escapeHtml(sp.id)}">
           <div class="wo-drawer-header">
             <div class="wo-drawer-title">
               <h3>${escapeHtml(sp.id)}</h3>
@@ -21926,9 +21948,9 @@
                   <div class="wo-detail-item">
                     <span class="wo-detail-label">狀態</span>
                     <span class="wo-detail-value">
-                      <select class="sp-status-select" data-sp-status-select="${sp.id}" aria-label="變更備貨單狀態">
+                      ${progress ? escapeHtml(progress.status) : `<select class="sp-status-select" data-sp-status-select="${sp.id}" aria-label="變更備貨單狀態">
                         ${SP_STATUSES.map(s => `<option value="${s}" ${sp.status === s ? "selected" : ""}>${s}</option>`).join("")}
-                      </select>
+                      </select>`}
                     </span>
                   </div>
                   <div class="wo-detail-item">
@@ -21937,7 +21959,7 @@
                   </div>
                   <div class="wo-detail-item">
                     <span class="wo-detail-label">採購單數量</span>
-                    <span class="wo-detail-value">${activePOs.length} 張</span>
+                    <span class="wo-detail-value">${orderCount} 張</span>
                   </div>
                   <div class="wo-detail-item">
                     <span class="wo-detail-label">採購總金額</span>
@@ -21963,9 +21985,10 @@
               <div class="wo-detail-card">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
                   <h4 style="margin:0;">分批到貨與施工通知</h4>
-                  <span class="tag ${sp.batchArrivalNotified ? "success" : "warning"}">${sp.batchArrivalNotified ? "已通知主管（可分階段派工）" : "待採購確認到貨"}</span>
+                  <span class="tag ${progress?.inboundAt || sp.batchArrivalNotified ? "success" : "warning"}">${progress
+                    ? (progress.inboundAt ? "已登記入庫" : "待入庫") : sp.batchArrivalNotified ? "已通知主管（可分階段派工）" : "待採購確認到貨"}</span>
                 </div>
-                ${sp.batchArrivalNotified ? `
+                ${progress ? `<p class="muted">${progress.inboundRef ? `最近入庫單號 ${escapeHtml(progress.inboundRef)}` : "收貨及備料進度由倉庫管理更新。"}</p>` : sp.batchArrivalNotified ? `
                   <p style="margin:0 0 6px;font-size:13px;">已由 <strong>${escapeHtml(sp.batchArrivalBy || "採購")}</strong> 於 ${escapeHtml(sp.batchArrivalAt || "")} 確認本批到貨並通知主管；主管可自行決定是否先安排第一階段施工。</p>
                   ${sp.batchArrivalNote ? `<p class="muted" style="margin:0;">到貨備註：${escapeHtml(sp.batchArrivalNote)}</p>` : ""}
                 ` : `
@@ -21982,12 +22005,22 @@
 
             <div class="wo-detail-section">
               <div class="sp-po-head">
-                <h4>採購單（${activePOs.length}）</h4>
+                <h4>採購單（${orderCount}）</h4>
+                ${(sp.warehouseMrId || sp.mrId) && hasPagePermission(state.role, "warehouse") ? `<button type="button" class="secondary-btn" data-rem-mr="${escapeHtml(sp.warehouseMrId || sp.mrId)}">查看倉庫 MR</button>` : ""}
               </div>
-              ${pos.length ? pos.map(po => renderSpPoCard(po)).join('') : `
+              ${warehouseOrders.map(po => `<div class="wo-detail-card">
+                <div class="wo-detail-card-heading"><strong>${escapeHtml(po.id)}</strong>
+                  ${statusBadge(window.ecWarehouse.inbound(po))}
+                </div>
+                <div class="wo-detail-grid">
+                  ${callDetailValue("供應商", escapeHtml(po.supplierName))}
+                  ${callDetailValue("需到貨日期", escapeHtml(po.expectedDate))}
+                </div>
+              </div>`).join("")}
+              ${legacyOrders.length ? legacyOrders.map(renderSpPoCard).join("") : warehouseOrders.length ? "" : `
                 <div class="wo-detail-card sp-empty">
                   <p>此備貨單尚無採購記錄。</p>
-                  <p class="muted">採購單請於倉庫通建立。</p>
+                  <p class="muted">請在倉庫管理查閱新採購訂單及收貨進度。</p>
                 </div>`}
             </div>
           </div>
@@ -22158,14 +22191,17 @@
       if (sp) {
         const statusCell = document.querySelector(`[data-sp-list-status="${CSS.escape(spId)}"]`);
         if (statusCell) {
-          statusCell.textContent = sp.status;
-          statusCell.className = `tag ${spStatusClass(sp.status)}`;
+          const status = getSpStatus(spId);
+          statusCell.textContent = status;
+          statusCell.className = `tag ${spStatusClass(status)}`;
         }
+        const count = document.querySelector(`[data-wh-sp-count="${CSS.escape(spId)}"]`);
+        if (count) count.textContent = getSpOrderCount(sp);
       }
       const counts = {
         pending: stockPreparations.filter(s => s.status === "待備貨").length,
-        inProgress: stockPreparations.filter(s => ["待下單", "已下單", "已發貨"].includes(s.status)).length,
-        arrived: stockPreparations.filter(s => ["已到貨", "已入庫", "已驗收"].includes(s.status)).length
+        inProgress: stockPreparations.filter(s => ["待下單", "已下單", "已發貨", "待入庫", "部分入庫", "備料中"].includes(s.status)).length,
+        arrived: stockPreparations.filter(s => ["已到貨", "已入庫", "已驗收", "階段備齊", "全部備齊", "部分領料", "已領料"].includes(s.status)).length
       };
       Object.entries(counts).forEach(([key, value]) => {
         const metric = document.querySelector(`[data-sp-metric="${key}"]`);
@@ -22803,6 +22839,7 @@
             </section>
           </div>
           <footer class="dispatch-modal-footer">
+            ${warehouseDispatchBadge(ticket)}
             <button class="primary-btn" data-ms-confirm="${escapeHtml(ticket.id)}">確認分派與排程</button>
           </footer>
         </section>`;
@@ -22828,6 +22865,7 @@
       const updateSubmitLabel = () => {
         const method = methodSelect?.value || "assign";
         const category = taskTypeSelect?.value || selectedTaskCategory;
+        submitButton.disabled = method === "assign" && Boolean(window.ecWarehouse?.forTicket(ticket)) && !canConfirmFirstDispatch(ticket);
         submitButton.textContent = method === "quotation" ? "提交報價任務"
           : method === "resolve" ? "確認問題已解決"
           : category === "CM" ? "確認緊急維修安排"
@@ -28375,6 +28413,7 @@
         $("#roleSwitchPanel").classList.add("hidden");
         return;
       }
+      window.ecWarehouseUi?.close(false);
       state.role = roleKey;
       state.currentPerson = user;
       // 根據新角色設置默認頁面（如果當前頁面無權限）
@@ -28383,7 +28422,7 @@
         const defaultPageMap = {
           CS: "workorder", CR: "workorder", TL: "dispatch", MASTER: "dispatch",
           QUO: "quotations", TENDER: "tender", PUR: "procurement", FIN: "finance",
-          ADMIN: "dashboard", BOSS: "dashboard"
+          WAREHOUSE: "warehouse", ADMIN: "dashboard", BOSS: "dashboard"
         };
         let targetPage = defaultPageMap[roleKey] || "dashboard";
         if (!hasPagePermission(roleKey, targetPage) && allowedPages.length > 0) {
@@ -28403,7 +28442,9 @@
       $("#userDropdown").classList.remove("open");
       switchPanelSelectedRole = null;
       // PC 工作台使用既有角色／人員切換，切換後回到相應首頁。
-      if (state.view === "pc") state.page = "dashboard";
+      if (roleKey === "WAREHOUSE") {
+        Object.assign(state, { view: "pc", page: "warehouse", warehouseTab: "overview", warehouseOpen: true });
+      } else if (state.view === "pc") state.page = "dashboard";
       render();
       toast(`已切換至 ${user.name}（${ROLES.find(r => r.key === roleKey).label}）`, "success");
     }
@@ -34404,6 +34445,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
     }
     function render() {
       mountUiIcons();
+      updateWarehouseProductOptions();
       // 自動觸發週期排程：到期排程自動生成工單（首次執行在數據初始化之後）
       processRecurringSchedules();
       // M+P 多期保養排程：到期自動建立工單
@@ -34735,7 +34777,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
     });
 
     // 向本地代理載入倉庫通產品清單，供報價物料明細單選下拉使用
-    loadWarehouseProducts();
+    // 本候選版從 EC 物料台賬取貨品及參考售價。
 
     // 全局事件委託：確保彈窗關閉按鈕始終能響應（不依賴 bindEvents 執行時機）
     // 覆蓋報告管理、首頁指標、分派中心等所有 dispatch-modal 類型彈窗的關閉
@@ -34963,6 +35005,9 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
   <script src="maintenance-sync.js"></script>
   <script src="remediation.js?v=20261201-wave1"></script>
   <script src="table-csv.js"></script>
+  <datalist id="ec-warehouse-products"></datalist>
+  <script src="warehouse-ledger.js"></script>
+  <script src="warehouse-ui.js"></script>
   <script src="workbench.js"></script>
   <script src="hk-display-characters.js"></script>
   <script src="ui-standard.js"></script>

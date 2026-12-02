@@ -56,16 +56,23 @@
     const active = pages.find(p => p.id === state.pageId) || pages[0];
     const qLow = state.q.trim().toLowerCase();
     const cases = (active?.cases || []).filter(c => {
-      if (state.status !== '全部' && c.reviewStatus !== state.status) return false;
-      if (qLow && !(c.id + ' ' + c.title + ' ' + c.steps + ' ' + c.expected).toLowerCase().includes(qLow)) return false;
+      const rs = c.reviewStatus || '';
+      if (state.status !== '全部') {
+        const match = rs === state.status || (state.status === '新增' && rs.startsWith('新增')) || ((state.status === '保留' && rs.startsWith('保留')) || (state.status === '修訂' && rs.startsWith('修訂')));
+        if (!match) return false;
+      }
+      if (qLow && !(c.id + ' ' + c.title + ' ' + (c.category || '') + ' ' + (active?.name || '') + ' ' + c.steps + ' ' + c.expected).toLowerCase().includes(qLow)) return false;
       return true;
     });
     const sc = V12.reviewStatusCounts || {};
+    const pcPageCount = V12.pages.filter(p => p.env !== '独立 Mobile').length;
+    const mobilePageCount = V12.pages.filter(p => p.env === '独立 Mobile').length;
+    const totalNewCount = Object.entries(sc).filter(([k]) => k.startsWith('新增')).reduce((a, [, v]) => a + v, 0);
     root.innerHTML = `
       <section class="stats">
-        <div class="stat base"><strong>${V12.pageCount}</strong><span>页面分组（PC 34 + 独立 Mobile 6）</span></div>
-        <div class="stat ok"><strong>${V12.caseCount}</strong><span>v1.2 用例总条数</span></div>
-        <div class="stat pending"><strong>${(sc['修訂'] || 0) + (sc['新增'] || 0)}</strong><span>修订 (${sc['修訂'] || 0}) ＋ 新增 (${sc['新增'] || 0})</span></div>
+        <div class="stat base"><strong>${V12.pageCount}</strong><span>页面分组（PC ${pcPageCount} + 独立 Mobile ${mobilePageCount}）</span></div>
+        <div class="stat ok"><strong>${V12.caseCount}</strong><span>v1.3 活跃用例总条数</span></div>
+        <div class="stat pending"><strong>${(sc['修訂'] || 0) + totalNewCount}</strong><span>修订 (${sc['修訂'] || 0}) ＋ 新增 (${totalNewCount})</span></div>
         <div class="stat conflict"><strong>${sc['待確認'] || 0}</strong><span>待确认规则用例</span></div>
       </section>
       <section class="panel">
@@ -81,7 +88,7 @@
             ${['全部', 'PC 端', 'PC 内置移动', '独立 Mobile'].map(e => `<option value="${e}" ${state.env === e ? 'selected' : ''}>端：${e}</option>`).join('')}
           </select>
           <select id="v12-st">
-            ${['全部', '保留', '修訂', '新增', '待確認', '廢棄候選'].map(s => `<option value="${s}" ${state.status === s ? 'selected' : ''}>评审状态：${s}</option>`).join('')}
+            ${['全部', '新增（v1.3全量对齐）', '新增（12/02 PC+移动对齐）', '新增（12/01流程对齐）', '新增', '修訂（v1.3對齊）', '修訂', '保留', '待確認'].map(s => `<option value="${s}" ${state.status === s ? 'selected' : ''}>评审状态：${s}</option>`).join('')}
           </select>
           <input id="v12-q" type="search" value="${esc(state.q)}" placeholder="搜索当前页用例编号、标题或步骤…">
         </div>

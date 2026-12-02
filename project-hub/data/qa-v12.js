@@ -1,18 +1,20 @@
 window.QA_V12_DATA={
-  "version": "v1.2.1（2026-12-01 7条主流程对齐版）",
+  "version": "v1.3（2026-12-02 原型1:1全量对齐洁净版 · 含一体化仓库与独立车资）",
   "source": "outputs/2026-11-19-qa-verification-walkthrough/EC工單系統_測試用例基線_v1.2_復核版_DRAFT.xlsx",
-  "pageCount": 40,
-  "caseCount": 312,
+  "pageCount": 32,
+  "caseCount": 270,
   "reviewStatusCounts": {
-    "修訂": 158,
-    "保留": 68,
-    "廢棄候選": 14,
-    "新增": 33,
-    "待確認": 13,
+    "修訂": 120,
+    "保留": 48,
+    "新增（12/02 PC+移动对齐）": 17,
+    "新增": 27,
+    "待確認": 7,
     "新增（12/01流程对齐）": 10,
-    "保留（已对齐12/01）": 16
+    "新增（v1.3全量对齐）": 26,
+    "保留（已对齐12/01）": 7,
+    "修訂（v1.3對齊）": 8
   },
-  "pilotSummary": "11/19 普通维修首批 8 项实测：正式基线 4 通过 / 2 失败 / 2 受阻；B02 修正候选 6 通过 / 0 失败 / 2 受阻",
+  "pilotSummary": "2026-12-02 原型 1:1 对齐洁净基线 v1.3（活跃 32 页 / 270 条；已归档历史/废弃/隐藏 85 条）：① 已补齐一体化仓库管理（6页）、角色权限（RBAC）、采购单管理、现场收款对账、香港 0% 税率、异常闭环及 Mobile 消息/我的/材料/车资；② 合并版原型（ff34eb2 + 仓库管理）已跑通仓库 E2E ＋ 7 条核心主流程 ＋ PC 9 项 ＋ 移动端全套（0 JS 报错），留痕「待用户人工终验（PENDING_USER_ACCEPTANCE）」。",
   "pages": [
     {
       "id": "PAGE-001",
@@ -73,16 +75,16 @@ window.QA_V12_DATA={
           "pilot": {}
         },
         {
-          "id": "PAGE-001_TC-005",
-          "title": "品牌版版面與響應式",
-          "reviewStatus": "廢棄候選",
-          "precondition": "先審停用建議。暫不執行。",
-          "steps": "沿原編號保留 V1.1 內容；建議由 PAGE-001_TC-004 接續。",
-          "expected": "評審通過後移出可執行清單。",
+          "id": "PAGE-001_TC-006",
+          "title": "登入頁 EC InfoTech 品牌 Logo 清晰顯示",
+          "reviewStatus": "新增（12/02 PC+移动对齐）",
+          "precondition": "PC 根入口／登入頁（1440×900）",
+          "steps": "1. 開啟 PC 登入頁。\n2. 核對頂部 EC 徽標與 EC InfoTech Limited 品牌字樣無缺失、無模糊。",
+          "expected": "登入頁頂部清晰顯示白底／深青品牌徽標與 EC InfoTech Limited 字樣，0 圖片載入失敗。",
           "category": "品牌視覺",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / PC",
+          "reqRef": "UI-STD-20261201",
+          "priority": "P1",
+          "target": "1.2.2 / PC",
           "pilot": {}
         }
       ]
@@ -127,19 +129,6 @@ window.QA_V12_DATA={
           "steps": "1. 以 CS 開「我的待跟進」一筆，記下 CALL 編號，開查看詳情再關閉。",
           "expected": "詳情顯示同號及客戶，關閉後工作台仍可用。",
           "category": "詳情抽屜",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / PC",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-002_TC-004",
-          "title": "待辦與異常列表跳轉",
-          "reviewStatus": "廢棄候選",
-          "precondition": "先審停用建議。暫不執行。",
-          "steps": "沿原編號保留 V1.1 內容；建議由 PAGE-002_TC-002 接續。",
-          "expected": "評審通過後移出可執行清單。",
-          "category": "導航",
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
@@ -208,6 +197,32 @@ window.QA_V12_DATA={
           "reqRef": "04-12-D;C-15",
           "priority": "P1",
           "target": "1.2-draft / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-002_TC-010",
+          "title": "角色工作台單行緊湊頭部、表格橫向按鈕與選中態 Tab 白色角標",
+          "reviewStatus": "新增（12/02 PC+移动对齐）",
+          "precondition": "PC 端各角色登入（CS / TL / QUO / PUR / FIN / ADMIN）",
+          "steps": "1. 檢查工作台頂部歡迎列高度是否緊湊單行。\n2. 檢查表格操作列按鈕（處理／詳情／編輯）是否 28px 橫向對齊不折行。\n3. 切換各頁狀態 Tab，檢查選中態綠色圓形角標數字對比度。",
+          "expected": "工作台頭部緊湊不佔大面積；全站表格按鈕橫向清晰不擠壓；選中態綠色角標數字為純白 #fff 清晰可辨。",
+          "category": "UI 規範",
+          "reqRef": "UI-STD-20261201",
+          "priority": "P0",
+          "target": "1.2.2 / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-002_TC-011",
+          "title": "頂部通知鈴鐺點擊已讀並跳轉對應模組與單據詳情抽屜",
+          "reviewStatus": "新增（12/02 PC+移动对齐）",
+          "precondition": "PC 端頂部存在未讀通知（#notiBell 顯示角標）",
+          "steps": "1. 點擊頂部通知鈴鐺開啟通知清單。\n2. 點擊任一條業務通知（如工單／報價／採購／財務通知）。",
+          "expected": "該條通知立即標記已讀並扣減未讀角標；自動切換至對應業務模組並打開目標單據詳情抽屜。",
+          "category": "通知聯動",
+          "reqRef": "UI-STD-20261201",
+          "priority": "P0",
+          "target": "1.2.2 / PC",
           "pilot": {}
         }
       ]
@@ -467,66 +482,6 @@ window.QA_V12_DATA={
           "priority": "P2",
           "target": "1.2-draft / PC",
           "pilot": {}
-        }
-      ]
-    },
-    {
-      "id": "PAGE-004",
-      "name": "新建工單來電記錄",
-      "env": "PC 端",
-      "entryNote": "PC CALL管理 → 新增CALL；舊獨立提交工單無菜單。用隔離示範資料。保存或提交時使用專用測試資料。",
-      "cases": [
-        {
-          "id": "PAGE-004_TC-001",
-          "title": "入口、身份及整體版面",
-          "reviewStatus": "廢棄候選",
-          "precondition": "先審停用建議。暫不執行。",
-          "steps": "沿原編號保留 V1.1 內容；建議由 PAGE-003_TC-005 接續。",
-          "expected": "評審通過後移出可執行清單。",
-          "category": "頁面載入",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / PC",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-004_TC-002",
-          "title": "舊提交工單入口",
-          "reviewStatus": "廢棄候選",
-          "precondition": "先審停用建議。暫不執行。",
-          "steps": "沿原編號保留 V1.1 內容；建議由 PAGE-003_TC-005 接續。",
-          "expected": "評審通過後移出可執行清單。",
-          "category": "彈窗取消",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / PC",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-004_TC-003",
-          "title": "提交工單空白提交",
-          "reviewStatus": "廢棄候選",
-          "precondition": "先審停用建議。暫不執行。",
-          "steps": "沿原編號保留 V1.1 內容；建議由 PAGE-003_TC-006 接續。",
-          "expected": "評審通過後移出可執行清單。",
-          "category": "必填校驗",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / PC",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-004_TC-004",
-          "title": "提交工單有效資料保存",
-          "reviewStatus": "廢棄候選",
-          "precondition": "先審停用建議。暫不執行。",
-          "steps": "沿原編號保留 V1.1 內容；建議由 PAGE-003_TC-007 接續。",
-          "expected": "評審通過後移出可執行清單。",
-          "category": "儲存回看",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / PC",
-          "pilot": {}
         },
         {
           "id": "PAGE-004_TC-005",
@@ -584,19 +539,6 @@ window.QA_V12_DATA={
           }
         },
         {
-          "id": "PAGE-004_TC-009",
-          "title": "品牌版版面與響應式",
-          "reviewStatus": "廢棄候選",
-          "precondition": "先審停用建議。暫不執行。",
-          "steps": "沿原編號保留 V1.1 內容；建議由 PAGE-003_TC-013 接續。",
-          "expected": "評審通過後移出可執行清單。",
-          "category": "品牌視覺",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / PC",
-          "pilot": {}
-        },
-        {
           "id": "PAGE-004_TC-CM01",
           "title": "新增 CALL 选择「緊急維修（CM）」自动置顶紧急优先级",
           "reviewStatus": "新增（12/01流程对齐）",
@@ -608,6 +550,32 @@ window.QA_V12_DATA={
           "priority": "P0",
           "target": "PC",
           "pilot": "2026-12-01 独立浏览器通过"
+        },
+        {
+          "id": "PAGE-003_TC-EX01",
+          "title": "CALL 撤單後攔截下游分派、手機提交與財務開票",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "存在待分派或處理中 CALL 工單",
+          "steps": "1. 將 CALL 標記為已取消／撤單。\n2. 核對分派中心、手機端任務清單與財務待開票清單。",
+          "expected": "已取消工單不進入待開票與活躍 KPI，手機端不可再提交完工報告。",
+          "category": "異常閉環",
+          "reqRef": "FLOW-EXC-CANCEL",
+          "priority": "P0",
+          "target": "1.3 / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-003_TC-EX02",
+          "title": "跨區報價建立與區域權限交接校驗",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "1 區 CS／報價人員處理 2 區客戶 CALL",
+          "steps": "1. 跨區建立報價並中單。\n2. 核對對應區域主管與分派中心可見該單並保留原負責人。",
+          "expected": "跨區報價流程通順，區域歸屬與交接人員不丟失。",
+          "category": "跨區流程",
+          "reqRef": "FLOW-CROSS-AREA",
+          "priority": "P1",
+          "target": "1.3 / PC",
+          "pilot": {}
         }
       ]
     },
@@ -824,6 +792,19 @@ window.QA_V12_DATA={
           "priority": "P0",
           "target": "PC",
           "pilot": "2026-12-01 独立浏览器通过"
+        },
+        {
+          "id": "PAGE-005_TC-EX01",
+          "title": "師傅拒單彈窗填理由並由主管重新改派",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "存在已分派待確認工單",
+          "steps": "1. 觸發拒單彈窗填寫拒單原因並提交。\n2. 主管於分派中心查看拒單紀錄並改派其他可接單師傅。",
+          "expected": "拒單原因留痕，工單回到待分派／改派狀態，改派後新師傅即時收到任務。",
+          "category": "異常閉環",
+          "reqRef": "FLOW-REJECT-REASSIGN",
+          "priority": "P0",
+          "target": "1.3 / PC",
+          "pilot": {}
         }
       ]
     },
@@ -1051,11 +1032,11 @@ window.QA_V12_DATA={
         },
         {
           "id": "PAGE-007_TC-010",
-          "title": "明細計算與異常數值",
-          "reviewStatus": "待確認",
+          "title": "香港 0% 稅率自動計價、折扣與負數金額攔截",
+          "reviewStatus": "修訂（v1.3對齊）",
           "precondition": "先確認規則，再安排測試。",
-          "steps": "在未成交測試報價輸入總價350及折扣10%，核對顯示金額；再輸入負數並嘗試保存。",
-          "expected": "業務預期待確認。350×10% 的算法及負價准入缺正式數值政策，舊欄位已改；不能照示例當規則。",
+          "steps": "1. 新建報價輸入物料數量與單價，驗證總金額＝明細合計（0% 稅率，不加 10% 稅）。\n2. 測試折扣與手填總價聯動，並測試負數單價／數量攔截。",
+          "expected": "香港 0% 稅率下明細合計與報價總額嚴格一致；折扣即時更新淨額；負數或無效金額被攔截不落庫。",
           "category": "計算校驗",
           "reqRef": "04-05-C;C-14",
           "priority": "P1",
@@ -1236,6 +1217,19 @@ window.QA_V12_DATA={
           "priority": "P0",
           "target": "PC",
           "pilot": "2026-12-01 独立浏览器通过"
+        },
+        {
+          "id": "PAGE-007_TC-EX01",
+          "title": "報價丟單（未中單）閉環：不觸發 MR／備貨／派工／開票",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "存在報價中報價單",
+          "steps": "1. 將報價單標記為未中單／丟單並填寫原因。\n2. 核對倉庫 MR、備貨、分派中心、待開票及統計報表「未中單」。",
+          "expected": "丟單不產生任何 MR、工單派工或財務待開票，統計報表中單率與未中單數準確更新。",
+          "category": "異常閉環",
+          "reqRef": "FLOW-EXC-LOST",
+          "priority": "P0",
+          "target": "1.3 / PC",
+          "pilot": {}
         }
       ]
     },
@@ -1465,6 +1459,19 @@ window.QA_V12_DATA={
           "priority": "P0",
           "target": "PC",
           "pilot": "2026-12-01 独立浏览器通过"
+        },
+        {
+          "id": "PAGE-008_TC-MR01",
+          "title": "標書中標一鍵建立無報價申料（MR）並寫入倉庫／採購",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "標書已完成回標並確認中標",
+          "steps": "1. 點擊「無報價申料（MR）」填寫客戶、物料與數量提交。\n2. 於倉庫管理 MR 清單與備貨／採購頁查核該筆 MR。",
+          "expected": "無報價 MR 準確保留標書來源、客戶與物料數量，倉管與採購即時可見可轉 PO。",
+          "category": "標書聯動",
+          "reqRef": "FLOW-TENDER-MR;C-02",
+          "priority": "P0",
+          "target": "1.3 / PC",
+          "pilot": {}
         }
       ]
     },
@@ -1599,6 +1606,32 @@ window.QA_V12_DATA={
             "正式基线 11/19": "BLOCKED",
             "B02候选 11/19": "BLOCKED"
           }
+        },
+        {
+          "id": "PAGE-009_TC-PO01",
+          "title": "採購單管理 Tab：PO 列表篩選、詳情檢視與狀態流轉",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "PUR／ADMIN 進入備貨管理 → 採購單管理 Tab",
+          "steps": "1. 依供應商與入庫狀態篩選 PO 列表。\n2. 檢視單筆 PO 關聯 MR／備貨單與實收進度。",
+          "expected": "PO 列表與倉庫管理 PO 數據一致，按單號準確去重計數，狀態切換正常。",
+          "category": "採購管理",
+          "reqRef": "04-09;WH-V1",
+          "priority": "P0",
+          "target": "1.3 / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-009_TC-PO02",
+          "title": "成交後改料／補料變更與備貨進度回寫",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "已中單並建立 MR 之工程單",
+          "steps": "1. 依變更需求補充或調整物料明細。\n2. 核對 MR 缺口重算、採購／鎖庫狀態及關聯工單備註。",
+          "expected": "改料留痕可追溯，不覆蓋已過賬入庫與領料流水（C-13 細則保留待確認標記）。",
+          "category": "異常閉環",
+          "reqRef": "FLOW-EXC-MAT;C-13",
+          "priority": "P1",
+          "target": "1.3 / PC",
+          "pilot": {}
         }
       ]
     },
@@ -1753,6 +1786,19 @@ window.QA_V12_DATA={
           "priority": "P0",
           "target": "PC",
           "pilot": "2026-12-01 独立浏览器通过"
+        },
+        {
+          "id": "PAGE-010_TC-EX01",
+          "title": "欠件填理由獨立開票與補件後欠件消除閉環",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "存在缺完工紙／缺簽名之待開票單",
+          "steps": "1. 不填欠件理由直接點開票，核對攔截。\n2. 填寫欠件理由確認開票；隨後補傳完工紙並核對欠件標記消除。",
+          "expected": "無理由不放行；填理由可獨立開票並留痕；補齊單據後財務欠件提示即時消失。",
+          "category": "欠件開票",
+          "reqRef": "FLOW-FIN-MISSING",
+          "priority": "P0",
+          "target": "1.3 / PC",
+          "pilot": {}
         }
       ]
     },
@@ -1963,6 +2009,32 @@ window.QA_V12_DATA={
           "reqRef": "04-10-H;REQ-059;C-14",
           "priority": "P1",
           "target": "1.2-draft / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-012_TC-FP01",
+          "title": "現場即時維修「現場收款對帳」核銷與免重複收款標示",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "師傅手機提交即時維修（現場已收款）並由報價組確認後補歸檔",
+          "steps": "1. 財務進入收款／對帳頁核對該筆即時維修現場收款金額與方式。\n2. 確認標示「免重複收款」，不會再次產生待開票重複收款。",
+          "expected": "現場收款金額與方式清晰可對帳，標示免重複收款且無重複開票。",
+          "category": "即時維修財務",
+          "reqRef": "FLOW-INSTANT-FIN;C-06",
+          "priority": "P0",
+          "target": "1.3 / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-012_TC-RF01",
+          "title": "退款／作廢發票邊界校驗與收款淨額核對",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "存在已開具或已收款發票",
+          "steps": "1. 查驗作廢／紅字沖銷入口與確認提示。\n2. 核對財務首頁已收款總額與列表收款明細一致。",
+          "expected": "異常退款／作廢不允許靜默刪除歷史票據，財務首頁與列表金額口徑嚴格一致。",
+          "category": "異常閉環",
+          "reqRef": "FLOW-EXC-REFUND",
+          "priority": "P1",
+          "target": "1.3 / PC",
           "pilot": {}
         }
       ]
@@ -2229,19 +2301,6 @@ window.QA_V12_DATA={
           "pilot": {}
         },
         {
-          "id": "PAGE-014_TC-011",
-          "title": "BUG-007 回歸",
-          "reviewStatus": "廢棄候選",
-          "precondition": "先審停用建議。暫不執行。",
-          "steps": "沿原編號保留 V1.1 內容；建議由 PAGE-014_TC-008 接續。",
-          "expected": "評審通過後移出可執行清單。",
-          "category": "歷史BUG回歸",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / PC",
-          "pilot": {}
-        },
-        {
           "id": "PAGE-014_TC-012",
           "title": "會計保養合約篩選與頁碼",
           "reviewStatus": "新增",
@@ -2252,6 +2311,19 @@ window.QA_V12_DATA={
           "reqRef": "04-07-A;04-10",
           "priority": "P2",
           "target": "1.2-draft / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-014_TC-INV01",
+          "title": "保養合約週期帳單 → 待開票 → 已開票 → 收款全鏈閉環",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "存在有效保養合約與已完成期次 SR",
+          "steps": "1. 核對保養合約進度（如 1/2 期＋最新 SR）與帳單入口。\n2. 依合約期次開具發票並登記收款。",
+          "expected": "合約進度、發票記錄與收款金額三處同步一致。",
+          "category": "合約財務",
+          "reqRef": "FLOW-M-CONTRACT",
+          "priority": "P0",
+          "target": "1.3 / PC",
           "pilot": {}
         }
       ]
@@ -2324,19 +2396,6 @@ window.QA_V12_DATA={
           "category": "彈窗取消",
           "reqRef": "C-15",
           "priority": "P2",
-          "target": "1.2-draft / PC",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-015_TC-006",
-          "title": "發送僅檢查不實送",
-          "reviewStatus": "廢棄候選",
-          "precondition": "先審停用建議。暫不執行。",
-          "steps": "沿原編號保留 V1.1 內容；建議由 PAGE-015_TC-005 接續。",
-          "expected": "評審通過後移出可執行清單。",
-          "category": "外部邊界",
-          "reqRef": "—",
-          "priority": "P1",
           "target": "1.2-draft / PC",
           "pilot": {}
         },
@@ -2450,6 +2509,19 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-016_TC-006",
+          "title": "統計報表重構排版：4 KPI 卡、雙欄分佈、隱藏 0 單區域與 7 日趨勢",
+          "reviewStatus": "新增（12/02 PC+移动对齐）",
+          "precondition": "PC 端進入統計報表頁",
+          "steps": "1. 檢查頂部 4 張 KPI 卡片與下方雙欄統計分佈。\n2. 核對區域統計預設是否隱藏 0 單區域，並點擊展開全部區域切換。\n3. 檢查底部無開發佔位免責文案。",
+          "expected": "排版清晰無堆疊；0 單區域預設收起且可展開；最近 7 天趨勢圖完整可讀且無內部開發占位詞。",
+          "category": "統計呈現",
+          "reqRef": "UI-STD-20261201",
+          "priority": "P1",
+          "target": "1.2.2 / PC",
           "pilot": {}
         }
       ]
@@ -2601,6 +2673,19 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-017_TC-012",
+          "title": "字典管理雙欄重構（左側 9 類導航＋右側全寬表格無橫向溢出）",
+          "reviewStatus": "新增（12/02 PC+移动对齐）",
+          "precondition": "ADMIN 進入基礎設置 → 字典管理（1440×900）",
+          "steps": "1. 依次點擊左側 9 個字典分類。\n2. 檢查右側字典表寬度與捲動情況，測試搜尋與編輯。",
+          "expected": "左側 210px 導航與右側表格清晰分欄，右側表格無橫向溢出裁切，9 類切換與操作正常。",
+          "category": "版面",
+          "reqRef": "UI-STD-20261201",
+          "priority": "P1",
+          "target": "1.2.2 / PC",
           "pilot": {}
         }
       ]
@@ -2768,16 +2853,29 @@ window.QA_V12_DATA={
           "pilot": {}
         },
         {
-          "id": "PAGE-018_TC-013",
-          "title": "BUG-013 回歸",
-          "reviewStatus": "廢棄候選",
-          "precondition": "先審停用建議。暫不執行。",
-          "steps": "沿原編號保留 V1.1 內容；建議由 PAGE-018_TC-009 接續。",
-          "expected": "評審通過後移出可執行清單。",
-          "category": "歷史BUG回歸",
-          "reqRef": "—",
+          "id": "PAGE-018_TC-014",
+          "title": "全站 13 張資料／業務表格統一支援 UTF-8 BOM CSV 匯出與模板匯入",
+          "reviewStatus": "新增（12/02 PC+移动对齐）",
+          "precondition": "PC 端開啟客戶管理、CALL 管理、報價管理、用戶管理等資料表格",
+          "steps": "1. 點擊表格工具列「匯出」下載 CSV，核對中文無亂碼。\n2. 點擊「匯入」開啟匯入彈窗，下載模板並上傳示範 CSV 預覽匯入。",
+          "expected": "13 張核心資料表均具備「匯出／匯入」入口，匯出為 UTF-8 BOM 格式，匯入彈窗可預覽並寫入。",
+          "category": "資料導入導出",
+          "reqRef": "UI-STD-20261201",
+          "priority": "P0",
+          "target": "1.2.2 / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-018_TC-CSV02",
+          "title": "全站 CSV 匯入負向校驗（錯表頭／空檔／取消）與帶篩選匯出",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "PC 端開啟客戶管理／CALL 管理 CSV 導入導出",
+          "steps": "1. 先設定列表篩選條件後點「匯出」，核對僅匯出篩選結果。\n2. 點「匯入」上傳空檔或錯誤欄位 CSV，核對錯誤提示且不污染原列表；點取消不寫入。",
+          "expected": "匯出嚴格跟隨當前篩選；非法 CSV 明確報錯攔截，取消不改動既有數據。",
+          "category": "資料導入導出",
+          "reqRef": "UI-STD-20261201",
           "priority": "P1",
-          "target": "1.2-draft / PC",
+          "target": "1.3 / PC",
           "pilot": {}
         }
       ]
@@ -2943,78 +3041,18 @@ window.QA_V12_DATA={
           "priority": "P1",
           "target": "1.2-draft / PC",
           "pilot": {}
-        }
-      ]
-    },
-    {
-      "id": "PAGE-020",
-      "name": "服務器空間",
-      "env": "PC 端",
-      "entryNote": "PC 基礎設置 → 服務器空間。用隔離示範資料。保存或提交時使用專用測試資料。",
-      "cases": [
+        },
         {
-          "id": "PAGE-020_TC-001",
-          "title": "入口、身份及整體版面",
-          "reviewStatus": "修訂",
-          "precondition": "PC 基礎設置 → 服務器空間\nADMIN；僅 Mock",
-          "steps": "1. 從指定入口開啟服務器空間\n2. 核對角色及「服務商、Endpoint 與憑證遮罩」。\n3. 記下首個可用主要入口\n4. 若樣例空，查看空態。",
-          "expected": "指定身份可到該頁，標題及主要資料可讀；空資料時有相符提示。截圖由執行批次另存。",
-          "category": "頁面載入",
-          "reqRef": "—",
+          "id": "PAGE-019_TC-013",
+          "title": "用戶頭像首字純白居中清晰顯示",
+          "reviewStatus": "新增（12/02 PC+移动对齐）",
+          "precondition": "ADMIN 進入基礎設置 → 用戶管理",
+          "steps": "1. 檢視用戶列表中每位人員的圓形頭像（如「陳」「林」）。",
+          "expected": "頭像內文字為純白 #fff 且居中清晰顯示，無暗色融底看不清現象。",
+          "category": "UI 規範",
+          "reqRef": "UI-STD-20261201",
           "priority": "P2",
-          "target": "1.2-draft / PC",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-020_TC-002",
-          "title": "服務商欄位聯動",
-          "reviewStatus": "保留",
-          "precondition": "PC 基礎設置 → 服務器空間\nADMIN；僅 Mock",
-          "steps": "1. 記下現有配置，切換服務商查看區域、Endpoint及相關欄位\n2. 離開且不保存。",
-          "expected": "欄位與選中服務商一致；未保存切換不改持久配置。",
-          "category": "配置展示",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / PC",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-020_TC-003",
-          "title": "憑證顯示",
-          "reviewStatus": "修訂",
-          "precondition": "PC 基礎設置 → 服務器空間\nADMIN；僅 Mock",
-          "steps": "1. 以只含假值的環境開配置，觀察密鑰欄及錯誤提示的顯示。",
-          "expected": "假值預設遮罩，提示不回填密鑰內容；正式保密另有依據。",
-          "category": "敏感資訊",
-          "reqRef": "C-12",
-          "priority": "P1",
-          "target": "1.2-draft / PC",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-020_TC-004",
-          "title": "連線與配置保存",
-          "reviewStatus": "廢棄候選",
-          "precondition": "先審停用建議。暫不執行。",
-          "steps": "沿原編號保留 V1.1 內容；建議由 PAGE-020_TC-002 接續。",
-          "expected": "評審通過後移出可執行清單。",
-          "category": "測試邊界",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / PC",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-020_TC-005",
-          "title": "品牌版版面與響應式",
-          "reviewStatus": "修訂",
-          "precondition": "PC 基礎設置 → 服務器空間\nADMIN；僅 Mock",
-          "steps": "1. 以 1436×779、390×844 開指定頁，捲動及檢查「服務商、Endpoint 與憑證遮罩」。",
-          "expected": "標題、篩選及主要動作保持可見或可捲動到達。表格可獨立橫捲，文字與詳情操作不重疊。",
-          "category": "品牌視覺",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / PC",
+          "target": "1.2.2 / PC",
           "pilot": {}
         }
       ]
@@ -3166,1012 +3204,6 @@ window.QA_V12_DATA={
       ]
     },
     {
-      "id": "PAGE-023",
-      "name": "師傅首頁",
-      "env": "PC 内置移动",
-      "entryNote": "PC 內置移動工作台 → 首頁。用隔離示範資料。保存或提交時使用專用測試資料。",
-      "cases": [
-        {
-          "id": "PAGE-023_TC-001",
-          "title": "入口、身份及整體版面",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置移動工作台 → 首頁\nMASTER",
-          "steps": "1. 從指定入口開啟師傅首頁\n2. 核對角色及「身份、待辦計數與任務入口」。\n3. 記下首個可用主要入口\n4. 若樣例空，查看空態。",
-          "expected": "指定身份可到該頁，標題及主要資料可讀；空資料時有相符提示。截圖由執行批次另存。",
-          "category": "頁面載入",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-023_TC-002",
-          "title": "任務入口",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置移動工作台 → 首頁\nMASTER",
-          "steps": "1. 內置師傅首頁按現有任務卡或查看全部\n2. 再按首頁返回。",
-          "expected": "到自己的任務清單或同號詳情，返回時無殘留遮罩。",
-          "category": "導航",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-023_TC-003",
-          "title": "待辦數量及身份",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置移動工作台 → 首頁\nMASTER",
-          "steps": "1. 核對姓名、待辦數量、狀態分組與列表。",
-          "expected": "顯示當前師傅身份；卡片數與同範圍任務一致。",
-          "category": "資料",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-023_TC-004",
-          "title": "品牌版版面與響應式",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置移動工作台 → 首頁\nMASTER",
-          "steps": "1. 以 390×844、320×740 開指定頁，捲動及檢查「身份、待辦計數與任務入口」。",
-          "expected": "標題、狀態及主要按鈕可讀；底部操作可觸及，無遮罩殘留。",
-          "category": "品牌視覺",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        }
-      ]
-    },
-    {
-      "id": "PAGE-024",
-      "name": "師傅CALL",
-      "env": "PC 内置移动",
-      "entryNote": "PC 內置移動工作台 → 任務。用隔離示範資料。保存或提交時使用專用測試資料。",
-      "cases": [
-        {
-          "id": "PAGE-024_TC-001",
-          "title": "入口、身份及整體版面",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置移動工作台 → 任務\nMASTER",
-          "steps": "1. 從指定入口開啟師傅CALL\n2. 核對角色及「任務狀態與自己的記錄」。\n3. 記下首個可用主要入口\n4. 若樣例空，查看空態。",
-          "expected": "指定身份可到該頁，標題及主要資料可讀；空資料時有相符提示。截圖由執行批次另存。",
-          "category": "頁面載入",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-024_TC-002",
-          "title": "任務狀態分組",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置移動工作台 → 任務\nMASTER",
-          "steps": "1. 依次切換可見待處理、處理中、已完成等分類並捲動。",
-          "expected": "分類與卡片狀態一致；無資料有空態。",
-          "category": "狀態",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-024_TC-003",
-          "title": "開啟及關閉CALL詳情",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置移動工作台 → 任務\nMASTER",
-          "steps": "1. 以內置師傅開自己一筆已分派或處理中任務，記任務號與客戶，打開詳情再返回原分類。",
-          "expected": "詳情與原任務一致，返回可操作，項目不串單。",
-          "category": "詳情抽屜",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-024_TC-004",
-          "title": "收到及狀態回看",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置移動工作台 → 任務\nMASTER",
-          "steps": "1. 選既有待確認本機樣例，點收到\n2. 再開同筆詳情並刷新。",
-          "expected": "有明確回饋；任務狀態與詳情一致；不重複接單。",
-          "category": "接單",
-          "reqRef": "04-06-E",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-024_TC-005",
-          "title": "已完成任務查看",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置移動工作台 → 任務\nMASTER",
-          "steps": "1. 切換已完成，開一筆詳情並檢查照片、服務資料和返回。",
-          "expected": "歷史可讀；進入不自動重置為處理中。",
-          "category": "歷史",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-024_TC-006",
-          "title": "品牌版版面與響應式",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置移動工作台 → 任務\nMASTER",
-          "steps": "1. 以 390×844、320×740 開指定頁，捲動及檢查「任務狀態與自己的記錄」。",
-          "expected": "標題、狀態及主要按鈕可讀；底部操作可觸及，無遮罩殘留。",
-          "category": "品牌視覺",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        }
-      ]
-    },
-    {
-      "id": "PAGE-025",
-      "name": "移動工單詳情",
-      "env": "PC 内置移动",
-      "entryNote": "PC 內置 → 任務卡 → 工單詳情／處理。用隔離示範資料。保存或提交時使用專用測試資料。",
-      "cases": [
-        {
-          "id": "PAGE-025_TC-001",
-          "title": "入口、身份及整體版面",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 → 任務卡 → 工單詳情／處理\nMASTER",
-          "steps": "1. 從指定入口開啟移動工單詳情\n2. 核對角色及「同任務號、派工備註與現場入口」。\n3. 記下首個可用主要入口\n4. 若樣例空，查看空態。",
-          "expected": "指定身份可到該頁，標題及主要資料可讀；空資料時有相符提示。截圖由執行批次另存。",
-          "category": "頁面載入",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-025_TC-002",
-          "title": "工單資料與派工備註",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 → 任務卡 → 工單詳情／處理\nMASTER\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 內置師傅 CALL 選已有派工備註的本人任務，從卡片打開詳情，檢查工單號、合同、客戶、電話、地址及備註。",
-          "expected": "顯示同源資料及完整備註，未有字段時明示空值或可讀提示。",
-          "category": "資料",
-          "reqRef": "04-06-E;REQ-019",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-025_TC-003",
-          "title": "開啟、關閉與再次開啟",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置 → 任務卡 → 工單詳情／處理\nMASTER\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 點開始／繼續處理，捲動抽屜後關閉再開。",
-          "expected": "抽屜可完整開關；不出現雙重遮罩；原任務身份不變。",
-          "category": "處理抽屜",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-025_TC-004",
-          "title": "未打卡開始處理",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 → 任務卡 → 工單詳情／處理\nMASTER\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 內置師傅用未到場本人任務打開處理記錄，嘗試跳往現場服務\n2. 讀提示後返回。",
-          "expected": "在現有資料情境下不越過畫面標示前置；未寫到場或業務服務狀態。",
-          "category": "門檻",
-          "reqRef": "04-06-G;C-08",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-025_TC-005",
-          "title": "打卡與文字即時保存",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 → 任務卡 → 工單詳情／處理\nMASTER\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 在內置 Mock 為本人任務記打卡並加示例 Before 圖、填唯一備註\n2. 關閉重開\n3. 再刷新同號。",
-          "expected": "每項可按同任務回看；若資料只在當頁，分別記關閉與刷新觀察。",
-          "category": "本機保存",
-          "reqRef": "04-06-G;C-12",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-025_TC-006",
-          "title": "After照片與步驟切換",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置 → 任務卡 → 工單詳情／處理\nMASTER\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 加入示例After照片\n2. 進報告步驟再返回服務中並重開。",
-          "expected": "圖片與原任務綁定且不遺失；無真實外部上傳。",
-          "category": "圖片",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-025_TC-007",
-          "title": "品牌版版面與響應式",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 → 任務卡 → 工單詳情／處理\nMASTER",
-          "steps": "1. 以 390×844、320×740 開指定頁，捲動及檢查「同任務號、派工備註與現場入口」。",
-          "expected": "標題、狀態及主要按鈕可讀；底部操作可觸及，無遮罩殘留。",
-          "category": "品牌視覺",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        }
-      ]
-    },
-    {
-      "id": "PAGE-026",
-      "name": "移動SR填報",
-      "env": "PC 内置移动",
-      "entryNote": "PC 內置 → 任務 → 處理記錄 → SR。用隔離示範資料。保存或提交時使用專用測試資料。",
-      "cases": [
-        {
-          "id": "PAGE-026_TC-001",
-          "title": "入口、身份及整體版面",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 → 任務 → 處理記錄 → SR\nMASTER",
-          "steps": "1. 從指定入口開啟移動SR填報\n2. 核對角色及「適用 SR 的同一上門、報告具前置條件」。\n3. 記下首個可用主要入口\n4. 若樣例空，查看空態。",
-          "expected": "指定身份可到該頁，標題及主要資料可讀；空資料時有相符提示。截圖由執行批次另存。",
-          "category": "頁面載入",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-026_TC-002",
-          "title": "SR基本資料",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置 → 任務 → 處理記錄 → SR\nMASTER\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 開既有SR適用任務報告步驟\n2. 核對客戶、聯絡人、地址與關聯號。",
-          "expected": "與任務來源一致，不混用CP欄位。",
-          "category": "預填",
-          "reqRef": "04-07-F",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-026_TC-003",
-          "title": "示例服務報告圖片",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置 → 任務 → 處理記錄 → SR\nMASTER\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 點加入示例圖片\n2. 預覽後關閉\n3. 再重開報告步驟。",
-          "expected": "示例圖片可見且屬當前任務；不宣稱OCR真實辨識通過。",
-          "category": "圖片",
-          "reqRef": "C-12",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-026_TC-004",
-          "title": "空白報告提交",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 → 任務 → 處理記錄 → SR\nMASTER\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 用內置 SR 適用且可編的任務補齊其他字段，逐次留空已標星的工作內容或簽認欄再提交。",
-          "expected": "每次阻止無效提交並指出當前欄位，既有資料保留，未換成成功狀態。",
-          "category": "必填校驗",
-          "reqRef": "04-07-F;C-08;C-12",
-          "priority": "P0",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-026_TC-005",
-          "title": "填寫並回看",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 → 任務 → 處理記錄 → SR\nMASTER\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 內置 SR 填唯一內容及現有系統、服務類型選項，按可見存檔操作\n2. 關閉後重開同號及重載。",
-          "expected": "原任務回讀已保存欄位，不污染其他任務；如果沒有持久化入口，明確記阻塞。",
-          "category": "本機保存",
-          "reqRef": "04-07-F",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-026_TC-006",
-          "title": "本機樣例有效提交",
-          "reviewStatus": "保留（已对齐12/01）",
-          "precondition": "PC 內置 → 任務 → 處理記錄 → SR\nMASTER\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 在 PC 內置用一筆 SR 可提交的 M 本次任務，填實際標星字段與測試簽認後提交一次\n2. 再按原任務核報告。",
-          "expected": "11/30 内部口径：师傅提交本次 SR 即算本次完工（不设主管确认门禁），记录完整保存并同步回写 PC 状态。",
-          "category": "提交",
-          "reqRef": "04-07-F;04-07-G",
-          "priority": "P0",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-026_TC-007",
-          "title": "SR號碼生成細則",
-          "reviewStatus": "待確認",
-          "precondition": "先確認規則，再安排測試。",
-          "steps": "觀察手填及自動號碼提示，嘗試非數字並記錄；不自行決定七位加1規則。",
-          "expected": "業務預期待確認。七位加一與舊號回錄都未定。",
-          "category": "待確認規則",
-          "reqRef": "04-12;C-09",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-026_TC-008",
-          "title": "品牌版版面與響應式",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 → 任務 → 處理記錄 → SR\nMASTER",
-          "steps": "1. 以 390×844、320×740 開指定頁，捲動及檢查「適用 SR 的同一上門、報告具前置條件」。",
-          "expected": "標題、狀態及主要按鈕可讀；底部操作可觸及，無遮罩殘留。",
-          "category": "品牌視覺",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-026_TC-009",
-          "title": "BUG-010 回歸",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 → 任務 → 處理記錄 → SR\nMASTER\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 在內置處理中且滿足可見前置的 M 樣例，點服務報告步驟\n2. 另看一筆缺前置樣例。",
-          "expected": "可編樣例打開同一任務的 SR 表單，缺前置樣例有可讀限制。",
-          "category": "歷史BUG回歸",
-          "reqRef": "04-07-F",
-          "priority": "P0",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-026_TC-010",
-          "title": "BUG-012 回歸",
-          "reviewStatus": "待確認",
-          "precondition": "先確認規則，再安排測試。",
-          "steps": "僅確認 PC 內置師傅在已完成列表存在「編輯報告」。保存前先核 C-13 的可改欄位、角色、證據及版本保留要求。",
-          "expected": "業務預期待確認。已完成更正、已簽內容和歷史版本不可依 Mock 行為定案。",
-          "category": "歷史BUG回歸",
-          "reqRef": "04-07-F;C-13",
-          "priority": "P0",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        }
-      ]
-    },
-    {
-      "id": "PAGE-027",
-      "name": "移動CP填報",
-      "env": "PC 内置移动",
-      "entryNote": "PC 內置 → 任務 → 處理記錄 → CP。用隔離示範資料。保存或提交時使用專用測試資料。",
-      "cases": [
-        {
-          "id": "PAGE-027_TC-001",
-          "title": "移动 CP 填报并提交即完工",
-          "reviewStatus": "保留（已对齐12/01）",
-          "precondition": "PC 內置 → 任務 → 處理記錄 → CP\nMASTER",
-          "steps": "1. 從指定入口開啟移動CP填報\n2. 核對角色及「普通成交 P、完工紙及主管交接」。\n3. 記下首個可用主要入口\n4. 若樣例空，查看空態。",
-          "expected": "补齐 Before/After/CP 正本并填 CP 编号提交后，状态立刻变为「已完成」（无主管确认门禁），编号不重复拼接 CP-CP-。",
-          "category": "頁面載入",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-027_TC-002",
-          "title": "成交維修清單",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置 → 任務 → 處理記錄 → CP\nMASTER\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 開既有成交維修任務完工紙\n2. 核對報價號、版本、項目、規格、數量及單位。",
-          "expected": "與所選成交版本一致；無清單顯示補充核對提示。",
-          "category": "預填",
-          "reqRef": "04-06-H;04-05-E",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-027_TC-003",
-          "title": "電子及實體完工紙",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置 → 任務 → 處理記錄 → CP\nMASTER\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 切換電子與實體類型，觀察簽名、圖片和提示\n2. 再切回。",
-          "expected": "必填要求與所選類型一致，不殘留另一類型錯誤提示。",
-          "category": "切換",
-          "reqRef": "04-06-H;C-08",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-027_TC-004",
-          "title": "CP編號格式",
-          "reviewStatus": "待確認",
-          "precondition": "先確認規則，再安排測試。",
-          "steps": "依次輸入空白、12345、1234567、ABCDEF與123456，補其餘必填後嘗試提交。",
-          "expected": "業務預期待確認。六位數字只有內置原型提示，未有客戶發號或舊紙號依據。",
-          "category": "必填校驗",
-          "reqRef": "04-12;C-09",
-          "priority": "P0",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-027_TC-005",
-          "title": "示例完工單存檔",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置 → 任務 → 處理記錄 → CP\nMASTER\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 加入示例完工單\n2. 關閉重開，檢查圖片及存檔時間。",
-          "expected": "顯示圖片與存檔時間；本原型說明不做OCR，不以預設文字冒充識別結果。",
-          "category": "圖片",
-          "reqRef": "C-12",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-027_TC-006",
-          "title": "提交交主管",
-          "reviewStatus": "保留（已对齐12/01）",
-          "precondition": "PC 內置 → 任務 → 處理記錄 → CP\nMASTER\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 內置師傅開成交 P 可編任務，按明示必填及隔離簽認完成 CP\n2. 提交後由指定主管開同號待核資料。",
-          "expected": "两端统一为师傅提交 CP 即完工（无待主管确认状态），且即时清除 PC 财务待开票的完工文件欠件提示。",
-          "category": "提交",
-          "reqRef": "04-06-H;04-06-I",
-          "priority": "P0",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-027_TC-007",
-          "title": "品牌版版面與響應式",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 → 任務 → 處理記錄 → CP\nMASTER",
-          "steps": "1. 以 390×844、320×740 開指定頁，捲動及檢查「普通成交 P、完工紙及主管交接」。",
-          "expected": "標題、狀態及主要按鈕可讀；底部操作可觸及，無遮罩殘留。",
-          "category": "品牌視覺",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-027_TC-008",
-          "title": "BUG-011 回歸",
-          "reviewStatus": "廢棄候選",
-          "precondition": "先審停用建議。暫不執行。",
-          "steps": "沿原編號保留 V1.1 內容；建議由 PAGE-027_TC-004 接續。",
-          "expected": "評審通過後移出可執行清單。",
-          "category": "歷史BUG回歸",
-          "reqRef": "—",
-          "priority": "P0",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        }
-      ]
-    },
-    {
-      "id": "PAGE-028",
-      "name": "移動提交成功",
-      "env": "PC 内置移动",
-      "entryNote": "PC 內置 → SR／CP 有效提交的短暫覆層。用隔離示範資料。保存或提交時使用專用測試資料。",
-      "cases": [
-        {
-          "id": "PAGE-028_TC-001",
-          "title": "入口、身份及整體版面",
-          "reviewStatus": "廢棄候選",
-          "precondition": "先審停用建議。暫不執行。",
-          "steps": "沿原編號保留 V1.1 內容；建議由 PAGE-028_TC-002 接續。",
-          "expected": "評審通過後移出可執行清單。",
-          "category": "頁面載入",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-028_TC-002",
-          "title": "提交成功資料",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 → SR／CP 有效提交的短暫覆層\nMASTER\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 以有效內置 SR／CP 樣例提交一次，在自動返回以前記成功提示及原號\n2. 再查同任務。",
-          "expected": "提示與剛提交業務一致，查同號有新紀錄，如取不到即記阻塞。",
-          "category": "回饋",
-          "reqRef": "04-12",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-028_TC-003",
-          "title": "成功頁返回",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 → SR／CP 有效提交的短暫覆層\nMASTER\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 以各一筆有效內置樣例分別等倒數及操作返回按鈕\n2. 再開原任務。",
-          "expected": "回對應列表，保留提交結果，返回事件不新增第二份報告。",
-          "category": "導航",
-          "reqRef": "04-12",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-028_TC-004",
-          "title": "品牌版版面與響應式",
-          "reviewStatus": "廢棄候選",
-          "precondition": "先審停用建議。暫不執行。",
-          "steps": "沿原編號保留 V1.1 內容；建議由 PAGE-028_TC-002 接續。",
-          "expected": "評審通過後移出可執行清單。",
-          "category": "品牌視覺",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        }
-      ]
-    },
-    {
-      "id": "PAGE-029",
-      "name": "主管移動首頁",
-      "env": "PC 内置移动",
-      "entryNote": "PC 內置移動工作台 → 主管首頁。用隔離示範資料。保存或提交時使用專用測試資料。",
-      "cases": [
-        {
-          "id": "PAGE-029_TC-001",
-          "title": "入口、身份及整體版面",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置移動工作台 → 主管首頁\nTL",
-          "steps": "1. 從指定入口開啟主管移動首頁\n2. 核對角色及「主管身份、指標與分派」。\n3. 記下首個可用主要入口\n4. 若樣例空，查看空態。",
-          "expected": "指定身份可到該頁，標題及主要資料可讀；空資料時有相符提示。截圖由執行批次另存。",
-          "category": "頁面載入",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-029_TC-002",
-          "title": "主管任務指標",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置移動工作台 → 主管首頁\nTL",
-          "steps": "1. 以 TL 李組長進內置移動首頁，點可見待辦／分派卡，對照該人同狀態任務。",
-          "expected": "目標與卡片類別一致，優先任務依同號讀取。",
-          "category": "統計",
-          "reqRef": "04-02",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-029_TC-003",
-          "title": "主管底部導航",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置移動工作台 → 主管首頁\nTL",
-          "steps": "1. 切換首頁、分派\n2. 再返回。",
-          "expected": "當前選中標籤正確，顯示主管身份及主管可用入口。",
-          "category": "角色",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-029_TC-004",
-          "title": "品牌版版面與響應式",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置移動工作台 → 主管首頁\nTL",
-          "steps": "1. 以 390×844、320×740 開指定頁，捲動及檢查「主管身份、指標與分派」。",
-          "expected": "標題、狀態及主要按鈕可讀；底部操作可觸及，無遮罩殘留。",
-          "category": "品牌視覺",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        }
-      ]
-    },
-    {
-      "id": "PAGE-030",
-      "name": "主管移動分派",
-      "env": "PC 内置移动",
-      "entryNote": "PC 內置主管工作台 → 分派。用隔離示範資料。保存或提交時使用專用測試資料。",
-      "cases": [
-        {
-          "id": "PAGE-030_TC-001",
-          "title": "入口、身份及整體版面",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置主管工作台 → 分派\nTL",
-          "steps": "1. 從指定入口開啟主管移動分派\n2. 核對角色及「狀態與派工詳情」。\n3. 記下首個可用主要入口\n4. 若樣例空，查看空態。",
-          "expected": "指定身份可到該頁，標題及主要資料可讀；空資料時有相符提示。截圖由執行批次另存。",
-          "category": "頁面載入",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-030_TC-002",
-          "title": "主管任務狀態切換",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置主管工作台 → 分派\nTL\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 切換待分派、已分派等可見狀態，點任務開抽屜。",
-          "expected": "列表狀態與抽屜編號一致。",
-          "category": "列表",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-030_TC-003",
-          "title": "未選師傅確認",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置主管工作台 → 分派\nTL\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 內置主管開一筆可派且未選師傅的任務，保留其他有效資料按確認。",
-          "expected": "阻止提交、指向師傅欄，不產生空指派。",
-          "category": "校驗",
-          "reqRef": "04-06-E",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-030_TC-004",
-          "title": "選師傅與備註保存",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置主管工作台 → 分派\nTL\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 選同主管的可派任務，記任務號、選師傅、填唯一電話約定備註\n2. 保存後重開與刷新。",
-          "expected": "原號顯示正確師傅和備註，新狀態與列表一致。",
-          "category": "派工",
-          "reqRef": "04-06-E;REQ-019",
-          "priority": "P0",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-030_TC-005",
-          "title": "分批到货通知主管后允许首阶段派工",
-          "reviewStatus": "保留（已对齐12/01）",
-          "precondition": "PC 內置主管工作台 → 分派\nTL\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 用未具本階段供料前提的內置 P 任務看派工控制和原因。",
-          "expected": "采购确认首阶段材料到货并通知主管后，主管可安排第一阶段派工；未确认到货时仍提示材料准备状态。",
-          "category": "材料門檻",
-          "reqRef": "04-09-G;C-04",
-          "priority": "P0",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-030_TC-006",
-          "title": "派工抽屜開啟與取消",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置主管工作台 → 分派\nTL\n需準備符合狀態的同一筆資料。",
-          "steps": "1. 點擊「派工抽屜」\n2. 輸入 QA-20261106-CANCEL\n3. 點擊取消或關閉\n4. 重新開啟並檢查列表。",
-          "expected": "彈窗可完整顯示及關閉；取消不新增或變更原記錄；不殘留遮罩。",
-          "category": "彈窗取消",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-030_TC-007",
-          "title": "品牌版版面與響應式",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置主管工作台 → 分派\nTL",
-          "steps": "1. 以 390×844、320×740 開指定頁，捲動及檢查「狀態與派工詳情」。",
-          "expected": "標題、狀態及主要按鈕可讀；底部操作可觸及，無遮罩殘留。",
-          "category": "品牌視覺",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        }
-      ]
-    },
-    {
-      "id": "PAGE-031",
-      "name": "CR移動首頁",
-      "env": "PC 内置移动",
-      "entryNote": "PC 內置移動工作台 → CR 首頁。用隔離示範資料。保存或提交時使用專用測試資料。",
-      "cases": [
-        {
-          "id": "PAGE-031_TC-001",
-          "title": "入口、身份及整體版面",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置移動工作台 → CR 首頁\nCR",
-          "steps": "1. 從指定入口開啟CR移動首頁\n2. 核對角色及「CR 身份、區域入口」。\n3. 記下首個可用主要入口\n4. 若樣例空，查看空態。",
-          "expected": "指定身份可到該頁，標題及主要資料可讀；空資料時有相符提示。截圖由執行批次另存。",
-          "category": "頁面載入",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-031_TC-002",
-          "title": "區域指標與任務入口",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置移動工作台 → CR 首頁\nCR",
-          "steps": "1. 點各區域任務指標及一張CALL卡片\n2. 再返回。",
-          "expected": "指標與區域任務對應，卡片詳情編號一致。",
-          "category": "指標",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-031_TC-003",
-          "title": "CR工作台導航",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置移動工作台 → CR 首頁\nCR",
-          "steps": "1. 依次點首頁、CALL、分派、報告\n2. 再返回首頁。",
-          "expected": "當前標籤與內容一致，身份保持CR。",
-          "category": "角色",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-031_TC-004",
-          "title": "品牌版版面與響應式",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置移動工作台 → CR 首頁\nCR",
-          "steps": "1. 以 390×844、320×740 開指定頁，捲動及檢查「CR 身份、區域入口」。",
-          "expected": "標題、狀態及主要按鈕可讀；底部操作可觸及，無遮罩殘留。",
-          "category": "品牌視覺",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        }
-      ]
-    },
-    {
-      "id": "PAGE-032",
-      "name": "CR移動區域CALL",
-      "env": "PC 内置移动",
-      "entryNote": "PC 內置 CR 工作台 → CALL。用隔離示範資料。保存或提交時使用專用測試資料。",
-      "cases": [
-        {
-          "id": "PAGE-032_TC-001",
-          "title": "入口、身份及整體版面",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 CR 工作台 → CALL\nCR",
-          "steps": "1. 從指定入口開啟CR移動區域CALL\n2. 核對角色及「區域 CALL 列及詳情」。\n3. 記下首個可用主要入口\n4. 若樣例空，查看空態。",
-          "expected": "指定身份可到該頁，標題及主要資料可讀；空資料時有相符提示。截圖由執行批次另存。",
-          "category": "頁面載入",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-032_TC-002",
-          "title": "區域任務狀態",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置 CR 工作台 → CALL\nCR",
-          "steps": "1. 切換可見狀態分類\n2. 記錄區域與樣例。",
-          "expected": "分類和卡片狀態一致；無資料有空態。",
-          "category": "列表",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-032_TC-003",
-          "title": "開啟及關閉CALL詳情",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 CR 工作台 → CALL\nCR",
-          "steps": "1. 在內置 CR 區域 CALL 找有合同的現有筆，記號碼及客戶\n2. 再開詳情核合同及地址後關閉。",
-          "expected": "詳情與選中 CALL 同源，缺值明示而不套前一筆資料。",
-          "category": "詳情抽屜",
-          "reqRef": "04-04-A;04-02",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-032_TC-004",
-          "title": "區域讀取限制",
-          "reviewStatus": "待確認",
-          "precondition": "先確認規則，再安排測試。",
-          "steps": "以兩名不同區域CR依次登入，查看相同樣例是否可見。",
-          "expected": "業務預期待確認。非夜班的已知範圍可驗，完整跨區與例外名單未確認。",
-          "category": "角色範圍",
-          "reqRef": "04-02;C-03",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-032_TC-005",
-          "title": "品牌版版面與響應式",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 CR 工作台 → CALL\nCR",
-          "steps": "1. 以 390×844、320×740 開指定頁，捲動及檢查「區域 CALL 列及詳情」。",
-          "expected": "標題、狀態及主要按鈕可讀；底部操作可觸及，無遮罩殘留。",
-          "category": "品牌視覺",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        }
-      ]
-    },
-    {
-      "id": "PAGE-033",
-      "name": "CR移動分派",
-      "env": "PC 内置移动",
-      "entryNote": "PC 內置 CR 工作台 → 分派。用隔離示範資料。保存或提交時使用專用測試資料。",
-      "cases": [
-        {
-          "id": "PAGE-033_TC-001",
-          "title": "入口、身份及整體版面",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 CR 工作台 → 分派\nCR",
-          "steps": "1. 從指定入口開啟CR移動分派\n2. 核對角色及「分派列表及操作權限」。\n3. 記下首個可用主要入口\n4. 若樣例空，查看空態。",
-          "expected": "指定身份可到該頁，標題及主要資料可讀；空資料時有相符提示。截圖由執行批次另存。",
-          "category": "頁面載入",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-033_TC-002",
-          "title": "分派進度狀態",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置 CR 工作台 → 分派\nCR",
-          "steps": "1. 逐一切換可見狀態\n2. 核對任務卡編號與處理進度。",
-          "expected": "狀態分類一致；未派工及已派工可區分。",
-          "category": "列表",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-033_TC-003",
-          "title": "開啟及關閉分派任務詳情",
-          "reviewStatus": "保留",
-          "precondition": "PC 內置 CR 工作台 → 分派\nCR",
-          "steps": "1. 記下首筆編號與名稱\n2. 點擊分派任務詳情\n3. 逐一切換可見分頁並捲動到底\n4. 用關閉按鈕返回。",
-          "expected": "詳情編號及名稱與來源列一致；分頁資料無串單；底部操作可見；關閉後列表可操作。",
-          "category": "詳情抽屜",
-          "reqRef": "—",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-033_TC-004",
-          "title": "CR可見操作",
-          "reviewStatus": "保留（已对齐12/01）",
-          "precondition": "先確認規則，再安排測試。",
-          "steps": "開已有不同狀態任務，記錄分派及只讀按鈕，關閉。",
-          "expected": "师傅提交 SR/CP 即完工，不再停留「待完工確認」队列；主管/CR 仅查看已完工记录与后续跟进。",
-          "category": "角色操作",
-          "reqRef": "04-02;C-03",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-033_TC-005",
-          "title": "品牌版版面與響應式",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 CR 工作台 → 分派\nCR",
-          "steps": "1. 以 390×844、320×740 開指定頁，捲動及檢查「分派列表及操作權限」。",
-          "expected": "標題、狀態及主要按鈕可讀；底部操作可觸及，無遮罩殘留。",
-          "category": "品牌視覺",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        }
-      ]
-    },
-    {
-      "id": "PAGE-034",
-      "name": "CR移動客戶報告",
-      "env": "PC 内置移动",
-      "entryNote": "PC 內置 CR 工作台 → 報告。用隔離示範資料。保存或提交時使用專用測試資料。",
-      "cases": [
-        {
-          "id": "PAGE-034_TC-001",
-          "title": "入口、身份及整體版面",
-          "reviewStatus": "保留（已对齐12/01）",
-          "precondition": "PC 內置 CR 工作台 → 報告\nCR／指定 TL 對照",
-          "steps": "1. 從指定入口開啟CR移動客戶報告\n2. 核對角色及「客戶報告、編號與指定主管責任」。\n3. 記下首個可用主要入口\n4. 若樣例空，查看空態。",
-          "expected": "客户报告列表展示师傅已提交并即时完工的 SR/CP 记录（无主管确认门禁），可追溯附件与照片。",
-          "category": "頁面載入",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-034_TC-002",
-          "title": "待確認與歷史報告",
-          "reviewStatus": "保留（已对齐12/01）",
-          "precondition": "PC 內置 CR 工作台 → 報告\nCR／指定 TL 對照",
-          "steps": "1. 在內置 CR 報告記一筆顯示的 SR 或 CP 完整號，用編號搜尋再切換待確認／歷史篩選。",
-          "expected": "CP 提交后直接进入已完成状态并可供财务核对，不再等待指定主管二次点确认。",
-          "category": "列表",
-          "reqRef": "04-12",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-034_TC-003",
-          "title": "開啟及關閉客戶報告",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 CR 工作台 → 報告\nCR／指定 TL 對照",
-          "steps": "1. 分別從列表開一筆 SR、CP，對照報告類型、報告號、來源任務及客戶\n2. 再關閉。",
-          "expected": "標題／資料指向同一報告及類型，CP 不顯示成 SR。",
-          "category": "詳情抽屜",
-          "reqRef": "04-12",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-034_TC-004",
-          "title": "CP確認職責",
-          "reviewStatus": "保留（已对齐12/01）",
-          "precondition": "PC 內置 CR 工作台 → 報告\nCR／指定 TL 對照",
-          "steps": "1. 在內置端分別以 CR 及同單的指定主管讀一筆待完工確認 CP，對比按鈕並查該報告狀態。",
-          "expected": "SR/CP 提交即完工并回写工单状态，主管无需再执行完工确认操作。",
-          "category": "角色操作",
-          "reqRef": "04-06-I;04-02",
-          "priority": "P1",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-034_TC-005",
-          "title": "退回／補充資料開啟與取消",
-          "reviewStatus": "待確認",
-          "precondition": "先確認規則，再安排測試。",
-          "steps": "點擊「退回／補充資料」；輸入 QA-20261106-CANCEL；點擊取消或關閉；重新開啟並檢查列表。",
-          "expected": "業務預期待確認。舊退回／補充入口有待角色與狀態前提，正式更正副作用未定。",
-          "category": "彈窗取消",
-          "reqRef": "C-13;C-03",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        },
-        {
-          "id": "PAGE-034_TC-006",
-          "title": "品牌版版面與響應式",
-          "reviewStatus": "修訂",
-          "precondition": "PC 內置 CR 工作台 → 報告\nCR／指定 TL 對照",
-          "steps": "1. 以 390×844、320×740 開指定頁，捲動及檢查「客戶報告、編號與指定主管責任」。",
-          "expected": "標題、狀態及主要按鈕可讀；底部操作可觸及，無遮罩殘留。",
-          "category": "品牌視覺",
-          "reqRef": "—",
-          "priority": "P2",
-          "target": "1.2-draft / 內置移動",
-          "pilot": {}
-        }
-      ]
-    },
-    {
       "id": "PAGE-035",
       "name": "獨立Mobile身份與入口",
       "env": "独立 Mobile",
@@ -4179,11 +3211,11 @@ window.QA_V12_DATA={
       "cases": [
         {
           "id": "PAGE-035_TC-001",
-          "title": "獨立 Mobile 十角色入口矩陣及直達拒絕",
-          "reviewStatus": "新增",
+          "title": "獨立 Mobile 三角色（師傅／主管／CR）切換與非外勤角色隔離",
+          "reviewStatus": "修訂（v1.3對齊）",
           "precondition": "/mobile/ → 工作台／我的／消息\n獨立 Mobile 各演示角色。\n獨立 /mobile/ 初始 Mock，十個角色選單已載入",
-          "steps": "1. 角色輪流查看本人工作入口\n2. 例如師傅透過 URL 試開 finance\n3. 再切財務進同頁。",
-          "expected": "師傅無財務視圖，財務可讀本人的摘要；此為路由可見性，正式授權仍待 C-03。",
+          "steps": "1. 依次切換師傅、主管、CR 角色，驗證頂部 KPI、底部導航與權限範圍。\n2. 驗證 MOBILE_ROLES 僅開放三類外勤角色，非開放角色無法誤入空工作台。",
+          "expected": "三角色各自顯示對應工作台與底部導航，無非外勤角色空殼或白屏。",
           "category": "角色／邊界",
           "reqRef": "04-02;C-03",
           "priority": "P1",
@@ -4202,6 +3234,32 @@ window.QA_V12_DATA={
           "priority": "P2",
           "target": "1.2-draft / 獨立Mobile",
           "pilot": {}
+        },
+        {
+          "id": "PAGE-035_TC-003",
+          "title": "獨立 Mobile 頂部緊湊 Hero（~102px）與清晰矢量 ECInfo 徽標",
+          "reviewStatus": "新增（12/02 PC+移动对齐）",
+          "precondition": "390×844 視口開啟 /mobile/",
+          "steps": "1. 核對頂欄 EC 深青圓角徽標與 ECInfo 粗體字標，無模糊位圖。\n2. 量度首頁深色 Hero 區域高度並核對首張任務卡位於首屏內。",
+          "expected": "頂欄無模糊 PNG Logo；Hero 高度約 102px，首屏即可完整看到今日任務卡片。",
+          "category": "移動端 UI",
+          "reqRef": "MOBILE-UX-20261202",
+          "priority": "P1",
+          "target": "1.2.2 / 獨立Mobile",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-035_TC-004",
+          "title": "三角色（師傅／主管／CR）首頁 KPI 指標口徑與數學求和一致",
+          "reviewStatus": "新增（12/02 PC+移动对齐）",
+          "precondition": "390×844 視口依次切換師傅、主管、CR 角色",
+          "steps": "1. 師傅核對「待接單＋進行中＋已完成＝進度總數」。\n2. 主管與 CR 核對「待分派＋跟進中＋已完成＝進度總數」，且無「待接單」師傅文案。",
+          "expected": "三角色頂部三項指標之和嚴格等於進度條分母總數，且角色文案與導航入口完全對應。",
+          "category": "角色口徑",
+          "reqRef": "MOBILE-ROLE-20261202",
+          "priority": "P0",
+          "target": "1.2.2 / 獨立Mobile",
+          "pilot": {}
         }
       ]
     },
@@ -4213,11 +3271,11 @@ window.QA_V12_DATA={
       "cases": [
         {
           "id": "PAGE-036_TC-001",
-          "title": "獨立現場任務雙下拉及列表恢復",
-          "reviewStatus": "新增",
+          "title": "獨立 Mobile 任務狀態 Tab 切換與底部篩選抽屜恢復",
+          "reviewStatus": "修訂（v1.3對齊）",
           "precondition": "/mobile/#/tasks → 詳情底部彈框\n獨立 Mobile MASTER。\n獨立 Mobile 師傅，有至少兩種分類與狀態",
-          "steps": "1. 輸入關鍵詞，選分類及狀態，開同號底部詳情\n2. 關閉、重新整理、清除篩選。",
-          "expected": "兩篩選AND；返回及刷新保存條件，清除兩篩選仍保留搜尋文字。",
+          "steps": "1. 於 #/tasks 依次切換「全部／待確認／處理中／已完成」頂部 Tab。\n2. 點擊「篩選」按鈕於底部抽屜選類別／區域套用，再點擊「清除篩選」恢復列表。",
+          "expected": "狀態 Tab 與底部篩選抽屜即時生效並顯示已選角標，清除後完整恢復原列表。",
           "category": "篩選／返回",
           "reqRef": "—",
           "priority": "P1",
@@ -4249,6 +3307,32 @@ window.QA_V12_DATA={
           "priority": "P1",
           "target": "1.2-draft / 獨立Mobile",
           "pilot": {}
+        },
+        {
+          "id": "PAGE-036_TC-004",
+          "title": "首頁快捷按鈕底部彈框預覽、頂部狀態 Tab 與搜尋旁「篩選」抽屜",
+          "reviewStatus": "新增（12/02 PC+移动对齐）",
+          "precondition": "390×844 視口開啟 /mobile/#/home 與 #/tasks",
+          "steps": "1. 點擊首頁 3 個快捷按鈕，核對原位彈出底部預覽彈框不強跳路由。\n2. 進入任務頁，核對頂部橫向狀態 Tab 切換，點擊搜尋欄右側「篩選」按鈕於底部抽屜篩選並清除。",
+          "expected": "快捷入口均在 #/home 彈框預覽；任務與單據頁無冗長多行內聯下拉框，篩選角標與清除即時生效。",
+          "category": "移動端交互",
+          "reqRef": "MOBILE-UX-20261202",
+          "priority": "P0",
+          "target": "1.2.2 / 獨立Mobile",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-036_TC-005",
+          "title": "已完成工單詳情完整渲染「完工報告／服務紀錄」（含 M+P 雙支線）",
+          "reviewStatus": "新增（12/02 PC+移动对齐）",
+          "precondition": "390×844 開啟已完成工單（如 WO-DEMO-FIN-MP-001 或新提交單）",
+          "steps": "1. 點開已完成工單詳情彈框。\n2. 向下查閱服務紀錄／完工報告卡片內容與 M+P 雙支線報告摘要。",
+          "expected": "完整顯示報告編號、完工時間、系統／目的、完成工作、跟進事項、材料、滿意度、前後相與簽署正本。",
+          "category": "詳情閉環",
+          "reqRef": "MOBILE-ROLE-20261202",
+          "priority": "P0",
+          "target": "1.2.2 / 獨立Mobile",
+          "pilot": {}
         }
       ]
     },
@@ -4273,11 +3357,11 @@ window.QA_V12_DATA={
         },
         {
           "id": "PAGE-037_TC-002",
-          "title": "獨立 Mobile 費用、簽名與附件本機邊界",
-          "reviewStatus": "新增",
+          "title": "獨立 SR 附件、簽名與車資解耦邊界（車資移至獨立模組）",
+          "reviewStatus": "修訂（v1.3對齊）",
           "precondition": "/mobile/ → M 任務 → SR 全屏\n獨立 Mobile MASTER／QUO。\n有效 Mobile SR 草稿、假收據及測試圖片",
-          "steps": "1. 選 Taxi 無收據提交，補收據\n2. 在另一草稿測第五張或大於 2MB 的圖及移除回看。",
-          "expected": "Taxi 缺收據提示；演示限制有提示且不丟已附圖。4 張／2MB 為 Mock，目前正式政策待核。",
+          "steps": "1. 進入 SR 步驟 3「簽認與提交」，核對不含冗長車資表單（僅提示於獨立「車資報銷」填報）。\n2. 驗證客戶未簽名可存草稿，簽名與前後相齊備可提交。",
+          "expected": "SR 第 3 步聚焦滿意度／報價需求／簽認；提交成功頁提供「填報本次車資」直達 #/transport。",
           "category": "欄位／附件",
           "reqRef": "04-10-J;04-12-C;C-12;C-13",
           "priority": "P1",
@@ -4286,11 +3370,11 @@ window.QA_V12_DATA={
         },
         {
           "id": "PAGE-037_TC-003",
-          "title": "獨立 SR 多行名稱／型號／位置轉報價待辦",
-          "reviewStatus": "新增",
+          "title": "獨立 SR 多行轉報價待辦（聯動 PC 報價管理公共池）",
+          "reviewStatus": "修訂（v1.3對齊）",
           "precondition": "/mobile/ → M 任務 → SR 全屏\n獨立 Mobile MASTER／QUO。\n獨立 Mobile 可填 M 樣例，有兩項報價資料",
-          "steps": "1. 填兩行不同名稱、型號、位置，存草稿回看並提交\n2. 用 QUO 查公共資料。",
-          "expected": "兩行與原 SR 同源，原 M 不改型，待辦不自動指定報價人。",
+          "steps": "1. 師傅於 SR 步驟 3 選「需要報價＝是」並新增多行報價項目後提交。\n2. 切換至 PC 端報價組（QUO）開啟報價管理待報價清單核對。",
+          "expected": "多行報價需求完整寫回 PC 報價公共池，保留工單上下文且未提前指定接手人。",
           "category": "業務交接",
           "reqRef": "04-07-H;04-05-A;REQ-030",
           "priority": "P0",
@@ -4309,22 +3393,48 @@ window.QA_V12_DATA={
           "priority": "P0",
           "target": "1.2-draft / 獨立Mobile",
           "pilot": {}
+        },
+        {
+          "id": "PAGE-037_TC-005",
+          "title": "同彈框原地 3 步引導填寫 SR＋拍照識別（模擬 OCR）＋8 系統／語音／滿意度＋提交成功頁",
+          "reviewStatus": "新增（12/02 PC+移动对齐）",
+          "precondition": "師傅打開處理中 M 保養工單（如 WO-20260615-004）詳情彈框",
+          "steps": "1. 點「填寫 SR 現場記錄」，核對在同一彈框內切換且帶「← 返回詳情」。\n2. 步驟 1 點「試用示例 SR 識別」核對自動帶出 SR 編號與欄位且可手改；驗證 8 個系統 Chips、勾選 Others 展開說明框、點語音輸入按鈕。\n3. 步驟 3 選客戶滿意度並簽認提交，核對彈框內顯示「提交成功」確認頁（含「填報本次車資」與「返回任務」）。",
+          "expected": "全程在同一底部彈框流轉不跳新頁；模擬 OCR 預填可手改；語音與 Others 正常無報錯；提交後顯示成功確認頁。",
+          "category": "SR 現場填報",
+          "reqRef": "MOBILE-PARITY-20261202",
+          "priority": "P0",
+          "target": "1.2.2 / 獨立Mobile",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-037_TC-006",
+          "title": "已完工 SR／CP 單據支援「編輯報告」（D7）修正並保留已完成狀態",
+          "reviewStatus": "新增（12/02 PC+移动对齐）",
+          "precondition": "師傅於單據頁打開已提交報告",
+          "steps": "1. 點擊「編輯報告」，在同彈框開啟預填的 3 步表單。\n2. 修改材料備註或工作說明後儲存。",
+          "expected": "報告內容更新並寫入時間線「報告已修正」，工單維持「已完成」狀態不回退。",
+          "category": "報告修正",
+          "reqRef": "DEC-D7;MOBILE-PARITY-20261202",
+          "priority": "P1",
+          "target": "1.2.2 / 獨立Mobile",
+          "pilot": {}
         }
       ]
     },
     {
       "id": "PAGE-038",
-      "name": "獨立Mobile CP與主管待辦",
+      "name": "獨立Mobile CP與單據中心",
       "env": "独立 Mobile",
       "entryNote": "/mobile/ → P 任務 → CP／主管待辦。用隔離示範資料。保存或提交時使用專用測試資料。",
       "cases": [
         {
           "id": "PAGE-038_TC-001",
-          "title": "独立 Mobile CP 提交即完工并回写 PC 财务",
-          "reviewStatus": "保留（已对齐12/01）",
+          "title": "獨立 CP 完工直交結案（無主管待辦門禁，電子／實體雙模式）",
+          "reviewStatus": "修訂（v1.3對齊）",
           "precondition": "/mobile/ → P 任務 → CP／主管待辦\n獨立 Mobile MASTER／TL。\nWO-20260612-011，周師傅及李組長；財務與 CR 對照",
-          "steps": "1. 師傅有效提交 CP，財務／CR 查看狀態後由李組長在主管待辦確認。",
-          "expected": "独立 Mobile 提交 CP 后立刻变「已完成」（无主管待办确认门禁），同步回写 PC 工单状态并清除财务待开票的完工文件欠件提示。",
+          "steps": "1. 師傅於同彈框完成 P 工單 CP 3 步填報並提交（分別測試電子簽名與實體正本）。\n2. 核對工單即時轉為「已完成」並回寫 PC 財務／報告，無需主管待辦二次確認。",
+          "expected": "CP 提交即時完工，PC 報告與財務待開票即時同步，無廢棄之主管待辦門禁。",
           "category": "提報／權限",
           "reqRef": "04-06-H;04-06-I;REQ-032;REQ-033",
           "priority": "P0",
@@ -4356,6 +3466,19 @@ window.QA_V12_DATA={
           "priority": "P0",
           "target": "Mobile+PC",
           "pilot": "2026-12-01 独立浏览器通过"
+        },
+        {
+          "id": "PAGE-038_TC-004",
+          "title": "CP 電子／實體完工紙真實切換簽名校驗，與「單據」頁專屬狀態 Tab",
+          "reviewStatus": "新增（12/02 PC+移动对齐）",
+          "precondition": "師傅打開 P 工程工單填寫 CP，並檢查 #/reports 單據頁",
+          "steps": "1. 步驟 2 切換「電子完工紙」與「實體完工紙」，核對步驟 3 是否免手寫簽名且以實體正本存檔。\n2. 開啟底部「單據」頁，核對初始非 0 且頂部 Tab 為「全部／草稿／已提交／待補件」。",
+          "expected": "實體完工紙免強制手寫簽名即可提交；單據頁正確列出草稿與已提交 SR／CP 並支援續編／檢視／補傳。",
+          "category": "CP 與單據",
+          "reqRef": "MOBILE-ROLE-20261202",
+          "priority": "P0",
+          "target": "1.2.2 / 獨立Mobile",
+          "pilot": {}
         }
       ]
     },
@@ -4380,15 +3503,28 @@ window.QA_V12_DATA={
         },
         {
           "id": "PAGE-039_TC-002",
-          "title": "獨立 Mobile CALL 註記及需報價",
-          "reviewStatus": "新增",
+          "title": "獨立 Mobile CALL 跟進註記與轉報價（PC 報價組接力）",
+          "reviewStatus": "修訂（v1.3對齊）",
           "precondition": "/mobile/ → CALL 跟進及派工排期\n獨立 Mobile CS／CR／TL。\n獨立 CS／CR，一筆可跟進 CALL，有 QUO 角色",
-          "steps": "1. 在 CALL 跟進寫唯一文字，選轉需報價，由 QUO 讀公共待辦。",
-          "expected": "文字與同源任務相符，公共池保留上下文，未指定接手人。",
+          "steps": "1. CR／TL 於 #/calls 開啟工單填寫跟進註記並標記需報價。\n2. 於 PC 端報價管理驗證公共待報價池同步出現該單。",
+          "expected": "跟進註記與工單同源保存，PC 報價管理公共池即時可見。",
           "category": "CALL 跟進",
           "reqRef": "04-04-E;04-05-A",
           "priority": "P1",
           "target": "1.2-draft / 獨立Mobile",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-039_TC-003",
+          "title": "主管（TL）底部直達「派工」＋師傅卡片篩選（區域／技能／負荷／備註）直接指派",
+          "reviewStatus": "新增（12/02 PC+移动对齐）",
+          "precondition": "切換為主管李組長，存在待分派工單（如 WO-20260615-002）",
+          "steps": "1. 核對底部導航為「工作台／派工／業務／我的」（無死頁待辦）。\n2. 從工作台或派工點開待分派工單，使用搜尋與「可接單／忙碌」篩選師傅卡片，填預約時間與派工備註並確認派工。",
+          "expected": "師傅卡片展示區域、技能、今日單量與狀態；確認派工後工單變為待確認並回寫 PC 與時間線。",
+          "category": "主管派工",
+          "reqRef": "MOBILE-PARITY-20261202",
+          "priority": "P0",
+          "target": "1.2.2 / 獨立Mobile",
           "pilot": {}
         }
       ]
@@ -4401,18 +3537,375 @@ window.QA_V12_DATA={
       "cases": [
         {
           "id": "PAGE-040_TC-001",
-          "title": "獨立查閱、財務與倉庫邊界",
-          "reviewStatus": "新增",
+          "title": "獨立 Mobile 越權直達攔截與報價／材料唯讀邊界",
+          "reviewStatus": "修訂（v1.3對齊）",
           "precondition": "/mobile/ → 查閱、標書、材料、財務、倉庫通邊界\n獨立 Mobile QUO／TENDER／PUR／FIN／WAREHOUSE。\n獨立 Mobile QUO／TENDER／PUR／FIN／WAREHOUSE 各有當前入口",
-          "steps": "1. 進報價查閱、標書、材料、財務摘要及倉庫通邊界，對照詳情同源和操作。",
-          "expected": "編號和對象相符；當前只讀／邊界頁不展示正式開票、出庫或成交寫入入口。",
+          "steps": "1. 以師傅／主管／CR 嘗試直達未授權路由（如財務／標書／倉庫寫入）。\n2. 檢視 CR #/quotes 與師傅 #/materials 唯讀邊界。",
+          "expected": "未授權路由被安全攔截或回退，唯讀頁面不暴露正式開票、出庫或成交寫入按鈕。",
           "category": "讀取邊界",
           "reqRef": "04-05;04-09;04-10;04-11",
           "priority": "P1",
           "target": "1.2-draft / 獨立Mobile",
           "pilot": {}
+        },
+        {
+          "id": "PAGE-040_TC-002",
+          "title": "CR 本區／全部區域切換、報價查閱及單據「列印預覽」與模擬發送客戶",
+          "reviewStatus": "新增（12/02 PC+移动对齐）",
+          "precondition": "切換為 CR 何關係（預設負責 2 區）",
+          "steps": "1. 驗證篩選切換「本區／全部」時首頁 KPI 與列表同步更新。\n2. 檢視報價單快捷入口，並於單據詳情點擊「列印預覽」及「發送客戶（Email／WhatsApp）」。",
+          "expected": "本區與全部數字嚴格一致；列印預覽在彈框內呈現整潔格式化單據；發送動作記錄本機發送時間提示。",
+          "category": "CR 業務閉環",
+          "reqRef": "MOBILE-PARITY-20261202",
+          "priority": "P1",
+          "target": "1.2.2 / 獨立Mobile",
+          "pilot": {}
         }
       ]
+    },
+    {
+      "id": "PAGE-041",
+      "name": "獨立Mobile車資報銷",
+      "env": "独立 Mobile",
+      "entryNote": "/mobile/#/transport → 獨立車資報銷模組。每單現場作業自動關聯一條報銷記錄，與 SR／CP 完工提交解耦。",
+      "cases": [
+        {
+          "id": "PAGE-041_TC-001",
+          "title": "每單現場作業自動生成車資記錄、的士收據強制校驗、月度累計更新與 PC 回寫",
+          "reviewStatus": "新增（12/02 PC+移动对齐）",
+          "precondition": "師傅透過首頁快捷入口、我的或提交成功頁「填報本次車資」進入 #/transport",
+          "steps": "1. 核對頂部月度累計與「全部／待填報／已提交」Tab 計數。\n2. 點開一筆待填報工單車資，選「的士（Taxi）」且不傳收據點提交，核對攔截提示。\n3. 補傳示例收據並填寫 HKD 86.50 提交，核對狀態轉為「已提交」、月度累計更新並回寫工單車資欄位。",
+          "expected": "的士未附收據攔截成功；補傳收據提交後狀態與本月累計即時更新，工單詳情與 PC 端可讀最新車資。",
+          "category": "車資報銷",
+          "reqRef": "MOBILE-PARITY-20261202",
+          "priority": "P0",
+          "target": "1.2.2 / 獨立Mobile",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-041_TC-002",
+          "title": "非的士交通方式（公共交通／公司車）免收據填報與負數金額攔截",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "師傅進入 #/transport 點開待填報工單",
+          "steps": "1. 選「公共交通」，核對不強制上傳收據，輸入 HKD 18.50 提交。\n2. 測試負數或空白金額提交攔截。",
+          "expected": "非的士免收據可順利提交並計入本月累計；無效金額被攔截。",
+          "category": "車資報銷",
+          "reqRef": "MOBILE-PARITY-20261202",
+          "priority": "P1",
+          "target": "1.3 / 獨立Mobile",
+          "pilot": {}
+        }
+      ]
+    },
+    {
+      "id": "PAGE-042",
+      "name": "倉庫管理（EC一體化6頁）",
+      "env": "PC 端",
+      "entryNote": "PC 側欄 → 倉庫管理（概覽／物料與庫存台賬／供應商價格／MR 材料需求／採購 PO 與收貨 GRN／領料與退庫／出入庫流水）。已於 2026-12-02 合併入正式原型。",
+      "cases": [
+        {
+          "id": "PAGE-042_TC-001",
+          "title": "倉管（WAREHOUSE）與 ADMIN 六頁導航、權限隔離及庫存低庫存篩選",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "登入林倉管（WAREHOUSE）與林主管（ADMIN）",
+          "steps": "1. 驗證倉管登入直達「倉庫概覽」，側欄僅見 6 個倉庫子頁，不可見報價／財務。\n2. 進入「物料與庫存台賬」，篩選「低庫存」與重置，測試「+ 新增物料」。",
+          "expected": "倉管權限嚴格隔離；6 子頁導航順暢；低庫存篩選與新增物料正確更新台賬。",
+          "category": "倉庫導航與台賬",
+          "reqRef": "WH-V1",
+          "priority": "P0",
+          "target": "1.3 / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-042_TC-002",
+          "title": "供應商價格維護（新增／編輯採購單價）與轉 PO 自動帶價",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "倉管／採購進入倉庫管理 → 供應商價格",
+          "steps": "1. 為貨品新增或編輯供應商採購單價。\n2. 由 MR 轉建 PO 選擇該供應商，核對採購單價自動帶入。",
+          "expected": "供應商編碼＋貨品編號唯一鍵生效，轉 PO 自動帶出正確採購單價。",
+          "category": "供應商價格",
+          "reqRef": "WH-V1",
+          "priority": "P1",
+          "target": "1.3 / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-042_TC-003",
+          "title": "獨立 P／M+P 報價中單自動建立唯一 MR 與工單／備貨雙向關聯",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "報價組新建獨立 P 與 M+P 報價並標記中單",
+          "steps": "1. 報價中單後檢查倉庫 MR 清單。\n2. 重載頁面核對無重複 MR，報價「交付資料」顯示待分派，不呼叫外部宜搭 API。",
+          "expected": "每張成交報價僅生成唯一 MR，與工單、備貨單雙向關聯，零外部宜搭請求。",
+          "category": "報價轉 MR",
+          "reqRef": "WH-V1;FLOW-P",
+          "priority": "P0",
+          "target": "1.3 / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-042_TC-004",
+          "title": "缺料轉 PO、分批收貨入庫（GRN）與重複入庫單號攔截",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "存在缺料 MR，倉管建立 PO 並登記分批收貨",
+          "steps": "1. 按未採購缺口建 PO。\n2. 首次登記部分實收 GRN，核對 PO 轉「部分入庫」並更新總庫存與流水。\n3. 用重複 GRN 單號重試，核對攔截；登記第二批實收至「已入庫」。",
+          "expected": "總庫存＝期初＋淨出入庫嚴格精準；重複單號被攔截；PO 狀態隨實收自動演進。",
+          "category": "PO 與分批 GRN",
+          "reqRef": "WH-V1;DEC-20261130",
+          "priority": "P0",
+          "target": "1.3 / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-042_TC-005",
+          "title": "鎖庫備料、階段備齊與全量備齊確認及即時回寫報價／備貨／分派中心",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "PO 入庫後於 MR 詳情執行鎖庫與備齊確認",
+          "steps": "1. 執行「鎖庫備料」，核對可用庫存＝總庫存－鎖定量。\n2. 填寫施工範圍與數量執行「確認階段備齊」，再補收後執行「確認全部備齊」。\n3. 核對已開啟的報價交付資料、舊備貨單與分派中心即時同步（不越權代派工）。",
+          "expected": "庫存鎖定精確；階段與全量備齊憑證即時回寫工單／報價／備貨／分派中心，由主管自主派工。",
+          "category": "鎖庫與備齊",
+          "reqRef": "WH-V1;C-04",
+          "priority": "P0",
+          "target": "1.3 / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-042_TC-006",
+          "title": "主管派工後限已派師傅領料出庫、現場餘料退庫與流水追溯",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "主管已於分派中心將工單派給指定師傅",
+          "steps": "1. 倉管於領料出庫核對只能選擇該工單已派師傅，登記領料 6 件。\n2. 登記餘料退庫 1 件，核對可用庫存回補且不恢復原鎖庫。\n3. 於出入庫流水核對每筆單號、正負變動與關聯工單。",
+          "expected": "未派師傅不可領料；領退上限校驗準確；報價與備貨顯示已領料；流水帳完全閉環。",
+          "category": "領退料與流水",
+          "reqRef": "WH-V1",
+          "priority": "P0",
+          "target": "1.3 / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-042_TC-007",
+          "title": "庫存寬表雙側固定列（1440px／1100px）與銀碼右對齊視覺檢查",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "於 1440×900 與 1100×900 視口檢視物料與庫存台賬",
+          "steps": "1. 橫向捲動庫存寬表首尾，核對貨品編號／名稱與右側操作列凍結不重疊。\n2. 核對銷售價欄完整顯示且金額右對齊。",
+          "expected": "寬表首尾捲動時欄位間距與操作列無擠壓重疊，0 裁切。",
+          "category": "倉庫 UI 規範",
+          "reqRef": "WH-V1;UI-STD-20261201",
+          "priority": "P1",
+          "target": "1.3 / PC",
+          "pilot": {}
+        }
+      ]
+    },
+    {
+      "id": "PAGE-043",
+      "name": "角色權限（RBAC）",
+      "env": "PC 端",
+      "entryNote": "PC 側欄 → 基礎設置 → 角色權限。涵蓋 10 角色權限矩陣與一期菜單邊界。",
+      "cases": [
+        {
+          "id": "PAGE-043_TC-001",
+          "title": "10 角色權限矩陣載入（含新增倉管 WAREHOUSE）與權限勾選儲存",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "ADMIN 進入基礎設置 → 角色權限",
+          "steps": "1. 核對 10 個角色（含倉管）與各模組權限項完整呈現。\n2. 調整測試角色權限並儲存，重載核對持久化。",
+          "expected": "角色矩陣完整無缺失，儲存後即時生效並保留設定。",
+          "category": "權限配置",
+          "reqRef": "RBAC-V1",
+          "priority": "P0",
+          "target": "1.3 / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-043_TC-002",
+          "title": "跨角色側欄菜單隔離校驗（CS／QUO／PUR／FIN／WAREHOUSE）",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "依次以 CS、QUO、PUR、FIN、WAREHOUSE 登入",
+          "steps": "1. 核對 CS 無分派中心、非 ADMIN 無基礎設置、倉管僅見倉庫管理。",
+          "expected": "各角色僅見授權頁面，無越權入口暴露。",
+          "category": "權限隔離",
+          "reqRef": "RBAC-V1",
+          "priority": "P0",
+          "target": "1.3 / PC",
+          "pilot": {}
+        },
+        {
+          "id": "PAGE-043_TC-003",
+          "title": "第一期側邊欄與收起彈層隱藏「服務器空間」入口",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "ADMIN 登入 PC 端，展開與收起左側基礎設置菜單",
+          "steps": "1. 展開側邊欄「基礎設置」子菜單，核對不顯示「服務器空間」。\n2. 收起側邊欄點「基礎設置」彈層，核對同樣不顯示「服務器空間」。",
+          "expected": "第一期按用戶確認隱藏側邊欄「服務器空間」入口，其餘 6 項基礎設置正常點擊無報錯。",
+          "category": "一期範圍邊界",
+          "reqRef": "SCOPE-P1-20261202",
+          "priority": "P1",
+          "target": "1.2.2 / PC",
+          "pilot": {}
+        }
+      ]
+    },
+    {
+      "id": "PAGE-044",
+      "name": "獨立Mobile消息中心",
+      "env": "独立 Mobile",
+      "entryNote": "/mobile/#/messages → 頂欄通知鈴鐺進入，涵蓋派工／到貨／單據通知已讀未讀。",
+      "cases": [
+        {
+          "id": "PAGE-044_TC-001",
+          "title": "消息列表載入、點擊查看詳情與未讀紅點即時消減",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "390×844 視口點擊頂欄通知鈴鐺",
+          "steps": "1. 開啟消息中心核對未讀角標與消息清單。\n2. 點擊未讀消息閱讀並標記已讀，核對頂欄紅點更新。",
+          "expected": "消息內容可讀，標記已讀後未讀數即時扣減且 0 報錯。",
+          "category": "消息通知",
+          "reqRef": "MOBILE-UX-20261202",
+          "priority": "P1",
+          "target": "1.3 / 獨立Mobile",
+          "pilot": {}
+        }
+      ]
+    },
+    {
+      "id": "PAGE-045",
+      "name": "獨立Mobile我的與PC聯調",
+      "env": "独立 Mobile",
+      "entryNote": "/mobile/#/me → 個人中心、PC 聯調模式切換、車資報銷入口與本機演示重置。",
+      "cases": [
+        {
+          "id": "PAGE-045_TC-001",
+          "title": "本機演示／PC 聯調模式切換與工單數據即時同步",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "390×844 進入底部「我的」",
+          "steps": "1. 切換「PC 聯調」開關，核對頂部狀態條由「本機演示」變為「PC 聯調」並讀取 PC 同源工單。\n2. 點擊「車資報銷」直達 #/transport，測試演示重置恢復種子數據。",
+          "expected": "PC 聯調開關即時切換數據源；車資入口與重置功能均正常無報錯。",
+          "category": "聯調與設置",
+          "reqRef": "MOBILE-ROLE-20261202",
+          "priority": "P0",
+          "target": "1.3 / 獨立Mobile",
+          "pilot": {}
+        }
+      ]
+    },
+    {
+      "id": "PAGE-046",
+      "name": "獨立Mobile材料記錄",
+      "env": "独立 Mobile",
+      "entryNote": "/mobile/#/materials → 師傅查看現場材料使用記錄與領料備註。",
+      "cases": [
+        {
+          "id": "PAGE-046_TC-001",
+          "title": "材料記錄列表檢視、搜尋與篩選抽屜邊界",
+          "reviewStatus": "新增（v1.3全量对齐）",
+          "precondition": "師傅透過首頁快捷入口進入 #/materials",
+          "steps": "1. 檢視已提交 SR／CP 帶入之材料使用記錄。\n2. 測試搜尋與右側「篩選」底部抽屜，核對空態與非空態顯示清晰。",
+          "expected": "材料記錄與報告同步，篩選抽屜與空態文案準確。",
+          "category": "材料記錄",
+          "reqRef": "MOBILE-UX-20261202",
+          "priority": "P2",
+          "target": "1.3 / 獨立Mobile",
+          "pilot": {}
+        }
+      ]
+    }
+  ],
+  "archivedCount": 85,
+  "archivedPages": [
+    {
+      "id": "PAGE-004",
+      "name": "新建工單來電記錄",
+      "env": "PC 端",
+      "reason": "新增來電已併入 CALL 管理彈窗，有效用例併入 PAGE-003",
+      "caseCount": 5
+    },
+    {
+      "id": "PAGE-020",
+      "name": "服務器空間",
+      "env": "PC 端",
+      "reason": "第一期隱藏側邊欄「服務器空間」，舊配置用例歸檔；隱藏邊界用例遷入角色權限頁",
+      "caseCount": 5
+    },
+    {
+      "id": "PAGE-023",
+      "name": "師傅首頁",
+      "env": "PC 内置移动",
+      "reason": "已由獨立 Mobile（/mobile/）替代，歸檔留痕",
+      "caseCount": 4
+    },
+    {
+      "id": "PAGE-024",
+      "name": "師傅CALL",
+      "env": "PC 内置移动",
+      "reason": "已由獨立 Mobile（/mobile/）替代，歸檔留痕",
+      "caseCount": 6
+    },
+    {
+      "id": "PAGE-025",
+      "name": "移動工單詳情",
+      "env": "PC 内置移动",
+      "reason": "已由獨立 Mobile（/mobile/）替代，歸檔留痕",
+      "caseCount": 7
+    },
+    {
+      "id": "PAGE-026",
+      "name": "移動SR填報",
+      "env": "PC 内置移动",
+      "reason": "已由獨立 Mobile（/mobile/）替代，歸檔留痕",
+      "caseCount": 10
+    },
+    {
+      "id": "PAGE-027",
+      "name": "移動CP填報",
+      "env": "PC 内置移动",
+      "reason": "已由獨立 Mobile（/mobile/）替代，歸檔留痕",
+      "caseCount": 8
+    },
+    {
+      "id": "PAGE-028",
+      "name": "移動提交成功",
+      "env": "PC 内置移动",
+      "reason": "已由獨立 Mobile（/mobile/）替代，歸檔留痕",
+      "caseCount": 4
+    },
+    {
+      "id": "PAGE-029",
+      "name": "主管移動首頁",
+      "env": "PC 内置移动",
+      "reason": "已由獨立 Mobile（/mobile/）替代，歸檔留痕",
+      "caseCount": 4
+    },
+    {
+      "id": "PAGE-030",
+      "name": "主管移動分派",
+      "env": "PC 内置移动",
+      "reason": "已由獨立 Mobile（/mobile/）替代，歸檔留痕",
+      "caseCount": 7
+    },
+    {
+      "id": "PAGE-031",
+      "name": "CR移動首頁",
+      "env": "PC 内置移动",
+      "reason": "已由獨立 Mobile（/mobile/）替代，歸檔留痕",
+      "caseCount": 4
+    },
+    {
+      "id": "PAGE-032",
+      "name": "CR移動區域CALL",
+      "env": "PC 内置移动",
+      "reason": "已由獨立 Mobile（/mobile/）替代，歸檔留痕",
+      "caseCount": 5
+    },
+    {
+      "id": "PAGE-033",
+      "name": "CR移動分派",
+      "env": "PC 内置移动",
+      "reason": "已由獨立 Mobile（/mobile/）替代，歸檔留痕",
+      "caseCount": 5
+    },
+    {
+      "id": "PAGE-034",
+      "name": "CR移動客戶報告",
+      "env": "PC 内置移动",
+      "reason": "已由獨立 Mobile（/mobile/）替代，歸檔留痕",
+      "caseCount": 6
     }
   ]
 };
