@@ -30,20 +30,37 @@ jobs:
 
       - name: Prepare static artifact
         run: |
-          mkdir -p _site/assets _site/mobile/components _site/mobile/pages
-          mkdir -p _site/prototype/assets _site/prototype/mobile/components _site/prototype/mobile/pages
+          mkdir -p _site/assets _site/mobile/components _site/mobile/pages _site/mobile/samples
+          mkdir -p _site/prototype/assets _site/prototype/mobile/components _site/prototype/mobile/pages _site/prototype/mobile/samples
+          mkdir -p _site/project-hub/assets _site/project-hub/data
 
-          cp prototype/index.html prototype/ui-upgrade.css prototype/ec-brand.css prototype/workbench.css prototype/remediation.js prototype/workbench.js prototype/logo_ecinfo.svg _site/
-          cp prototype/index.html prototype/ui-upgrade.css prototype/ec-brand.css prototype/workbench.css prototype/remediation.js prototype/workbench.js prototype/logo_ecinfo.svg _site/prototype/
-          cp prototype/assets/ecinfo-official.svg _site/assets/
-          cp prototype/assets/ecinfo-official.svg _site/prototype/assets/
+          # Copy complete formal PC prototype (root + /prototype/)
+          for f in index.html ui-upgrade.css ec-brand.css workbench.css ui-standard.css warehouse.css \
+                   field-workflow.js hk-display-characters.js maintenance-sync.js notice-store.js \
+                   remediation.js table-csv.js ui-standard.js warehouse-ledger.js warehouse-ui.js \
+                   workbench.js logo_ecinfo.svg; do
+            cp "prototype/$f" _site/
+            cp "prototype/$f" _site/prototype/
+          done
+          cp -R prototype/assets/. _site/assets/
+          cp -R prototype/assets/. _site/prototype/assets/
 
-          cp prototype/mobile/index.html prototype/mobile/styles.css prototype/mobile/app.js prototype/mobile/store.js prototype/mobile/fixtures.json _site/mobile/
+          # Copy complete formal Mobile prototype (/mobile/ + /prototype/mobile/)
+          for f in index.html styles.css ui-standard-mobile.css app.js store.js fixtures.json; do
+            cp "prototype/mobile/$f" _site/mobile/
+            cp "prototype/mobile/$f" _site/prototype/mobile/
+          done
           cp -R prototype/mobile/components/. _site/mobile/components/
           cp -R prototype/mobile/pages/. _site/mobile/pages/
-          cp prototype/mobile/index.html prototype/mobile/styles.css prototype/mobile/app.js prototype/mobile/store.js prototype/mobile/fixtures.json _site/prototype/mobile/
+          cp -R prototype/mobile/samples/. _site/mobile/samples/
           cp -R prototype/mobile/components/. _site/prototype/mobile/components/
           cp -R prototype/mobile/pages/. _site/prototype/mobile/pages/
+          cp -R prototype/mobile/samples/. _site/prototype/mobile/samples/
+
+          # Copy Project Hub (/project-hub/)
+          cp project-hub/index.html project-hub/qa.html project-hub/README.md _site/project-hub/
+          cp -R project-hub/assets/. _site/project-hub/assets/
+          cp -R project-hub/data/. _site/project-hub/data/
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

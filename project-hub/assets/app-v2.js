@@ -685,19 +685,74 @@
       <section class="panel dash-bar">
         <div class="dash-bar-main">
           <div>
-            <p class="eyebrow">当前阶段：7 条主流程已同步正式原型 · 待你统一核对 · 更新 2026-12-01</p>
+            <p class="eyebrow">当前阶段：PC 9 项 ＋ 移动端全量重构 ＋ 一体化仓库 6 页已同步正式版 · 待你拍板与终验 · 更新 2026-12-02</p>
             <h2>EC 工单系统项目工作台</h2>
           </div>
           <div class="dash-actions">
             <a class="btn primary" href="../prototype/index.html" target="_blank" rel="noopener">打开正式原型（电脑端）↗</a>
             <a class="btn" href="../prototype/mobile/index.html" target="_blank" rel="noopener">正式原型（手机端）↗</a>
+            <a class="btn" href="qa.html">QA 用例库 v1.3 (270 条) →</a>
             <button class="btn" data-view="questions">全部待确认问题 (16) →</button>
           </div>
         </div>
         <div class="dash-summary-strip">
-          <span class="badge confirmed">主流程通顺度：7 / 7 已打通并同步正式原型（0 报错）</span>
+          <span class="badge confirmed">主流程与仓库：7 条主流程 ＋ 仓库 6 页全链跑通（0 报错）</span>
+          <span class="badge conflict">实测待拍板：1 项权限红标（CS 侧栏可见基础设置）</span>
           <span class="badge pending">你的人工核对：已核对 ${rvCounts.pass} · 不通过 ${rvCounts.fail} · 待核对 ${rvCounts.pending}</span>
-          <span class="badge pending">一期范围与 9 题业务细则：待发香港客户签批</span>
+          <span class="badge pending">QA 实测：80 PASS · 1 FAIL · 7 待客确认 · 182 待抽查</span>
+        </div>
+      </section>
+      <section class="panel" style="border-left:4px solid #b42318">
+        <div class="panel-head">
+          <div>
+            <h2>待你拍板 ＆ 审核清单（2026-12-02 必看）</h2>
+            <p class="sub">集中列出当前需要你本人做决定或抽查终验的 5 件事；其余 80 条核心功能与 7 条主流程均已由本机 Playwright 实测通过（0 报错）。</p>
+          </div>
+          <span class="badge pending">共 5 项待你确认 / 终验</span>
+        </div>
+        <div class="table-wrap">
+          <table class="bt-table">
+            <thead>
+              <tr>
+                <th style="width:125px">类型 / 紧急度</th>
+                <th style="width:220px">待你决定或审核的事项</th>
+                <th>现状与需要你拍板的点</th>
+                <th style="width:170px">直达核对入口</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="badge conflict">实测红标 · 拍板</span></td>
+                <td><strong>1. CS 客服侧边栏权限收紧</strong><div class="mx-sub">PAGE-043_TC-002（唯一 FAIL）</div></td>
+                <td>本机自动化实测发现：<code>CS</code>（陳小姐）侧边栏目前可见完整「基礎設置」（含字典/用户/角色权限）。<strong>请拍板：</strong>是否立即从 CS 侧边栏移除「基礎設置」（仅保留给 ADMIN）？</td>
+                <td><a class="btn" href="qa.html">看 QA 红标 ↗</a></td>
+              </tr>
+              <tr>
+                <td><span class="badge pending">待你终验 · 原型</span></td>
+                <td><strong>2. EC 一體化倉庫管理（6 页）</strong><div class="mx-sub">TASK-062 · 留痕待验收</div></td>
+                <td>已合并 6 页轻量仓库（概览/库存台账/供应商价/MR/PO 分批 GRN/领退流水）及 <code>倉管 · 林倉管</code>。<strong>请抽查：</strong>报价中单→MR→PO/GRN→回写→派工后领退体验是否满意，以及是否认可「内置轻量仓库」作为演示基线。</td>
+                <td><a class="btn primary" href="../prototype/index.html" target="_blank" rel="noopener">登林倉管体验 ↗</a><br><button class="inline-link" data-view="requirements" data-sub="v1:09" style="margin-top:4px">看 04-09 仓库需求 →</button></td>
+              </tr>
+              <tr>
+                <td><span class="badge pending">待你终验 · 原型</span></td>
+                <td><strong>3. PC 9 项 ＋ 移动端全量重构</strong><div class="mx-sub">留痕 PENDING_USER_ACCEPTANCE</div></td>
+                <td>PC 端已隐藏一期「服務器空間」并补齐 13 表 CSV 导入导出/通知联动/报表与字典双栏；移动端已重构同弹框 3 步完工、<strong>独立「車資報銷」</strong>、<strong>SR 拍照识别（模拟 OCR）</strong>及三角色派工/打印。<strong>请抽查</strong>后即可签收内部终验。</td>
+                <td><a class="btn" href="../prototype/mobile/index.html" target="_blank" rel="noopener">体验手机端 ↗</a></td>
+              </tr>
+              <tr>
+                <td><span class="badge pending">待你核对 · 流程</span></td>
+                <td><strong>4. 7 条主流程逐条勾选核对</strong><div class="mx-sub">已核对 ${rvCounts.pass} / 待核对 ${rvCounts.pending}</div></td>
+                <td>请直接在下方「7 条主流程通顺度 ＆ 待你核对总表」点「查看步骤 →」核对实操闭环，点「已核对」或「不通过写原因」后复制发我收口。</td>
+                <td><span class="mx-sub">见下方紧邻表格 ↓</span></td>
+              </tr>
+              <tr>
+                <td><span class="badge pending">待发香港客户</span></td>
+                <td><strong>5. 香港客户拍板：仓库二选一 ＋ 首批 9 题</strong><div class="mx-sub">C-02/04/05/06/08/10/13/14/15 · UAT-03</div></td>
+                <td>对外客户表 <code>v1.0</code> 已同步「<strong>EC 内置轻量仓库（6 页）vs 外部宜搭仓库通二选一</strong>」及 9 题待拍板清单。<strong>请决定：</strong>何时发出客户表回收香港客户正式签批。</td>
+                <td><button class="btn" data-view="questions">查看待确认问题 →</button></td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </section>
       <section class="panel">
