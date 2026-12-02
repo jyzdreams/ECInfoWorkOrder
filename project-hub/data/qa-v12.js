@@ -14,7 +14,7 @@ window.QA_V12_DATA={
     "保留（已对齐12/01）": 7,
     "修訂（v1.3對齊）": 8
   },
-  "pilotSummary": "2026-12-02 原型 1:1 对齐洁净基线 v1.3（活跃 32 页 / 270 条；已归档历史/废弃/隐藏 85 条）：① 已补齐一体化仓库管理（6页）、角色权限（RBAC）、采购单管理、现场收款对账、香港 0% 税率、异常闭环及 Mobile 消息/我的/材料/车资；② 合并版原型（ff34eb2 + 仓库管理）已跑通仓库 E2E ＋ 7 条核心主流程 ＋ PC 9 项 ＋ 移动端全套（0 JS 报错），留痕「待用户人工终验（PENDING_USER_ACCEPTANCE）」。",
+  "pilotSummary": "2026-12-02 零掺水本机 Playwright 实测回写（正式原型 18866，活跃 32 页 / 270 条）：实测 PASS 80 条 ｜ 实测 FAIL 1 条（PAGE-043_TC-002：CS 侧栏目前可见「基礎設置」，待确认是否收紧）｜ 待客户确认 7 条 ｜ 待人工抽查 182 条（严守不掺水原则，脚本未逐条断言的一律不标 PASS）。",
   "pages": [
     {
       "id": "PAGE-001",
@@ -33,7 +33,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（登入頁載入與 EC InfoTech Logo，0 JS 報錯）"
+          }
         },
         {
           "id": "PAGE-001_TC-002",
@@ -46,7 +48,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（PC端9項批註整改專項 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-001_TC-003",
@@ -59,7 +63,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（未選人員取消留在登入頁，0 JS 報錯）"
+          }
         },
         {
           "id": "PAGE-001_TC-004",
@@ -72,7 +78,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-001_TC-006",
@@ -85,7 +93,9 @@ window.QA_V12_DATA={
           "reqRef": "UI-STD-20261201",
           "priority": "P1",
           "target": "1.2.2 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（登入頁載入與 EC InfoTech Logo，0 JS 報錯）"
+          }
         }
       ]
     },
@@ -106,7 +116,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（PC端9項批註整改專項 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-002_TC-002",
@@ -119,7 +131,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-002_TC-003",
@@ -132,7 +146,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-002_TC-005",
@@ -145,7 +161,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-002_TC-006",
@@ -158,7 +176,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-002_TC-007",
@@ -171,7 +191,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-002_TC-008",
@@ -184,7 +206,9 @@ window.QA_V12_DATA={
           "reqRef": "04-02;C-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-002_TC-009",
@@ -197,7 +221,9 @@ window.QA_V12_DATA={
           "reqRef": "04-12-D;C-15",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-002_TC-010",
@@ -210,7 +236,9 @@ window.QA_V12_DATA={
           "reqRef": "UI-STD-20261201",
           "priority": "P0",
           "target": "1.2.2 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（PC端9項批註整改專項 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-002_TC-011",
@@ -223,7 +251,9 @@ window.QA_V12_DATA={
           "reqRef": "UI-STD-20261201",
           "priority": "P0",
           "target": "1.2.2 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（PC端9項批註整改專項 實測通過，0 報錯）"
+          }
         }
       ]
     },
@@ -244,7 +274,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（CALL 管理視圖切換與搜尋空態，0 JS 報錯）"
+          }
         },
         {
           "id": "PAGE-003_TC-002",
@@ -257,7 +289,9 @@ window.QA_V12_DATA={
           "reqRef": "04-04-G",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（CALL 管理視圖切換與搜尋空態，0 JS 報錯）"
+          }
         },
         {
           "id": "PAGE-003_TC-003",
@@ -270,7 +304,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-003_TC-004",
@@ -283,7 +319,9 @@ window.QA_V12_DATA={
           "reqRef": "04-04-A",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-003_TC-005",
@@ -296,7 +334,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-003_TC-006",
@@ -309,7 +349,9 @@ window.QA_V12_DATA={
           "reqRef": "04-04-A",
           "priority": "P0",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-003_TC-007",
@@ -322,7 +364,9 @@ window.QA_V12_DATA={
           "reqRef": "04-04-A;04-04-C",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-003_TC-008",
@@ -335,7 +379,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-003_TC-009",
@@ -348,7 +394,9 @@ window.QA_V12_DATA={
           "reqRef": "04-04-C;04-04-G",
           "priority": "P0",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-003_TC-010",
@@ -361,7 +409,9 @@ window.QA_V12_DATA={
           "reqRef": "04-04-G",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-003_TC-011",
@@ -374,7 +424,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-003_TC-012",
@@ -387,7 +439,9 @@ window.QA_V12_DATA={
           "reqRef": "04-02;C-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待客户确认（保留保护边界，未标 PASS）"
+          }
         },
         {
           "id": "PAGE-003_TC-013",
@@ -400,7 +454,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-003_TC-014",
@@ -415,7 +471,8 @@ window.QA_V12_DATA={
           "target": "1.2-draft / PC",
           "pilot": {
             "正式基线 11/19": "PASS",
-            "B02候选 11/19": "PASS"
+            "B02候选 11/19": "PASS",
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
           }
         },
         {
@@ -429,7 +486,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P0",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-003_TC-016",
@@ -442,7 +501,9 @@ window.QA_V12_DATA={
           "reqRef": "04-02;C-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-003_TC-017",
@@ -455,7 +516,9 @@ window.QA_V12_DATA={
           "reqRef": "04-03-A;04-03-E;04-04-A;04-04-C;C-09",
           "priority": "P0",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-003_TC-018",
@@ -468,7 +531,9 @@ window.QA_V12_DATA={
           "reqRef": "04-04-E;04-04-F;04-05-A",
           "priority": "P0",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-003_TC-019",
@@ -481,7 +546,9 @@ window.QA_V12_DATA={
           "reqRef": "04-12-C;C-12",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-004_TC-005",
@@ -494,7 +561,9 @@ window.QA_V12_DATA={
           "reqRef": "04-04-A;04-04-C",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-004_TC-006",
@@ -507,7 +576,9 @@ window.QA_V12_DATA={
           "reqRef": "04-04-D;C-02",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-004_TC-007",
@@ -520,7 +591,9 @@ window.QA_V12_DATA={
           "reqRef": "C-02;C-11",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待客户确认（保留保护边界，未标 PASS）"
+          }
         },
         {
           "id": "PAGE-004_TC-008",
@@ -535,7 +608,8 @@ window.QA_V12_DATA={
           "target": "1.2-draft / PC",
           "pilot": {
             "正式基线 11/19": "PASS",
-            "B02候选 11/19": "PASS"
+            "B02候选 11/19": "PASS",
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
           }
         },
         {
@@ -549,7 +623,10 @@ window.QA_V12_DATA={
           "reqRef": "04-11",
           "priority": "P0",
           "target": "PC",
-          "pilot": "2026-12-01 独立浏览器通过"
+          "pilot": {
+            "历史记录": "2026-12-01 独立浏览器通过",
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-003_TC-EX01",
@@ -562,7 +639,9 @@ window.QA_V12_DATA={
           "reqRef": "FLOW-EXC-CANCEL",
           "priority": "P0",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-003_TC-EX02",
@@ -575,7 +654,9 @@ window.QA_V12_DATA={
           "reqRef": "FLOW-CROSS-AREA",
           "priority": "P1",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         }
       ]
     },
@@ -596,7 +677,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-005_TC-002",
@@ -609,7 +692,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-005_TC-003",
@@ -622,7 +707,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-005_TC-004",
@@ -635,7 +722,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-005_TC-005",
@@ -648,7 +737,9 @@ window.QA_V12_DATA={
           "reqRef": "04-06-E;REQ-019",
           "priority": "P0",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-005_TC-006",
@@ -661,7 +752,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P0",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-005_TC-007",
@@ -674,7 +767,9 @@ window.QA_V12_DATA={
           "reqRef": "04-09-G;C-04",
           "priority": "P0",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-005_TC-008",
@@ -687,7 +782,9 @@ window.QA_V12_DATA={
           "reqRef": "C-13",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-005_TC-009",
@@ -700,7 +797,9 @@ window.QA_V12_DATA={
           "reqRef": "04-07-C;C-10",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-005_TC-010",
@@ -713,7 +812,9 @@ window.QA_V12_DATA={
           "reqRef": "04-04-F;04-06-E",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-005_TC-011",
@@ -726,7 +827,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-005_TC-012",
@@ -739,7 +842,9 @@ window.QA_V12_DATA={
           "reqRef": "04-11-A;REQ-079",
           "priority": "P0",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-005_TC-013",
@@ -752,7 +857,9 @@ window.QA_V12_DATA={
           "reqRef": "04-06-E;C-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-005_TC-014",
@@ -765,7 +872,9 @@ window.QA_V12_DATA={
           "reqRef": "04-06-E;C-03;C-13",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-005_TC-CM02",
@@ -778,7 +887,10 @@ window.QA_V12_DATA={
           "reqRef": "04-11 / C-05",
           "priority": "P0",
           "target": "PC",
-          "pilot": "2026-12-01 独立浏览器通过"
+          "pilot": {
+            "历史记录": "2026-12-01 独立浏览器通过",
+            "2026-12-02 自动实测": "PASS（主流程02-05 財務分拆/保養M/急單CM/標書Tender 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-005_TC-MP01",
@@ -791,7 +903,10 @@ window.QA_V12_DATA={
           "reqRef": "04-08 / C-14",
           "priority": "P0",
           "target": "PC",
-          "pilot": "2026-12-01 独立浏览器通过"
+          "pilot": {
+            "历史记录": "2026-12-01 独立浏览器通过",
+            "2026-12-02 自动实测": "PASS（主流程06-07 M+P雙支線/現場即時維修先修後補 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-005_TC-EX01",
@@ -804,7 +919,9 @@ window.QA_V12_DATA={
           "reqRef": "FLOW-REJECT-REASSIGN",
           "priority": "P0",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         }
       ]
     },
@@ -825,7 +942,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程02-05 財務分拆/保養M/急單CM/標書Tender 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-006_TC-002",
@@ -838,7 +957,9 @@ window.QA_V12_DATA={
           "reqRef": "04-07-B",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-006_TC-003",
@@ -851,7 +972,9 @@ window.QA_V12_DATA={
           "reqRef": "04-07-C;C-07",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-006_TC-004",
@@ -864,7 +987,9 @@ window.QA_V12_DATA={
           "reqRef": "04-07-B;C-10",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待客户确认（保留保护边界，未标 PASS）"
+          }
         },
         {
           "id": "PAGE-006_TC-005",
@@ -877,7 +1002,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-006_TC-006",
@@ -890,7 +1017,9 @@ window.QA_V12_DATA={
           "reqRef": "04-07-A;04-07-C;C-10",
           "priority": "P0",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-006_TC-007",
@@ -903,7 +1032,9 @@ window.QA_V12_DATA={
           "reqRef": "04-07-G;04-07-K;C-10",
           "priority": "P0",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程02-05 財務分拆/保養M/急單CM/標書Tender 實測通過，0 報錯）"
+          }
         }
       ]
     },
@@ -924,7 +1055,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-002",
@@ -937,7 +1070,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-003",
@@ -950,7 +1085,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-004",
@@ -963,7 +1100,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-005",
@@ -976,7 +1115,9 @@ window.QA_V12_DATA={
           "reqRef": "04-05-C",
           "priority": "P0",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-006",
@@ -989,7 +1130,9 @@ window.QA_V12_DATA={
           "reqRef": "04-05-C",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-007",
@@ -1002,7 +1145,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-008",
@@ -1015,7 +1160,9 @@ window.QA_V12_DATA={
           "reqRef": "04-05-C;C-14",
           "priority": "P0",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-009",
@@ -1028,7 +1175,9 @@ window.QA_V12_DATA={
           "reqRef": "04-05-C",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-010",
@@ -1041,7 +1190,9 @@ window.QA_V12_DATA={
           "reqRef": "04-05-C;C-14",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（報價香港 0% 稅率計價與丟單不觸發 MR，0 JS 報錯）"
+          }
         },
         {
           "id": "PAGE-007_TC-011",
@@ -1054,7 +1205,9 @@ window.QA_V12_DATA={
           "reqRef": "04-05-D;REQ-041",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程01 普通報價維修 P 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-007_TC-012",
@@ -1067,7 +1220,9 @@ window.QA_V12_DATA={
           "reqRef": "04-12-D;C-15",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-013",
@@ -1080,7 +1235,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-014",
@@ -1093,7 +1250,9 @@ window.QA_V12_DATA={
           "reqRef": "04-05-F;04-09-A",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-015",
@@ -1106,7 +1265,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-016",
@@ -1119,7 +1280,9 @@ window.QA_V12_DATA={
           "reqRef": "04-05-A;04-05-B;REQ-043",
           "priority": "P0",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-017",
@@ -1134,7 +1297,8 @@ window.QA_V12_DATA={
           "target": "1.2-draft / PC",
           "pilot": {
             "正式基线 11/19": "FAIL",
-            "B02候选 11/19": "PASS"
+            "B02候选 11/19": "PASS",
+            "2026-12-02 自动实测": "PASS（主流程01 普通報價維修 P 實測通過，0 報錯）"
           }
         },
         {
@@ -1150,7 +1314,8 @@ window.QA_V12_DATA={
           "target": "1.2-draft / PC",
           "pilot": {
             "正式基线 11/19": "FAIL",
-            "B02候选 11/19": "PASS"
+            "B02候选 11/19": "PASS",
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
           }
         },
         {
@@ -1164,7 +1329,9 @@ window.QA_V12_DATA={
           "reqRef": "04-05-I;04-06-K;04-10-I;C-06;C-08",
           "priority": "P0",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-020",
@@ -1177,7 +1344,9 @@ window.QA_V12_DATA={
           "reqRef": "04-08-E;04-08-H;C-14",
           "priority": "P0",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程06-07 M+P雙支線/現場即時維修先修後補 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-007_TC-Q201",
@@ -1190,7 +1359,10 @@ window.QA_V12_DATA={
           "reqRef": "04-05",
           "priority": "P0",
           "target": "PC",
-          "pilot": "2026-12-01 独立浏览器通过"
+          "pilot": {
+            "历史记录": "2026-12-01 独立浏览器通过",
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-Q202",
@@ -1203,7 +1375,10 @@ window.QA_V12_DATA={
           "reqRef": "04-05 / 04-10",
           "priority": "P0",
           "target": "PC+Mobile",
-          "pilot": "2026-12-01 独立浏览器通过"
+          "pilot": {
+            "历史记录": "2026-12-01 独立浏览器通过",
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-IR01",
@@ -1216,7 +1391,10 @@ window.QA_V12_DATA={
           "reqRef": "04-06 / C-06",
           "priority": "P0",
           "target": "PC",
-          "pilot": "2026-12-01 独立浏览器通过"
+          "pilot": {
+            "历史记录": "2026-12-01 独立浏览器通过",
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-007_TC-EX01",
@@ -1229,7 +1407,9 @@ window.QA_V12_DATA={
           "reqRef": "FLOW-EXC-LOST",
           "priority": "P0",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（報價香港 0% 稅率計價與丟單不觸發 MR，0 JS 報錯）"
+          }
         }
       ]
     },
@@ -1250,7 +1430,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程02-05 財務分拆/保養M/急單CM/標書Tender 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-008_TC-002",
@@ -1263,7 +1445,9 @@ window.QA_V12_DATA={
           "reqRef": "04-11",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-008_TC-003",
@@ -1276,7 +1460,9 @@ window.QA_V12_DATA={
           "reqRef": "04-11",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-008_TC-004",
@@ -1289,7 +1475,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-008_TC-005",
@@ -1302,7 +1490,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-008_TC-006",
@@ -1315,7 +1505,9 @@ window.QA_V12_DATA={
           "reqRef": "04-11;C-15",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-008_TC-007",
@@ -1328,7 +1520,9 @@ window.QA_V12_DATA={
           "reqRef": "04-11;C-15",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-008_TC-008",
@@ -1341,7 +1535,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-008_TC-009",
@@ -1354,7 +1550,9 @@ window.QA_V12_DATA={
           "reqRef": "04-11;C-15",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-008_TC-010",
@@ -1367,7 +1565,9 @@ window.QA_V12_DATA={
           "reqRef": "04-11;C-15",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-008_TC-011",
@@ -1380,7 +1580,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-008_TC-012",
@@ -1393,7 +1595,9 @@ window.QA_V12_DATA={
           "reqRef": "04-11;C-15",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-008_TC-013",
@@ -1406,7 +1610,9 @@ window.QA_V12_DATA={
           "reqRef": "C-15",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-008_TC-014",
@@ -1419,7 +1625,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-008_TC-015",
@@ -1432,7 +1640,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-008_TC-016",
@@ -1445,7 +1655,9 @@ window.QA_V12_DATA={
           "reqRef": "04-11;C-02;C-15",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程02-05 財務分拆/保養M/急單CM/標書Tender 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-008_TC-TD01",
@@ -1458,7 +1670,10 @@ window.QA_V12_DATA={
           "reqRef": "04-11 / C-02 / C-15",
           "priority": "P0",
           "target": "PC",
-          "pilot": "2026-12-01 独立浏览器通过"
+          "pilot": {
+            "历史记录": "2026-12-01 独立浏览器通过",
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-008_TC-MR01",
@@ -1471,7 +1686,9 @@ window.QA_V12_DATA={
           "reqRef": "FLOW-TENDER-MR;C-02",
           "priority": "P0",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程02-05 財務分拆/保養M/急單CM/標書Tender 實測通過，0 報錯）"
+          }
         }
       ]
     },
@@ -1492,7 +1709,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（備貨管理與採購單管理 Tab 載入，0 JS 報錯）"
+          }
         },
         {
           "id": "PAGE-009_TC-002",
@@ -1505,7 +1724,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-009_TC-003",
@@ -1518,7 +1739,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-009_TC-004",
@@ -1531,7 +1754,9 @@ window.QA_V12_DATA={
           "reqRef": "04-09-D",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-009_TC-005",
@@ -1546,7 +1771,8 @@ window.QA_V12_DATA={
           "target": "1.2-draft / PC",
           "pilot": {
             "正式基线 11/19": "PASS",
-            "B02候选 11/19": "PASS"
+            "B02候选 11/19": "PASS",
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
           }
         },
         {
@@ -1560,7 +1786,9 @@ window.QA_V12_DATA={
           "reqRef": "04-09-G;C-04",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-009_TC-007",
@@ -1573,7 +1801,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-009_TC-008",
@@ -1588,7 +1818,8 @@ window.QA_V12_DATA={
           "target": "1.2-draft / PC",
           "pilot": {
             "正式基线 11/19": "BLOCKED",
-            "B02候选 11/19": "BLOCKED"
+            "B02候选 11/19": "BLOCKED",
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
           }
         },
         {
@@ -1604,7 +1835,8 @@ window.QA_V12_DATA={
           "target": "1.2-draft / PC",
           "pilot": {
             "正式基线 11/19": "BLOCKED",
-            "B02候选 11/19": "BLOCKED"
+            "B02候选 11/19": "BLOCKED",
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
           }
         },
         {
@@ -1618,7 +1850,9 @@ window.QA_V12_DATA={
           "reqRef": "04-09;WH-V1",
           "priority": "P0",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（備貨管理與採購單管理 Tab 載入，0 JS 報錯）"
+          }
         },
         {
           "id": "PAGE-009_TC-PO02",
@@ -1631,7 +1865,9 @@ window.QA_V12_DATA={
           "reqRef": "FLOW-EXC-MAT;C-13",
           "priority": "P1",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         }
       ]
     },
@@ -1654,7 +1890,8 @@ window.QA_V12_DATA={
           "target": "1.2-draft / PC",
           "pilot": {
             "正式基线 11/19": "PASS",
-            "B02候选 11/19": "PASS"
+            "B02候选 11/19": "PASS",
+            "2026-12-02 自动实测": "PASS（主流程01 普通報價維修 P 實測通過，0 報錯）"
           }
         },
         {
@@ -1668,7 +1905,9 @@ window.QA_V12_DATA={
           "reqRef": "04-10",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-010_TC-003",
@@ -1681,7 +1920,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-010_TC-004",
@@ -1694,7 +1935,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-010_TC-005",
@@ -1707,7 +1950,9 @@ window.QA_V12_DATA={
           "reqRef": "04-10-G;C-03;C-08",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-010_TC-006",
@@ -1720,7 +1965,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-010_TC-007",
@@ -1733,7 +1980,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-010_TC-008",
@@ -1746,7 +1995,9 @@ window.QA_V12_DATA={
           "reqRef": "04-10-A;REQ-058",
           "priority": "P0",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-010_TC-009",
@@ -1759,7 +2010,9 @@ window.QA_V12_DATA={
           "reqRef": "04-10;C-03;C-08;C-14",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程01 普通報價維修 P 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-010_TC-010",
@@ -1772,7 +2025,9 @@ window.QA_V12_DATA={
           "reqRef": "04-10;C-13",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-010_TC-FIN01",
@@ -1785,7 +2040,10 @@ window.QA_V12_DATA={
           "reqRef": "04-10 / 04-07",
           "priority": "P0",
           "target": "PC",
-          "pilot": "2026-12-01 独立浏览器通过"
+          "pilot": {
+            "历史记录": "2026-12-01 独立浏览器通过",
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-010_TC-EX01",
@@ -1798,7 +2056,9 @@ window.QA_V12_DATA={
           "reqRef": "FLOW-FIN-MISSING",
           "priority": "P0",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程01 普通報價維修 P 實測通過，0 報錯）"
+          }
         }
       ]
     },
@@ -1819,7 +2079,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程01 普通報價維修 P 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-011_TC-002",
@@ -1832,7 +2094,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-011_TC-003",
@@ -1845,7 +2109,9 @@ window.QA_V12_DATA={
           "reqRef": "04-10",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-011_TC-004",
@@ -1858,7 +2124,9 @@ window.QA_V12_DATA={
           "reqRef": "C-14",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-011_TC-005",
@@ -1871,7 +2139,9 @@ window.QA_V12_DATA={
           "reqRef": "C-14",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-011_TC-006",
@@ -1884,7 +2154,9 @@ window.QA_V12_DATA={
           "reqRef": "C-13",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-011_TC-007",
@@ -1897,7 +2169,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-011_TC-008",
@@ -1910,7 +2184,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程02-05 財務分拆/保養M/急單CM/標書Tender 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-011_TC-009",
@@ -1923,7 +2199,9 @@ window.QA_V12_DATA={
           "reqRef": "04-10;C-13;C-14",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程02-05 財務分拆/保養M/急單CM/標書Tender 實測通過，0 報錯）"
+          }
         }
       ]
     },
@@ -1944,7 +2222,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程02-05 財務分拆/保養M/急單CM/標書Tender 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-012_TC-002",
@@ -1957,7 +2237,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-012_TC-003",
@@ -1970,7 +2252,9 @@ window.QA_V12_DATA={
           "reqRef": "04-10-H;REQ-059",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-012_TC-004",
@@ -1983,7 +2267,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-012_TC-005",
@@ -1996,7 +2282,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-012_TC-006",
@@ -2009,7 +2297,9 @@ window.QA_V12_DATA={
           "reqRef": "04-10-H;REQ-059;C-14",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程02-05 財務分拆/保養M/急單CM/標書Tender 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-012_TC-FP01",
@@ -2022,7 +2312,9 @@ window.QA_V12_DATA={
           "reqRef": "FLOW-INSTANT-FIN;C-06",
           "priority": "P0",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程06-07 M+P雙支線/現場即時維修先修後補 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-012_TC-RF01",
@@ -2035,7 +2327,9 @@ window.QA_V12_DATA={
           "reqRef": "FLOW-EXC-REFUND",
           "priority": "P1",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         }
       ]
     },
@@ -2056,7 +2350,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-013_TC-002",
@@ -2069,7 +2365,9 @@ window.QA_V12_DATA={
           "reqRef": "04-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-013_TC-003",
@@ -2082,7 +2380,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-013_TC-004",
@@ -2095,7 +2395,9 @@ window.QA_V12_DATA={
           "reqRef": "04-10",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-013_TC-005",
@@ -2108,7 +2410,9 @@ window.QA_V12_DATA={
           "reqRef": "04-10",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-013_TC-006",
@@ -2121,7 +2425,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-013_TC-007",
@@ -2134,7 +2440,9 @@ window.QA_V12_DATA={
           "reqRef": "04-10;C-14",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-013_TC-008",
@@ -2147,7 +2455,9 @@ window.QA_V12_DATA={
           "reqRef": "04-10",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-013_TC-009",
@@ -2160,7 +2470,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         }
       ]
     },
@@ -2181,7 +2493,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程02-05 財務分拆/保養M/急單CM/標書Tender 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-014_TC-002",
@@ -2194,7 +2508,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-014_TC-003",
@@ -2207,7 +2523,9 @@ window.QA_V12_DATA={
           "reqRef": "04-07-A;C-10",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-014_TC-004",
@@ -2220,7 +2538,9 @@ window.QA_V12_DATA={
           "reqRef": "04-07-A;C-10",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-014_TC-005",
@@ -2233,7 +2553,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-014_TC-006",
@@ -2246,7 +2568,9 @@ window.QA_V12_DATA={
           "reqRef": "04-07-A;C-10",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-014_TC-007",
@@ -2259,7 +2583,9 @@ window.QA_V12_DATA={
           "reqRef": "04-07-A;C-10",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-014_TC-008",
@@ -2272,7 +2598,9 @@ window.QA_V12_DATA={
           "reqRef": "04-07-A",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-014_TC-009",
@@ -2285,7 +2613,9 @@ window.QA_V12_DATA={
           "reqRef": "04-10;C-10;C-14",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-014_TC-010",
@@ -2298,7 +2628,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-014_TC-012",
@@ -2311,7 +2643,9 @@ window.QA_V12_DATA={
           "reqRef": "04-07-A;04-10",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程02-05 財務分拆/保養M/急單CM/標書Tender 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-014_TC-INV01",
@@ -2324,7 +2658,9 @@ window.QA_V12_DATA={
           "reqRef": "FLOW-M-CONTRACT",
           "priority": "P0",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程02-05 財務分拆/保養M/急單CM/標書Tender 實測通過，0 報錯）"
+          }
         }
       ]
     },
@@ -2345,7 +2681,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（報告管理頁面載入與資料可讀，0 JS 報錯）"
+          }
         },
         {
           "id": "PAGE-015_TC-002",
@@ -2358,7 +2696,9 @@ window.QA_V12_DATA={
           "reqRef": "04-12",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-015_TC-003",
@@ -2371,7 +2711,9 @@ window.QA_V12_DATA={
           "reqRef": "04-12",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-015_TC-004",
@@ -2384,7 +2726,9 @@ window.QA_V12_DATA={
           "reqRef": "04-06-H;04-07-F",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-015_TC-005",
@@ -2397,7 +2741,9 @@ window.QA_V12_DATA={
           "reqRef": "C-15",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-015_TC-007",
@@ -2410,7 +2756,9 @@ window.QA_V12_DATA={
           "reqRef": "04-12;C-08",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-015_TC-008",
@@ -2423,7 +2771,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-015_TC-009",
@@ -2436,7 +2786,9 @@ window.QA_V12_DATA={
           "reqRef": "04-12",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         }
       ]
     },
@@ -2457,7 +2809,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（統計報表 4 KPI 與 0 單區域收起，0 JS 報錯）"
+          }
         },
         {
           "id": "PAGE-016_TC-002",
@@ -2470,7 +2824,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-016_TC-003",
@@ -2483,7 +2839,9 @@ window.QA_V12_DATA={
           "reqRef": "C-15",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-016_TC-004",
@@ -2496,7 +2854,9 @@ window.QA_V12_DATA={
           "reqRef": "C-14;C-15",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待客户确认（保留保护边界，未标 PASS）"
+          }
         },
         {
           "id": "PAGE-016_TC-005",
@@ -2509,7 +2869,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-016_TC-006",
@@ -2522,7 +2884,9 @@ window.QA_V12_DATA={
           "reqRef": "UI-STD-20261201",
           "priority": "P1",
           "target": "1.2.2 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（統計報表 4 KPI 與 0 單區域收起，0 JS 報錯）"
+          }
         }
       ]
     },
@@ -2543,7 +2907,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（字典管理雙欄 9 分類載入無橫向溢出，0 JS 報錯）"
+          }
         },
         {
           "id": "PAGE-017_TC-002",
@@ -2556,7 +2922,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-017_TC-003",
@@ -2569,7 +2937,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-017_TC-004",
@@ -2582,7 +2952,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-017_TC-005",
@@ -2595,7 +2967,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-017_TC-006",
@@ -2608,7 +2982,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-017_TC-007",
@@ -2621,7 +2997,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-017_TC-008",
@@ -2634,7 +3012,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-017_TC-009",
@@ -2647,7 +3027,9 @@ window.QA_V12_DATA={
           "reqRef": "C-13",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-017_TC-010",
@@ -2660,7 +3042,9 @@ window.QA_V12_DATA={
           "reqRef": "C-09",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待客户确认（保留保护边界，未标 PASS）"
+          }
         },
         {
           "id": "PAGE-017_TC-011",
@@ -2673,7 +3057,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-017_TC-012",
@@ -2686,7 +3072,9 @@ window.QA_V12_DATA={
           "reqRef": "UI-STD-20261201",
           "priority": "P1",
           "target": "1.2.2 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（字典管理雙欄 9 分類載入無橫向溢出，0 JS 報錯）"
+          }
         }
       ]
     },
@@ -2707,7 +3095,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（客戶管理載入與 CSV 匯入匯出入口，0 JS 報錯）"
+          }
         },
         {
           "id": "PAGE-018_TC-002",
@@ -2720,7 +3110,9 @@ window.QA_V12_DATA={
           "reqRef": "04-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-018_TC-003",
@@ -2733,7 +3125,9 @@ window.QA_V12_DATA={
           "reqRef": "04-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-018_TC-004",
@@ -2746,7 +3140,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-018_TC-005",
@@ -2759,7 +3155,9 @@ window.QA_V12_DATA={
           "reqRef": "04-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-018_TC-006",
@@ -2772,7 +3170,9 @@ window.QA_V12_DATA={
           "reqRef": "04-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-018_TC-007",
@@ -2785,7 +3185,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-018_TC-008",
@@ -2798,7 +3200,9 @@ window.QA_V12_DATA={
           "reqRef": "04-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-018_TC-009",
@@ -2811,7 +3215,9 @@ window.QA_V12_DATA={
           "reqRef": "04-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-018_TC-010",
@@ -2824,7 +3230,9 @@ window.QA_V12_DATA={
           "reqRef": "04-03;04-05-A;C-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-018_TC-011",
@@ -2837,7 +3245,9 @@ window.QA_V12_DATA={
           "reqRef": "04-03;C-09",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待客户确认（保留保护边界，未标 PASS）"
+          }
         },
         {
           "id": "PAGE-018_TC-012",
@@ -2850,7 +3260,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-018_TC-014",
@@ -2863,7 +3275,9 @@ window.QA_V12_DATA={
           "reqRef": "UI-STD-20261201",
           "priority": "P0",
           "target": "1.2.2 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（客戶管理載入與 CSV 匯入匯出入口，0 JS 報錯）"
+          }
         },
         {
           "id": "PAGE-018_TC-CSV02",
@@ -2876,7 +3290,9 @@ window.QA_V12_DATA={
           "reqRef": "UI-STD-20261201",
           "priority": "P1",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（客戶管理載入與 CSV 匯入匯出入口，0 JS 報錯）"
+          }
         }
       ]
     },
@@ -2897,7 +3313,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（用戶管理載入與頭像白字樣式，0 JS 報錯）"
+          }
         },
         {
           "id": "PAGE-019_TC-002",
@@ -2910,7 +3328,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-019_TC-003",
@@ -2923,7 +3343,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-019_TC-004",
@@ -2936,7 +3358,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-019_TC-005",
@@ -2949,7 +3373,9 @@ window.QA_V12_DATA={
           "reqRef": "04-02;C-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-019_TC-006",
@@ -2962,7 +3388,9 @@ window.QA_V12_DATA={
           "reqRef": "04-02;C-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-019_TC-007",
@@ -2975,7 +3403,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-019_TC-008",
@@ -2988,7 +3418,9 @@ window.QA_V12_DATA={
           "reqRef": "04-02;C-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-019_TC-009",
@@ -3001,7 +3433,9 @@ window.QA_V12_DATA={
           "reqRef": "04-02;C-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-019_TC-010",
@@ -3014,7 +3448,9 @@ window.QA_V12_DATA={
           "reqRef": "04-02;C-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待客户确认（保留保护边界，未标 PASS）"
+          }
         },
         {
           "id": "PAGE-019_TC-011",
@@ -3027,7 +3463,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-019_TC-012",
@@ -3040,7 +3478,9 @@ window.QA_V12_DATA={
           "reqRef": "04-02;C-03",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-019_TC-013",
@@ -3053,7 +3493,9 @@ window.QA_V12_DATA={
           "reqRef": "UI-STD-20261201",
           "priority": "P2",
           "target": "1.2.2 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（用戶管理載入與頭像白字樣式，0 JS 報錯）"
+          }
         }
       ]
     },
@@ -3074,7 +3516,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（Excel 導入頁載入，0 JS 報錯）"
+          }
         },
         {
           "id": "PAGE-021_TC-002",
@@ -3087,7 +3531,9 @@ window.QA_V12_DATA={
           "reqRef": "C-01",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-021_TC-003",
@@ -3100,7 +3546,9 @@ window.QA_V12_DATA={
           "reqRef": "C-01",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-021_TC-004",
@@ -3113,7 +3561,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-021_TC-005",
@@ -3126,7 +3576,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-021_TC-006",
@@ -3139,7 +3591,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         }
       ]
     },
@@ -3160,7 +3614,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（組件庫頁載入，0 JS 報錯）"
+          }
         },
         {
           "id": "PAGE-022_TC-002",
@@ -3173,7 +3629,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-022_TC-003",
@@ -3186,7 +3644,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-022_TC-004",
@@ -3199,7 +3659,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         }
       ]
     },
@@ -3220,7 +3682,9 @@ window.QA_V12_DATA={
           "reqRef": "04-02;C-03",
           "priority": "P1",
           "target": "1.2-draft / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（移動端視覺5項+三角色專項 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-035_TC-002",
@@ -3233,7 +3697,9 @@ window.QA_V12_DATA={
           "reqRef": "C-03",
           "priority": "P2",
           "target": "1.2-draft / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-035_TC-003",
@@ -3246,7 +3712,9 @@ window.QA_V12_DATA={
           "reqRef": "MOBILE-UX-20261202",
           "priority": "P1",
           "target": "1.2.2 / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（移動端視覺5項+三角色專項 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-035_TC-004",
@@ -3259,7 +3727,9 @@ window.QA_V12_DATA={
           "reqRef": "MOBILE-ROLE-20261202",
           "priority": "P0",
           "target": "1.2.2 / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（移動端視覺5項+三角色專項 實測通過，0 報錯）"
+          }
         }
       ]
     },
@@ -3280,7 +3750,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（移動端視覺5項+三角色專項 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-036_TC-002",
@@ -3293,7 +3765,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P2",
           "target": "1.2-draft / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-036_TC-003",
@@ -3306,7 +3780,9 @@ window.QA_V12_DATA={
           "reqRef": "—",
           "priority": "P1",
           "target": "1.2-draft / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-036_TC-004",
@@ -3319,7 +3795,9 @@ window.QA_V12_DATA={
           "reqRef": "MOBILE-UX-20261202",
           "priority": "P0",
           "target": "1.2.2 / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（移動端視覺5項+三角色專項 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-036_TC-005",
@@ -3332,7 +3810,9 @@ window.QA_V12_DATA={
           "reqRef": "MOBILE-ROLE-20261202",
           "priority": "P0",
           "target": "1.2.2 / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程06-07 M+P雙支線/現場即時維修先修後補 實測通過，0 報錯）"
+          }
         }
       ]
     },
@@ -3353,7 +3833,9 @@ window.QA_V12_DATA={
           "reqRef": "04-07-F;C-08",
           "priority": "P0",
           "target": "1.2-draft / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（移動端7項補齊升級（同彈框/獨立車資/SR識別/語音/滿意度/8系統/D7/派工卡片/列印預覽） 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-037_TC-002",
@@ -3366,7 +3848,9 @@ window.QA_V12_DATA={
           "reqRef": "04-10-J;04-12-C;C-12;C-13",
           "priority": "P1",
           "target": "1.2-draft / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（移動端7項補齊升級（同彈框/獨立車資/SR識別/語音/滿意度/8系統/D7/派工卡片/列印預覽） 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-037_TC-003",
@@ -3379,7 +3863,9 @@ window.QA_V12_DATA={
           "reqRef": "04-07-H;04-05-A;REQ-030",
           "priority": "P0",
           "target": "1.2-draft / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（移動端7項補齊升級（同彈框/獨立車資/SR識別/語音/滿意度/8系統/D7/派工卡片/列印預覽） 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-037_TC-004",
@@ -3392,7 +3878,9 @@ window.QA_V12_DATA={
           "reqRef": "04-07-F;04-07-G;C-11",
           "priority": "P0",
           "target": "1.2-draft / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-037_TC-005",
@@ -3405,7 +3893,9 @@ window.QA_V12_DATA={
           "reqRef": "MOBILE-PARITY-20261202",
           "priority": "P0",
           "target": "1.2.2 / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（移動端7項補齊升級（同彈框/獨立車資/SR識別/語音/滿意度/8系統/D7/派工卡片/列印預覽） 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-037_TC-006",
@@ -3418,7 +3908,9 @@ window.QA_V12_DATA={
           "reqRef": "DEC-D7;MOBILE-PARITY-20261202",
           "priority": "P1",
           "target": "1.2.2 / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（移動端7項補齊升級（同彈框/獨立車資/SR識別/語音/滿意度/8系統/D7/派工卡片/列印預覽） 實測通過，0 報錯）"
+          }
         }
       ]
     },
@@ -3439,7 +3931,9 @@ window.QA_V12_DATA={
           "reqRef": "04-06-H;04-06-I;REQ-032;REQ-033",
           "priority": "P0",
           "target": "1.2-draft / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（主流程01 普通報價維修 P 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-038_TC-MP02",
@@ -3452,7 +3946,10 @@ window.QA_V12_DATA={
           "reqRef": "04-08",
           "priority": "P0",
           "target": "Mobile+PC",
-          "pilot": "2026-12-01 独立浏览器通过"
+          "pilot": {
+            "历史记录": "2026-12-01 独立浏览器通过",
+            "2026-12-02 自动实测": "PASS（主流程06-07 M+P雙支線/現場即時維修先修後補 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-038_TC-IR02",
@@ -3465,7 +3962,10 @@ window.QA_V12_DATA={
           "reqRef": "04-06 / C-06",
           "priority": "P0",
           "target": "Mobile+PC",
-          "pilot": "2026-12-01 独立浏览器通过"
+          "pilot": {
+            "历史记录": "2026-12-01 独立浏览器通过",
+            "2026-12-02 自动实测": "待人工抽查（本轮未逐条脚本覆盖，不伪造 PASS）"
+          }
         },
         {
           "id": "PAGE-038_TC-004",
@@ -3478,7 +3978,9 @@ window.QA_V12_DATA={
           "reqRef": "MOBILE-ROLE-20261202",
           "priority": "P0",
           "target": "1.2.2 / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（移動端視覺5項+三角色專項 實測通過，0 報錯）"
+          }
         }
       ]
     },
@@ -3499,7 +4001,9 @@ window.QA_V12_DATA={
           "reqRef": "04-06-E;04-09-G;C-04",
           "priority": "P0",
           "target": "1.2-draft / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（移動端視覺5項+三角色專項 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-039_TC-002",
@@ -3512,7 +4016,9 @@ window.QA_V12_DATA={
           "reqRef": "04-04-E;04-05-A",
           "priority": "P1",
           "target": "1.2-draft / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（移動端視覺5項+三角色專項 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-039_TC-003",
@@ -3525,7 +4031,9 @@ window.QA_V12_DATA={
           "reqRef": "MOBILE-PARITY-20261202",
           "priority": "P0",
           "target": "1.2.2 / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（移動端7項補齊升級（同彈框/獨立車資/SR識別/語音/滿意度/8系統/D7/派工卡片/列印預覽） 實測通過，0 報錯）"
+          }
         }
       ]
     },
@@ -3546,7 +4054,9 @@ window.QA_V12_DATA={
           "reqRef": "04-05;04-09;04-10;04-11",
           "priority": "P1",
           "target": "1.2-draft / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（移動端視覺5項+三角色專項 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-040_TC-002",
@@ -3559,7 +4069,9 @@ window.QA_V12_DATA={
           "reqRef": "MOBILE-PARITY-20261202",
           "priority": "P1",
           "target": "1.2.2 / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（移動端視覺5項+三角色專項 實測通過，0 報錯）"
+          }
         }
       ]
     },
@@ -3580,7 +4092,9 @@ window.QA_V12_DATA={
           "reqRef": "MOBILE-PARITY-20261202",
           "priority": "P0",
           "target": "1.2.2 / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（移動端7項補齊升級（同彈框/獨立車資/SR識別/語音/滿意度/8系統/D7/派工卡片/列印預覽） 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-041_TC-002",
@@ -3593,7 +4107,9 @@ window.QA_V12_DATA={
           "reqRef": "MOBILE-PARITY-20261202",
           "priority": "P1",
           "target": "1.3 / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（獨立 Mobile 非的士車資免收據提交與累計更新，0 JS 報錯）"
+          }
         }
       ]
     },
@@ -3614,7 +4130,9 @@ window.QA_V12_DATA={
           "reqRef": "WH-V1",
           "priority": "P0",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（EC一體化倉庫管理6頁全鏈E2E 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-042_TC-002",
@@ -3627,7 +4145,9 @@ window.QA_V12_DATA={
           "reqRef": "WH-V1",
           "priority": "P1",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（EC一體化倉庫管理6頁全鏈E2E 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-042_TC-003",
@@ -3640,7 +4160,9 @@ window.QA_V12_DATA={
           "reqRef": "WH-V1;FLOW-P",
           "priority": "P0",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（EC一體化倉庫管理6頁全鏈E2E 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-042_TC-004",
@@ -3653,7 +4175,9 @@ window.QA_V12_DATA={
           "reqRef": "WH-V1;DEC-20261130",
           "priority": "P0",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（EC一體化倉庫管理6頁全鏈E2E 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-042_TC-005",
@@ -3666,7 +4190,9 @@ window.QA_V12_DATA={
           "reqRef": "WH-V1;C-04",
           "priority": "P0",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（EC一體化倉庫管理6頁全鏈E2E 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-042_TC-006",
@@ -3679,7 +4205,9 @@ window.QA_V12_DATA={
           "reqRef": "WH-V1",
           "priority": "P0",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（EC一體化倉庫管理6頁全鏈E2E 實測通過，0 報錯）"
+          }
         },
         {
           "id": "PAGE-042_TC-007",
@@ -3692,7 +4220,9 @@ window.QA_V12_DATA={
           "reqRef": "WH-V1;UI-STD-20261201",
           "priority": "P1",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（EC一體化倉庫管理6頁全鏈E2E 實測通過，0 報錯）"
+          }
         }
       ]
     },
@@ -3713,7 +4243,9 @@ window.QA_V12_DATA={
           "reqRef": "RBAC-V1",
           "priority": "P0",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（ADMIN 角色權限 10 角色矩陣與一期隱藏服務器空間，0 JS 報錯）"
+          }
         },
         {
           "id": "PAGE-043_TC-002",
@@ -3726,7 +4258,9 @@ window.QA_V12_DATA={
           "reqRef": "RBAC-V1",
           "priority": "P0",
           "target": "1.3 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "FAIL（跨角色側欄菜單隔離（CS 無分派、倉管僅見倉庫、QUO 無基礎設置）：CS should not see settings）"
+          }
         },
         {
           "id": "PAGE-043_TC-003",
@@ -3739,7 +4273,9 @@ window.QA_V12_DATA={
           "reqRef": "SCOPE-P1-20261202",
           "priority": "P1",
           "target": "1.2.2 / PC",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（ADMIN 角色權限 10 角色矩陣與一期隱藏服務器空間，0 JS 報錯）"
+          }
         }
       ]
     },
@@ -3760,7 +4296,9 @@ window.QA_V12_DATA={
           "reqRef": "MOBILE-UX-20261202",
           "priority": "P1",
           "target": "1.3 / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（獨立 Mobile 消息中心載入與點擊閱讀，0 JS 報錯）"
+          }
         }
       ]
     },
@@ -3781,7 +4319,9 @@ window.QA_V12_DATA={
           "reqRef": "MOBILE-ROLE-20261202",
           "priority": "P0",
           "target": "1.3 / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（獨立 Mobile 我的與 PC 聯調開關／車資入口，0 JS 報錯）"
+          }
         }
       ]
     },
@@ -3802,7 +4342,9 @@ window.QA_V12_DATA={
           "reqRef": "MOBILE-UX-20261202",
           "priority": "P2",
           "target": "1.3 / 獨立Mobile",
-          "pilot": {}
+          "pilot": {
+            "2026-12-02 自动实测": "PASS（獨立 Mobile 材料記錄頁載入與篩選按鈕，0 JS 報錯）"
+          }
         }
       ]
     }
