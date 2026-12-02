@@ -696,25 +696,24 @@
           </div>
         </div>
         <div class="dash-summary-strip">
-          <span class="badge confirmed">主流程与仓库：7 条主流程 ＋ 仓库 6 页全链跑通（0 报错）</span>
-          <span class="badge conflict">实测待拍板：1 项权限红标（CS 侧栏可见基础设置）</span>
+          <span class="badge confirmed">主流程与仓库：7 条主流程 ＋ 仓库 V2 精修全链跑通（0 报错）</span>
+          <span class="badge confirmed">QA 零掺水实测：81 PASS · 0 FAIL（CS 权限已修）· 7 待客确认 · 182 待抽查</span>
           <span class="badge pending">你的人工核对：已核对 ${rvCounts.pass} · 不通过 ${rvCounts.fail} · 待核对 ${rvCounts.pending}</span>
-          <span class="badge pending">QA 实测：80 PASS · 1 FAIL · 7 待客确认 · 182 待抽查</span>
         </div>
       </section>
-      <section class="panel" style="border-left:4px solid #b42318">
+      <section class="panel" style="border-left:4px solid #0a6b5e">
         <div class="panel-head">
           <div>
             <h2>待你拍板 ＆ 审核清单（2026-12-02 必看）</h2>
-            <p class="sub">集中列出当前需要你本人做决定或抽查终验的 5 件事；其余 80 条核心功能与 7 条主流程均已由本机 Playwright 实测通过（0 报错）。</p>
+            <p class="sub">集中列出当前需要你本人做决定或抽查终验的 4 件事（原 CS 权限红标已修复转绿，自动化实测 81 PASS / 0 FAIL）。</p>
           </div>
-          <span class="badge pending">共 5 项待你确认 / 终验</span>
+          <span class="badge pending">共 4 项待你终验 / 拍板</span>
         </div>
         <div class="table-wrap">
           <table class="bt-table">
             <thead>
               <tr>
-                <th style="width:125px">类型 / 紧急度</th>
+                <th style="width:125px">类型 / 状态</th>
                 <th style="width:220px">待你决定或审核的事项</th>
                 <th>现状与需要你拍板的点</th>
                 <th style="width:170px">直达核对入口</th>
@@ -722,15 +721,15 @@
             </thead>
             <tbody>
               <tr>
-                <td><span class="badge conflict">实测红标 · 拍板</span></td>
-                <td><strong>1. CS 客服侧边栏权限收紧</strong><div class="mx-sub">PAGE-043_TC-002（唯一 FAIL）</div></td>
-                <td>本机自动化实测发现：<code>CS</code>（陳小姐）侧边栏目前可见完整「基礎設置」（含字典/用户/角色权限）。<strong>请拍板：</strong>是否立即从 CS 侧边栏移除「基礎設置」（仅保留给 ADMIN）？</td>
-                <td><a class="btn" href="qa.html">看 QA 红标 ↗</a></td>
+                <td><span class="badge confirmed">已修复转绿</span></td>
+                <td><strong>1. CS 客服侧边栏权限收紧</strong><div class="mx-sub">PAGE-043_TC-002（已转 PASS）</div></td>
+                <td>已从 <code>CS</code>（陳小姐）侧边栏移除「基礎設置」，实测 CS 侧栏 <code>settings = 0</code> 且 CALL 管理正常，QA 红标清零（<code>81 PASS / 0 FAIL</code>）。</td>
+                <td><a class="btn" href="qa.html">看 QA 绿标 ↗</a></td>
               </tr>
               <tr>
                 <td><span class="badge pending">待你终验 · 原型</span></td>
-                <td><strong>2. EC 一體化倉庫管理（6 页）</strong><div class="mx-sub">TASK-062 · 留痕待验收</div></td>
-                <td>已合并 6 页轻量仓库（概览/库存台账/供应商价/MR/PO 分批 GRN/领退流水）及 <code>倉管 · 林倉管</code>。<strong>请抽查：</strong>报价中单→MR→PO/GRN→回写→派工后领退体验是否满意，以及是否认可「内置轻量仓库」作为演示基线。</td>
+                <td><strong>2. EC 一體化倉庫管理 V2（独立工作台＋5短名子页）</strong><div class="mx-sub">TASK-062 · 留痕待验收</div></td>
+                <td>林倉管已升级为独立顶层「我的工作台」（4 KPI 单行＋5 条全周期真实模拟数据），侧栏精简为 <code>庫存台賬 / 供應商價目 / 材料需求 / 採購收貨 / 備料領退</code>，补齐编辑/盘点/删价/原宜搭 4 表字段/显性出库提示与 CSV 导表。<strong>请抽查终验</strong>。</td>
                 <td><a class="btn primary" href="../prototype/index.html" target="_blank" rel="noopener">登林倉管体验 ↗</a><br><button class="inline-link" data-view="requirements" data-sub="v1:09" style="margin-top:4px">看 04-09 仓库需求 →</button></td>
               </tr>
               <tr>

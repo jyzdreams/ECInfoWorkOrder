@@ -5,7 +5,7 @@
     try { return JSON.parse(localStorage.getItem(name)) ?? fallback; } catch { return fallback; }
   };
   const categories = ['門禁設備','閉路電視','網絡設備','安裝耗材'];
-  const types = {M:'Maintenance (M)',P:'Project (P)',I:'Internal Used (I)'};
+  const types = {M:'M 保養',P:'P 工程',I:'I 內部自用'};
   const sources = ['無報價','保固換料','倉管自主新增'];
   const dateFormat = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Hong_Kong',dateStyle:'short'});
   const date = () => dateFormat.format(new Date());
@@ -40,15 +40,73 @@
       ['EC-MT-009','防水接線盒','安裝耗材','100 × 100 mm','FieldBox','件',26,8,12.5,28],
       ['EC-MT-014','電源轉接器','安裝耗材','12 V／3 A','EC Access','件',5,8,47,92]
     ];
-    const items=rows.map(([code,name,ecType,spec,brand,unit,opening,safety,costPrice,salesPrice],i)=>({code,name,ecType,spec,brand,unit,opening,safety,costPrice,salesPrice,origin:'',productNo:'PRD-'+String(i+1).padStart(4,'0')}));
+    const items=rows.map(([code,name,ecType,spec,brand,unit,opening,safety,costPrice,salesPrice],i)=>({code,name,ecType,spec,brand,unit,opening,safety,costPrice,salesPrice,origin:['中國','中國','台灣','日本','台灣','中國','中國','台灣'][i],productNo:'PRD-'+String(i+1).padStart(4,'0')}));
     const prices=items.flatMap((p,i)=>[{id:'VP-'+(i+1),supplierCode:'SUP-001',supplierName:'九龍弱電器材',productCode:p.code,purchasePrice:p.costPrice},
-      ...(i<4?[{id:'VP-ALT-'+i,supplierCode:'SUP-002',supplierName:'港島工程配件',productCode:p.code,purchasePrice:currency(p.costPrice*1.05)}]:[])]);
-    return {sequence:0,items,prices,manual:[],alloc:{},orders:[],moves:[],receipts:[]};
+      ...((i<4||[4,7].includes(i))?[{id:'VP-ALT-'+i,supplierCode:'SUP-002',supplierName:'港島工程配件',productCode:p.code,purchasePrice:currency(p.costPrice*1.05)}]:[])]);
+    const manual = [];
+    const alloc = {};
+    const moves = [];
+    const orders = [];
+    const receipts = [];
+    const seedMr = (id,category,projectDesc,ticketId,lines,extra={}) => {
+      const t = ticketId && work(ticketId);
+      const mr = {id,category,projectDesc,ticketId,site:t?.address || '九龍倉庫',customerName:t?.customer || 'EC InfoTech',
+        source:category==='I'?'倉管自主新增':'無報價',applicant:'林倉管',createdAt:id.includes('20261129')?'2026-11-29 09:00:00':'2026-12-01 09:00:00',
+        lines:lines.map(([code,qty,name],i) => ({id:String(i+1),code,qty,name:name || items.find(p=>p.code===code).name})),...extra};
+      manual.push(mr);
+      return mr;
+    };
+    const record = (mr,line,ref,type,at,delta=0,lock=0,party='',remark='') => {
+      moves.unshift({id:'TX-DEMO-'+String(moves.length+1).padStart(3,'0'),ref,type,code:line.code,delta,lock,
+        mrId:mr.id,ticketId:mr.ticketId,lineId:line.id,actor:'林倉管',at,party,remark});
+    };
+    const assign = (mr,mode,confirmedAt,lastRef,remark,lines) => {
+      alloc[mr.id]={mode,confirmedAt,lastRef,remark,confirmedBy:'林倉管',lines:Object.fromEntries(lines.map(([line,reserved,released,issued=0,returned=0]) =>
+        [line.id,{code:line.code,reserved,released,issued,returned}]))};
+    };
+    const closed=seedMr('MR-20261129-005','I','倉庫測試台佈線','',[['EC-IT-020',20]],{completedAt:'2026-11-29 11:30:00'});
+    const [cable]=closed.lines;
+    record(closed,cable,'KIT-20261129-001','鎖庫備料','2026-11-29 10:00:00',0,20);
+    record(closed,cable,'KIT-20261129-002','全部備齊','2026-11-29 10:30:00');
+    record(closed,cable,'OUT-20261129-001','領料出庫',closed.completedAt,-20,-20,'黃師傅');
+    record(closed,cable,'RET-20261129-001','餘料退庫','2026-11-29 16:00:00',4,0,'黃師傅','測試台佈線後退回餘料');
+    assign(closed,'full','2026-11-29 10:30:00','KIT-20261129-002','倉庫測試台佈線',[[cable,0,20,20,4]]);
+    seedMr('MR-20261201-001','P','大堂攝影機更換','WO-20260615-001',
+      [['EC-CCTV-008',3],['',2,'4MP 紅外防水半球（客戶指定）']]);
+    seedMr('MR-20261201-002','M','維修備用電源與網絡線','',[['EC-MT-014',10],['EC-IT-020',20]]);
+    const stage=seedMr('MR-20261201-003','P','首階段 CCTV 錄影及網絡設備','WO-20260615-004',
+      [['EC-CCTV-015',9],['EC-IT-012',9]],{contractAmount:24800});
+    const [nvr,switcher]=stage.lines;
+    const seedPo = (id,line,supplierCode,qty,received) => {
+      const price=prices.find(p=>p.supplierCode===supplierCode&&p.productCode===line.code);
+      const product=items.find(p=>p.code===line.code);
+      orders.push({id,mrId:stage.id,ticketId:stage.ticketId,supplierCode,supplierName:price.supplierName,orderedBy:'林倉管',
+        date:'2026-12-01',expectedDate:'2026-12-04',remark:'分批交貨',
+        lines:[{id:'1',mrLineId:line.id,code:line.code,name:product.name,spec:product.spec,unit:product.unit,qty,received,unitPrice:price.purchasePrice,priceId:price.id}]});
+    };
+    seedPo('PO-20261201-001',nvr,'SUP-001',6,2);
+    seedPo('PO-20261201-002',switcher,'SUP-002',3,0);
+    receipts.push({id:'GRN-20261201-001',poId:orders[0].id,at:'2026-12-01 11:00:00',actor:'林倉管',lines:[{code:nvr.code,qty:2}]});
+    record(stage,nvr,receipts[0].id,'採購入庫',receipts[0].at,2);
+    record(stage,nvr,'KIT-20261201-001','鎖庫備料','2026-12-01 11:30:00',0,5);
+    record(stage,switcher,'KIT-20261201-001','鎖庫備料','2026-12-01 11:30:00',0,6);
+    record(stage,nvr,'KIT-20261201-002','階段備齊','2026-12-01 13:00:00',0,0,'','先更換首批錄影設備');
+    assign(stage,'stage','2026-12-01 13:00:00','KIT-20261201-002','先更換首批錄影設備',[[nvr,5,5],[switcher,6,0]]);
+    const full=seedMr('MR-20261201-004','M','門禁讀卡器保養換件','WO-20260615-005',[['EC-AC-018',4]]);
+    const [reader]=full.lines;
+    const latest = [date(),'2026-12-01'].sort().at(-1);
+    record(full,reader,'KIT-DEMO-004','鎖庫備料',latest+' 00:00:00',0,4);
+    record(full,reader,'KIT-DEMO-005','全部備齊',latest+' 00:00:01');
+    assign(full,'full',latest+' 00:00:01','KIT-DEMO-005','全數讀卡器可領用',[[reader,4,4]]);
+    moves.sort((a,b)=>b.at.localeCompare(a.at));
+    return {sequence:0,items,prices,manual,alloc,orders,moves,receipts};
   };
-  const get = () => read(key,null) || seed();
+  const get = () => read(key,null) || structuredClone(initial || seed());
   const listData = (name,fallback) => read('ecinfo_'+name,fallback);
   const work = id => listData('tickets',tickets).find(t=>t.id===id);
   const quote = id => listData('quotations',quotations).find(q=>q.id===id);
+  const existingLedger = read(key,null);
+  const initial = existingLedger ? null : seed();
   const item = (db,code) => db.items.find(p=>p.code===code);
   const inventory = (db,code) => {
     const onHand=rounded((item(db,code)?.opening || 0)+total(db.moves.filter(row=>row.code===code).map(row=>row.delta)));
@@ -68,7 +126,11 @@
     const t=relatedWork(mr);
     const sp=stockPreparations.find(p=>p.id===mr.spId||p.mrId===mr.id||(mr.quotationId&&p.quotationId===mr.quotationId));
     return {...mr,ticketId:t?.id||mr.ticketId||'',spId:sp?.id||mr.spId||'',site:mr.site||t?.address||mr.customerName||'',
-      quoteRef:mr.quoteRef||q?.ourRef||'',category:mr.category||(q?.category==='M'?'M':'P'),
+      quoteRef:mr.quoteRef||q?.ourRef||'',
+      contractAmount:mr.contractAmount ?? mr.contractTotal ?? (q ? Number(q.acceptedTotalAmount ?? q.totalAmount ?? q.amount ?? 0) : null),
+      completedAt:mr.completedAt || db.alloc[mr.id]?.completedAt || db.moves.find(row=>row.mrId===mr.id && row.type==='領料出庫' &&
+        (mr.lines||[]).every((line,index)=>(db.alloc[mr.id]?.lines[String(line.id??index+1)]?.issued||0)>=Number(line.qty)))?.at || '',
+      category:mr.category||(q?.category==='M'?'M':'P'),
       source:mr.source || (mr.quotationId?'成交報價':'無報價申料'),
       applicant:mr.applicant||mr.createdBy||q?.acceptedByQuotationTeam||q?.owner||'',
       projectDesc:mr.projectDesc||mr.projectName||q?.title||t?.desc||'',
@@ -78,20 +140,21 @@
         const code=sku || token(line.code||line.materialCode||line.name);
         const product=item(db,code) || (!sku&&db.items.filter(p=>p.name===line.name).length===1?db.items.find(p=>p.name===line.name):null);
         return {...line,id,code:product?.code||'',name:product?.name||line.name||'未配對物料',qty:Number(line.qty)||0,unit:product?.unit||line.unit||'件',
-          spec:product?.spec||line.spec||'',brand:product?.brand||line.brand||'',unitPrice:Number(line.unitPrice)||0};
+          spec:product?.spec||line.spec||'',brand:product?.brand||line.brand||'',salesRemark:line.salesRemark||line.remark||'',unitPrice:Number(line.unitPrice)||0};
       })};
   };
   function within(row) {
     if (['ADMIN','WAREHOUSE','PUR','BOSS'].includes(state.role)) return true;
     const t=work(row.ticketId);
     if (state.role==='MASTER') return t && (t.master===currentRole().name || Object.values(t.workBranches||{}).some(branch=>branch.master===currentRole().name));
+    if (state.role==='CR' && row.sourceTenderId && hasPagePermission(state.role,'procurement'))return true;
     if (['TL','CR'].includes(state.role)) return t && canReadCallRecord(t);
     if (state.role==='QUO') return row.quotationId && [quote(row.quotationId)?.owner,quote(row.quotationId)?.preparedBy].includes(currentRole().name);
     return false;
   }
   const requests = db => requestBase(db).map(row=>normalize(db,row)).filter(within);
   const can = action => ({
-    item:['WAREHOUSE','ADMIN'],price:['WAREHOUSE','PUR','ADMIN'],request:['WAREHOUSE','PUR','ADMIN'],
+    item:['WAREHOUSE','ADMIN'],editItem:['WAREHOUSE','ADMIN'],adjust:['WAREHOUSE','ADMIN'],deletePrice:['WAREHOUSE','PUR','ADMIN'],price:['WAREHOUSE','PUR','ADMIN'],request:['WAREHOUSE','PUR','ADMIN'],
     po:['WAREHOUSE','PUR','ADMIN'],receive:['WAREHOUSE','PUR','ADMIN'],allocate:['WAREHOUSE','ADMIN'],confirm:['WAREHOUSE','ADMIN'],move:['WAREHOUSE','ADMIN'],
     cost:['WAREHOUSE','PUR','ADMIN','BOSS','QUO'],inventory:['WAREHOUSE','PUR','ADMIN','BOSS'],suppliers:['WAREHOUSE','PUR','ADMIN','BOSS'],orders:['WAREHOUSE','PUR','ADMIN','BOSS']
   })[action]?.includes(state.role) || false;
@@ -115,6 +178,7 @@
   }
   const status = (db,mr) => {
     const a=allocation(db,mr.id), rows=metrics(db,mr);
+    if(['已取消','取消','cancelled'].includes(mr.status) || mr.requestStatus==='已取消')return '已取消';
     if(rows.length&&rows.every(line=>line.issued>=line.qty))return '已領料';
     if(a.mode==='full')return '已確認全部備齊';
     if(a.mode==='stage')return '已確認階段備齊';
@@ -128,6 +192,7 @@
   const activeRecord=(db,id)=>{
     const mr=requests(db).find(req=>req.id===id);
     if(!mr)fail('找不到可操作的材料需求單');
+    if(status(db,mr)==='已取消')fail('材料需求單已取消');
     return mr;
   };
   function mutable(db,mr,line){
@@ -150,20 +215,55 @@
     }
     return count;
   }
+  const itemFields = f => {
+    const name=text(f.name), unit=text(f.unit,20), ecType=text(f.ecType);
+    if(!name||!unit||!ecType)fail('請填寫貨品名稱、類型及單位');
+    return {name,unit,ecType,spec:text(f.spec),brand:text(f.brand),origin:text(f.origin),
+      safety:amount(f.safety,'安全庫存',{optional:true}),
+      costPrice:amount(f.costPrice,'成本單價',{places:2,optional:true}),
+      salesPrice:amount(f.salesPrice,'銷售價',{places:2,optional:true})};
+  };
+  const grnSuggestion = db => {
+    const prefix='GRN-'+date().replaceAll('-','')+'-';
+    const used=new Set(db.receipts.map(row=>row.id));
+    let n=1;
+    while(used.has(prefix+String(n).padStart(3,'0')))n++;
+    return prefix+String(n).padStart(3,'0');
+  };
   const acts={
     item(db,{fields:f}){
       const code=token(f.code);
       if(!/^[A-Z0-9][A-Z0-9._/-]*$/.test(code)||item(db,code))fail('請填寫未使用的貨品編號');
-      const name=text(f.name), unit=text(f.unit,20),ecType=text(f.ecType);
-      if(!name||!unit||!ecType)fail('請填寫貨品名稱、類型及單位');
       const opening=amount(f.opening,'期初數量',{optional:true});
-      const p={code,name,unit,ecType,opening:0,spec:text(f.spec),brand:text(f.brand),origin:text(f.origin),
-        safety:amount(f.safety,'安全庫存',{optional:true}),
-        costPrice:amount(f.costPrice,'成本單價',{places:2,optional:true}),
-        salesPrice:amount(f.salesPrice,'銷售價',{places:2,optional:true}),productNo:makeId(db,'PRD')};
+      const p={...itemFields(f),code,opening:0,productNo:makeId(db,'PRD')};
       db.items.push(p);
       if(opening)movement(db,{ref:p.productNo,type:'期初入庫',code,delta:opening});
       return p.code;
+    },
+    editItem(db,{id,fields:f}){
+      const p=item(db,id);
+      if(!p)fail('找不到貨品');
+      Object.assign(p,itemFields(f));
+      return id;
+    },
+    adjust(db,{id,fields:f}){
+      if(!item(db,id))fail('找不到貨品');
+      const reason=text(f.remark,500);
+      if(!reason)fail('請填寫盤點調整原因');
+      const stock=inventory(db,id);
+      if(!['count','gain','loss'].includes(f.adjustMode))fail('請選擇盤點方式');
+      const qty=amount(f.qty,f.adjustMode==='count'?'實盤數量':'調整數量',{positive:f.adjustMode!=='count'});
+      const delta=rounded(f.adjustMode==='count'?qty-stock.onHand:f.adjustMode==='gain'?qty:-qty);
+      if(!delta)fail('盤點數量與目前總庫存相同');
+      if(rounded(stock.onHand+delta)<stock.locked)fail('調整後總庫存不可低於已鎖定數量');
+      movement(db,{ref:makeId(db,'ADJ'),type:'盤點調整',code:id,delta,remark:reason});
+      return id;
+    },
+    deletePrice(db,{id}){
+      if(!db.prices.some(row=>row.id===id))fail('找不到供應商價格');
+      // PO lines retain their own supplier and unit-price snapshot.
+      db.prices=db.prices.filter(row=>row.id!==id);
+      return id;
     },
     price(db,{id,fields:f}){
       const productCode=token(f.productCode), supplierCode=token(f.supplierCode),supplierName=text(f.supplierName);
@@ -221,7 +321,7 @@
       if(!/^\d{4}-\d{2}-\d{2}$/.test(f.expectedDate)||f.expectedDate<date())fail('請填寫有效的需到貨日期，不可早於今日');
       const view=metrics(db,mr);
       const po={id:makeId(db,'PO'),mrId:id,ticketId:mr.ticketId,supplierCode:f.supplierCode,supplierName:pricing[0].supplierName,
-        date:date(),expectedDate:f.expectedDate,remark:text(f.remark,500),lines:[]};
+        date:date(),orderedBy:currentRole().name,expectedDate:f.expectedDate,remark:text(f.remark,500),lines:[]};
       const seen=new Set();
       for(const row of rows){
         const line=view.find(l=>l.id===row.id);
@@ -231,7 +331,7 @@
         seen.add(line.id);
         const price=pricing.find(p=>p.productCode===line.code);
         const unitPrice=amount(row.unitPrice===''?price?.purchasePrice:row.unitPrice,'採購單價',{places:2});
-        po.lines.push({id:String(po.lines.length+1),mrLineId:line.id,code:line.code,name:line.name,spec:line.spec,unit:line.unit,qty,unitPrice,received:0});
+        po.lines.push({id:String(po.lines.length+1),mrLineId:line.id,code:line.code,name:line.name,spec:line.spec,unit:line.unit,qty,unitPrice,received:0,priceId:price?.id||''});
       }
       if(!po.lines.length)fail('請填寫至少一項採購數量');
       db.orders.unshift(po);
@@ -310,6 +410,12 @@
         count+=qty;
       }
       if(!count)fail('請填寫至少一項數量');
+      if(isIssue && mr.lines.every(line=>position(db,id,line).issued>=line.qty)){
+        const completedAt=time();
+        db.alloc[id].completedAt=completedAt;
+        const manual=db.manual.find(row=>row.id===id);
+        if(manual)manual.completedAt=completedAt;
+      }
       return {id};
     }
   };
@@ -408,8 +514,11 @@
     const run=()=>{
       if(!can(action))fail('目前身份沒有執行此操作的權限');
       const db=get();
-      const result=acts[action](db,payload);
+      const result=payload.batch
+        ? payload.batch.map(fields=>acts[action](db,{fields}))
+        : acts[action](db,payload);
       localStorage.setItem(key,JSON.stringify(db));
+      if(Array.isArray(result))return result;
       const record=typeof result==='string'?{id:result}:result;
       const mrId=record.arrival || (['po','allocate','confirm','move'].includes(action) ? payload.id : '');
       if(mrId)updateLegacy(db,mrId,record);
@@ -418,10 +527,10 @@
     return navigator.locks?.request ? navigator.locks.request(key,run) : run();
   }
   window.ecWarehouse={key,get,date,time,categories,types,sources,inventory,requests,metrics,status,inbound,allocation,forTicket,
-    can,transact,recipients,returnable,stockProgress,materialStatus,catalog:()=>get().items};
+    can,transact,recipients,returnable,stockProgress,materialStatus,grnSuggestion,catalog:()=>get().items};
 
   // 重新載入舊候選資料時，從倉庫單據補齊狀態投影。
-  if(localStorage.getItem(key)){
+  if(existingLedger){
     const db=get();
     const before=JSON.stringify([tickets,stockPreparations,quotations]);
     let linkedHistoricalRows=false;

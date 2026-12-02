@@ -7054,7 +7054,7 @@
       { key: "quotations", label: "報價管理", icon: "fileText", sub: "管理報價記錄、狀態和關聯工單" },
       { key: "tender", label: "標書管理", icon: "fileCheck", sub: "管理招標項目、投標狀態和中標記錄" },
       { key: "warehouse", label: "倉庫管理", icon: "package", sub: "材料需求、採購收貨、備料及出入庫" },
-      { key: "procurement", label: "備貨管理", icon: "package", sub: "管理採購單、供應商和物流到貨" },
+      { key: "procurement", label: "備貨管理", icon: "clipboard", sub: "管理採購單、供應商和物流到貨" },
       { key: "finance", label: "會計管理", icon: "receipt", sub: "發票開具、收款登記和財務報表" },
       { key: "srFolder", label: "報告管理", icon: "folder", sub: "服務報告與完工單 檔案查詢與管理" },
       { key: "report", label: "統計報表", icon: "chart", sub: "MVP 基礎統計，不含複雜 BI" },
@@ -7062,7 +7062,7 @@
     ];
     // 角色權限矩陣：定義每個角色可訪問的頁面；"*" 表示擁有全部頁面權限
     const ROLE_PAGES = {
-      CS: ["dashboard", "create", "workorder", "dispatch", "srFolder", "settings"],
+      CS: ["dashboard", "create", "workorder", "dispatch", "srFolder"],
       CR: ["dashboard", "workorder", "dispatch", "srFolder", "quotations", "warehouse", "procurement", "report", "settings"],
       TL: ["dashboard", "workorder", "dispatch", "srFolder", "warehouse", "report", "settings"],
       MASTER: ["dashboard", "srFolder", "warehouse"],
@@ -7071,7 +7071,7 @@
       // 報價組不含標書管理入口（會議確認：標書僅標書組/管理層可見）
       QUO: ["dashboard", "quotations", "warehouse"],
       PUR: ["dashboard", "warehouse", "procurement", "report"],
-      WAREHOUSE: ["warehouse"],
+      WAREHOUSE: ["dashboard", "warehouse"],
       FIN: ["dashboard", "finance", "report"],
       ADMIN: "*",
       BOSS: "*"
@@ -9324,7 +9324,7 @@
       const defaultPageMap = {
         CS: "dashboard", CR: "dashboard", TL: "dashboard", MASTER: "dashboard",
         QUO: "dashboard", TENDER: "dashboard", PUR: "dashboard", FIN: "dashboard",
-        WAREHOUSE: "warehouse", ADMIN: "dashboard", BOSS: "dashboard"
+        WAREHOUSE: "dashboard", ADMIN: "dashboard", BOSS: "dashboard"
       };
       let targetPage = defaultPageMap[roleKey] || "dashboard";
       // 確保默認頁面在權限範圍內，否則取第一個有權限的頁面
@@ -9407,7 +9407,7 @@
         // 客戶服務部的 PC 預設入口是 CALL 管理；新增表單僅由列表的新增操作開啟。
         if (role === "CS") state.page = "workorder";
         if (role === "TL") state.page = "dispatch";
-        if (role === "ADMIN") state.page = "dashboard";
+        if (role === "ADMIN" || role === "WAREHOUSE") state.page = "dashboard";
         if (role === "FIN") { state.page = "finance"; state.isFinanceExpanded = true; }
         if (role === "PUR") state.page = "procurement";
         if (role === "BOSS") state.page = "dashboard";
@@ -10483,7 +10483,7 @@
           $("#pageTitle").textContent = activeTab?.label || "字典管理";
         } else {
           activePage = PAGES.find(p => p.key === state.page);
-          $("#pageTitle").textContent = activePage?.label || "工單系統";
+          $("#pageTitle").textContent = (state.page==="warehouse" && window.ecWarehouseUi?.title()) || activePage?.label || "工單系統";
         }
       } else {
         activePage = MOBILE_PAGES.find(p => p.key === state.mobilePage);
@@ -10495,7 +10495,8 @@
       // 側邊欄按角色權限過濾：只顯示當前角色有權限訪問的頁面
       const rolePages = getRolePages(state.role);
       // 移動端入口僅主管、師傅和 CR 可見
-      const navSource = [...rolePages].filter(page => !(state.role === "CS" && page.key === "dispatch"));
+      const navSource = rolePages.filter(page => !(state.role === "CS" && page.key === "dispatch"))
+        .map(page => state.role === "WAREHOUSE" && page.key === "dashboard" ? {...page,label:"我的工作台"} : page);
       if (["MASTER", "TL", "CR"].includes(state.role)) navSource.push(MOBILE_WORKSPACE);
       // 移動端是獨立工作入口，固定放在所有 PC 模組（含基礎設置）之後。
       $("#navList").innerHTML = navSource.map(p => {
@@ -21789,7 +21790,8 @@
         <button class="secondary-btn" type="button" role="tab" aria-selected="${purchaseMode}" data-procurement-tab="purchase">採購單管理</button>
         ${hasPagePermission(state.role, "warehouse") ? `<button class="secondary-btn" type="button" data-wh-toggle>前往倉庫管理</button>` : ""}
       </div>`;
-      if (purchaseMode) return `<div class="pc-container">${procurementTabs}${renderPurchaseOrderList()}</div>`;
+      const warehouseGuide = '<p class="wh-history-guide">新成交報價與採購入庫已收口至「倉庫管理」；本頁保留歷史備貨單對照</p>';
+      if (purchaseMode) return `<div class="pc-container">${warehouseGuide}${procurementTabs}${renderPurchaseOrderList()}</div>`;
       // 列表資料：狀態取備貨單自身欄位（與詳情下拉一致），預計到貨時間由子採購單取最晚日期
       const spRows = stockPreparations.map(sp => ({
         ...sp,
@@ -21805,6 +21807,7 @@
 
       return `
         <div class="pc-container">
+          ${warehouseGuide}
           <div class="stock-toolbar">
             ${procurementTabs}
             ${window.ecCsv?.toolbar("stock",spRows) || ""}
@@ -28422,7 +28425,7 @@
         const defaultPageMap = {
           CS: "workorder", CR: "workorder", TL: "dispatch", MASTER: "dispatch",
           QUO: "quotations", TENDER: "tender", PUR: "procurement", FIN: "finance",
-          WAREHOUSE: "warehouse", ADMIN: "dashboard", BOSS: "dashboard"
+          WAREHOUSE: "dashboard", ADMIN: "dashboard", BOSS: "dashboard"
         };
         let targetPage = defaultPageMap[roleKey] || "dashboard";
         if (!hasPagePermission(roleKey, targetPage) && allowedPages.length > 0) {
@@ -28443,7 +28446,7 @@
       switchPanelSelectedRole = null;
       // PC 工作台使用既有角色／人員切換，切換後回到相應首頁。
       if (roleKey === "WAREHOUSE") {
-        Object.assign(state, { view: "pc", page: "warehouse", warehouseTab: "overview", warehouseOpen: true });
+        Object.assign(state, { view: "pc", page: "dashboard", warehouseTab: "inventory", warehouseOpen: false });
       } else if (state.view === "pc") state.page = "dashboard";
       render();
       toast(`已切換至 ${user.name}（${ROLES.find(r => r.key === roleKey).label}）`, "success");

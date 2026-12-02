@@ -94,15 +94,17 @@
       category: q.category === "M" ? "M" : "P",
       ticketId: q.ticketId || q.sourceTicketId || "",
       customerName: q.customerName || "",
-      contractTotal: Number(q.acceptedTotalAmount ?? (q.totalAmount || q.amount || 0)),
+      contractAmount: Number(q.acceptedTotalAmount ?? q.totalAmount ?? q.amount ?? 0),
+      contractTotal: Number(q.acceptedTotalAmount ?? q.totalAmount ?? q.amount ?? 0),
       // SOURCE-022 用户2026-10-14允许演示申请直接完成；旧status仍是材料状态，不据此放行施工。
       requestStatus: "已完成",
       requestStatusMode: "DEMO",
       status: "待備貨",
-      createdAt: new Date().toLocaleString("zh-HK"),
+      createdAt: window.ecWarehouse?.time() || new Date().toISOString(),
       lines: lines.map((item, index) => ({
         id: index + 1, code: item.code || item.materialCode || item.productCode || item.name || "",
         name: item.name || "", spec: item.spec || "", unit: item.unit || "件",
+        brand: item.brand || "", salesRemark: item.remark || item.salesRemark || "",
         qty: Number(item.qty), unitPrice: Number(item.unitPrice || 0), amount: Number(item.amount || 0), preparedQty: 0
       }))
     };
@@ -592,7 +594,7 @@
     if (!button) return;
     if (button.dataset.tenderMrView) {
       const mr = findMr(button.dataset.tenderMrView);
-      if (mr?.source === TENDER_MR_SOURCE && hasPagePermission(state.role, "procurement")) showTenderMaterialRequest(mr);
+      if (mr?.source === TENDER_MR_SOURCE && hasPagePermission(state.role, "procurement")) window.ecWarehouseUi.openMr(mr.id);
       return;
     }
     if (!["TENDER", "ADMIN"].includes(state.role)) return;

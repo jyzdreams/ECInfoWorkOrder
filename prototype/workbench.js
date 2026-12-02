@@ -154,11 +154,49 @@
       ${group("最近收款記錄", "沿用現有收款資料，不代替對帳", payments.length ? `<div class="wb-receivables">${payments.slice(0, 4).map(p => `<article><div>${route(p.receiptNo || p.id, { page: "finance", tab: "payments" })}<strong>${e(p.customerName || p.invoiceId)}</strong></div><strong>${money(p.amount)}</strong><span>${e(p.paymentDate || p.date || "時間未記錄")}</span></article>`).join("")}</div>` : empty("暫無收款記錄"))}${reminders()}`;
   }
 
+  function warehouseMetrics(all=false) {
+    const w=window.ecWarehouse, db=w.get(), requests=w.requests(db);
+    const unfinished=requests.filter(mr=>!['已領料','已取消'].includes(w.status(db,mr)));
+    const short=unfinished.filter(mr=>w.metrics(db,mr).some(line=>line.shortage>0 && line.code));
+    const low=db.items.filter(p=>w.inventory(db,p.code).available<p.safety);
+    const incoming=db.orders.filter(po=>w.inbound(po)!=='已入庫');
+    const movements=db.moves.filter(row=>row.at.slice(0,10)===w.date());
+    const metrics=[
+      all ? ['待處理 MR',unfinished.length,'mr','待跟進申料','未結'] : ['缺料 MR',short.length,'mr','待下單補貨','有缺料'],
+      ['低庫存預警',low.length,'inventory','低於安全庫存','低庫存'],
+      [all ? '待入庫採購單' : '在途 PO',incoming.length,'inbound','待收貨或部分入庫','未完成入庫'],
+      ...(all ? [['今日出入庫流水',movements.length,'kitting','今日登記記錄','todayFlows']] : [])
+    ];
+    const cards=`<div class="wb-summary wb-wh-summary">${metrics.map(([label,count,tab,hint,filter])=>
+      `<button type="button" class="wb-summary-item wb-wh-kpi" data-wb-route="${e(JSON.stringify({kind:'warehouse',tab,filter}))}">
+        <span>${e(label)}</span><strong>${number(count)}</strong><small>${e(hint)}</small></button>`).join('')}</div>`;
+    return {w,db,unfinished,low,incoming,cards};
+  }
+  function warehouse() {
+    const {w,db,unfinished,low,incoming,cards}=warehouseMetrics(true);
+    const mrTarget=id=>({kind:'warehouseRecord',mode:'mr',id});
+    const list=(rows,markup,fallback)=>rows.length?`<div class="wb-task-list wb-wh-list">${rows.slice(0,6).map(markup).join('')}</div>`:empty(fallback);
+    const priority=[...unfinished].sort((a,b)=>Number(Boolean(w.allocation(db,b.id).mode))-Number(Boolean(w.allocation(db,a.id).mode)));
+    const pending=list(priority,mr=>`<article class="wb-task"><div class="wb-task-top">${route(mr.id,mrTarget(mr.id))}${badge(w.status(db,mr))}</div>
+      <h3>${e(mr.projectDesc||mr.site)}</h3><p>${e([mr.site,mr.ticketId].filter(Boolean).join(' · '))}</p>
+      <div class="wb-task-foot"><span>${e(w.types[mr.category])}</span>${route('開啟 MR',mrTarget(mr.id))}</div></article>`,'目前沒有待處理的 MR');
+    const lowRows=list(low,p=>`<article class="wb-task"><div class="wb-task-top">${route(p.code,{kind:'warehouseRecord',mode:'product',id:p.code})}${badge('低庫存')}</div>
+      <h3>${e(p.name)}</h3><p>可用 ${number(w.inventory(db,p.code).available)} ${e(p.unit)} ／ 安全庫存 ${number(p.safety)} ${e(p.unit)}</p></article>`,'目前沒有低庫存預警');
+    const poRows=list(incoming,po=>`<article class="wb-task"><div class="wb-task-top">${route(po.id,{kind:'warehouseRecord',mode:'po',id:po.id})}${badge(w.inbound(po))}</div>
+      <h3>${e(po.supplierName)}</h3><p>需到貨日期 ${e(po.expectedDate)}</p></article>`,'目前沒有待收貨的採購單');
+    const recent=db.moves.slice(0,6).map(row=>`<article><span class="wb-dot"></span><div>
+      <strong>${row.mrId?route(row.ref,mrTarget(row.mrId)):e(row.ref)}<span>${e(row.actor)}</span></strong>
+      <p>${e(row.type)} · ${e(row.code)}${row.delta ? ' · '+(row.delta>0?'+':'')+number(row.delta) : ''}</p></div><time>${e(row.at.slice(0,16))}</time></article>`).join('');
+    return cards+`<div class="wb-grid wb-wh-grid">${group('待處理 MR ＆ 工單備料優先清單','',pending)}
+      <aside>${group('低庫存預警清單','',lowRows)}${group('待收貨 PO 預覽','',poRows)}</aside></div>
+      <div class="wb-grid wb-wh-grid">${group('最近出入庫動態','',recent?`<div class="wb-activity">${recent}</div>`:empty('目前沒有出入庫記錄'))}${reminders()}</div>`;
+  }
+
   function procurement() {
     const pending = purchaseOrders.filter(p => p.status === "待下單"), tracking = purchaseOrders.filter(p => ["已下單", "已發貨"].includes(p.status)), arrival = purchaseOrders.filter(p => ["已到貨", "已入庫"].includes(p.status));
     const orders = list => list.length ? `<div class="wb-table-wrap"><table class="wb-table"><thead><tr><th>採購單／供應商</th><th>狀態</th><th>預計到貨</th><th>金額</th><th>原業務</th></tr></thead><tbody>${list.slice(0, 6).map(p => { const sp = stockPreparations.find(s => s.id === p.spId || s.id === p.stockPreparationId || (s.poIds || []).includes(p.id)); return `<tr><td><strong>${e(p.id)}</strong><small>${e(p.supplierName || "供應商未記錄")}</small></td><td>${badge(p.status)}</td><td>${e(p.expectedDate || "時間待確認")}</td><td>${money(p.totalAmount)}</td><td>${route("查看採購資料", sp ? { kind: "sp", id: sp.id } : { page: "procurement" })}</td></tr>`; }).join("")}</tbody></table></div>` : empty();
     return `<div class="wb-section-title"><div><h2>從下單到到貨，逐項跟進</h2><p>採購 PO 與備貨 SP 分別記錄</p></div>${tools([["備貨管理", { page: "procurement" }], ["統計報表", { page: "report" }]])}</div>
-      ${stats([["待下單 PO", pending.length, "部門採購工作"], ["採購跟進 PO", tracking.length, "已下單及已發貨"], ["到貨事項 PO", arrival.length, "已到貨及已入庫"]])}
+      ${warehouseMetrics().cards}${stats([["待下單 PO", pending.length, "部門採購工作"], ["採購跟進 PO", tracking.length, "已下單及已發貨"], ["到貨事項 PO", arrival.length, "已到貨及已入庫"]])}
       ${group("待採購", "進入備貨詳情，沿用原採購單動作", orders(pending))}<div class="wb-grid">${group("採購進度", "既有供應商與原狀態", orders(tracking))}${group("到貨事項", "到貨不等於施工放行", orders(arrival))}</div>
       ${group("材料與備貨背景", "SP 與 MR 分開；收到知會不自動變成採購待辦", stockPreparations.length ? `<div class="wb-stock-strip">${stockPreparations.slice(0, 4).map(s => `<article>${route(s.id, { kind: "sp", id: s.id })}<strong>${e(s.customerName)}</strong>${badge(s.status)}</article>`).join("")}</div>` : empty("暫無備貨單"))}${activity(purchaseOrders, p => ({ page: "procurement" }), "history")}`;
   }
@@ -182,7 +220,7 @@
     const abnormal = calls.filter(t => t.urgent || (t.rejectReason && t.status === "待分派"));
     const overview = `<div class="wb-overview">${groups.map(([title, sub, n, target]) => `<article><div><h3>${e(title)}</h3><p>${e(sub)}</p></div><strong>${number(n)}</strong>${route("查看工作", target)}</article>`).join("")}</div>`;
     return `<div class="wb-management-title"><div><h2>${admin ? "全局業務與系統工作" : "業務進展與關鍵關注"}</h2><p>按業務對象分組查看，數量不合併為個人待辦。</p></div>${route("統計報表", { page: "report" }, "wb-primary")}</div>
-      ${stats([["未結 CALL", calls.length, "業務統計"], ["報價在辦", qs.length, "待報價及修訂中"], ["緊急關注", abnormal.length, "未結的原異常標記"]])}
+      ${admin ? warehouseMetrics().cards : ""}${stats([["未結 CALL", calls.length, "業務統計"], ["報價在辦", qs.length, "待報價及修訂中"], ["緊急關注", abnormal.length, "未結的原異常標記"]])}
       <div class="wb-grid ${admin ? "wb-admin-main" : "wb-boss-main"}"><div>${admin ? group("各業務工作概覽", "逐項進入原業務模組", overview) : group("需要關注的客戶工作", "保留原優先級與業務負責人", taskRows(byUpdate(abnormal), { limit: 4 }))}${admin ? group("管理工具", "原有設置與資料入口", tools([["基礎設置", { page: "settings" }], ["用戶管理", { page: "settings", settings: "user" }], ["客戶資料", { page: "workorder", view: "customers" }]])) : group("跨業務進度", "不同對象分別計數", overview)}</div>
       <aside>${admin ? group("異常事項", "原有緊急與退回待分派記錄", taskRows(abnormal, { limit: 3 })) : reminders()}${admin ? reminders() : group("常用查閱", "不新增管理層審批流程", tools([["全部 CALL", { page: "workorder", view: "calls" }], ["報價管理", { page: "quotations" }], ["發票資料", { page: "finance", tab: "invoices" }]]))}</aside></div>${activity(calls, t => ({ kind: "call", id: t.id }))}`;
   }
@@ -194,12 +232,15 @@
   }
 
   let lastIdentity = "";
-  const layouts = { CS: cs, TL: supervisor, QUO: quotes, TENDER: tender, MASTER: master, PUR: procurement, FIN: finance, CR: cr, ADMIN: () => management(true), BOSS: () => management(false) };
+  const layouts = { CS: cs, TL: supervisor, QUO: quotes, TENDER: tender, MASTER: master, PUR: procurement, WAREHOUSE: warehouse, FIN: finance, CR: cr, ADMIN: () => management(true), BOSS: () => management(false) };
   renderDashboard = function () {
     const role = currentRole();
     const identityKey = `${state.role}:${state.currentPerson?.id || role.name}`;
     const roleContext = currentUserArea() || role.dept;
     if (identityKey !== lastIdentity) { customerQuery = ""; showAllInvoices = false; lastIdentity = identityKey; }
+    if (state.role==="WAREHOUSE") return `<section class="page active wb-workbench wb-role-WAREHOUSE" data-wb-role="WAREHOUSE">
+      <header class="wb-heading wb-wh-heading"><div class="wb-heading-copy"><strong>${e(role.name)} · ${e(role.dept)}</strong></div></header>
+      ${warehouse()}</section>`;
     return `<section class="page active wb-workbench wb-role-${e(state.role)}" data-wb-role="${e(state.role)}"><header class="wb-heading"><div class="wb-heading-copy"><strong>${e(role.name)}</strong><p>${e({ CS: "受理客戶需求，跟進每次交接。", TL: "安排團隊工作，跟進每次派工。", QUO: "從需求到版本，推進負責的報價。", TENDER: "掌握期限與投標事項。", MASTER: "查看現場安排與本人的執行任務。", PUR: "按採購與到貨事項逐項跟進。", FIN: "獨立核對票款與業務資料。", CR: "協調區域客戶與保養服務。", ADMIN: "查看各業務工作與系統提醒。", BOSS: "關注關鍵客戶與業務進展。" }[state.role] || "查看目前業務工作。")}</p></div><div class="wb-identity"><span>${e(role.dept || role.label)}</span><span>${e(state.currentPerson?.area || role.area || "全區")}</span></div></header>${(layouts[state.role] || (() => empty("此身份暫無工作台資料")))()}${legacyQueries()}${renderCallLogModal()}${renderDashboardMetricModal()}</section>`;
   };
   const originalShell = renderShell;
@@ -208,6 +249,11 @@
   function navigate(target) {
     const kind = target.kind;
     if (kind !== "notifications") closeNotificationPanel();
+    if (kind === "warehouse") { window.ecWarehouseUi.go(target.tab,target.filter); return; }
+    if (kind === "warehouseRecord") {
+      if (hasPagePermission(state.role,"warehouse")) window.ecWarehouseUi.open(target.mode,target.id);
+      return;
+    }
     if (kind === "allInvoices") { showAllInvoices = true; render(); return; }
     if (kind === "notifications") { if (!notificationState.panelOpen) toggleNotificationPanel(); return; }
     if (kind === "callLogs") { state.callLogModal = true; render(); return; }
