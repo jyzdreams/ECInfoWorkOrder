@@ -1577,15 +1577,17 @@
   function requirementV1Questions(ids) { return ids.map(id=>link('question',id)).join(' · '); }
   function requirementV1Section(title, body, id='') { return `<section class="panel req-v1-section"${id?` id="${esc(id)}"`:''}><h3>${esc(title)}</h3>${body}</section>`; }
   function requirementV1Overview(R) {
-    const c=R.projectContext;
-    return `<h2>需求总览</h2><p class="req-v1-lead">当前阶段：业务流程确认阶段</p>
-      <p class="req-v1-boundary">维修整链未正式通过 · ${esc(c.frozenBatches)}批业务正式定稿 · ${esc(c.scopeApproval)}。04 V1已启动，当前需求域及评审状态见下方。</p>
-      <p class="req-v1-review">${esc(R.workReview.reviewLabel)}：${esc(R.workReview.currentDomain)}。需求样板评审中，不是客户签批；Prototype尚未整改。</p>
-      <div class="req-v1-legend">${Object.entries(R.maturityLegend).map(([k,v])=>`<span>${requirementV1Badge(k)} ${esc(v)}</span>`).join('')}</div>
-      ${requirementV1Section('当前需求域',requirementV1Table(['需求域','成熟度','本轮落地'],R.pages.filter(p=>p.id!=='00').map(p=>[
+    const c = R.projectContext || D.workRegister?.project || { frozenBatches: 0, scopeApproval: '一期范围未批准' };
+    const wr = R.workReview || { reviewLabel: R.reviewStatus || '评审中', currentDomain: c.currentBatch || '04-09 EC 一体化仓库与全模块基线对齐（待用户验收）' };
+    const srcPath = R.sourcePath || 'project-hub/data/requirements-v1.json';
+    return `<h2>需求总览</h2><p class="req-v1-lead">当前阶段：${esc(c.stage || '业务流程确认阶段')}</p>
+      <p class="req-v1-boundary">${esc(c.wholeChain || '维修整链未正式通过')} · ${esc(c.frozenBatches ?? 0)}批业务正式定稿 · ${esc(c.scopeApproval || '一期范围未批准')}。当前需求域及评审状态见下方。</p>
+      <p class="req-v1-review">${esc(wr.reviewLabel)}：${esc(wr.currentDomain)}</p>
+      <div class="req-v1-legend">${Object.entries(R.maturityLegend || {}).map(([k,v])=>`<span>${requirementV1Badge(k)} ${esc(v)}</span>`).join('')}</div>
+      ${requirementV1Section('当前需求域',requirementV1Table(['需求域','成熟度','本轮落地'],(R.pages || []).filter(p=>p.id!=='00').map(p=>[
         `<button class="inline-link" data-view="requirements" data-sub="v1:${p.id}">04-${p.id} ${esc(p.title)}</button>`,requirementV1Badge(p.maturity),esc(p.note)])))}
-      <p class="req-v1-blocked">${requirementV1Badge('BLOCKED')} ${requirementV1Questions(['C-04'])}：阶段材料确认及施工交接暂不定稿；不阻塞客户／合同、CALL等已明确需求整理。</p>
-      <p class="req-v1-links"><a href="${encodeURI('../'+R.sourcePath)}" target="_blank" rel="noopener">04 V1需求维护源 ↗</a><a href="../docs/review/project-work/WORK-REGISTER.json" target="_blank" rel="noopener">内部工作记录 ↗</a><button class="inline-link" data-view="requirements" data-sub="legacy">历史REQ／需求追溯（119条） →</button></p>`;
+      <p class="req-v1-blocked">${requirementV1Badge('BLOCKED')} ${requirementV1Questions(['C-04'])}：阶段材料确认及施工交接、EC 内置轻量仓库 vs 外部宜搭仓库通选型仍待香港客户最终确认。</p>
+      <p class="req-v1-links"><a href="${encodeURI('../'+srcPath)}" target="_blank" rel="noopener">04 V1需求维护源 ↗</a><a href="../docs/review/project-work/WORK-REGISTER.json" target="_blank" rel="noopener">内部工作记录 ↗</a><button class="inline-link" data-view="requirements" data-sub="legacy">历史REQ／需求追溯（119条） →</button></p>`;
   }
   function requirementV1Objects(R) {
     return `<h2>核心对象与关系</h2><p class="req-v1-boundary">只表达已有依据的逻辑关系，不决定数据库表、技术ID或全表外键。</p>
