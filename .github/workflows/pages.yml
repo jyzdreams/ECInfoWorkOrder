@@ -32,7 +32,6 @@ jobs:
         run: |
           mkdir -p _site/assets _site/mobile/components _site/mobile/pages _site/mobile/samples
           mkdir -p _site/prototype/assets _site/prototype/mobile/components _site/prototype/mobile/pages _site/prototype/mobile/samples
-          mkdir -p _site/project-hub/assets _site/project-hub/data
 
           # Copy complete formal PC prototype (root + /prototype/)
           for f in index.html ui-upgrade.css ec-brand.css workbench.css ui-standard.css warehouse.css \
@@ -56,11 +55,6 @@ jobs:
           cp -R prototype/mobile/components/. _site/prototype/mobile/components/
           cp -R prototype/mobile/pages/. _site/prototype/mobile/pages/
           cp -R prototype/mobile/samples/. _site/prototype/mobile/samples/
-
-          # Copy Project Hub (/project-hub/)
-          cp project-hub/index.html project-hub/qa.html project-hub/README.md _site/project-hub/
-          cp -R project-hub/assets/. _site/project-hub/assets/
-          cp -R project-hub/data/. _site/project-hub/data/
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
