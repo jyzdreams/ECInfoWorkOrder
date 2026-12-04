@@ -94,6 +94,20 @@ function updateListFilters(nextFilter) {
   render();
 }
 function switchRole(choice){const[role,person]=String(choice).split('::');if(!MOBILE_ROLES.includes(role))return toast('身份不可用');saveView();homeScope='mine';homeQuery='';homeTab='today';query='';filter='全部';sheet.hide();if(person)setIdentity(role,person);db.role=role;save();background={hash:'#/home',module:'home',query:'',filter:'全部',scroll:0};remember();history.replaceState(null,'','#/home');render();window.scrollTo(0,0);}
+function showAcceptSuccess(t){
+  sheet.open({title:'已接單',kind:'confirm',guard:false,nested:true,html:`<div class="sheet-confirm">
+    <div class="sheet-confirm-badge success">${icon('check')}</div>
+    <p class="sheet-confirm-text">已成功接單，下一步到場打卡</p>
+    <div class="sheet-confirm-context">
+      <div><span>工單</span><strong>${esc(t.id)}</strong></div>
+      <div><span>客戶</span><strong>${esc(t.customer)}</strong></div>
+      <div><span>目前狀態</span><strong>待處理</strong></div>
+    </div>
+    <p class="sheet-confirm-note">到達現場後，在工單詳情點「記錄到場」，系統會記錄到場時間。</p>
+  </div>`,footer:`<button type="button" class="secondary" data-accept-later>稍後處理</button><button type="button" class="primary" data-accept-start>立即開始</button>`});
+  document.querySelector('[data-accept-later]')?.addEventListener('click',()=>{sheet.hide();location.hash='#/tasks';});
+  document.querySelector('[data-accept-start]')?.addEventListener('click',()=>{sheet.close();});
+}
 async function showRoles(anchor){if(module==='edit'&&dirty){const a=await sheet.ask('切換身份前處理草稿','目前現場表單尚未儲存',[['save','儲存草稿'],['leave','放棄修改'],['stay','繼續編輯']],{tone:'warning',icon:'user',note:'儲存草稿後仍可切換身份，返回時再繼續填寫。'});if(a==='stay')return;if(a==='save'&&!stash())return toast(storageProblem);dirty=false;}
 const catalog=identityOptions();
 const roleList=[];
@@ -657,6 +671,7 @@ document.addEventListener('click',async e=>{
   }else return toast('此狀態或身份不可執行操作');
   const saved=log(t,text);
   sheet.dirty=false;render();toast(saved?'已更新工單':storageProblem);
+  if(a==='accept')showAcceptSuccess(t);
 });
 document.addEventListener('click', e => {
   const b = e.target.closest('button');

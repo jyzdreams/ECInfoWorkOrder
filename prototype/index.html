@@ -12554,23 +12554,55 @@
         };
         // 更新工單狀態為待處理，並記錄處理記錄
         updateTicket(ticketId, updates, `師傅已收到，預計 ${formatted} 到達。`);
-        // 關閉 modal
+        // 關閉時間選擇視窗，顯示接單成功引導卡；不直接跳進待處理詳情
         overlay.remove();
-        // 返回任務列表，並以公共 CALL 詳情展示該 CALL。
         state.selectedTicketId = ticketId;
-        try {
-          state.mobilePage = "tasks";
-          state.view = "mobile";
-          render();
-          openCallDetail(ticketId);
-          toast("已收到工單，狀態已更新為待處理", "success");
-        } catch (err) {
-          console.error("收到後跳轉失敗:", err);
-        }
+        state.mobilePage = "tasks";
+        state.view = "mobile";
+        render();
+        showMobileAcceptSuccess(ticketId, formatted);
       });
 
       // 焦點放到確認按鈕上，方便鍵盤操作
       setTimeout(() => confirmBtn.focus(), 50);
+    }
+
+    // 接單成功引導卡：先確認結果與下一步，再由師傅選擇立即開始或稍後處理
+    function showMobileAcceptSuccess(ticketId, arrivalText) {
+      const t = ticketById(ticketId);
+      if (!t) return;
+      document.getElementById("mobileAcceptSuccess")?.remove();
+      const overlay = document.createElement("div");
+      overlay.id = "mobileAcceptSuccess";
+      overlay.className = "um-modal-overlay";
+      overlay.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px;";
+      overlay.innerHTML = `<div class="um-modal" style="max-width:420px;width:100%;text-align:center;padding:24px;">
+        <div style="width:48px;height:48px;border-radius:50%;background:#eaf4ee;color:#2c6b4c;display:grid;place-items:center;margin:0 auto 12px;">${appIcon("check", 22)}</div>
+        <h3 style="margin:0 0 6px;font-size:18px;">已成功接單</h3>
+        <p style="margin:0 0 14px;color:var(--muted);font-size:13px;">下一步：到達現場後記錄到場時間</p>
+        <div style="text-align:left;background:var(--panel-soft);border-radius:10px;padding:12px 14px;font-size:12px;display:grid;gap:6px;">
+          <div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--muted);">工單</span><strong>${escapeHtml(t.id)}</strong></div>
+          <div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--muted);">客戶</span><strong>${escapeHtml(t.customer)}</strong></div>
+          <div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--muted);">預計到達</span><strong>${escapeHtml(arrivalText)}</strong></div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:18px;">
+          <button type="button" class="secondary-btn" data-accept-later style="flex:1;">稍後處理</button>
+          <button type="button" class="primary-btn" data-accept-start style="flex:2;">立即開始</button>
+        </div>
+      </div>`;
+      document.body.appendChild(overlay);
+      overlay.querySelector("[data-accept-later]").addEventListener("click", () => {
+        overlay.remove();
+        toast("已接單，可在任務列表稍後開始處理");
+      });
+      overlay.querySelector("[data-accept-start]").addEventListener("click", () => {
+        overlay.remove();
+        state.selectedTicketId = ticketId;
+        state.view = "mobile";
+        state.mobilePage = "tasks";
+        render();
+        openCallDetail(ticketId);
+      });
     }
 
     let searchableSelectDismissBound = false;
@@ -29217,7 +29249,6 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
           <div class="um-modal-head">
             <div>
               <h2>分拆發票</h2>
-              <p class="split-hint" style="margin:4px 0 0;">按週期自動生成多期發票；確認後原待開票項目不可再拆分。</p>
             </div>
             <button class="um-modal-close" type="button" data-close-modal aria-label="關閉">×</button>
           </div>
@@ -29243,9 +29274,6 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
                 <div class="field">
                   <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><span>每期銀碼（HKD／<span data-rate-unit>月</span>）</span><button type="button" class="link-btn" data-split-autorate style="font-size:12px;border:0;background:none;color:var(--primary);cursor:pointer;padding:0;">按原金額平均</button></label>
                   <input name="rate" type="number" min="0.01" step="0.01" value="${defaultRate}" required>
-                </div>
-                <div class="field wide">
-                  <p class="split-hint" data-rate-hint>每張發票金額＝每期銀碼 × 本期期數（每季 3 期、每半年 6 期、每年 12 期；週系週期以每週為一期）。</p>
                 </div>
               </div>
             </div>
@@ -29331,7 +29359,8 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
         previewBody.innerHTML = "";
         previewSummary.textContent = "—";
         previewNote.className = "split-diff";
-        previewNote.textContent = "—";
+        previewNote.textContent = "";
+        previewNote.hidden = false;
         submitBtn.disabled = false;
 
         let periods = [];
@@ -29378,13 +29407,9 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
           <td class="num">${amounts[index].toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
         </tr>`).join("");
         previewSummary.textContent = `共 ${periods.length} 期 · 發票合計 HKD ${totalAmount.toLocaleString()}`;
-        if (diff !== 0) {
-          previewNote.classList.add("is-warning");
-          previewNote.textContent = `每期銀碼計算合計與原項目金額相差 HKD ${diff.toLocaleString()}，差額已調整至最後一期，使發票合計等於原金額 HKD ${totalAmount.toLocaleString()}。`;
-        } else {
-          previewNote.textContent = `金額與原項目一致（HKD ${totalAmount.toLocaleString()}）。`;
-        }
+        previewNote.hidden = true;
         if (amounts[amounts.length - 1] < 0) {
+          previewNote.hidden = false;
           previewNote.classList.add("is-error");
           previewNote.textContent = "調整尾差後最後一期為負數，請降低每期銀碼或調整開單範圍。";
           submitBtn.disabled = true;
