@@ -1378,8 +1378,8 @@
     },
     "project": {
       "stage": "业务流程确认阶段（逐组业务确认）",
-      "currentBatch": "EC 一體化倉庫管理（6頁，來自對話 40aedec8）三方合併入正式原型（ff34eb2）＋ QA 用例基線升級為原型 1:1 全量對齊潔淨版 v1.3（活躍 32 頁 / 270 條，歸檔 85 條）→ 已同步正式版並留痕待用戶正式驗收",
-      "batchState": "2026-12-02：① 已將對話 40aedec8 的「EC 一體化倉庫管理（6 頁：概覽／庫存台賬／供應商價格／MR／PO 與分批 GRN／領退與流水）」三方合併至正式 prototype/（與 PC 9 項、隱藏一期「服務器空間」、移動端全量重構／同彈框／獨立車資報銷／SR 識別並存，零衝突、報價至倉庫 E2E ＋ 7 條核心主流程 ＋ 移動端全套 0 JS 報錯通過）；② 已將 Hub QA 用例庫升級為 v1.3 潔淨基線（活躍 32 頁 / 270 條：補齊倉庫管理 6 頁、角色權限 RBAC、採購單管理、現場收款對帳、香港 0% 稅率、異常閉環及 Mobile 消息/我的/材料/車資；歸檔 85 條舊 PC 內置移動／廢棄候選／隱藏服務器空間舊用例；改寫 8 條與現行原型矛盾之用例）；③ 上述合併與升級均明確留痕為【待用戶人工終驗（PENDING_USER_ACCEPTANCE）】；香港客戶待拍板 9 題（C-02/05/06/08/10/13/14/15，含 C-04 階段供料簽認與倉管自主申料權限）及 UAT-03 仍保留未通過狀態。",
+      "currentBatch": "EC 倉庫管理 V2 精修（獨立頂層「我的工作台」＋5 個 4 字短名子頁＋5 條真實開局數據＋補齊原宜搭 4 表欄位/編輯/盤點/CSV）＋ 修復 CS 側欄權限紅標（QA 實測 81 PASS / 0 FAIL）→ 已同步正式版 prototype/，留痕待用戶終驗",
+      "batchState": "2026-12-02：① 已將倉庫管理 V2 精修（7 個已驗證檔案，備份 backups/prototype-before-20261202-warehouse-v2/）同步至正式 prototype/：林倉管升級為獨立頂層「我的工作台」（4 KPI 單行＋5 條全生命週期真實閉環開局數據），側欄精簡為 5 個 4 字子頁（庫存台賬／供應商價目／材料需求／採購收貨／備料領退），補齊編輯物料、庫存盤點調整、刪價、原宜搭 4 表缺漏欄位、顯性出庫灰顯提示與 CSV 導入導出；② 順手修復上一輪 QA 唯一紅標 PAGE-043_TC-002（從 CS 側欄移除「基礎設置」），正式原型 18872 實測 81 PASS / 0 FAIL，0 JS 報錯；③ 本批留痕為【待用戶人工終驗（PENDING_USER_ACCEPTANCE）】；香港客戶待拍板 9 題（含內置倉庫 vs 外部宜搭選型、C-04/C-13）及 UAT-03 仍保留未通過狀態。",
       "wholeChain": "内部原型 7 条核心主流程均已走通（0 报错）；客户正式业务验收（UAT-03）待香港客户现场签收",
       "frozenBatches": 0,
       "scopeApproval": "一期范围未批准",
@@ -3948,7 +3948,7 @@
         "priority": "P1",
         "owner": "项目AI",
         "status": "待推进",
-        "result": "",
+        "result": "已完成 V2 精修（林倉管獨立工作台＋5短名子頁＋5條開局真實數據＋原宜搭欄位/盤點/CSV）並修復 CS 權限紅標（QA 81 PASS / 0 FAIL），已同步正式版待用戶終驗。",
         "doneWhen": "每个差异关联规则、页面、原TASK及检查条件，已解决问题不重复整改。",
         "blocker": "",
         "next": "从现有审查提取报价四来源的具体差异。",
@@ -5044,6 +5044,13 @@
         "title": "三方合併「EC 一體化倉庫管理（6頁）」並升級 Hub QA 基線至原型 1:1 對齊版 v1.3（已同步正式版·待用戶驗收）",
         "status": "PENDING_USER_ACCEPTANCE",
         "summary": "保留備份 backups/prototype-before-20261202-warehouse-merge/，將對話 40aedec8 之倉庫管理 3 個獨立模組檔（warehouse-ledger.js / warehouse-ui.js / warehouse.css）與 index.html／remediation.js 三方合併入正式 prototype/，完整保留原有 PC 9 項、隱藏服務器空間與移動端全量升級，且通過倉庫端到端 E2E 與核心主流程回歸（0 報錯）；同步入庫方案文檔 docs/analysis/2026-12-02-integrated-warehouse-proposal.md，並將 project-hub/data/qa-v12.js 升級為 v1.3（活躍 32 頁 / 270 條，歸檔 85 條歷史/廢棄/隱藏用例）。明確留痕「待用戶驗收（PENDING_USER_ACCEPTANCE）」。"
+      },
+      {
+        "id": "CHG-20261202-WAREHOUSE-V2-RBAC",
+        "date": "2026-12-02",
+        "title": "EC 倉庫管理 V2 精修（獨立工作台＋5短名子頁＋5條真實數據＋盤點/CSV）＋ CS 權限紅標清零（待用戶驗收）",
+        "status": "PENDING_USER_ACCEPTANCE",
+        "summary": "備份舊正式版並同步 7 個已驗證檔案至正式 prototype/，包含林倉管頂層「我的工作台」、5 個 4 字子頁、5 條全週期開局模擬數據（保持 EC-AC-024 基準不變）、補齊原宜搭 4 表欄位（申料日期/合約總價/行級供應商與 PO/採購總額/GRN 自動單號）、編輯/盤點/刪價/CSV 導表、備料領退雙 Tab 與顯性出庫提示，並移除 CS 側欄基礎設置使 QA 實測達 81 PASS / 0 FAIL。留痕 PENDING_USER_ACCEPTANCE，未觸發公網 Pages。"
       }
     ],
     "evidencePath": "docs/audit/GRILLING-AUDIT-20261020.md",

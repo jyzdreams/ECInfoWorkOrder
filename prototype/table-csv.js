@@ -36,7 +36,41 @@
   const store = (key, read) => rows => localStorage.setItem(key,JSON.stringify([...rows,...read()]));
   const csFields = [col("customerId","客戶編號",false,"id"),col("customerName","客戶名稱")];
 
+  const whRecords = key => () => window.ecWarehouse.get()[key];
+  const whSave = action => rows => window.ecWarehouse.transact(action,{batch:rows}).then(()=>{
+    if(action==='item')updateWarehouseProductOptions();
+  });
+  const quantity = (key,label) => col(key,label,false,"quantity");
+  const warehouseItems = make("庫存台賬",[
+    col("code","貨品編號",true,"id"),col("name","貨品名稱",true),col("ecType","EC 貨物類型",true),
+    col("spec","規格"),col("brand","品牌"),col("origin","產地"),col("unit","單位",true),quantity("opening","期初庫存"),
+    quantity("safety","安全庫存"),money("costPrice","成本單價",false),money("salesPrice","銷售價格",false)
+  ],whRecords("items"),(row,seen)=>{
+    noDuplicate(seen,"code",row.code,"貨品編號");
+    return row;
+  },whSave("item"));
+  warehouseItems.exportColumns=[...warehouseItems.columns,quantity("onHand","總庫存"),quantity("locked","鎖定庫存"),quantity("available","可用庫存")];
+  warehouseItems.canImport=()=>window.ecWarehouse.can("item");
+  const warehousePrices = make("供應商價目",[
+    col("supplierCode","供應商編碼",true,"id"),col("supplierName","供應商名稱",true),
+    col("productCode","貨品編號",true,"id"),money("purchasePrice","採購單價")
+  ],whRecords("prices"),(row,seen)=>{
+    if(!window.ecWarehouse.get().items.some(item=>same(item.code,row.productCode)))throw Error("找不到貨品編號");
+    if(seen.some(p=>same(p.supplierCode,row.supplierCode) && same(p.productCode,row.productCode)))throw Error("此供應商已有同一貨品價格");
+    if(seen.some(p=>same(p.supplierCode,row.supplierCode) && p.supplierName!==row.supplierName))throw Error("同一供應商編碼須使用同一名稱");
+    return row;
+  },whSave("price"));
+  warehousePrices.exportColumns=[...warehousePrices.columns,col("itemName","貨品名稱"),col("ecType","類型")];
+  warehousePrices.canImport=()=>window.ecWarehouse.can("price");
   const datasets = {
+    warehouseItems,
+    warehousePrices,
+    warehouseMr:make("材料需求",[id("MR 編號"),col("createdAt","申料日期"),col("category","類型"),col("site","場地"),
+      col("ticketId","關聯工單"),col("listStatus","狀態"),col("completedAt","領料完成日"),money("contractAmount","合約總價",false)]),
+    warehousePo:make("採購收貨",[id("採購訂單號"),col("mrId","關聯 MR"),col("supplierCode","供應商編碼"),col("supplierName","供應商"),
+      col("orderedBy","下單人"),col("date","訂單日期"),col("expectedDate","需到貨日期"),money("totalAmount","採購總額"),col("status","入庫狀態")]),
+    warehouseFlows:make("出入庫流水",[col("ref","單號"),col("type","類型"),col("code","貨品編號"),col("delta","庫存變動"),col("lock","鎖庫變動"),
+      col("mrId","關聯 MR"),col("ticketId","關聯工單"),col("actor","操作人"),col("at","時間"),col("remark","備註")]),
     customers: make("客戶管理",[
       id("客戶編號"),col("contractNo","EC 合約編號",true,"id"),col("nameZh","客戶名稱",true),col("nameEn","英文名稱"),
       col("type","客戶類型"),col("businessCategory","業務類別"),col("area","區域"),col("contact","聯絡人"),col("phone","電話"),col("address","地址")
@@ -254,6 +288,10 @@
     }
     if (/[<>\u0000]/.test(value)) throw Error(field.label+"不可包含角括號或空字元");
     if (field.format==="id" && !/^[\w][\w.+/-]{0,95}$/.test(value)) throw Error(field.label+"只能使用字母、數字或常用編號符號");
+    if (field.format==="quantity") {
+      if (!/^\d+(\.\d{1,3})?$/.test(value)) throw Error(field.label+"需為非負數，最多三位小數");
+      return Number(value);
+    }
     if (field.format==="number") {
       const plain=value.replace(/,/g,"");
       if (!/^\d+(\.\d{1,2})?$/.test(plain) || !Number.isFinite(Number(plain))) throw Error(field.label+"需為非負數，最多兩位小數");
@@ -300,8 +338,9 @@
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
 
+  const canImport = schema => Boolean(schema?.save && (!schema.canImport || schema.canImport()));
   const actions = name => `<span class="csv-toolbar" data-csv-dataset="${name}">
-    <button type="button" class="secondary-btn" data-csv-action="import">匯入</button>
+    ${canImport(views.get(name)?.schema || datasets[name]) ? '<button type="button" class="secondary-btn" data-csv-action="import">匯入</button>' : ''}
     <button type="button" class="secondary-btn" data-csv-action="export">匯出</button></span>`;
   function setRows(name,rows,context={}) {
     views.set(name,{rows,schema:name==="dictionary" ? dictionary(context) : datasets[name]});
@@ -370,11 +409,11 @@
         message.textContent=error.message;
       } finally { if (current===attempt) input.value=""; }
     });
-    confirmation.addEventListener("click",()=>{
+    confirmation.addEventListener("click",async ()=>{
       confirmation.disabled=true;
       try {
         const rows=preview(source,schema);
-        schema.save(rows);
+        await schema.save(rows);
         close();
         render();
         toast("已匯入 "+rows.length+" 筆","success");
@@ -388,10 +427,12 @@
     if (!button) return;
     const view=views.get(button.closest("[data-csv-dataset]").dataset.csvDataset);
     if (!view?.schema) return;
-    if (button.dataset.csvAction==="import") openImport(view.schema,button);
+    if (button.dataset.csvAction==="import") {
+      if(canImport(view.schema))openImport(view.schema,button);
+    }
     else {
       const {schema,rows}=view;
-      download(schema.label+"-"+dateNow()+".csv",encode(schema.columns,rows.map(schema.project)));
+      download(schema.label+"-"+dateNow()+".csv",encode(schema.exportColumns || schema.columns,rows.map(schema.project)));
       toast("已匯出 "+rows.length+" 筆","success");
     }
   });

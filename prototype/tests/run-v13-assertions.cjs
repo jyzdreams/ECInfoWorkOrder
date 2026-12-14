@@ -158,7 +158,7 @@ async function runGranularChecks() {
     await loginPC('WAREHOUSE', '林倉管');
     assert.equal(await page.locator('#navList [data-page="quotations"]').count(), 0, 'WAREHOUSE should not see quotations');
     assert.equal(await page.locator('#navList [data-page="finance"]').count(), 0, 'WAREHOUSE should not see finance');
-    assert.ok((await page.locator('#navList [data-wh-page]').count()) >= 6, 'WAREHOUSE should see 6 warehouse subpages');
+    assert.ok((await page.locator('#navList [data-wh-page]').count()) >= 5, 'WAREHOUSE should see 5 warehouse subpages');
   });
 
   // 3. PAGE-003 CALL Management search / view switch / empty state
