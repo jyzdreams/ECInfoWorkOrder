@@ -35,16 +35,22 @@
     const hour=period?(+h%12+(['下午','中午','pm'].includes(period)?12:0)):(+h%24);
     return day+' '+pad(hour)+':'+min;
   };
+  const ecI18n = globalThis.ecI18n || { get:()=>'zh-TW', T2S:{}, T2S_RE:/[]/g, toEnglish:t=>t };
+  const toSimplified = value => Object.keys(ecI18n.T2S).length ? value.replace(ecI18n.T2S_RE, letter=>ecI18n.T2S[letter]) : value;
+  const applyDates = value => value
+    .replace(/\b(20\d{2})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?\b/g,
+      (raw,y,m,d,h,min,zone)=>zone&&Number.isFinite(Date.parse(raw))?uiDateFormat.format(new Date(raw)):`${y}-${m}-${d} ${h}:${min}`)
+    .replace(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})(?:[\s,，]+(?:(上午|下午|中午|凌晨)\s*)?(\d{1,2}):(\d{2})(?::\d{2})?(?:\s*([ap]m)\b)?)?(?!\d)/gi,
+      (raw,d,m,y,period,h,min,suffix)=>formatDate(raw,y,m,d,period||suffix?.toLowerCase(),h,min))
+    .replace(/\b(20\d{2})[/-](\d{1,2})[/-](\d{1,2})(?:[\s,，]+(?:(上午|下午|中午|凌晨)\s*)?(\d{1,2}):(\d{2})(?::\d{2})?)?(?!\d)/g,
+      formatDate);
   const localize = value => {
+    const lang = ecI18n.get();
+    if (lang === 'zh-CN') return applyDates(toSimplified(value));
     let text = Object.keys(simplify).length ? value.replace(simplified, letter=>simplify[letter]) : value;
     for(const [before,after] of zhTerms) if(text.includes(before))text=text.replaceAll(before,after);
-    return text
-      .replace(/\b(20\d{2})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?\b/g,
-        (raw,y,m,d,h,min,zone)=>zone&&Number.isFinite(Date.parse(raw))?uiDateFormat.format(new Date(raw)):`${y}-${m}-${d} ${h}:${min}`)
-      .replace(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})(?:[\s,，]+(?:(上午|下午|中午|凌晨)\s*)?(\d{1,2}):(\d{2})(?::\d{2})?(?:\s*([ap]m)\b)?)?(?!\d)/gi,
-        (raw,d,m,y,period,h,min,suffix)=>formatDate(raw,y,m,d,period||suffix?.toLowerCase(),h,min))
-      .replace(/\b(20\d{2})[/-](\d{1,2})[/-](\d{1,2})(?:[\s,，]+(?:(上午|下午|中午|凌晨)\s*)?(\d{1,2}):(\d{2})(?::\d{2})?)?(?!\d)/g,
-        formatDate);
+    text = applyDates(text);
+    return lang === 'en' ? ecI18n.toEnglish(text) : text;
   };
 
   function normalizeText(root) {
@@ -311,4 +317,5 @@
   new MutationObserver(requestRefresh).observe(document.body,{childList:true,subtree:true,characterData:true});
   requestRefresh();
   globalThis.ecUiFormat={dateText:localize,dateTime:value=>uiDateFormat.format(new Date(value))};
+  globalThis.ecUiRefresh=refresh;
 })();

@@ -714,6 +714,9 @@
       vertical-align: top;
     }
     .search-select.search-select-fluid { display: block; width: 100%; }
+    /* 電話國家／地區代碼：窄下拉，只夠容納 +852 等幾位代碼 */
+    .search-select:has(select[name="contactPhoneCode"]),
+    .search-select:has(select[name="contactWhatsappCode"]) { display: inline-block; width: 88px !important; min-width: 88px; flex: 0 0 auto; }
     .search-select-native {
       position: absolute !important;
       width: 1px !important;
@@ -6135,6 +6138,18 @@
       height: 18px;
       flex-shrink: 0;
     }
+    .theme-popup-divider {
+      height: 1px;
+      background: var(--line);
+      margin: 8px 4px;
+    }
+    .theme-popup-section {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      letter-spacing: .04em;
+      padding: 4px 12px 2px;
+    }
     .theme-option.active .theme-option-check::after {
       content: "✓";
       display: block;
@@ -6319,6 +6334,31 @@
     </div>
   </div>
 
+  <!-- 語言設置浮窗：獨立於主題設置，點擊用戶菜單「語言設置」後彈出 -->
+  <div class="theme-popup-overlay hidden" id="langPopupOverlay"></div>
+  <div class="theme-popup hidden" id="langPopup">
+    <div class="theme-popup-header">
+      <span>語言設置</span>
+      <button class="theme-popup-close" id="langPopupClose">×</button>
+    </div>
+    <div class="theme-popup-body">
+      <div class="theme-option" data-lang-option="zh-TW">
+        <div class="theme-option-text">
+          <div class="theme-option-label">繁體中文</div>
+          <div class="theme-option-desc">Traditional Chinese</div>
+        </div>
+        <div class="theme-option-check"></div>
+      </div>
+      <div class="theme-option" data-lang-option="zh-CN">
+        <div class="theme-option-text">
+          <div class="theme-option-label">简体中文</div>
+          <div class="theme-option-desc">Simplified Chinese</div>
+        </div>
+        <div class="theme-option-check"></div>
+      </div>
+    </div>
+  </div>
+
   <div class="app" id="app">
     <aside class="sidebar">
       <div class="brand">
@@ -6367,6 +6407,7 @@
               <button data-user-action="profile">個人信息</button>
               <button data-user-action="switchRole">切換角色</button>
               <button data-user-action="theme">主題設置</button>
+              <button data-user-action="lang">語言設置</button>
               <button data-user-action="notify">通知設置</button>
               <button data-user-action="logout" class="dropdown-logout">退出登錄</button>
             </div>
@@ -7069,13 +7110,32 @@
       // 標書組：報價管理＋標書管理（會議確認：標書由標書組/管理層負責）
       TENDER: ["dashboard", "quotations", "tender"],
       // 報價組不含標書管理入口（會議確認：標書僅標書組/管理層可見）
-      QUO: ["dashboard", "quotations", "warehouse"],
+      QUO: ["dashboard", "quotations", "warehouse", "settings"],
       PUR: ["dashboard", "warehouse", "procurement", "report"],
       WAREHOUSE: ["dashboard", "warehouse"],
       FIN: ["dashboard", "finance", "report"],
       ADMIN: "*",
       BOSS: "*"
     };
+    // 常見電話國家／地區代碼：電話前綴改為下拉單選，默認 +852
+    const phoneCountryCodes = [
+      { code: "+852", label: "香港" },
+      { code: "+86", label: "中國大陸" },
+      { code: "+853", label: "澳門" },
+      { code: "+886", label: "台灣" },
+      { code: "+1", label: "美國／加拿大" },
+      { code: "+44", label: "英國" },
+      { code: "+65", label: "新加坡" },
+      { code: "+60", label: "馬來西亞" },
+      { code: "+66", label: "泰國" },
+      { code: "+81", label: "日本" },
+      { code: "+82", label: "韓國" },
+      { code: "+61", label: "澳洲" }
+    ];
+    function phoneCountryOptions() {
+      return phoneCountryCodes.map(c => `<option value="${c.code}">${c.code}</option>`).join("");
+    }
+
     // 判斷當前角色是否有權限訪問指定頁面
     function hasPagePermission(roleKey, pageKey) {
       const allowed = ROLE_PAGES[roleKey];
@@ -16909,12 +16969,12 @@
                   </div>
                   <div class="qf-field">
                     <label class="qf-label">聯繫電話<span class="req">*</span></label>
-                    <div style="display:flex;gap:6px"><input class="qf-input" name="contactPhoneCode" value="+852" aria-label="電話國家地區代碼" style="width:90px"><input class="qf-input" name="contactPhone" required placeholder="電話號碼"></div>
+                    <div style="display:flex;gap:6px"><select name="contactPhoneCode" aria-label="電話國家地區代碼" style="width:110px;height:40px;border:1px solid var(--line);border-radius:5px;padding:0 8px;font-size:12px;background:white;color:var(--ink);">${phoneCountryOptions()}</select><input class="qf-input" name="contactPhone" required placeholder="電話號碼"></div>
                   </div>
                   ${compact ? "" : `
                   <div class="qf-field">
                     <label class="qf-label">WhatsApp</label>
-                    <div style="display:flex;gap:6px"><input class="qf-input" name="contactWhatsappCode" value="+852" aria-label="WhatsApp國家地區代碼" style="width:90px"><input class="qf-input" name="contactWhatsapp" placeholder="WhatsApp號碼"></div>
+                    <div style="display:flex;gap:6px"><select name="contactWhatsappCode" aria-label="WhatsApp國家地區代碼" style="width:110px;height:40px;border:1px solid var(--line);border-radius:5px;padding:0 8px;font-size:12px;background:white;color:var(--ink);">${phoneCountryOptions()}</select><input class="qf-input" name="contactWhatsapp" placeholder="WhatsApp號碼"></div>
                   </div>
                   <div class="qf-field">
                     <label class="qf-label">郵箱</label>
@@ -19708,7 +19768,7 @@
       document.body.appendChild(modal);
       // 從工單帶出的客戶已有 Contract No 時，開啟即填好報價編號；類別跟隨工單的 Call 類型
       generateQuotationNo(modal.querySelector("form"));
-      applyQuotationCategory(modal.querySelector("form"), quotationCategoryFromCall(ticket));
+      lockQuotationCategoryByCode(modal.querySelector("form"), quotationCategoryFromCall(ticket));
       bindQuotationModalEvents(modal);
     }
 
@@ -19744,6 +19804,12 @@
       return "";
     }
 
+    // 客戶類別：優先取 Contract No 內的類別碼，與報價編號保持一致；沒有編號才用客戶檔案類別
+    function quotationCategoryForCustomer(customer) {
+      if (!customer) return "";
+      return categoryCodeFromContractNo(customer.contractNo) || customer.businessCategory || "";
+    }
+
     // 把類別寫回表單下拉（自訂下拉框需同步顯示文本）
     function applyQuotationCategory(form, code) {
       if (!form || !code) return;
@@ -19753,6 +19819,41 @@
       syncSearchableSelectDisplay(select);
       // 程式設定 select.value 不會觸發 change；保養合約期／頻次卡片需手動同步顯示
       syncMaintenanceScheduleFields(form);
+    }
+
+    // 已選客戶／關聯工單時，類別由 Contract No 或工單類型決定，鎖定不可再改
+    function setQuotationCategoryLock(form, locked, lockedValue) {
+      if (!form) return;
+      const select = form.querySelector('[name="category"]');
+      if (!select) return;
+      const trigger = select.closest(".search-select")?.querySelector(".search-select-trigger");
+      select.dataset.lockedByCustomer = locked ? "true" : "";
+      select.dataset.lockedValue = locked ? String(lockedValue || select.value || "") : "";
+      if (trigger) {
+        trigger.disabled = Boolean(locked);
+        trigger.setAttribute("aria-disabled", locked ? "true" : "false");
+        trigger.title = locked ? "由關聯客戶／工單決定，不可修改" : "";
+      }
+    }
+
+    function lockQuotationCategoryByCode(form, code) {
+      if (!form) return;
+      if (code) {
+        applyQuotationCategory(form, code);
+        setQuotationCategoryLock(form, true, code);
+      } else {
+        setQuotationCategoryLock(form, false);
+      }
+    }
+
+    function onQuotationCategoryChange(select) {
+      const form = select.closest("form");
+      if (form && select.dataset.lockedByCustomer === "true" && select.dataset.lockedValue) {
+        select.value = select.dataset.lockedValue;
+        syncSearchableSelectDisplay(select);
+        return;
+      }
+      generateQuotationNo(form);
     }
 
     // 報價表單「關聯工單」變更：帶出客戶、區域、S/R、類別與報價編號
@@ -19781,7 +19882,7 @@
       const srField = form.querySelector('[name="srNo"]');
       if (srField) srField.value = ticket.srNo || "";
       // 類別優先跟隨被關聯的 Call 類型，其次使用客戶已保存類別；舊客戶才由 Contract No 推斷
-      applyQuotationCategory(form, quotationCategoryFromCall(ticket) || (customer && customer.businessCategory) || categoryCodeFromContractNo(customer && customer.contractNo));
+      lockQuotationCategoryByCode(form, quotationCategoryFromCall(ticket) || quotationCategoryForCustomer(customer));
       generateQuotationNo(form);
     }
 
@@ -19824,7 +19925,8 @@
       const customer = (option && option.dataset.id && customers.find(c => c.id === option.dataset.id))
         || customers.find(c => c.nameZh === select.value);
       // 優先使用客戶已保存類別；舊客戶才由 Contract No 推斷
-      if (customer) applyQuotationCategory(form, customer.businessCategory || categoryCodeFromContractNo(customer.contractNo));
+      if (customer) lockQuotationCategoryByCode(form, quotationCategoryForCustomer(customer));
+      else setQuotationCategoryLock(form, false);
       applyCustomerAreaToQuotationForm(select, form);
       generateQuotationNo(form);
     }
@@ -19848,7 +19950,7 @@
         const customerIdInput = form.querySelector('[name="customerId"]');
         if (customerIdInput) customerIdInput.value = newCustomer.id;
         syncSearchableSelectDisplay(select);
-        applyQuotationCategory(form, newCustomer.businessCategory || categoryCodeFromContractNo(newCustomer.contractNo));
+        lockQuotationCategoryByCode(form, quotationCategoryForCustomer(newCustomer));
         applyCustomerAreaToQuotationForm(select, form);
         generateQuotationNo(form);
       }, true);
@@ -20099,7 +20201,7 @@
                   </div>
                   <div class="qf-field">
                     <label class="qf-label" for="qf-category">類別<span class="req">*</span></label>
-                    <select class="qf-select" id="qf-category" name="category" required onchange="generateQuotationNo(this.closest('form'))">
+                    <select class="qf-select" id="qf-category" name="category" required onchange="onQuotationCategoryChange(this)">
                       ${(dictData["報價類別"] || []).filter(c => isEnabled(c.status)).map(c => `<option value="${c.code}" ${c.code === "P" ? "selected" : ""}>${c.name}</option>`).join("")}
                     </select>
                   </div>
@@ -20210,7 +20312,7 @@
       document.body.appendChild(modal);
       // 由客戶檔案帶入時，報價編號沿用 Contract No；類別優先使用客戶檔案保存值
       generateQuotationNo(modal.querySelector("form"));
-      if (presetCustomer) applyQuotationCategory(modal.querySelector("form"), presetCustomer.businessCategory || categoryCodeFromContractNo(presetCustomer.contractNo));
+      if (presetCustomer) lockQuotationCategoryByCode(modal.querySelector("form"), quotationCategoryForCustomer(presetCustomer));
       bindQuotationModalEvents(modal);
       toggleCreateInviteTenderFields(modal.querySelector('[name="isInviteTender"]'));
     }
@@ -34602,6 +34704,14 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       });
     }
 
+    // 更新語言選項的選中狀態
+    function updateLangPopupActive() {
+      const current = window.ecI18n ? ecI18n.get() : "zh-TW";
+      document.querySelectorAll("[data-lang-option]").forEach(opt => {
+        opt.classList.toggle("active", opt.dataset.langOption === current);
+      });
+    }
+
     // 打開 / 關閉主題設置浮窗
     function openThemePopup() {
       updateThemePopupActive();
@@ -34614,6 +34724,19 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
     }
     $("#themePopupClose").addEventListener("click", closeThemePopup);
     $("#themePopupOverlay").addEventListener("click", closeThemePopup);
+
+    // 語言設置浮窗：獨立於主題設置
+    function openLangPopup() {
+      updateLangPopupActive();
+      $("#langPopupOverlay").classList.remove("hidden");
+      $("#langPopup").classList.remove("hidden");
+    }
+    function closeLangPopup() {
+      $("#langPopupOverlay").classList.add("hidden");
+      $("#langPopup").classList.add("hidden");
+    }
+    $("#langPopupClose").addEventListener("click", closeLangPopup);
+    $("#langPopupOverlay").addEventListener("click", closeLangPopup);
     // 點擊主題選項：切換顏色模式
     document.querySelectorAll("[data-theme-option]").forEach(opt => opt.addEventListener("click", () => {
       const theme = opt.dataset.themeOption;
@@ -34621,6 +34744,17 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       localStorage.setItem("ec-ui-theme", theme);
       updateThemePopupActive();
       toast(theme === "dark" ? "已切換為暗色模式" : "已切換為亮色模式", "success");
+    }));
+    // 點擊語言選項：切換顯示語言（繁／簡／英），先重渲染還原繁體源，再只改顯示層
+    document.querySelectorAll("[data-lang-option]").forEach(opt => opt.addEventListener("click", () => {
+      const lang = opt.dataset.langOption;
+      if (!window.ecI18n) return;
+      ecI18n.set(lang);
+      updateLangPopupActive();
+      closeLangPopup();
+      render();
+      if (window.ecUiRefresh) window.ecUiRefresh();
+      toast(ecI18n.LABELS[lang], "success");
     }));
 
     // 用戶下拉菜單動作綁定：退出登錄 / 主題設置等
@@ -34637,6 +34771,9 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       } else if (action === "theme") {
         // 打開主題設置浮窗，可選擇顏色模式
         openThemePopup();
+      } else if (action === "lang") {
+        // 打開語言設置浮窗，切換繁／簡／英
+        openLangPopup();
       } else if (action === "profile") {
         toast("個人信息功能待開發");
       } else if (action === "notify") {
@@ -35038,6 +35175,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
   <script src="warehouse-ui.js"></script>
   <script src="workbench.js"></script>
   <script src="hk-display-characters.js"></script>
+  <script src="i18n.js"></script>
   <script src="ui-standard.js"></script>
 </body>
 </html>

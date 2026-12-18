@@ -43,7 +43,7 @@ function shell(m,body){
   app.innerHTML=`<div class="phone-shell${editing?' is-editing':''}"><header${m==='home'?' class="home-head"':''}>
     ${atTab?'':`<a href="${esc(back)}" aria-label="返回">${icon('back')}</a>`}
     <span class="mobile-wordmark"><span class="mobile-brand-mark" aria-hidden="true">EC</span><span>ECInfo</span></span>
-    <span class="header-title">${pageTitle(m)}</span><a class="bell" href="#/messages" aria-label="消息">${icon('bell')}${db.messages.some(m=>!m.read)?'<b></b>':''}</a></header>
+    <span class="header-title">${pageTitle(m)}</span><button type="button" class="lang-toggle" data-lang-toggle aria-label="切換語言">${window.ecI18n?.get?.()==='zh-CN'?'简':'繁'}</button><a class="bell" href="#/messages" aria-label="消息">${icon('bell')}${db.messages.some(m=>!m.read)?'<b></b>':''}</a></header>
     <div class="review-strip ${m==='home'?'home-strip':''}"><span>${linkMode?'評審原型 · PC 聯調':'評審原型 · 隔離 Mock'}</span>
       <button type="button" data-ui="roles" class="role-select-trigger" role="combobox" aria-label="切換評審身份" aria-expanded="false" aria-haspopup="listbox">${esc(roles[db.role][0])} ⇄</button></div>
     <main>${body}</main>
@@ -677,6 +677,14 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.homeTab) { homeTab=b.dataset.homeTab; render(); return; }
+  if (b.dataset.langToggle !== undefined && window.ecI18n) {
+    const next = window.ecI18n.get() === 'zh-CN' ? 'zh-TW' : 'zh-CN';
+    window.ecI18n.set(next);
+    render();
+    if (window.ecUiRefresh) window.ecUiRefresh();
+    toast(window.ecI18n.LABELS[next]);
+    return;
+  }
   if (b.dataset.message!==undefined) location.hash='#/messages/'+b.dataset.message;
   const preview = b.dataset.homePreview;
   if (preview && module==='home' && canRoute(preview)) {
