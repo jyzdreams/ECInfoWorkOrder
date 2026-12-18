@@ -18414,6 +18414,131 @@
       return ({ 1: "每月", 2: "每兩月", 3: "每季（3 個月）", 6: "每半年（6 個月）", 12: "每年" })[value] || `每 ${value} 個月`;
     }
 
+    // 報價保養週期選項：每月／每季／每半年／每年（對應月數 1/3/6/12）
+    const QUOTATION_MAINTENANCE_CYCLES = [[1, "每月"], [3, "每季"], [6, "每半年"], [12, "每年"]];
+    function quotationMaintenanceCycleOptions(selected) {
+      const value = Number(selected);
+      const options = QUOTATION_MAINTENANCE_CYCLES.map(([months, label]) => `<option value="${months}" ${value === months ? "selected" : ""}>${label}</option>`).join("");
+      // 舊資料有不在列表內的月數時保留顯示，避免選項遺失
+      return value && !QUOTATION_MAINTENANCE_CYCLES.some(([months]) => months === value)
+        ? `<option value="${value}" selected>每 ${value} 個月</option>${options}` : options;
+    }
+    function quotationMaintenanceCycleLabel(months) {
+      const value = Number(months) || 1;
+      return (QUOTATION_MAINTENANCE_CYCLES.find(([m]) => m === value) || [value, `每 ${value} 個月`])[1];
+    }
+
+    // 保養合約待開票分拆：按合約起訖與週期切期，賬期 = 該期服務結束日，每期金額 = 總額 ÷ 期數（尾差放最後一期）
+    function mSplitAddDays(iso, days) {
+      const d = new Date(`${iso}T12:00:00`);
+      d.setDate(d.getDate() + days);
+      return d.toISOString().slice(0, 10);
+    }
+    function mSplitAddMonths(iso, months) {
+      const d = new Date(`${iso}T12:00:00`);
+      const day = d.getDate();
+      d.setDate(1);
+      d.setMonth(d.getMonth() + months);
+      const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      d.setDate(Math.min(day, lastDay));
+      return d.toISOString().slice(0, 10);
+    }
+    function buildMaintenanceBillingPeriods(startISO, endISO, cycleMonths) {
+      const start = String(startISO || "").slice(0, 10);
+      const end = String(endISO || "").slice(0, 10);
+      const step = Math.max(1, Number(cycleMonths) || 1);
+      if (!start || !end || end < start) return [];
+      const periods = [];
+      let cursor = start;
+      let guard = 0;
+      while (cursor <= end && guard < 300) {
+        guard += 1;
+        const nextStart = mSplitAddMonths(cursor, step);
+        let periodEnd = mSplitAddDays(nextStart, -1);
+        if (periodEnd > end) periodEnd = end;
+        periods.push({ start: cursor, end: periodEnd });
+        if (periodEnd >= end) break;
+        cursor = mSplitAddDays(periodEnd, 1);
+      }
+      return periods;
+    }
+    // 產生分拆計劃：金額平均分攤、小數 2 位、尾差放最後一期
+    function buildMaintenanceSplitPlan({ start, end, cycleMonths, totalAmount }) {
+      const periods = buildMaintenanceBillingPeriods(start, end, cycleMonths);
+      const total = Math.round((Number(totalAmount) || 0) * 100) / 100;
+      if (!periods.length) return { periods: [], total, cycleLabel: quotationMaintenanceCycleLabel(cycleMonths) };
+      const count = periods.length;
+      const per = Math.round((total / count) * 100) / 100;
+      const amounts = periods.map((_, i) => i === count - 1 ? Math.round((total - per * (count - 1)) * 100) / 100 : per);
+      return {
+        periods: periods.map((p, i) => ({
+          index: i + 1,
+          start: p.start,
+          end: p.end,
+          billingPeriod: p.end.slice(0, 7),
+          amount: amounts[i]
+        })),
+        total,
+        cycleLabel: quotationMaintenanceCycleLabel(cycleMonths)
+      };
+    }
+    function maintenanceSplitPlanForQuotation(q) {
+      if (!q || !["M", "M+P"].includes(q.category)) return null;
+      const plan = buildMaintenanceSplitPlan({
+        start: q.acceptedContractStart || q.contractStart,
+        end: q.acceptedContractEnd || q.contractEnd,
+        cycleMonths: q.acceptedServiceEveryMonths || q.serviceEveryMonths,
+        totalAmount: pendingInvoiceAmount(q)
+      });
+      return plan.periods.length ? plan : null;
+    }
+    // 中單後自動生成保養分拆待開票（寫入會計待開票清單，並隱藏原報價項目）
+    function generateMaintenanceSplitPending(q) {
+      if (!q || !["M", "M+P"].includes(q.category)) return 0;
+      if (q.maintenanceSplitGeneratedAt) return Number(q.maintenanceSplitCount) || 0;
+      const plan = maintenanceSplitPlanForQuotation(q);
+      if (!plan) return 0;
+      const copies = JSON.parse(localStorage.getItem("ecinfo_fin_pending_copies") || "[]")
+        .filter(copy => !(copy.autoSplit && String(copy.sourceQuotationId) === String(q.id)));
+      const customer = customers.find(c => c.id === q.customerId) || customers.find(c => c.nameZh === q.customerName);
+      const ecContractNo = q.ecContractNo || q.contractNo || customer?.contractNo || "";
+      const titleBase = q.title || "保養合約";
+      plan.periods.forEach(p => {
+        copies.push({
+          id: `COPY-SPLIT-${q.id}-${p.index}`,
+          copiedFrom: q.id,
+          sourceQuotationId: q.id,
+          autoSplit: true,
+          splitIndex: p.index,
+          splitCount: plan.periods.length,
+          customerName: q.customerName,
+          customerId: q.customerId || customer?.id || "",
+          tenderAmount: p.amount,
+          amount: p.amount,
+          title: `${p.billingPeriod} ${titleBase}（第 ${p.index}/${plan.periods.length} 期）`,
+          ourRef: q.id,
+          category: q.category,
+          ecContractNo,
+          createdAt: new Date().toISOString().slice(0, 10),
+          isMaintenance: true,
+          billingPeriod: p.billingPeriod,
+          billingCycle: plan.cycleLabel,
+          serviceStart: p.start,
+          serviceEnd: p.end
+        });
+      });
+      localStorage.setItem("ecinfo_fin_pending_copies", JSON.stringify(copies));
+      const hidden = JSON.parse(localStorage.getItem("ecinfo_fin_pending_hidden") || "[]").map(String);
+      if (!hidden.includes(String(q.id))) {
+        hidden.push(String(q.id));
+        localStorage.setItem("ecinfo_fin_pending_hidden", JSON.stringify(hidden));
+      }
+      q.maintenanceSplitGeneratedAt = new Date().toLocaleString("zh-HK");
+      q.maintenanceSplitCount = plan.periods.length;
+      q.maintenanceSplitPeriods = plan.periods;
+      return plan.periods.length;
+    }
+
     // 保養排期：報價編輯表單可編輯欄位（類別 M（保養）／M+P 適用；中單後生成整期計劃）
     function renderMaintenanceScheduleInputs(quotation, inputStyle) {
       const q = quotation || {};
@@ -18427,8 +18552,10 @@
                       <input name="contractEnd" type="date" value="${escapeHtml(String(q.contractEnd || "").slice(0, 10))}" style="${inputStyle}">
                     </div>
                     <div class="wo-detail-item">
-                      <span class="wo-detail-label">保養頻次（月）</span>
-                      <input name="serviceEveryMonths" type="number" min="1" max="60" value="${escapeHtml(q.serviceEveryMonths || "")}" style="${inputStyle}">
+                      <span class="wo-detail-label">保養頻次</span>
+                      <select name="serviceEveryMonths" style="${inputStyle}">
+                        ${quotationMaintenanceCycleOptions(q.serviceEveryMonths)}
+                      </select>
                     </div>
                     <div class="wo-detail-item full-width">
                       <div style="font-size:12px;color:var(--muted);">適用於類別 M（保養）／M+P；此為合約期與保養頻次，不是派工排程。中單後系統會依此自動生成整期保養計劃，實際師傅與日期由主管安排。</div>
@@ -18447,7 +18574,7 @@
                 <div class="wo-detail-grid">
                   <div class="wo-detail-item"><span class="wo-detail-label">合約開始日期</span><span class="wo-detail-value">${escapeHtml(quotation.contractStart || "未設定")}</span></div>
                   <div class="wo-detail-item"><span class="wo-detail-label">合約結束日期</span><span class="wo-detail-value">${escapeHtml(quotation.contractEnd || "未設定")}</span></div>
-                  <div class="wo-detail-item"><span class="wo-detail-label">保養頻次（月）</span><span class="wo-detail-value">${escapeHtml(maintenanceIntervalText(quotation.serviceEveryMonths))}</span></div>
+                  <div class="wo-detail-item"><span class="wo-detail-label">保養頻次</span><span class="wo-detail-value">${escapeHtml(maintenanceIntervalText(quotation.serviceEveryMonths))}</span></div>
                   <div class="wo-detail-item"><span class="wo-detail-label">整期保養計劃</span><span class="wo-detail-value">${plan ? `${escapeHtml(plan.id)} · 共 ${plan.visits.length} 期` : "未生成"}</span></div>
                 </div>
               </div>
@@ -18466,12 +18593,49 @@
                     <input class="qf-input" id="qf-contractEnd" name="contractEnd" type="date">
                   </div>
                   <div class="qf-field">
-                    <label class="qf-label" for="qf-serviceEveryMonths">保養頻次（月）</label>
-                    <input class="qf-input" id="qf-serviceEveryMonths" name="serviceEveryMonths" type="number" min="1" max="60">
+                    <label class="qf-label" for="qf-serviceEveryMonths">保養頻次</label>
+                    <select class="qf-select" id="qf-serviceEveryMonths" name="serviceEveryMonths">
+                      ${quotationMaintenanceCycleOptions("")}
+                    </select>
                   </div>
                   <div class="qf-field wide">
                     <div class="qf-hint">適用於類別 M（保養）／M+P；此為合約期與保養頻次，不是派工排程。中單後系統會依此自動生成整期保養計劃，實際師傅與日期由主管安排。</div>
+                  </div>
+                  <div class="qf-field wide">
+                    <div data-maintenance-split-preview></div>
                   </div>`;
+    }
+
+    // 新增報價：保養合約分拆即時預覽（填寫合約起訖、週期後，逐期顯示服務期間、賬期、金額）
+    function renderMaintenanceSplitPreview(form) {
+      if (!form) return;
+      const box = form.querySelector("[data-maintenance-split-preview]");
+      if (!box) return;
+      const start = String(form.querySelector('[name="contractStart"]')?.value || "").slice(0, 10);
+      const end = String(form.querySelector('[name="contractEnd"]')?.value || "").slice(0, 10);
+      const cycleMonths = Number(form.querySelector('[name="serviceEveryMonths"]')?.value) || 0;
+      const amount = Number(form.querySelector('[name="amount"]')?.value || 0);
+      const discount = Math.min(Math.max(Number(form.querySelector('[name="discount"]')?.value || 0), 0), 100);
+      const totalAmount = Math.round(amount * (1 - discount / 100) * 100) / 100;
+      if (!start || !end || end < start || !cycleMonths) {
+        box.innerHTML = '<p class="qf-hint" style="margin:0;">填寫合約開始日期、結束日期及保養頻次後，會在此顯示每期待開票預覽。</p>';
+        return;
+      }
+      const plan = buildMaintenanceSplitPlan({ start, end, cycleMonths, totalAmount });
+      if (!plan.periods.length) {
+        box.innerHTML = '<p class="qf-hint" style="margin:0;">按目前合約期及週期沒有可拆分的期數。</p>';
+        return;
+      }
+      const money = value => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      box.innerHTML = `<div class="split-preview" style="margin:0;">
+        <div class="split-preview-head"><strong>每期待開票預覽</strong><span>共 ${plan.periods.length} 期 · 合計 HKD ${money(totalAmount)}</span></div>
+        <div class="split-preview-wrap">
+          <table class="split-preview-table">
+            <thead><tr><th>期數</th><th>服務起止日期</th><th>賬期</th><th class="num">金額 (HKD)</th></tr></thead>
+            <tbody>${plan.periods.map(p => `<tr><td>${p.index}</td><td>${escapeHtml(p.start)} ~ ${escapeHtml(p.end)}</td><td>${escapeHtml(p.end)}</td><td class="num">${money(p.amount)}</td></tr>`).join("")}</tbody>
+          </table>
+        </div>
+      </div>`;
     }
 
     function syncMaintenanceScheduleFields(scope = document) {
@@ -18479,7 +18643,19 @@
         const form = card.closest("form");
         const applicable = ["M", "M+P"].includes(form?.querySelector('[name="category"]')?.value);
         card.hidden = !applicable;
-        card.querySelectorAll("input,select").forEach(field => { field.disabled = !applicable; });
+        card.querySelectorAll("input,select").forEach(field => {
+          field.disabled = !applicable;
+          const trigger = field.closest(".search-select")?.querySelector(".search-select-trigger");
+          if (trigger) trigger.disabled = field.disabled;
+        });
+        renderMaintenanceSplitPreview(form);
+      });
+      // 只有保養合約（M／M+P）且非邀請報價時，才顯示「分拆到會計部」按鈕
+      scope.querySelectorAll("[data-split-to-accounting]").forEach(btn => {
+        const form = btn.closest("form");
+        const applicable = ["M", "M+P"].includes(form?.querySelector('[name="category"]')?.value)
+          && !form?.querySelector('[name="isInviteTender"]')?.checked;
+        btn.classList.toggle("qf-hidden", !applicable);
       });
     }
     document.addEventListener("change", event => {
@@ -19983,6 +20159,7 @@
       if (withTenderBtn) withTenderBtn.classList.toggle("qf-hidden", !input.checked);
       const onlyQuotationBtn = form.querySelector("[data-create-quotation-only]");
       if (onlyQuotationBtn) onlyQuotationBtn.classList.toggle("qf-hidden", input.checked);
+      syncMaintenanceScheduleFields(form);
       const projectJobNo = form.querySelector('[name="projectJobNo"]');
       if (input.checked) {
         if (projectJobNo && !projectJobNo.value) {
@@ -20303,6 +20480,7 @@
               </div>
             </div>
             <div class="qf-footer">
+              <button type="button" class="qf-btn qf-btn-cancel qf-hidden" data-split-to-accounting>分拆到會計部</button>
               <button type="submit" class="qf-btn qf-btn-save" data-create-quotation-only>新建報價</button>
               <button type="button" class="qf-btn qf-btn-save qf-hidden" data-create-quotation-with-tender>新建報價並生成標書</button>
             </div>
@@ -21535,6 +21713,66 @@
       const createForm = modal.querySelector("#createQuotationForm");
       if (createForm) {
         createForm.querySelector("#qf-area-select")?.addEventListener("change", () => generateQuotationNo(createForm));
+        // 保養合約分拆即時預覽：合約期／週期／金額／折扣變更時重算
+        const refreshMaintenanceSplitPreview = event => {
+          if (!event || ["contractStart", "contractEnd", "serviceEveryMonths", "amount", "discount"].includes(event.target.name)) {
+            renderMaintenanceSplitPreview(createForm);
+          }
+        };
+        createForm.addEventListener("input", refreshMaintenanceSplitPreview);
+        createForm.addEventListener("change", refreshMaintenanceSplitPreview);
+        // 分拆到會計部：先預覽分拆期數／每期金額／服務期間，確認後保存報價；中單後才生成待開票
+        createForm.querySelector("[data-split-to-accounting]")?.addEventListener("click", () => {
+          if (!createForm.reportValidity()) return;
+          const start = String(createForm.querySelector('[name="contractStart"]')?.value || "").slice(0, 10);
+          const end = String(createForm.querySelector('[name="contractEnd"]')?.value || "").slice(0, 10);
+          const cycleMonths = Number(createForm.querySelector('[name="serviceEveryMonths"]')?.value) || 0;
+          if (!["M", "M+P"].includes(createForm.querySelector('[name="category"]')?.value)) { toast("只有保養合約（M／M+P）可分拆到會計部", "error"); return; }
+          if (!start || !end || end < start) { toast("請先填寫有效的合約開始及結束日期", "error"); return; }
+          if (!cycleMonths) { toast("請選擇保養頻次", "error"); return; }
+          const amount = Number(createForm.querySelector('[name="amount"]')?.value || 0);
+          const discount = Math.min(Math.max(Number(createForm.querySelector('[name="discount"]')?.value || 0), 0), 100);
+          const totalAmount = Math.round(amount * (1 - discount / 100) * 100) / 100;
+          const plan = buildMaintenanceSplitPlan({ start, end, cycleMonths, totalAmount });
+          if (!plan.periods.length) { toast("按目前合約期及週期沒有可拆分的期數", "error"); return; }
+          const customerName = createForm.querySelector('[name="customerName"]')?.value || "—";
+          const preview = document.createElement("div");
+          preview.className = "um-modal-overlay";
+          preview.innerHTML = `<div class="um-modal split-modal" role="dialog" aria-modal="true" aria-label="分拆到會計部">
+            <div class="um-modal-head"><div><h2>分拆到會計部</h2></div><button class="um-modal-close" type="button" data-close-preview aria-label="關閉">×</button></div>
+            <div class="split-summary">
+              <div><span>客戶</span><strong title="${escapeHtml(customerName)}">${escapeHtml(customerName)}</strong></div>
+              <div><span>報價總金額</span><strong>HKD ${totalAmount.toLocaleString()}</strong></div>
+              <div><span>合約期間</span><strong>${escapeHtml(start)} ~ ${escapeHtml(end)}</strong></div>
+              <div><span>保養頻次</span><strong>${escapeHtml(plan.cycleLabel)}</strong></div>
+            </div>
+            <div class="split-section">
+              <h3>分拆明細（共 ${plan.periods.length} 期）</h3>
+              <div class="split-preview">
+                <div class="split-preview-head"><strong>待開票預覽</strong><span>共 ${plan.periods.length} 期 · 合計 HKD ${totalAmount.toLocaleString()}</span></div>
+                <div class="split-preview-wrap">
+                  <table class="split-preview-table">
+                    <thead><tr><th>期數</th><th>服務起止日期</th><th>賬期</th><th class="num">金額 (HKD)</th></tr></thead>
+                    <tbody>${plan.periods.map(p => `<tr><td>${p.index}</td><td>${escapeHtml(p.start)} ~ ${escapeHtml(p.end)}</td><td>${escapeHtml(p.end)}</td><td class="num">${p.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td></tr>`).join("")}</tbody>
+                  </table>
+                </div>
+              </div>
+              <p class="split-hint" style="margin:10px 0 0;">確認後保存報價；報價中單後，以上 ${plan.periods.length} 張待開票會自動生成到會計部「發票管理 → 待開票」，報價管理仍只有 1 條報價。</p>
+            </div>
+            <div class="um-modal-actions">
+              <button type="button" class="secondary-btn" data-close-preview>取消</button>
+              <button type="button" class="primary-btn" data-confirm-split>確認分拆並保存報價</button>
+            </div>
+          </div>`;
+          document.body.appendChild(preview);
+          const closePreview = () => preview.remove();
+          preview.querySelectorAll("[data-close-preview]").forEach(btn => btn.addEventListener("click", closePreview));
+          preview.addEventListener("click", e => { if (e.target === preview) closePreview(); });
+          preview.querySelector("[data-confirm-split]").addEventListener("click", () => {
+            closePreview();
+            createForm.requestSubmit();
+          });
+        });
         // 收集表單資料（含物料明細），供「僅新增報價」與「新建報價並生成標書」共用
         const buildCreateFormData = () => {
           const formData = new FormData(createForm);
@@ -23394,8 +23632,12 @@
       const contractPendingCount = maintenanceContracts
         .flatMap(c => generateContractBillingItems(c))
         .filter(item => !invoices.some(inv => inv.contractId === item.contractId && inv.billingPeriod === item.billingPeriod)).length;
-      const manualPendingCount = (JSON.parse(localStorage.getItem("ecinfo_fin_pending_copies") || "[]")).length;
-      const pendingTotal = pendingInvoices.length + contractPendingCount + manualPendingCount;
+      // 待開票計數需扣掉已隱藏的項目（例如保養合約已分拆、原報價被隱藏），避免徽章與列表列數不一致
+      const hiddenPendingIds = JSON.parse(localStorage.getItem("ecinfo_fin_pending_hidden") || "[]").map(String);
+      const visiblePendingInvoices = pendingInvoices.filter(q => !hiddenPendingIds.includes(String(q.id)));
+      const manualPendingCount = (JSON.parse(localStorage.getItem("ecinfo_fin_pending_copies") || "[]"))
+        .filter(copy => !hiddenPendingIds.includes(String(copy.id))).length;
+      const pendingTotal = visiblePendingInvoices.length + contractPendingCount + manualPendingCount;
 
       return `
         <div class="pc-container">
@@ -29091,7 +29333,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       }
       // 會計部會議（0928）⑧：開票金額低於報價總金額時需填寫原因
       const quotationTotal = quotation ? quotationTotalAmount(quotation) : 0;
-      const lowAmount = Boolean(quotation) && base.amount < quotationTotal;
+      const lowAmount = Boolean(quotation) && base.amount < quotationTotal && !copyItem?.autoSplit;
 
       const defaultInvoiceNo = generateInvoiceNo();
       const defaultDate = new Date().toISOString().slice(0, 10);
