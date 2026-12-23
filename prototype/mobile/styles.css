@@ -165,3 +165,5 @@ fieldset{border-color:var(--line);border-radius:10px}
 .bottom-sheet[data-kind="confirm"] .sheet-expand{display:none}
 .sheet-footer.sheet-footer-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .sheet-footer.sheet-footer-stack button{width:100%;white-space:nowrap}
+.lang-row{display:flex;gap:8px;flex-wrap:wrap}.lang-pick{flex:1;min-width:0;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:10px 8px;font-size:13px}.lang-pick.on{border-color:var(--blue);background:var(--ice);color:var(--blue);font-weight:700}
+.lang-toggle{display:grid;place-items:center;min-width:34px;min-height:34px;border-radius:8px;border:1px solid var(--line);background:white;color:var(--ink);font-size:12px;font-weight:700;padding:0 8px}.home-head .lang-toggle{background:transparent;border-color:rgba(255,255,255,.18);color:#dceaf4}

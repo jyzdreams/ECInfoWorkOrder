@@ -714,6 +714,9 @@
       vertical-align: top;
     }
     .search-select.search-select-fluid { display: block; width: 100%; }
+    /* 電話國家／地區代碼：窄下拉，只夠容納 +852 等幾位代碼 */
+    .search-select:has(select[name="contactPhoneCode"]),
+    .search-select:has(select[name="contactWhatsappCode"]) { display: inline-block; width: 88px !important; min-width: 88px; flex: 0 0 auto; }
     .search-select-native {
       position: absolute !important;
       width: 1px !important;
@@ -3128,13 +3131,21 @@
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
       padding: 10px 14px; background: var(--panel-soft, #f6f8fb); font-size: 12px;
     }
-    .split-preview-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .split-preview-table { width: 100%; min-width: 0; border-collapse: collapse; font-size: 12px; }
     .split-preview-table th, .split-preview-table td { padding: 8px 12px; border-top: 1px solid var(--line); text-align: left; }
     .split-preview-table .num { text-align: right; }
     .split-preview-wrap { max-height: 190px; overflow: auto; }
     .split-diff { padding: 10px 14px; font-size: 12px; border-top: 1px solid var(--line); background: var(--panel-soft, #f6f8fb); color: var(--muted); }
     .split-diff.is-warning { background: var(--warning-soft, #fff7e6); color: var(--warning-ink, #8a5a00); }
     .split-diff.is-error { background: var(--danger-soft, #fdecec); color: var(--danger); }
+    .split-kind-tag { display:inline-block; margin-left:8px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:500; background:var(--panel-soft, #f1f4f8); color:var(--muted); vertical-align:middle; }
+    .eng-split-table { table-layout:fixed; }
+    .eng-split-table td { vertical-align:middle; }
+    .eng-split-table td:first-child { text-align:center; color:var(--muted); }
+    .eng-split-table input { width:100%; min-width:0; box-sizing:border-box; height:32px; min-height:32px; padding:4px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); font-size:12px; }
+    .eng-split-table input[type="number"] { text-align:right; }
+    .eng-split-table input[readonly] { background:var(--panel-soft, #f6f8fb); color:var(--muted); border-color:transparent; text-align:right; }
+    .eng-split-table .num { font-variant-numeric:tabular-nums; }
     @media (max-width: 720px) { .split-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
     /* ===== Dictionary Management Module ===== */
@@ -5050,12 +5061,13 @@
     /* 發票列表「更多」下拉按鈕（固定定位，避免被表格容器裁切） */
     .fin-more-menu { position: fixed; z-index: 1001; min-width: 132px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 20px rgba(15,23,42,.14); display: flex; flex-direction: column; }
     /* 發票編輯：明細行編輯表 */
-    .inv-item-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .inv-item-table { width: 100%; min-width: 0; border-collapse: collapse; table-layout: fixed; }
     .inv-item-table th, .inv-item-table td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
     .inv-item-table th { font-size: 12px; color: var(--muted); text-align: left; font-weight: 600; }
-    .inv-item-table td:nth-child(1) { width: 34px; }
-    .inv-item-table td:nth-child(3), .inv-item-table td:nth-child(4), .inv-item-table td:nth-child(5) { width: 96px; }
-    .inv-item-table td:last-child { width: 62px; }
+    .inv-item-table th:nth-child(1), .inv-item-table td:nth-child(1) { width: 34px; }
+    .inv-item-table th:nth-child(3), .inv-item-table th:nth-child(4), .inv-item-table th:nth-child(5),
+    .inv-item-table td:nth-child(3), .inv-item-table td:nth-child(4), .inv-item-table td:nth-child(5) { width: 82px; }
+    .inv-item-table th:last-child, .inv-item-table td:last-child { width: 96px; }
     .inv-item-table textarea, .inv-item-table input { width: 100%; box-sizing: border-box; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; font-family: inherit; }
     .inv-item-summary { display: flex; gap: 20px; justify-content: flex-end; margin-top: 10px; font-size: 13px; }
     .inv-item-summary strong { color: var(--primary-strong); }
@@ -5138,16 +5150,20 @@
     .ec-inv-billto .label { padding:1.4mm 2mm; background:#d5d5d5; font-size:9.5pt; font-weight:700; }
     .ec-inv-billto .body { min-height:20mm; padding:1.8mm 2mm; font-size:9.5pt; line-height:1.5; }
     .ec-inv-info { margin-top:8mm; width:100%; border-collapse:collapse; table-layout:fixed; font-size:9.5pt; }
+    .ec-inv-info .c-cust { width:26.6%; }
+    .ec-inv-info .c-ref { width:38.3%; }
+    .ec-inv-info .c-ship { width:15.7%; }
+    .ec-inv-info .c-due { width:19.4%; }
     .ec-inv-info th, .ec-inv-info td { border:1px solid #000; padding:1.3mm 2mm; text-align:center; font-weight:400; }
     .ec-inv-info th { background:#d5d5d5; font-weight:700; white-space:nowrap; }
     .ec-inv-info td { height:8mm; }
     .ec-inv-items { margin-top:6mm; width:100%; border-collapse:collapse; table-layout:fixed; font-size:9.5pt; }
     .ec-inv-items th, .ec-inv-items td { border:1px solid #000; padding:1.4mm 2mm; }
     .ec-inv-items thead th { background:#d5d5d5; font-weight:700; text-align:center; }
-    .ec-inv-items .c-item { width:12mm; }
-    .ec-inv-items .c-price { width:26mm; }
-    .ec-inv-items .c-qty { width:20mm; }
-    .ec-inv-items .c-amount { width:34mm; }
+    .ec-inv-items .c-item, .ec-inv-totals .c-item { width:12mm; }
+    .ec-inv-items .c-price, .ec-inv-totals .c-price { width:26mm; }
+    .ec-inv-items .c-qty, .ec-inv-totals .c-qty { width:20mm; }
+    .ec-inv-items .c-amount, .ec-inv-totals .c-amount { width:34mm; }
     .ec-inv-items td.num { text-align:right; white-space:nowrap; padding-right:2.5mm; }
     .ec-inv-items td.desc { vertical-align:top; white-space:pre-line; line-height:1.5; }
     .ec-inv-items tbody tr { height:12mm; }
@@ -5164,6 +5180,8 @@
     .ec-inv-footer { margin-top:auto; padding-top:6mm; font-size:9pt; line-height:1.5; }
     .ec-inv-footer .cheque { margin-bottom:4mm; }
     .ec-inv-footer .cheque p { margin:0; }
+    .ec-inv-footer .bank { margin-bottom:3mm; }
+    .ec-inv-footer .bank-advice { margin-top:2.5mm !important; }
     .ec-inv-footer .addr { margin-bottom:3mm; }
     .ec-inv-footer .contact { display:flex; flex-wrap:wrap; }
     .ec-inv-footer .contact .cell { width:50%; display:flex; margin-top:1mm; }
@@ -6135,6 +6153,18 @@
       height: 18px;
       flex-shrink: 0;
     }
+    .theme-popup-divider {
+      height: 1px;
+      background: var(--line);
+      margin: 8px 4px;
+    }
+    .theme-popup-section {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      letter-spacing: .04em;
+      padding: 4px 12px 2px;
+    }
     .theme-option.active .theme-option-check::after {
       content: "✓";
       display: block;
@@ -6319,6 +6349,31 @@
     </div>
   </div>
 
+  <!-- 語言設置浮窗：獨立於主題設置，點擊用戶菜單「語言設置」後彈出 -->
+  <div class="theme-popup-overlay hidden" id="langPopupOverlay"></div>
+  <div class="theme-popup hidden" id="langPopup">
+    <div class="theme-popup-header">
+      <span>語言設置</span>
+      <button class="theme-popup-close" id="langPopupClose">×</button>
+    </div>
+    <div class="theme-popup-body">
+      <div class="theme-option" data-lang-option="zh-TW">
+        <div class="theme-option-text">
+          <div class="theme-option-label">繁體中文</div>
+          <div class="theme-option-desc">Traditional Chinese</div>
+        </div>
+        <div class="theme-option-check"></div>
+      </div>
+      <div class="theme-option" data-lang-option="zh-CN">
+        <div class="theme-option-text">
+          <div class="theme-option-label">简体中文</div>
+          <div class="theme-option-desc">Simplified Chinese</div>
+        </div>
+        <div class="theme-option-check"></div>
+      </div>
+    </div>
+  </div>
+
   <div class="app" id="app">
     <aside class="sidebar">
       <div class="brand">
@@ -6367,6 +6422,7 @@
               <button data-user-action="profile">個人信息</button>
               <button data-user-action="switchRole">切換角色</button>
               <button data-user-action="theme">主題設置</button>
+              <button data-user-action="lang">語言設置</button>
               <button data-user-action="notify">通知設置</button>
               <button data-user-action="logout" class="dropdown-logout">退出登錄</button>
             </div>
@@ -7069,13 +7125,32 @@
       // 標書組：報價管理＋標書管理（會議確認：標書由標書組/管理層負責）
       TENDER: ["dashboard", "quotations", "tender"],
       // 報價組不含標書管理入口（會議確認：標書僅標書組/管理層可見）
-      QUO: ["dashboard", "quotations", "warehouse"],
+      QUO: ["dashboard", "quotations", "warehouse", "settings"],
       PUR: ["dashboard", "warehouse", "procurement", "report"],
       WAREHOUSE: ["dashboard", "warehouse"],
       FIN: ["dashboard", "finance", "report"],
       ADMIN: "*",
       BOSS: "*"
     };
+    // 常見電話國家／地區代碼：電話前綴改為下拉單選，默認 +852
+    const phoneCountryCodes = [
+      { code: "+852", label: "香港" },
+      { code: "+86", label: "中國大陸" },
+      { code: "+853", label: "澳門" },
+      { code: "+886", label: "台灣" },
+      { code: "+1", label: "美國／加拿大" },
+      { code: "+44", label: "英國" },
+      { code: "+65", label: "新加坡" },
+      { code: "+60", label: "馬來西亞" },
+      { code: "+66", label: "泰國" },
+      { code: "+81", label: "日本" },
+      { code: "+82", label: "韓國" },
+      { code: "+61", label: "澳洲" }
+    ];
+    function phoneCountryOptions() {
+      return phoneCountryCodes.map(c => `<option value="${c.code}">${c.code}</option>`).join("");
+    }
+
     // 判斷當前角色是否有權限訪問指定頁面
     function hasPagePermission(roleKey, pageKey) {
       const allowed = ROLE_PAGES[roleKey];
@@ -12555,23 +12630,55 @@
         };
         // 更新工單狀態為待處理，並記錄處理記錄
         updateTicket(ticketId, updates, `師傅已收到，預計 ${formatted} 到達。`);
-        // 關閉 modal
+        // 關閉時間選擇視窗，顯示接單成功引導卡；不直接跳進待處理詳情
         overlay.remove();
-        // 返回任務列表，並以公共 CALL 詳情展示該 CALL。
         state.selectedTicketId = ticketId;
-        try {
-          state.mobilePage = "tasks";
-          state.view = "mobile";
-          render();
-          openCallDetail(ticketId);
-          toast("已收到工單，狀態已更新為待處理", "success");
-        } catch (err) {
-          console.error("收到後跳轉失敗:", err);
-        }
+        state.mobilePage = "tasks";
+        state.view = "mobile";
+        render();
+        showMobileAcceptSuccess(ticketId, formatted);
       });
 
       // 焦點放到確認按鈕上，方便鍵盤操作
       setTimeout(() => confirmBtn.focus(), 50);
+    }
+
+    // 接單成功引導卡：先確認結果與下一步，再由師傅選擇立即開始或稍後處理
+    function showMobileAcceptSuccess(ticketId, arrivalText) {
+      const t = ticketById(ticketId);
+      if (!t) return;
+      document.getElementById("mobileAcceptSuccess")?.remove();
+      const overlay = document.createElement("div");
+      overlay.id = "mobileAcceptSuccess";
+      overlay.className = "um-modal-overlay";
+      overlay.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px;";
+      overlay.innerHTML = `<div class="um-modal" style="max-width:420px;width:100%;text-align:center;padding:24px;">
+        <div style="width:48px;height:48px;border-radius:50%;background:#eaf4ee;color:#2c6b4c;display:grid;place-items:center;margin:0 auto 12px;">${appIcon("check", 22)}</div>
+        <h3 style="margin:0 0 6px;font-size:18px;">已成功接單</h3>
+        <p style="margin:0 0 14px;color:var(--muted);font-size:13px;">下一步：到達現場後記錄到場時間</p>
+        <div style="text-align:left;background:var(--panel-soft);border-radius:10px;padding:12px 14px;font-size:12px;display:grid;gap:6px;">
+          <div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--muted);">工單</span><strong>${escapeHtml(t.id)}</strong></div>
+          <div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--muted);">客戶</span><strong>${escapeHtml(t.customer)}</strong></div>
+          <div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:var(--muted);">預計到達</span><strong>${escapeHtml(arrivalText)}</strong></div>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:18px;">
+          <button type="button" class="secondary-btn" data-accept-later style="flex:1;">稍後處理</button>
+          <button type="button" class="primary-btn" data-accept-start style="flex:2;">立即開始</button>
+        </div>
+      </div>`;
+      document.body.appendChild(overlay);
+      overlay.querySelector("[data-accept-later]").addEventListener("click", () => {
+        overlay.remove();
+        toast("已接單，可在任務列表稍後開始處理");
+      });
+      overlay.querySelector("[data-accept-start]").addEventListener("click", () => {
+        overlay.remove();
+        state.selectedTicketId = ticketId;
+        state.view = "mobile";
+        state.mobilePage = "tasks";
+        render();
+        openCallDetail(ticketId);
+      });
     }
 
     let searchableSelectDismissBound = false;
@@ -16877,12 +16984,12 @@
                   </div>
                   <div class="qf-field">
                     <label class="qf-label">聯繫電話<span class="req">*</span></label>
-                    <div style="display:flex;gap:6px"><input class="qf-input" name="contactPhoneCode" value="+852" aria-label="電話國家地區代碼" style="width:90px"><input class="qf-input" name="contactPhone" required placeholder="電話號碼"></div>
+                    <div style="display:flex;gap:6px"><select name="contactPhoneCode" aria-label="電話國家地區代碼" style="width:110px;height:40px;border:1px solid var(--line);border-radius:5px;padding:0 8px;font-size:12px;background:white;color:var(--ink);">${phoneCountryOptions()}</select><input class="qf-input" name="contactPhone" required placeholder="電話號碼"></div>
                   </div>
                   ${compact ? "" : `
                   <div class="qf-field">
                     <label class="qf-label">WhatsApp</label>
-                    <div style="display:flex;gap:6px"><input class="qf-input" name="contactWhatsappCode" value="+852" aria-label="WhatsApp國家地區代碼" style="width:90px"><input class="qf-input" name="contactWhatsapp" placeholder="WhatsApp號碼"></div>
+                    <div style="display:flex;gap:6px"><select name="contactWhatsappCode" aria-label="WhatsApp國家地區代碼" style="width:110px;height:40px;border:1px solid var(--line);border-radius:5px;padding:0 8px;font-size:12px;background:white;color:var(--ink);">${phoneCountryOptions()}</select><input class="qf-input" name="contactWhatsapp" placeholder="WhatsApp號碼"></div>
                   </div>
                   <div class="qf-field">
                     <label class="qf-label">郵箱</label>
@@ -17708,6 +17815,65 @@
     const pendingInvoiceAmount = item => Number(item.acceptedTotalAmount ?? (item.tenderAmount || item.amount || item.totalAmount || 0));
     const wonQuotationFinanceSubContent = q => [q.customerName, `HKD ${pendingInvoiceAmount(q).toLocaleString()}`].filter(Boolean).join(" · ");
 
+    function quotationHasIssuedInvoice(quotation) {
+      const id = String(quotation?.id || "");
+      if (!id) return false;
+      return invoices.some(inv => {
+        if (!inv || inv.status === "已作廢" || inv.voidDate) return false;
+        return String(inv.quotationId || "") === id
+          || String(inv.quoteId || "") === id
+          || String(inv.splitFrom || "") === id
+          || String(inv.jobCode || "") === id;
+      });
+    }
+
+    async function confirmQuotationEditIfInvoiced(quotation) {
+      if (!quotationHasIssuedInvoice(quotation)) return true;
+      return showConfirmDialog({
+        title: "修改報價",
+        message: "此報價已開發票，是否確認修改報價？",
+        confirmText: "確認修改",
+        cancelText: "取消"
+      });
+    }
+
+    // 修改報價時，單向同步已開具的發票；修改發票不會反過來影響報價
+    function syncInvoicesFromQuotation(quotation, previous = {}) {
+      if (!quotation) return 0;
+      const id = String(quotation.id || "");
+      const linked = invoices.filter(inv => inv && inv.status !== "已作廢" && !inv.voidDate
+        && (String(inv.quotationId || "") === id || String(inv.quoteId || "") === id));
+      if (!linked.length) return 0;
+      const prev = previous || {};
+      const nextItems = Array.isArray(quotation.items) ? quotation.items : [];
+      const prevItems = Array.isArray(prev.items) ? prev.items : [];
+      const nextTotal = Number(quotation.totalAmount ?? quotation.amount ?? 0);
+      const prevTotal = Number(prev.totalAmount ?? prev.amount ?? 0);
+      const itemsChanged = JSON.stringify(prevItems) !== JSON.stringify(nextItems)
+        || Number(prev.amount || 0) !== Number(quotation.amount || 0)
+        || Number(prev.discount || 0) !== Number(quotation.discount || 0)
+        || Math.abs(prevTotal - nextTotal) > 0.0001;
+      const titleChanged = String(prev.title || "") !== String(quotation.title || "");
+      const customerChanged = String(prev.customerName || "") !== String(quotation.customerName || "");
+      if (itemsChanged && quotation.status === "已中單") {
+        quotation.acceptedItems = JSON.parse(JSON.stringify(nextItems));
+        if (quotation.acceptedTotalAmount != null) quotation.acceptedTotalAmount = nextTotal;
+        quotation.acceptedRevision = Number(quotation.revision || 0);
+      }
+      linked.forEach(inv => {
+        if (customerChanged && quotation.customerName) inv.customerName = quotation.customerName;
+        if (titleChanged) inv.remark = quotation.title || "";
+        if (itemsChanged) {
+          inv.amount = nextTotal;
+          delete inv.items;
+          delete inv.lowAmountReason;
+          delete inv.referenceTotal;
+        }
+        if (customerChanged || titleChanged || itemsChanged) inv.updatedAt = new Date().toLocaleString("zh-HK");
+      });
+      return linked.length;
+    }
+
     // 報價列表表格（模仿工單管理的表格樣式）
     function renderQuotationTable() {
       const filtered = filterQuotations();
@@ -17765,7 +17931,7 @@
                 <td class="qm-amount"><strong>HKD ${quotationTotalAmount(q).toLocaleString()}</strong></td>
                 <td class="wo-td-actions">
                   <div class="wo-actions-group">
-                    ${["待報價", "報價中", "需修訂"].includes(q.status) ? `<button class="wo-view-btn" data-edit-quotation-drawer="${q.id}">${q.status === "待報價" ? "報價" : "修訂"}</button>` : '<span class="dispatch-action-placeholder"></span>'}
+                    ${["待報價", "報價中", "需修訂", "已中單"].includes(q.status) ? `<button class="wo-view-btn" data-edit-quotation-drawer="${q.id}">${q.status === "待報價" ? "報價" : "修訂"}</button>` : '<span class="dispatch-action-placeholder"></span>'}
                     <button class="wo-view-btn" data-view-quotation="${q.id}">詳情</button>
                   </div>
                 </td>
@@ -17855,7 +18021,7 @@
         ? quotation.customerConfirmationFiles
         : (quotation.customerConfirmationFile?.name ? [quotation.customerConfirmationFile] : []);
 
-      const canRevise = !["已中單", "丟單"].includes(quotation.status);
+      const canRevise = !["丟單"].includes(quotation.status);
       const canMarkWon = quotation.status === "報價中";
       const canManagePaper = ["已到貨", "已入庫", "已驗收"].includes(quotation.procurementStatus) && quotation.completionPaperStatus !== "已完工";
       const canCloseProcurement = quotation.completionPaperStatus === "已完工" && quotation.procurementStatus !== "已關單";
@@ -18322,6 +18488,131 @@
       return ({ 1: "每月", 2: "每兩月", 3: "每季（3 個月）", 6: "每半年（6 個月）", 12: "每年" })[value] || `每 ${value} 個月`;
     }
 
+    // 報價保養週期選項：每月／每季／每半年／每年（對應月數 1/3/6/12）
+    const QUOTATION_MAINTENANCE_CYCLES = [[1, "每月"], [3, "每季"], [6, "每半年"], [12, "每年"]];
+    function quotationMaintenanceCycleOptions(selected) {
+      const value = Number(selected);
+      const options = QUOTATION_MAINTENANCE_CYCLES.map(([months, label]) => `<option value="${months}" ${value === months ? "selected" : ""}>${label}</option>`).join("");
+      // 舊資料有不在列表內的月數時保留顯示，避免選項遺失
+      return value && !QUOTATION_MAINTENANCE_CYCLES.some(([months]) => months === value)
+        ? `<option value="${value}" selected>每 ${value} 個月</option>${options}` : options;
+    }
+    function quotationMaintenanceCycleLabel(months) {
+      const value = Number(months) || 1;
+      return (QUOTATION_MAINTENANCE_CYCLES.find(([m]) => m === value) || [value, `每 ${value} 個月`])[1];
+    }
+
+    // 保養合約待開票分拆：按合約起訖與週期切期，賬期 = 該期服務結束日，每期金額 = 總額 ÷ 期數（尾差放最後一期）
+    function mSplitAddDays(iso, days) {
+      const d = new Date(`${iso}T12:00:00`);
+      d.setDate(d.getDate() + days);
+      return d.toISOString().slice(0, 10);
+    }
+    function mSplitAddMonths(iso, months) {
+      const d = new Date(`${iso}T12:00:00`);
+      const day = d.getDate();
+      d.setDate(1);
+      d.setMonth(d.getMonth() + months);
+      const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      d.setDate(Math.min(day, lastDay));
+      return d.toISOString().slice(0, 10);
+    }
+    function buildMaintenanceBillingPeriods(startISO, endISO, cycleMonths) {
+      const start = String(startISO || "").slice(0, 10);
+      const end = String(endISO || "").slice(0, 10);
+      const step = Math.max(1, Number(cycleMonths) || 1);
+      if (!start || !end || end < start) return [];
+      const periods = [];
+      let cursor = start;
+      let guard = 0;
+      while (cursor <= end && guard < 300) {
+        guard += 1;
+        const nextStart = mSplitAddMonths(cursor, step);
+        let periodEnd = mSplitAddDays(nextStart, -1);
+        if (periodEnd > end) periodEnd = end;
+        periods.push({ start: cursor, end: periodEnd });
+        if (periodEnd >= end) break;
+        cursor = mSplitAddDays(periodEnd, 1);
+      }
+      return periods;
+    }
+    // 產生分拆計劃：金額平均分攤、小數 2 位、尾差放最後一期
+    function buildMaintenanceSplitPlan({ start, end, cycleMonths, totalAmount }) {
+      const periods = buildMaintenanceBillingPeriods(start, end, cycleMonths);
+      const total = Math.round((Number(totalAmount) || 0) * 100) / 100;
+      if (!periods.length) return { periods: [], total, cycleLabel: quotationMaintenanceCycleLabel(cycleMonths) };
+      const count = periods.length;
+      const per = Math.round((total / count) * 100) / 100;
+      const amounts = periods.map((_, i) => i === count - 1 ? Math.round((total - per * (count - 1)) * 100) / 100 : per);
+      return {
+        periods: periods.map((p, i) => ({
+          index: i + 1,
+          start: p.start,
+          end: p.end,
+          billingPeriod: p.end.slice(0, 7),
+          amount: amounts[i]
+        })),
+        total,
+        cycleLabel: quotationMaintenanceCycleLabel(cycleMonths)
+      };
+    }
+    function maintenanceSplitPlanForQuotation(q) {
+      if (!q || !["M", "M+P"].includes(q.category)) return null;
+      const plan = buildMaintenanceSplitPlan({
+        start: q.acceptedContractStart || q.contractStart,
+        end: q.acceptedContractEnd || q.contractEnd,
+        cycleMonths: q.acceptedServiceEveryMonths || q.serviceEveryMonths,
+        totalAmount: pendingInvoiceAmount(q)
+      });
+      return plan.periods.length ? plan : null;
+    }
+    // 中單後自動生成保養分拆待開票（寫入會計待開票清單，並隱藏原報價項目）
+    function generateMaintenanceSplitPending(q) {
+      if (!q || !["M", "M+P"].includes(q.category)) return 0;
+      if (q.maintenanceSplitGeneratedAt) return Number(q.maintenanceSplitCount) || 0;
+      const plan = maintenanceSplitPlanForQuotation(q);
+      if (!plan) return 0;
+      const copies = JSON.parse(localStorage.getItem("ecinfo_fin_pending_copies") || "[]")
+        .filter(copy => !(copy.autoSplit && String(copy.sourceQuotationId) === String(q.id)));
+      const customer = customers.find(c => c.id === q.customerId) || customers.find(c => c.nameZh === q.customerName);
+      const ecContractNo = q.ecContractNo || q.contractNo || customer?.contractNo || "";
+      const titleBase = q.title || "保養合約";
+      plan.periods.forEach(p => {
+        copies.push({
+          id: `COPY-SPLIT-${q.id}-${p.index}`,
+          copiedFrom: q.id,
+          sourceQuotationId: q.id,
+          autoSplit: true,
+          splitIndex: p.index,
+          splitCount: plan.periods.length,
+          customerName: q.customerName,
+          customerId: q.customerId || customer?.id || "",
+          tenderAmount: p.amount,
+          amount: p.amount,
+          title: `${p.billingPeriod} ${titleBase}（第 ${p.index}/${plan.periods.length} 期）`,
+          ourRef: q.id,
+          category: q.category,
+          ecContractNo,
+          createdAt: new Date().toISOString().slice(0, 10),
+          isMaintenance: true,
+          billingPeriod: p.billingPeriod,
+          billingCycle: plan.cycleLabel,
+          serviceStart: p.start,
+          serviceEnd: p.end
+        });
+      });
+      localStorage.setItem("ecinfo_fin_pending_copies", JSON.stringify(copies));
+      const hidden = JSON.parse(localStorage.getItem("ecinfo_fin_pending_hidden") || "[]").map(String);
+      if (!hidden.includes(String(q.id))) {
+        hidden.push(String(q.id));
+        localStorage.setItem("ecinfo_fin_pending_hidden", JSON.stringify(hidden));
+      }
+      q.maintenanceSplitGeneratedAt = new Date().toLocaleString("zh-HK");
+      q.maintenanceSplitCount = plan.periods.length;
+      q.maintenanceSplitPeriods = plan.periods;
+      return plan.periods.length;
+    }
+
     // 保養排期：報價編輯表單可編輯欄位（類別 M（保養）／M+P 適用；中單後生成整期計劃）
     function renderMaintenanceScheduleInputs(quotation, inputStyle) {
       const q = quotation || {};
@@ -18335,8 +18626,10 @@
                       <input name="contractEnd" type="date" value="${escapeHtml(String(q.contractEnd || "").slice(0, 10))}" style="${inputStyle}">
                     </div>
                     <div class="wo-detail-item">
-                      <span class="wo-detail-label">保養頻次（月）</span>
-                      <input name="serviceEveryMonths" type="number" min="1" max="60" value="${escapeHtml(q.serviceEveryMonths || "")}" style="${inputStyle}">
+                      <span class="wo-detail-label">保養頻次</span>
+                      <select name="serviceEveryMonths" style="${inputStyle}">
+                        ${quotationMaintenanceCycleOptions(q.serviceEveryMonths)}
+                      </select>
                     </div>
                     <div class="wo-detail-item full-width">
                       <div style="font-size:12px;color:var(--muted);">適用於類別 M（保養）／M+P；此為合約期與保養頻次，不是派工排程。中單後系統會依此自動生成整期保養計劃，實際師傅與日期由主管安排。</div>
@@ -18355,7 +18648,7 @@
                 <div class="wo-detail-grid">
                   <div class="wo-detail-item"><span class="wo-detail-label">合約開始日期</span><span class="wo-detail-value">${escapeHtml(quotation.contractStart || "未設定")}</span></div>
                   <div class="wo-detail-item"><span class="wo-detail-label">合約結束日期</span><span class="wo-detail-value">${escapeHtml(quotation.contractEnd || "未設定")}</span></div>
-                  <div class="wo-detail-item"><span class="wo-detail-label">保養頻次（月）</span><span class="wo-detail-value">${escapeHtml(maintenanceIntervalText(quotation.serviceEveryMonths))}</span></div>
+                  <div class="wo-detail-item"><span class="wo-detail-label">保養頻次</span><span class="wo-detail-value">${escapeHtml(maintenanceIntervalText(quotation.serviceEveryMonths))}</span></div>
                   <div class="wo-detail-item"><span class="wo-detail-label">整期保養計劃</span><span class="wo-detail-value">${plan ? `${escapeHtml(plan.id)} · 共 ${plan.visits.length} 期` : "未生成"}</span></div>
                 </div>
               </div>
@@ -18374,12 +18667,49 @@
                     <input class="qf-input" id="qf-contractEnd" name="contractEnd" type="date">
                   </div>
                   <div class="qf-field">
-                    <label class="qf-label" for="qf-serviceEveryMonths">保養頻次（月）</label>
-                    <input class="qf-input" id="qf-serviceEveryMonths" name="serviceEveryMonths" type="number" min="1" max="60">
+                    <label class="qf-label" for="qf-serviceEveryMonths">保養頻次</label>
+                    <select class="qf-select" id="qf-serviceEveryMonths" name="serviceEveryMonths">
+                      ${quotationMaintenanceCycleOptions("")}
+                    </select>
                   </div>
                   <div class="qf-field wide">
                     <div class="qf-hint">適用於類別 M（保養）／M+P；此為合約期與保養頻次，不是派工排程。中單後系統會依此自動生成整期保養計劃，實際師傅與日期由主管安排。</div>
+                  </div>
+                  <div class="qf-field wide">
+                    <div data-maintenance-split-preview></div>
                   </div>`;
+    }
+
+    // 新增報價：保養合約分拆即時預覽（填寫合約起訖、週期後，逐期顯示服務期間、賬期、金額）
+    function renderMaintenanceSplitPreview(form) {
+      if (!form) return;
+      const box = form.querySelector("[data-maintenance-split-preview]");
+      if (!box) return;
+      const start = String(form.querySelector('[name="contractStart"]')?.value || "").slice(0, 10);
+      const end = String(form.querySelector('[name="contractEnd"]')?.value || "").slice(0, 10);
+      const cycleMonths = Number(form.querySelector('[name="serviceEveryMonths"]')?.value) || 0;
+      const amount = Number(form.querySelector('[name="amount"]')?.value || 0);
+      const discount = Math.min(Math.max(Number(form.querySelector('[name="discount"]')?.value || 0), 0), 100);
+      const totalAmount = Math.round(amount * (1 - discount / 100) * 100) / 100;
+      if (!start || !end || end < start || !cycleMonths) {
+        box.innerHTML = '<p class="qf-hint" style="margin:0;">填寫合約開始日期、結束日期及保養頻次後，會在此顯示每期待開票預覽。</p>';
+        return;
+      }
+      const plan = buildMaintenanceSplitPlan({ start, end, cycleMonths, totalAmount });
+      if (!plan.periods.length) {
+        box.innerHTML = '<p class="qf-hint" style="margin:0;">按目前合約期及週期沒有可拆分的期數。</p>';
+        return;
+      }
+      const money = value => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      box.innerHTML = `<div class="split-preview" style="margin:0;">
+        <div class="split-preview-head"><strong>每期待開票預覽</strong><span>共 ${plan.periods.length} 期 · 合計 HKD ${money(totalAmount)}</span></div>
+        <div class="split-preview-wrap">
+          <table class="split-preview-table">
+            <thead><tr><th>期數</th><th>服務起止日期</th><th>賬期</th><th class="num">金額 (HKD)</th></tr></thead>
+            <tbody>${plan.periods.map(p => `<tr><td>${p.index}</td><td>${escapeHtml(p.start)} ~ ${escapeHtml(p.end)}</td><td>${escapeHtml(p.end)}</td><td class="num">${money(p.amount)}</td></tr>`).join("")}</tbody>
+          </table>
+        </div>
+      </div>`;
     }
 
     function syncMaintenanceScheduleFields(scope = document) {
@@ -18387,7 +18717,19 @@
         const form = card.closest("form");
         const applicable = ["M", "M+P"].includes(form?.querySelector('[name="category"]')?.value);
         card.hidden = !applicable;
-        card.querySelectorAll("input,select").forEach(field => { field.disabled = !applicable; });
+        card.querySelectorAll("input,select").forEach(field => {
+          field.disabled = !applicable;
+          const trigger = field.closest(".search-select")?.querySelector(".search-select-trigger");
+          if (trigger) trigger.disabled = field.disabled;
+        });
+        renderMaintenanceSplitPreview(form);
+      });
+      // 只有保養合約（M／M+P）且非邀請報價時，才顯示「分拆到會計部」按鈕
+      scope.querySelectorAll("[data-split-to-accounting]").forEach(btn => {
+        const form = btn.closest("form");
+        const applicable = ["M", "M+P"].includes(form?.querySelector('[name="category"]')?.value)
+          && !form?.querySelector('[name="isInviteTender"]')?.checked;
+        btn.classList.toggle("qf-hidden", !applicable);
       });
     }
     document.addEventListener("change", event => {
@@ -18747,9 +19089,10 @@
     }
 
     // 打開報價編輯側邊欄（從列表的【報價】按鈕觸發，直接以編輯模式打開抽屜）
-    function openQuotationEditDrawer(quotationId) {
+    async function openQuotationEditDrawer(quotationId) {
       const quotation = quotations.find(q => q.id === quotationId);
       if (!quotation || !canReadQuotationRecord(quotation)) { toast("只能查看所屬區域的報價", "error"); return; }
+      if (!(await confirmQuotationEditIfInvoiced(quotation))) return;
       quotationState.editMode = true;
       quotationState.revisionMode = false;
       // 若抽屜已打開則局部刷新為編輯表單，否則打開新抽屜
@@ -18768,6 +19111,14 @@
       if (!formData.get("category")) { toast("請選擇報價類別", "error"); return false; }
       const quotation = quotations.find(q => q.id === quotationId);
       if (!quotation) return;
+      const previousQuotation = JSON.parse(JSON.stringify({
+        title: quotation.title || "",
+        customerName: quotation.customerName || "",
+        items: Array.isArray(quotation.items) ? quotation.items : [],
+        amount: Number(quotation.amount || 0),
+        discount: Number(quotation.discount || 0),
+        totalAmount: Number(quotation.totalAmount ?? quotation.amount ?? 0)
+      }));
       const currentRevision = quotationRevisionNumber(quotation);
       quotation.revision = currentRevision;
 
@@ -18856,9 +19207,11 @@
         quotation.ownerTeam = ownerUser.area || "";
       }
 
+      const syncedInvoices = syncInvoicesFromQuotation(quotation, previousQuotation);
       saveDataToLocalStorage();
       // 顯示 toast 提示
-      toast(willBumpRevision ? `價格變動，已生成新版本 ${generateOurRef(quotation.revision)}` : "報價信息已更新（未變動價格，版本號不變）");
+      const syncNote = syncedInvoices ? `，已同步更新 ${syncedInvoices} 張發票` : "";
+      toast((willBumpRevision ? `價格變動，已生成新版本 ${generateOurRef(quotation.revision)}` : "報價信息已更新（未變動價格，版本號不變）") + syncNote);
 
       // 退出編輯模式，關閉側邊欄
       quotationState.editMode = false;
@@ -19676,7 +20029,7 @@
       document.body.appendChild(modal);
       // 從工單帶出的客戶已有 Contract No 時，開啟即填好報價編號；類別跟隨工單的 Call 類型
       generateQuotationNo(modal.querySelector("form"));
-      applyQuotationCategory(modal.querySelector("form"), quotationCategoryFromCall(ticket));
+      lockQuotationCategoryByCode(modal.querySelector("form"), quotationCategoryFromCall(ticket));
       bindQuotationModalEvents(modal);
     }
 
@@ -19712,6 +20065,12 @@
       return "";
     }
 
+    // 客戶類別：優先取 Contract No 內的類別碼，與報價編號保持一致；沒有編號才用客戶檔案類別
+    function quotationCategoryForCustomer(customer) {
+      if (!customer) return "";
+      return categoryCodeFromContractNo(customer.contractNo) || customer.businessCategory || "";
+    }
+
     // 把類別寫回表單下拉（自訂下拉框需同步顯示文本）
     function applyQuotationCategory(form, code) {
       if (!form || !code) return;
@@ -19721,6 +20080,41 @@
       syncSearchableSelectDisplay(select);
       // 程式設定 select.value 不會觸發 change；保養合約期／頻次卡片需手動同步顯示
       syncMaintenanceScheduleFields(form);
+    }
+
+    // 已選客戶／關聯工單時，類別由 Contract No 或工單類型決定，鎖定不可再改
+    function setQuotationCategoryLock(form, locked, lockedValue) {
+      if (!form) return;
+      const select = form.querySelector('[name="category"]');
+      if (!select) return;
+      const trigger = select.closest(".search-select")?.querySelector(".search-select-trigger");
+      select.dataset.lockedByCustomer = locked ? "true" : "";
+      select.dataset.lockedValue = locked ? String(lockedValue || select.value || "") : "";
+      if (trigger) {
+        trigger.disabled = Boolean(locked);
+        trigger.setAttribute("aria-disabled", locked ? "true" : "false");
+        trigger.title = locked ? "由關聯客戶／工單決定，不可修改" : "";
+      }
+    }
+
+    function lockQuotationCategoryByCode(form, code) {
+      if (!form) return;
+      if (code) {
+        applyQuotationCategory(form, code);
+        setQuotationCategoryLock(form, true, code);
+      } else {
+        setQuotationCategoryLock(form, false);
+      }
+    }
+
+    function onQuotationCategoryChange(select) {
+      const form = select.closest("form");
+      if (form && select.dataset.lockedByCustomer === "true" && select.dataset.lockedValue) {
+        select.value = select.dataset.lockedValue;
+        syncSearchableSelectDisplay(select);
+        return;
+      }
+      generateQuotationNo(form);
     }
 
     // 報價表單「關聯工單」變更：帶出客戶、區域、S/R、類別與報價編號
@@ -19749,7 +20143,7 @@
       const srField = form.querySelector('[name="srNo"]');
       if (srField) srField.value = ticket.srNo || "";
       // 類別優先跟隨被關聯的 Call 類型，其次使用客戶已保存類別；舊客戶才由 Contract No 推斷
-      applyQuotationCategory(form, quotationCategoryFromCall(ticket) || (customer && customer.businessCategory) || categoryCodeFromContractNo(customer && customer.contractNo));
+      lockQuotationCategoryByCode(form, quotationCategoryFromCall(ticket) || quotationCategoryForCustomer(customer));
       generateQuotationNo(form);
     }
 
@@ -19792,7 +20186,8 @@
       const customer = (option && option.dataset.id && customers.find(c => c.id === option.dataset.id))
         || customers.find(c => c.nameZh === select.value);
       // 優先使用客戶已保存類別；舊客戶才由 Contract No 推斷
-      if (customer) applyQuotationCategory(form, customer.businessCategory || categoryCodeFromContractNo(customer.contractNo));
+      if (customer) lockQuotationCategoryByCode(form, quotationCategoryForCustomer(customer));
+      else setQuotationCategoryLock(form, false);
       applyCustomerAreaToQuotationForm(select, form);
       generateQuotationNo(form);
     }
@@ -19816,7 +20211,7 @@
         const customerIdInput = form.querySelector('[name="customerId"]');
         if (customerIdInput) customerIdInput.value = newCustomer.id;
         syncSearchableSelectDisplay(select);
-        applyQuotationCategory(form, newCustomer.businessCategory || categoryCodeFromContractNo(newCustomer.contractNo));
+        lockQuotationCategoryByCode(form, quotationCategoryForCustomer(newCustomer));
         applyCustomerAreaToQuotationForm(select, form);
         generateQuotationNo(form);
       }, true);
@@ -19849,6 +20244,7 @@
       if (withTenderBtn) withTenderBtn.classList.toggle("qf-hidden", !input.checked);
       const onlyQuotationBtn = form.querySelector("[data-create-quotation-only]");
       if (onlyQuotationBtn) onlyQuotationBtn.classList.toggle("qf-hidden", input.checked);
+      syncMaintenanceScheduleFields(form);
       const projectJobNo = form.querySelector('[name="projectJobNo"]');
       if (input.checked) {
         if (projectJobNo && !projectJobNo.value) {
@@ -20067,7 +20463,7 @@
                   </div>
                   <div class="qf-field">
                     <label class="qf-label" for="qf-category">類別<span class="req">*</span></label>
-                    <select class="qf-select" id="qf-category" name="category" required onchange="generateQuotationNo(this.closest('form'))">
+                    <select class="qf-select" id="qf-category" name="category" required onchange="onQuotationCategoryChange(this)">
                       ${(dictData["報價類別"] || []).filter(c => isEnabled(c.status)).map(c => `<option value="${c.code}" ${c.code === "P" ? "selected" : ""}>${c.name}</option>`).join("")}
                     </select>
                   </div>
@@ -20169,6 +20565,7 @@
               </div>
             </div>
             <div class="qf-footer">
+              <button type="button" class="qf-btn qf-btn-cancel qf-hidden" data-split-to-accounting>分拆到會計部</button>
               <button type="submit" class="qf-btn qf-btn-save" data-create-quotation-only>新建報價</button>
               <button type="button" class="qf-btn qf-btn-save qf-hidden" data-create-quotation-with-tender>新建報價並生成標書</button>
             </div>
@@ -20178,14 +20575,15 @@
       document.body.appendChild(modal);
       // 由客戶檔案帶入時，報價編號沿用 Contract No；類別優先使用客戶檔案保存值
       generateQuotationNo(modal.querySelector("form"));
-      if (presetCustomer) applyQuotationCategory(modal.querySelector("form"), presetCustomer.businessCategory || categoryCodeFromContractNo(presetCustomer.contractNo));
+      if (presetCustomer) lockQuotationCategoryByCode(modal.querySelector("form"), quotationCategoryForCustomer(presetCustomer));
       bindQuotationModalEvents(modal);
       toggleCreateInviteTenderFields(modal.querySelector('[name="isInviteTender"]'));
     }
 
-    function openEditQuotation(quotationId) {
+    async function openEditQuotation(quotationId) {
       const quotation = quotations.find(q => q.id === quotationId);
       if (!quotation) return;
+      if (!(await confirmQuotationEditIfInvoiced(quotation))) return;
 
       const modal = document.createElement("div");
       modal.className = "um-modal-overlay";
@@ -20464,6 +20862,14 @@
     function saveQuotation(formData, isEdit = false, quotationId = null) {
       const editedQuotation = isEdit ? quotations.find(q => q.id === quotationId) : null;
       if (isEdit && !editedQuotation) { toast("找不到報價記錄", "error"); return false; }
+      const previousQuotation = editedQuotation ? JSON.parse(JSON.stringify({
+        title: editedQuotation.title || "",
+        customerName: editedQuotation.customerName || "",
+        items: Array.isArray(editedQuotation.items) ? editedQuotation.items : [],
+        amount: Number(editedQuotation.amount || 0),
+        discount: Number(editedQuotation.discount || 0),
+        totalAmount: Number(editedQuotation.totalAmount ?? editedQuotation.amount ?? 0)
+      })) : null;
       if (isEdit) {
         const title = String(formData.get("title") || "").trim();
         const amount = Number(formData.get("amount") || 0);
@@ -20537,8 +20943,9 @@
         quotation.area = formData.get("area") || quotation.area || "";
         if (formData.has("items")) quotation.items = quotationItems;
         quotation.inventoryStatus = formData.get("inventoryStatus") || quotation.inventoryStatus || "";
+        const syncedInvoices = syncInvoicesFromQuotation(quotation, previousQuotation);
         saveDataToLocalStorage();
-        toast("報價資料已更新");
+        toast(`報價資料已更新${syncedInvoices ? `，已同步更新 ${syncedInvoices} 張發票` : ""}`);
       } else {
         // 報價編號即客戶 Contract No，同一編號只能有一張報價
         const newQuotationId = String(formData.get("id") || "").trim();
@@ -21145,9 +21552,10 @@
     // 1. 先保存當前版本到 revisions 數組
     // 2. 打開編輯側邊欄預填充原有數據供用戶修改
     // 3. 用戶保存後由 saveQuotationEdit 處理：revision 加 1 並更新報價數據
-    function createQuotationRevision(quotationId) {
+    async function createQuotationRevision(quotationId) {
       const quotation = quotations.find(q => q.id === quotationId);
       if (!quotation) return;
+      if (!(await confirmQuotationEditIfInvoiced(quotation))) return;
 
       // 先保存當前版本到修訂歷史（若用戶取消編輯，則在取消事件中撤回此筆記錄）
       if (!quotation.revisions) quotation.revisions = [];
@@ -21401,6 +21809,66 @@
       const createForm = modal.querySelector("#createQuotationForm");
       if (createForm) {
         createForm.querySelector("#qf-area-select")?.addEventListener("change", () => generateQuotationNo(createForm));
+        // 保養合約分拆即時預覽：合約期／週期／金額／折扣變更時重算
+        const refreshMaintenanceSplitPreview = event => {
+          if (!event || ["contractStart", "contractEnd", "serviceEveryMonths", "amount", "discount"].includes(event.target.name)) {
+            renderMaintenanceSplitPreview(createForm);
+          }
+        };
+        createForm.addEventListener("input", refreshMaintenanceSplitPreview);
+        createForm.addEventListener("change", refreshMaintenanceSplitPreview);
+        // 分拆到會計部：先預覽分拆期數／每期金額／服務期間，確認後保存報價；中單後才生成待開票
+        createForm.querySelector("[data-split-to-accounting]")?.addEventListener("click", () => {
+          if (!createForm.reportValidity()) return;
+          const start = String(createForm.querySelector('[name="contractStart"]')?.value || "").slice(0, 10);
+          const end = String(createForm.querySelector('[name="contractEnd"]')?.value || "").slice(0, 10);
+          const cycleMonths = Number(createForm.querySelector('[name="serviceEveryMonths"]')?.value) || 0;
+          if (!["M", "M+P"].includes(createForm.querySelector('[name="category"]')?.value)) { toast("只有保養合約（M／M+P）可分拆到會計部", "error"); return; }
+          if (!start || !end || end < start) { toast("請先填寫有效的合約開始及結束日期", "error"); return; }
+          if (!cycleMonths) { toast("請選擇保養頻次", "error"); return; }
+          const amount = Number(createForm.querySelector('[name="amount"]')?.value || 0);
+          const discount = Math.min(Math.max(Number(createForm.querySelector('[name="discount"]')?.value || 0), 0), 100);
+          const totalAmount = Math.round(amount * (1 - discount / 100) * 100) / 100;
+          const plan = buildMaintenanceSplitPlan({ start, end, cycleMonths, totalAmount });
+          if (!plan.periods.length) { toast("按目前合約期及週期沒有可拆分的期數", "error"); return; }
+          const customerName = createForm.querySelector('[name="customerName"]')?.value || "—";
+          const preview = document.createElement("div");
+          preview.className = "um-modal-overlay";
+          preview.innerHTML = `<div class="um-modal split-modal" role="dialog" aria-modal="true" aria-label="分拆到會計部">
+            <div class="um-modal-head"><div><h2>分拆到會計部</h2></div><button class="um-modal-close" type="button" data-close-preview aria-label="關閉">×</button></div>
+            <div class="split-summary">
+              <div><span>客戶</span><strong title="${escapeHtml(customerName)}">${escapeHtml(customerName)}</strong></div>
+              <div><span>報價總金額</span><strong>HKD ${totalAmount.toLocaleString()}</strong></div>
+              <div><span>合約期間</span><strong>${escapeHtml(start)} ~ ${escapeHtml(end)}</strong></div>
+              <div><span>保養頻次</span><strong>${escapeHtml(plan.cycleLabel)}</strong></div>
+            </div>
+            <div class="split-section">
+              <h3>分拆明細（共 ${plan.periods.length} 期）</h3>
+              <div class="split-preview">
+                <div class="split-preview-head"><strong>待開票預覽</strong><span>共 ${plan.periods.length} 期 · 合計 HKD ${totalAmount.toLocaleString()}</span></div>
+                <div class="split-preview-wrap">
+                  <table class="split-preview-table">
+                    <thead><tr><th>期數</th><th>服務起止日期</th><th>賬期</th><th class="num">金額 (HKD)</th></tr></thead>
+                    <tbody>${plan.periods.map(p => `<tr><td>${p.index}</td><td>${escapeHtml(p.start)} ~ ${escapeHtml(p.end)}</td><td>${escapeHtml(p.end)}</td><td class="num">${p.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td></tr>`).join("")}</tbody>
+                  </table>
+                </div>
+              </div>
+              <p class="split-hint" style="margin:10px 0 0;">確認後保存報價；報價中單後，以上 ${plan.periods.length} 張待開票會自動生成到會計部「發票管理 → 待開票」，報價管理仍只有 1 條報價。</p>
+            </div>
+            <div class="um-modal-actions">
+              <button type="button" class="secondary-btn" data-close-preview>取消</button>
+              <button type="button" class="primary-btn" data-confirm-split>確認分拆並保存報價</button>
+            </div>
+          </div>`;
+          document.body.appendChild(preview);
+          const closePreview = () => preview.remove();
+          preview.querySelectorAll("[data-close-preview]").forEach(btn => btn.addEventListener("click", closePreview));
+          preview.addEventListener("click", e => { if (e.target === preview) closePreview(); });
+          preview.querySelector("[data-confirm-split]").addEventListener("click", () => {
+            closePreview();
+            createForm.requestSubmit();
+          });
+        });
         // 收集表單資料（含物料明細），供「僅新增報價」與「新建報價並生成標書」共用
         const buildCreateFormData = () => {
           const formData = new FormData(createForm);
@@ -23260,8 +23728,12 @@
       const contractPendingCount = maintenanceContracts
         .flatMap(c => generateContractBillingItems(c))
         .filter(item => !invoices.some(inv => inv.contractId === item.contractId && inv.billingPeriod === item.billingPeriod)).length;
-      const manualPendingCount = (JSON.parse(localStorage.getItem("ecinfo_fin_pending_copies") || "[]")).length;
-      const pendingTotal = pendingInvoices.length + contractPendingCount + manualPendingCount;
+      // 待開票計數需扣掉已隱藏的項目（例如保養合約已分拆、原報價被隱藏），避免徽章與列表列數不一致
+      const hiddenPendingIds = JSON.parse(localStorage.getItem("ecinfo_fin_pending_hidden") || "[]").map(String);
+      const visiblePendingInvoices = pendingInvoices.filter(q => !hiddenPendingIds.includes(String(q.id)));
+      const manualPendingCount = (JSON.parse(localStorage.getItem("ecinfo_fin_pending_copies") || "[]"))
+        .filter(copy => !hiddenPendingIds.includes(String(copy.id))).length;
+      const pendingTotal = visiblePendingInvoices.length + contractPendingCount + manualPendingCount;
 
       return `
         <div class="pc-container">
@@ -24498,12 +24970,21 @@
           <td><input data-item-price type="number" min="0" step="0.01" value="${Number(item.unitPrice || 0)}"></td>
           <td><input data-item-qty type="number" min="0" step="0.01" value="${Number(item.quantity ?? 1)}"></td>
           <td><input data-item-amount type="number" min="0" step="0.01" value="${Number(item.amount || 0)}"></td>
-          <td style="text-align:center;"><button type="button" class="ghost-btn" data-item-remove>刪除</button></td>
+          <td style="text-align:center;white-space:nowrap;"><button type="button" class="ghost-btn" data-item-insert title="在此行下方插入新明細" style="padding:6px 8px;font-size:12px;">插入</button> <button type="button" class="ghost-btn" data-item-remove style="padding:6px 8px;font-size:12px;">刪除</button></td>
         </tr>`;
     }
 
     function renderInvoiceDrawerEditPanel(inv) {
       const printData = buildInvoicePrintData(inv);
+      const currentCustomerId = String(inv.customerId || printData.customerId || "").trim();
+      const selectedCustomerId = customers.some(c => String(c.id) === currentCustomerId)
+        ? currentCustomerId
+        : (customers.find(c => c.nameZh === inv.customerName || c.nameEn === inv.customerName)?.id || currentCustomerId);
+      const invoiceCustomerOptions = [
+        ...customers.map(c => `<option value="${escapeHtml(c.id)}"${customerSub(c) ? ` data-sub="${escapeHtml(customerSub(c))}"` : ""} ${String(c.id) === String(selectedCustomerId) ? "selected" : ""}>${escapeHtml(c.nameZh || c.nameEn || c.id)}${c.nameZh && c.nameEn ? ` (${escapeHtml(c.nameEn)})` : ""}</option>`),
+        ...(currentCustomerId && !customers.some(c => String(c.id) === currentCustomerId)
+          ? [`<option value="${escapeHtml(currentCustomerId)}" selected>${escapeHtml(currentCustomerId)}</option>`] : [])
+      ].join("");
       let lineItems = getInvoiceLineItems(inv);
       const derivedTotal = lineItems.reduce((sum, item) => sum + Number(item.amount || 0), 0);
       if (!(Array.isArray(inv.items) && inv.items.length) && Math.abs(derivedTotal - Number(inv.amount || 0)) > 0.005) {
@@ -24527,7 +25008,13 @@
               ${field("開票日期", "invoiceDate", inv.invoiceDate, { type: "date", required: true })}
               ${field("到期日", "dueDate", inv.dueDate || inv.invoiceDate, { type: "date" })}
               ${field("Bill To 名稱", "billToName", inv.billToName || printData.billTo.name)}
-              ${field("Our Customer ID", "customerId", inv.customerId || printData.customerId)}
+              <div class="field">
+                <label>Our Customer ID</label>
+                <select name="customerId" data-invoice-customer-select>
+                  <option value="">請選擇客戶</option>
+                  ${invoiceCustomerOptions}
+                </select>
+              </div>
               ${field("Our Internal Ref.", "internalRef", inv.internalRef || printData.internalRef)}
               ${field("付款條款（Payment Terms）", "paymentTerms", inv.paymentTerms || "C.O.D.")}
               ${field("銷售代表編號（Sales Rep ID）", "salesRepId", inv.salesRepId)}
@@ -24623,17 +25110,45 @@
         recalc();
       });
       panel.querySelector('[name="creditNoteApplied"]')?.addEventListener("input", recalc);
+      const customerSelect = panel.querySelector("[data-invoice-customer-select]");
+      if (customerSelect) {
+        customerSelect.addEventListener("change", () => {
+          const customer = customers.find(c => String(c.id) === String(customerSelect.value));
+          if (!customer) return;
+          const address = (Array.isArray(customer.addresses) && customer.addresses[0]) || {};
+          const setField = (name, value) => {
+            const input = panel.querySelector(`[name="${name}"]`);
+            if (input) input.value = value;
+          };
+          setField("customerName", customer.nameZh || customer.nameEn || "");
+          setField("billToName", customer.nameEn || customer.nameZh || "");
+          setField("billToAddress", [address.addressZh, address.addressEn].filter(Boolean).join("\n"));
+          setField("internalRef", customer.contractNo || customer.contractNumber || customer.ecContractNo || "");
+        });
+      }
       panel.querySelector("[data-item-add]").addEventListener("click", () => {
         tbody.insertAdjacentHTML("beforeend", invoiceItemRowHtml());
         recalc();
       });
       tbody.addEventListener("click", event => {
-        if (!event.target.matches("[data-item-remove]")) return;
+        const insertBtn = event.target.closest("[data-item-insert]");
+        if (insertBtn) {
+          const row = insertBtn.closest("[data-invoice-item]");
+          if (!row) return;
+          row.insertAdjacentHTML("afterend", invoiceItemRowHtml());
+          recalc();
+          const newRow = row.nextElementSibling;
+          newRow?.querySelector("[data-item-description]")?.focus();
+          return;
+        }
+        const removeBtn = event.target.closest("[data-item-remove]");
+        if (!removeBtn) return;
         if (tbody.querySelectorAll("[data-invoice-item]").length <= 1) { toast("請至少保留一筆明細", "error"); return; }
-        event.target.closest("[data-invoice-item]").remove();
+        removeBtn.closest("[data-invoice-item]").remove();
         recalc();
       });
       recalc();
+      if (typeof enhanceSearchableSelects === "function") enhanceSearchableSelects(panel);
       container.querySelector("[data-invoice-edit-cancel]").addEventListener("click", () => openInvoiceDetailModal(inv.id));
       container.querySelector("[data-invoice-edit-save]").addEventListener("click", () => {
         if (saveInvoiceEditFromPanel(panel, inv)) openInvoiceDetailModal(inv.id);
@@ -24682,6 +25197,7 @@
               ${inv.splitFrom ? field("分拆自", inv.splitFrom) : ""}
               ${inv.splitCycle ? field("分拆週期", inv.splitCycle) : ""}
               ${inv.splitPeriod ? field("開單期間", inv.splitPeriod) : ""}
+              ${inv.splitPercent != null ? field("分拆百分比", `${inv.splitPercent}%`) : ""}
               ${inv.splitCount ? field("分拆期數", `${inv.splitIndex} / ${inv.splitCount}`) : ""}
               ${inv.amountChanged ? field("金額曾變更", inv.amountChangeReason || "是") : ""}
               ${inv.dateChanged ? field("日期曾變更", inv.dateChangeReason || "是") : ""}
@@ -24695,7 +25211,7 @@
         <div class="wo-detail-section">
           <div class="wo-detail-card">
             <div class="wo-detail-card-heading"><h4>發票明細（${printData.items.length}）</h4></div>
-            <div class="pc-table-wrapper"><table class="pc-table"><thead><tr><th style="width:44px;">項次</th><th>Description</th><th>Unit Price</th><th>Quantity</th><th>Amount</th></tr></thead><tbody>${printData.items.map(row => `<tr><td>${escapeHtml(row.item)}</td><td style="white-space:pre-line;">${escapeHtml(row.description)}</td><td>${formatInvoiceMoney(row.unitPrice)}</td><td>${formatInvoiceQty(row.quantity)}</td><td>${formatInvoiceMoney(row.amount)}</td></tr>`).join("")}</tbody></table></div>
+            <div class="pc-table-wrapper"><table class="pc-table"><thead><tr><th style="width:44px;">項次</th><th>Description</th><th>Unit Price</th><th>Quantity</th><th>Amount</th></tr></thead><tbody>${printData.items.map(row => `<tr><td>${escapeHtml(row.item)}</td><td style="white-space:pre-line;">${escapeHtml(row.description)}</td><td>${formatInvoiceItemMoney(row.unitPrice)}</td><td>${formatInvoiceItemQty(row.quantity)}</td><td>${formatInvoiceItemMoney(row.amount)}</td></tr>`).join("")}</tbody></table></div>
             <div class="wo-detail-grid" style="margin-top:10px;">
               ${field("Total", `HKD ${formatInvoiceMoney(printData.total)}`)}
               ${field("Credit note applied", `HKD ${formatInvoiceMoney(printData.creditNoteApplied)}`)}
@@ -25426,6 +25942,16 @@
       return number.toFixed(2);
     }
 
+    /* 發票明細行：欄位值為 0 時留空（誰為 0 誰為空） */
+    function formatInvoiceItemMoney(value) {
+      if (value === null || value === undefined || value === "") return "";
+      return Number(value) === 0 ? "" : formatInvoiceMoney(value);
+    }
+    function formatInvoiceItemQty(value) {
+      if (value === null || value === undefined || value === "") return "";
+      return Number(value) === 0 ? "" : formatInvoiceQty(value);
+    }
+
     /* 發票明細：優先使用發票上已編輯的明細，否則由報價明細推導 */
     function getInvoiceLineItems(inv) {
       if (Array.isArray(inv.items) && inv.items.length) {
@@ -25499,11 +26025,11 @@
     function renderInvoicePrintPage(data) {
       const rows = (data.items || []).map(row => `
         <tr>
-          <td class="num" style="text-align:center;">${escapeHtml(row.item)}</td>
+          <td class="num"></td>
           <td class="desc">${escapeHtml(row.description)}</td>
-          <td class="num">${formatInvoiceMoney(row.unitPrice)}</td>
-          <td class="num">${formatInvoiceQty(row.quantity)}</td>
-          <td class="num">${formatInvoiceMoney(row.amount)}</td>
+          <td class="num">${formatInvoiceItemMoney(row.unitPrice)}</td>
+          <td class="num">${formatInvoiceItemQty(row.quantity)}</td>
+          <td class="num">${formatInvoiceItemMoney(row.amount)}</td>
         </tr>
       `).join("");
       const addressLines = (data.billTo.address || []).map(line => `<div>${escapeHtml(line)}</div>`).join("");
@@ -25528,31 +26054,31 @@
           </div>
 
           <table class="ec-inv-info">
-            <colgroup><col span="12"></colgroup>
+            <colgroup><col class="c-cust"><col class="c-ref"><col class="c-ship"><col class="c-due"></colgroup>
             <thead>
               <tr>
-                <th colspan="4">Our Customer ID</th>
-                <th colspan="4">Our Internal Ref.</th>
-                <th colspan="4">Payment Terms</th>
+                <th>Our Customer ID</th>
+                <th>Our Internal Ref.</th>
+                <th colspan="2">Payment Terms</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td colspan="4">${escapeHtml(data.customerId)}</td>
-                <td colspan="4">${escapeHtml(data.internalRef)}</td>
-                <td colspan="4">${escapeHtml(data.paymentTerms)}</td>
+                <td>${escapeHtml(data.customerId)}</td>
+                <td>${escapeHtml(data.internalRef)}</td>
+                <td colspan="2">${escapeHtml(data.paymentTerms)}</td>
               </tr>
               <tr>
-                <th colspan="3">Sales Rep ID</th>
-                <th colspan="3">Shipping Method</th>
-                <th colspan="3">Ship Date</th>
-                <th colspan="3">Due Date</th>
+                <th>Sales Rep ID</th>
+                <th>Shipping Method</th>
+                <th>Ship Date</th>
+                <th>Due Date</th>
               </tr>
               <tr>
-                <td colspan="3">${escapeHtml(data.salesRepId)}</td>
-                <td colspan="3">${escapeHtml(data.shippingMethod)}</td>
-                <td colspan="3">${escapeHtml(data.shipDate)}</td>
-                <td colspan="3">${escapeHtml(data.dueDate)}</td>
+                <td>${escapeHtml(data.salesRepId)}</td>
+                <td>${escapeHtml(data.shippingMethod)}</td>
+                <td>${escapeHtml(data.shipDate)}</td>
+                <td>${escapeHtml(data.dueDate)}</td>
               </tr>
             </tbody>
           </table>
@@ -25588,6 +26114,14 @@
 
           <div class="ec-inv-footer">
             <div class="cheque">
+              <div class="bank">
+                <p>Bank information:</p>
+                <p>Company name: Ec Infotech Limited</p>
+                <p>Account No.: 269-318143-001</p>
+                <p>Bank Name: Hang Seng Bank</p>
+                <p>Swift Code: HASEHKHH</p>
+                <p class="bank-advice">Please email payment advice to accounts@ecinfohk.com</p>
+              </div>
               <p>All cheque should be crossed and made payable to</p>
               <p>"EC InfoTech Limited" *Attn: Account Dept</p>
             </div>
@@ -28957,7 +29491,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       }
       // 會計部會議（0928）⑧：開票金額低於報價總金額時需填寫原因
       const quotationTotal = quotation ? quotationTotalAmount(quotation) : 0;
-      const lowAmount = Boolean(quotation) && base.amount < quotationTotal;
+      const lowAmount = Boolean(quotation) && base.amount < quotationTotal && !copyItem?.autoSplit && !copyItem?.splitGenerated;
 
       const defaultInvoiceNo = generateInvoiceNo();
       const defaultDate = new Date().toISOString().slice(0, 10);
@@ -29089,11 +29623,21 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
           invoice.serviceStart = contractItem.serviceStart;
           invoice.serviceEnd = contractItem.serviceEnd;
         }
-        if (copyItem && copyItem.isMaintenance) {
-          invoice.contractId = copyItem.contractId;
-          invoice.billingPeriod = copyItem.billingPeriod;
-          invoice.serviceStart = copyItem.serviceStart;
-          invoice.serviceEnd = copyItem.serviceEnd;
+        if (copyItem && (copyItem.isMaintenance || copyItem.splitGenerated)) {
+          if (copyItem.contractId) invoice.contractId = copyItem.contractId;
+          if (copyItem.billingPeriod) invoice.billingPeriod = copyItem.billingPeriod;
+          if (copyItem.serviceStart) invoice.serviceStart = copyItem.serviceStart;
+          if (copyItem.serviceEnd) invoice.serviceEnd = copyItem.serviceEnd;
+          if (copyItem.splitGenerated) {
+            invoice.splitFrom = copyItem.sourceItemId || copyItem.sourceQuotationId || "";
+            invoice.splitCycle = copyItem.splitType === "engineering"
+              ? (copyItem.splitMode === "percent" ? "按百分比" : "按金額")
+              : (copyItem.billingCycle || "");
+            invoice.splitPeriod = copyItem.billingPeriod || "";
+            invoice.splitIndex = copyItem.splitIndex;
+            invoice.splitCount = copyItem.splitCount;
+            if (copyItem.splitPercent != null) invoice.splitPercent = copyItem.splitPercent;
+          }
         }
         invoices.push(invoice);
         if (copyItem) {
@@ -29106,85 +29650,9 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       });
     }
 
-    // ===== 分拆發票（Recurring / Split Invoice）=====
-    // 週期以「期」為單位：月系週期每期＝1 個月，週系週期每期＝1 週；
-    // 每張發票金額＝每期銀碼 × 該期包含的期數（季度 3 期、半年 6 期、全年 12 期）。
-    const SPLIT_CYCLES = [
-      { key: "weekly", label: "每星期（Weekly）", unit: "週", days: 7 },
-      { key: "biweekly", label: "每兩週（Bi-weekly）", unit: "週", days: 14 },
-      { key: "fourweeks", label: "每四週（Every four weeks）", unit: "週", days: 28 },
-      { key: "monthly", label: "每月（Monthly）", unit: "月", months: 1 },
-      { key: "quarterly", label: "每季（Quarterly）", unit: "月", months: 3 },
-      { key: "halfyear", label: "每半年（Twice a year）", unit: "月", months: 6 },
-      { key: "yearly", label: "每年（Yearly）", unit: "月", months: 12 },
-      { key: "custom", label: "自訂週期（Per Period）", unit: "月", custom: true }
-    ];
-    const splitCycle = key => SPLIT_CYCLES.find(item => item.key === key) || SPLIT_CYCLES[3];
-    const splitAddDays = (iso, days) => {
-      const d = new Date(`${iso}T12:00:00`);
-      d.setDate(d.getDate() + days);
-      return d.toISOString().slice(0, 10);
-    };
-    const splitAddMonths = (iso, months) => {
-      const d = new Date(`${iso}T12:00:00`);
-      const day = d.getDate();
-      d.setDate(1);
-      d.setMonth(d.getMonth() + months);
-      const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-      d.setDate(Math.min(day, lastDay));
-      return d.toISOString().slice(0, 10);
-    };
-    const splitMonthSpan = (start, end) => {
-      const s = new Date(`${start}T12:00:00`);
-      const e = new Date(`${end}T12:00:00`);
-      if (isNaN(s.getTime()) || isNaN(e.getTime()) || e < s) return 0;
-      return (e.getFullYear() - s.getFullYear()) * 12 + (e.getMonth() - s.getMonth()) + 1;
-    };
-    // 不完整期按「期內包含的月首數」計算期數，避免起始日不是 1 號時多算一期
-    function splitPartialMonths(start, end) {
-      const e = new Date(`${end}T12:00:00`);
-      if (isNaN(e.getTime())) return 1;
-      const d = new Date(`${start}T12:00:00`);
-      let count = d.getDate() === 1 ? 1 : 0;
-      d.setDate(1);
-      d.setMonth(d.getMonth() + 1);
-      while (d <= e) {
-        count += 1;
-        d.setMonth(d.getMonth() + 1);
-      }
-      return Math.max(1, count);
-    }
-    // 依週期與結束方式產生各期：countLimit 有值時按「開 N 期」產生完整週期，否則按結束日期截短最後一期
-    function buildSplitPeriods(start, end, cycle, cycleMonths, countLimit) {
-      const periods = [];
-      let cursor = start;
-      let guard = 0;
-      while (guard < 400) {
-        guard += 1;
-        if (!countLimit && cursor > end) break;
-        let periodEnd;
-        let units;
-        if (cycle.days) {
-          periodEnd = splitAddDays(cursor, cycle.days - 1);
-          if (!countLimit && periodEnd > end) periodEnd = end;
-          const days = Math.round((new Date(`${periodEnd}T12:00:00`) - new Date(`${cursor}T12:00:00`)) / 86400000) + 1;
-          units = Math.max(0.01, Math.round((days / 7) * 100) / 100);
-        } else {
-          const nextStart = splitAddMonths(cursor, cycleMonths);
-          const fullEnd = splitAddDays(nextStart, -1);
-          periodEnd = fullEnd;
-          if (!countLimit && periodEnd > end) periodEnd = end;
-          units = periodEnd === fullEnd ? cycleMonths : splitPartialMonths(cursor, periodEnd);
-        }
-        if (periodEnd < cursor) break;
-        periods.push({ start: cursor, end: periodEnd, units });
-        if (countLimit && periods.length >= countLimit) break;
-        if (!countLimit && periodEnd >= end) break;
-        cursor = splitAddDays(periodEnd, 1);
-      }
-      return periods;
-    }
+    // ===== 分拆發票（保養合約／工程合約）=====
     const splitMoney = value => Math.round(Number(value || 0) * 100) / 100;
+    const splitFormatMoney = value => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     function resolvePendingInvoiceSource(itemId) {
       const pendingCopies = JSON.parse(localStorage.getItem("ecinfo_fin_pending_copies") || "[]");
@@ -29200,101 +29668,122 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       return contractItem ? { item: contractItem, copyItem: null, quotation: null } : null;
     }
 
+    // 依類型決定分拆版面：M／M+P 走保養合約版面，P 走工程合約版面
+    function pendingSplitKind(item, quotation) {
+      const raw = String(item?.category || item?.tenderCategory || quotation?.category || quotation?.tenderCategory || "")
+        .trim().toUpperCase().replace(/＋/g, "+");
+      if (/M\s*\+\s*P/.test(raw) || raw === "MP" || raw.startsWith("M")) return "maintenance";
+      if (raw.startsWith("P")) return "engineering";
+      return item?.isMaintenance ? "maintenance" : "engineering";
+    }
+
+    function stripSplitTitle(title) {
+      return String(title || "")
+        .replace(/^\d{4}-\d{2}\s+/, "")
+        .replace(/（第\s*\d+\s*\/\s*\d+\s*期）\s*$/, "")
+        .trim();
+    }
+
+    function pendingSplitContext(itemId, source) {
+      const { item, copyItem, quotation } = source;
+      const customerName = item.customerName || quotation?.customerName || "—";
+      const totalAmount = splitMoney(pendingInvoiceAmount(item));
+      const titleBase = stripSplitTitle(item.title || quotation?.title || customerName) || customerName;
+      const customer = customers.find(c => c.id === item.customerId)
+        || customers.find(c => c.nameZh === customerName || c.nameEn === customerName);
+      const ecContractNo = item.ecContractNo || item.contractNo || quotation?.ecContractNo || quotation?.contractNo || customer?.contractNo || "";
+      const rootSourceId = copyItem
+        ? String(copyItem.copiedFrom || copyItem.sourceQuotationId || item.id)
+        : String(item.id);
+      const sourceQuotationId = quotation?.id || copyItem?.sourceQuotationId || "";
+      return { item, copyItem, quotation, itemId: String(item.id), customerName, totalAmount, titleBase, ecContractNo, rootSourceId, sourceQuotationId, customer };
+    }
+
+    // 寫入分拆子項目：隱藏原項目（複製項目則直接移除），子項目全部保留在待開票、不產生發票號
+    function savePendingSplitCopies(source, newCopies) {
+      const itemId = String(source.item.id);
+      let copies = JSON.parse(localStorage.getItem("ecinfo_fin_pending_copies") || "[]");
+      if (source.copyItem || itemId.startsWith("COPY-")) {
+        copies = copies.filter(entry => String(entry.id) !== itemId);
+      } else {
+        const hidden = JSON.parse(localStorage.getItem("ecinfo_fin_pending_hidden") || "[]").map(String);
+        if (!hidden.includes(itemId)) hidden.push(itemId);
+        localStorage.setItem("ecinfo_fin_pending_hidden", JSON.stringify(hidden));
+      }
+      copies.push(...newCopies);
+      localStorage.setItem("ecinfo_fin_pending_copies", JSON.stringify(copies));
+      state.finSelectedIds = (state.finSelectedIds || []).filter(id => String(id) !== itemId);
+      saveDataToLocalStorage();
+      state.finTab = "invoices";
+      state.finInvoiceTab = "pending";
+      render();
+    }
+
     function openSplitInvoiceModal(itemId) {
       const source = resolvePendingInvoiceSource(itemId);
       if (!source) { toast("找不到待開票項目", "error"); return; }
-      const { item, copyItem, quotation } = source;
-      const customerName = item.customerName || item.customer || "—";
-      const totalAmount = pendingInvoiceAmount(item);
-      const title = item.title || quotation?.title || customerName;
+      if (pendingSplitKind(source.item, source.quotation) === "maintenance") openMaintenanceSplitModal(itemId, source);
+      else openEngineeringSplitModal(itemId, source);
+    }
+
+    // 保養合約分拆版面：合約起訖＋保養頻次；賬期 = 各期服務結束月份；金額平均、尾差最後一期
+    function openMaintenanceSplitModal(itemId, source) {
+      const ctx = pendingSplitContext(itemId, source);
+      const { item, quotation, customerName, totalAmount, titleBase, ecContractNo, rootSourceId, sourceQuotationId, customer } = ctx;
       const today = new Date().toISOString().slice(0, 10);
-      const defaultStart = String(item.serviceStart || item.createdAt || today).slice(0, 10);
-      const defaultEnd = String(item.serviceEnd || "").slice(0, 10) || splitAddDays(splitAddMonths(defaultStart, 12), -1);
-      const defaultMonths = Math.max(1, splitPartialMonths(defaultStart, defaultEnd));
-      const defaultRate = splitMoney(totalAmount / defaultMonths) || splitMoney(totalAmount) || 0;
+      const fallbackStart = String(item.serviceStart || quotation?.acceptedContractStart || quotation?.contractStart || today).slice(0, 10);
+      const fallbackEnd = String(item.serviceEnd || quotation?.acceptedContractEnd || quotation?.contractEnd || mSplitAddDays(mSplitAddMonths(fallbackStart, 12), -1)).slice(0, 10);
+      const cycleLabelToMonths = { "每月": 1, "每季": 3, "每半年": 6, "每年": 12 };
+      const defaultMonths = Number(item.serviceEveryMonths || quotation?.acceptedServiceEveryMonths || quotation?.serviceEveryMonths || cycleLabelToMonths[item.billingCycle] || 1) || 1;
 
       const modal = document.createElement("div");
       modal.className = "um-modal-overlay";
       modal.innerHTML = `
-        <div class="um-modal split-modal" role="dialog" aria-modal="true" aria-label="分拆發票">
+        <div class="um-modal split-modal" role="dialog" aria-modal="true" aria-label="分拆發票（保養合約）">
           <div class="um-modal-head">
-            <div>
-              <h2>分拆發票</h2>
-              <p class="split-hint" style="margin:4px 0 0;">按週期自動生成多期發票；確認後原待開票項目不可再拆分。</p>
-            </div>
+            <div><h2>分拆發票<span class="split-kind-tag">保養合約</span></h2></div>
             <button class="um-modal-close" type="button" data-close-modal aria-label="關閉">×</button>
           </div>
-          <form id="splitInvoiceForm">
+          <form id="maintenanceSplitForm">
             <div class="split-summary">
               <div><span>客戶</span><strong title="${escapeHtml(customerName)}">${escapeHtml(customerName)}</strong></div>
-              <div><span>項目</span><strong title="${escapeHtml(title)}">${escapeHtml(title)}</strong></div>
+              <div><span>項目</span><strong title="${escapeHtml(titleBase)}">${escapeHtml(titleBase)}</strong></div>
               <div><span>原金額</span><strong>HKD ${totalAmount.toLocaleString()}</strong></div>
-              <div><span>服務期間</span><strong>${escapeHtml(defaultStart)} ~ ${escapeHtml(defaultEnd)}</strong></div>
+              <div><span>合約期間</span><strong>${escapeHtml(fallbackStart)} ~ ${escapeHtml(fallbackEnd)}</strong></div>
             </div>
-
             <div class="split-section">
-              <h3>1. 分拆週期</h3>
+              <h3>分拆設定</h3>
               <div class="um-form-grid">
                 <div class="field">
-                  <label>週期</label>
-                  <select name="cycle">${SPLIT_CYCLES.map(cycle => `<option value="${cycle.key}" ${cycle.key === "monthly" ? "selected" : ""}>${escapeHtml(cycle.label)}</option>`).join("")}</select>
-                </div>
-                <div class="field" data-custom-months style="display:none;">
-                  <label>自訂週期（月）</label>
-                  <input name="customMonths" type="number" min="1" max="60" step="1" value="2">
+                  <label>合約開始日期</label>
+                  <input name="start" type="date" value="${escapeHtml(fallbackStart)}" required>
                 </div>
                 <div class="field">
-                  <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><span>每期銀碼（HKD／<span data-rate-unit>月</span>）</span><button type="button" class="link-btn" data-split-autorate style="font-size:12px;border:0;background:none;color:var(--primary);cursor:pointer;padding:0;">按原金額平均</button></label>
-                  <input name="rate" type="number" min="0.01" step="0.01" value="${defaultRate}" required>
+                  <label>合約結束日期</label>
+                  <input name="end" type="date" value="${escapeHtml(fallbackEnd)}" required>
                 </div>
-                <div class="field wide">
-                  <p class="split-hint" data-rate-hint>每張發票金額＝每期銀碼 × 本期期數（每季 3 期、每半年 6 期、每年 12 期；週系週期以每週為一期）。</p>
+                <div class="field">
+                  <label>保養頻次</label>
+                  <select name="cycle">${quotationMaintenanceCycleOptions(defaultMonths)}</select>
                 </div>
               </div>
             </div>
-
-            <div class="split-section">
-              <h3>2. 開單範圍</h3>
-              <div class="um-form-grid">
-                <div class="field">
-                  <label>開始日期</label>
-                  <input name="startDate" type="date" value="${escapeHtml(defaultStart)}" required>
-                </div>
-                <div class="field">
-                  <label>結束方式</label>
-                  <div style="display:flex;gap:16px;align-items:center;padding:10px 0;">
-                    <label style="display:inline-flex;align-items:center;gap:6px;margin:0;"><input type="radio" name="endMode" value="date" checked style="width:auto;min-height:0;margin:0;"> 指定結束日期</label>
-                    <label style="display:inline-flex;align-items:center;gap:6px;margin:0;"><input type="radio" name="endMode" value="count" style="width:auto;min-height:0;margin:0;"> 開單期數</label>
-                  </div>
-                </div>
-                <div class="field" data-end-date>
-                  <label>結束日期</label>
-                  <input name="endDate" type="date" value="${escapeHtml(defaultEnd)}">
-                </div>
-                <div class="field" data-end-count style="display:none;">
-                  <label>開單期數</label>
-                  <input name="occurrences" type="number" min="1" max="120" step="1" value="4">
-                </div>
-              </div>
-            </div>
-
             <div class="split-preview">
               <div class="split-preview-head">
-                <strong>預覽</strong>
+                <strong>分拆預覽</strong>
                 <span data-preview-summary>—</span>
               </div>
               <div class="split-preview-wrap">
                 <table class="split-preview-table">
-                  <thead><tr><th>期數</th><th>開單期間</th><th>本期期數</th><th class="num">金額 (HKD)</th></tr></thead>
+                  <thead><tr><th>期數</th><th>服務起止日期</th><th>賬期</th><th class="num">金額 (HKD)</th></tr></thead>
                   <tbody data-preview-body></tbody>
                 </table>
               </div>
-              <div class="split-diff" data-preview-note>—</div>
+              <div class="split-diff" data-preview-note></div>
             </div>
-
             <div class="um-modal-actions">
               <button type="button" class="secondary-btn" data-close-modal>取消</button>
-              <button type="submit" class="primary-btn" data-split-submit>生成發票</button>
+              <button type="submit" class="primary-btn" data-split-submit>生成待開票</button>
             </div>
           </form>
         </div>`;
@@ -29303,175 +29792,346 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       modal.querySelectorAll("[data-close-modal]").forEach(btn => btn.addEventListener("click", close));
       modal.addEventListener("click", event => { if (event.target === modal) close(); });
 
-      const form = modal.querySelector("#splitInvoiceForm");
-      const customField = form.querySelector("[data-custom-months]");
-      const endDateField = form.querySelector("[data-end-date]");
-      const endCountField = form.querySelector("[data-end-count]");
-      const rateUnit = form.querySelector("[data-rate-unit]");
+      const form = modal.querySelector("#maintenanceSplitForm");
       const previewBody = form.querySelector("[data-preview-body]");
       const previewSummary = form.querySelector("[data-preview-summary]");
       const previewNote = form.querySelector("[data-preview-note]");
       const submitBtn = form.querySelector("[data-split-submit]");
 
-      const readSplitForm = () => {
-        const cycle = splitCycle(form.querySelector('[name="cycle"]').value);
-        const customMonths = Math.max(1, parseInt(form.querySelector('[name="customMonths"]').value, 10) || 1);
-        const cycleMonths = cycle.months || (cycle.custom ? customMonths : 1);
-        const start = form.querySelector('[name="startDate"]').value;
-        const endMode = (form.querySelector('[name="endMode"]:checked') || {}).value || "date";
-        const end = form.querySelector('[name="endDate"]').value;
-        const occurrences = Math.max(1, parseInt(form.querySelector('[name="occurrences"]').value, 10) || 1);
-        const rate = Number(form.querySelector('[name="rate"]').value);
-        return { cycle, cycleMonths, start, endMode, end, occurrences, rate };
+      const readMaintenanceForm = () => ({
+        start: form.querySelector('[name="start"]').value,
+        end: form.querySelector('[name="end"]').value,
+        cycleMonths: Math.max(1, parseInt(form.querySelector('[name="cycle"]').value, 10) || 1)
+      });
+
+      const evaluateMaintenancePlan = () => {
+        const cfg = readMaintenanceForm();
+        if (!cfg.start || !cfg.end || cfg.end < cfg.start) return { ok: false, message: "結束日期必須晚於開始日期。", plan: null };
+        if (!(totalAmount > 0)) return { ok: false, message: "原項目金額必須大於 0。", plan: null };
+        const plan = buildMaintenanceSplitPlan({ start: cfg.start, end: cfg.end, cycleMonths: cfg.cycleMonths, totalAmount });
+        if (!plan.periods.length) return { ok: false, message: "按目前設定沒有可生成的期數。", plan: null };
+        if (plan.periods.length < 2) return { ok: false, message: "按目前合約日期與保養頻次只產生 1 期，無需分拆。", plan: null };
+        if (plan.periods.some(period => !(period.amount > 0))) return { ok: false, message: "分拆後出現非正數金額，請調整合約期間或保養頻次。", plan: null };
+        return { ok: true, message: "", plan };
       };
 
-      const renderPreview = () => {
-        const cfg = readSplitForm();
-        customField.style.display = cfg.cycle.custom ? "" : "none";
-        endDateField.style.display = cfg.endMode === "date" ? "" : "none";
-        endCountField.style.display = cfg.endMode === "count" ? "" : "none";
-        rateUnit.textContent = cfg.cycle.unit;
+      const renderMaintenancePreview = () => {
+        const result = evaluateMaintenancePlan();
         previewBody.innerHTML = "";
         previewSummary.textContent = "—";
         previewNote.className = "split-diff";
-        previewNote.textContent = "—";
+        previewNote.textContent = "";
+        previewNote.hidden = false;
         submitBtn.disabled = false;
-
-        let periods = [];
-        if (!cfg.start) {
+        if (!result.ok) {
           previewNote.classList.add("is-error");
-          previewNote.textContent = "請填寫開始日期。";
+          previewNote.textContent = result.message;
           submitBtn.disabled = true;
           return;
         }
-        if (cfg.endMode === "date" && (!cfg.end || cfg.end < cfg.start)) {
-          previewNote.classList.add("is-error");
-          previewNote.textContent = "結束日期必須晚於開始日期。";
-          submitBtn.disabled = true;
-          return;
-        }
-        if (!(cfg.rate > 0)) {
-          previewNote.classList.add("is-error");
-          previewNote.textContent = "請填寫大於 0 的每期銀碼。";
-          submitBtn.disabled = true;
-          return;
-        }
-        if (cfg.cycle.custom && !(cfg.cycleMonths > 0)) {
-          previewNote.classList.add("is-error");
-          previewNote.textContent = "自訂週期需填寫月數。";
-          submitBtn.disabled = true;
-          return;
-        }
-        periods = buildSplitPeriods(cfg.start, cfg.end, cfg.cycle, cfg.cycleMonths, cfg.endMode === "count" ? cfg.occurrences : 0);
-        if (!periods.length) {
-          previewNote.classList.add("is-error");
-          previewNote.textContent = "按目前設定沒有可生成的期數。";
-          submitBtn.disabled = true;
-          return;
-        }
-        const amounts = periods.map(period => splitMoney(cfg.rate * period.units));
-        const computed = splitMoney(amounts.reduce((sum, value) => sum + value, 0));
-        const diff = splitMoney(totalAmount - computed);
-        amounts[amounts.length - 1] = splitMoney(amounts[amounts.length - 1] + diff);
-
-        previewBody.innerHTML = periods.map((period, index) => `<tr>
-          <td>${index + 1}</td>
+        const plan = result.plan;
+        previewBody.innerHTML = plan.periods.map(period => `<tr>
+          <td>${period.index}</td>
           <td>${escapeHtml(period.start)} ~ ${escapeHtml(period.end)}</td>
-          <td>${cfg.cycle.days ? `${period.units} 週` : `${period.units} 期`}</td>
-          <td class="num">${amounts[index].toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+          <td>${escapeHtml(period.billingPeriod)}</td>
+          <td class="num">${splitFormatMoney(period.amount)}</td>
         </tr>`).join("");
-        previewSummary.textContent = `共 ${periods.length} 期 · 發票合計 HKD ${totalAmount.toLocaleString()}`;
-        if (diff !== 0) {
-          previewNote.classList.add("is-warning");
-          previewNote.textContent = `每期銀碼計算合計與原項目金額相差 HKD ${diff.toLocaleString()}，差額已調整至最後一期，使發票合計等於原金額 HKD ${totalAmount.toLocaleString()}。`;
-        } else {
-          previewNote.textContent = `金額與原項目一致（HKD ${totalAmount.toLocaleString()}）。`;
-        }
-        if (amounts[amounts.length - 1] < 0) {
-          previewNote.classList.add("is-error");
-          previewNote.textContent = "調整尾差後最後一期為負數，請降低每期銀碼或調整開單範圍。";
-          submitBtn.disabled = true;
-        }
+        previewSummary.textContent = `共 ${plan.periods.length} 期 · 合計 HKD ${totalAmount.toLocaleString()}`;
+        previewNote.hidden = true;
       };
 
-      form.addEventListener("change", renderPreview);
-      form.addEventListener("input", renderPreview);
-      form.querySelectorAll('[name="endMode"]').forEach(radio => radio.addEventListener("change", renderPreview));
-      const autoRateBtn = form.querySelector("[data-split-autorate]");
-      if (autoRateBtn) {
-        autoRateBtn.addEventListener("click", () => {
-          const cfg = readSplitForm();
-          if (!cfg.start || (cfg.endMode === "date" && (!cfg.end || cfg.end < cfg.start))) {
-            toast("請先填寫有效的開始及結束日期", "error");
-            return;
-          }
-          const periods = buildSplitPeriods(cfg.start, cfg.end, cfg.cycle, cfg.cycleMonths, cfg.endMode === "count" ? cfg.occurrences : 0);
-          const units = periods.reduce((sum, period) => sum + period.units, 0);
-          if (!units) { toast("目前設定沒有可生成的期數", "error"); return; }
-          form.querySelector('[name="rate"]').value = splitMoney(totalAmount / units);
-          renderPreview();
-        });
-      }
-      renderPreview();
+      form.addEventListener("change", renderMaintenancePreview);
+      form.addEventListener("input", renderMaintenancePreview);
+      renderMaintenancePreview();
 
       form.addEventListener("submit", event => {
         event.preventDefault();
-        const cfg = readSplitForm();
-        const periods = buildSplitPeriods(cfg.start, cfg.end, cfg.cycle, cfg.cycleMonths, cfg.endMode === "count" ? cfg.occurrences : 0);
-        if (!periods.length || !(cfg.rate > 0)) { toast("請檢查週期、日期與每期銀碼", "error"); return; }
-        const amounts = periods.map(period => splitMoney(cfg.rate * period.units));
-        const computed = splitMoney(amounts.reduce((sum, value) => sum + value, 0));
-        const diff = splitMoney(totalAmount - computed);
-        amounts[amounts.length - 1] = splitMoney(amounts[amounts.length - 1] + diff);
-        if (amounts.some(value => value <= 0)) { toast("分拆後出現非正數金額，請調整每期銀碼", "error"); return; }
-
-        const invoiceDate = today;
-        const cycleLabel = cfg.cycle.custom ? `自訂週期（每 ${cfg.cycleMonths} 個月）` : cfg.cycle.label;
-        periods.forEach((period, index) => {
-          const isLast = index === periods.length - 1;
-          const periodLabel = `${period.start} 至 ${period.end}`;
-          const description = `${title}（${periodLabel}）${isLast && diff !== 0 ? "　含尾差調整" : ""}`;
-          const invoice = {
-            id: `INV-${Date.now()}-${index}`,
-            quotationId: quotation ? quotation.id : "",
-            jobCode: quotation ? quotation.id : (item.ourRef || item.id || itemId),
-            customerName,
-            amount: amounts[index],
-            invoiceDate,
-            dueDate: invoiceDate,
-            paymentTerms: "C.O.D.",
-            status: "已開具",
-            invoiceNo: generateInvoiceNo(),
-            taxRate: 0,
-            paymentTiming: "後付款（Post-payment）",
-            warranty: "",
-            remark: description,
-            items: [{ description, unitPrice: amounts[index], quantity: 1, amount: amounts[index] }],
-            splitFrom: itemId,
-            splitCycle: cycleLabel,
-            splitPeriod: periodLabel,
-            splitIndex: index + 1,
-            splitCount: periods.length,
-            serviceStart: period.start,
-            serviceEnd: period.end
-          };
-          if (item.contractId) {
-            invoice.contractId = item.contractId;
-            invoice.billingPeriod = item.billingPeriod || `${period.start}~${period.end}`;
-          }
-          invoices.push(invoice);
-        });
-        if (copyItem) {
-          const remaining = JSON.parse(localStorage.getItem("ecinfo_fin_pending_copies") || "[]")
-            .filter(entry => String(entry.id) !== String(copyItem.id));
-          localStorage.setItem("ecinfo_fin_pending_copies", JSON.stringify(remaining));
-        }
-        saveDataToLocalStorage();
+        const result = evaluateMaintenancePlan();
+        if (!result.ok) { toast(result.message || "請檢查分拆設定", "error"); return; }
+        const plan = result.plan;
+        const stamp = Date.now();
+        const newCopies = plan.periods.map((period, index) => ({
+          id: `COPY-SPLIT-${stamp}-${index + 1}`,
+          copiedFrom: rootSourceId,
+          sourceQuotationId,
+          sourceItemId: ctx.itemId,
+          splitGenerated: true,
+          splitType: "maintenance",
+          splitIndex: period.index,
+          splitCount: plan.periods.length,
+          customerName: item.customerName || quotation?.customerName || customerName,
+          customerId: item.customerId || quotation?.customerId || customer?.id || "",
+          tenderAmount: period.amount,
+          amount: period.amount,
+          title: `${period.billingPeriod} ${titleBase}（第 ${period.index}/${plan.periods.length} 期）`,
+          ourRef: item.ourRef || quotation?.id || rootSourceId,
+          category: item.category || quotation?.category || "M",
+          ecContractNo,
+          createdAt: today,
+          isMaintenance: true,
+          billingPeriod: period.billingPeriod,
+          billingCycle: plan.cycleLabel,
+          serviceStart: period.start,
+          serviceEnd: period.end
+        }));
         close();
-        toast(`已生成 ${periods.length} 張分拆發票`, "success");
-        state.finTab = "invoices";
-        state.finInvoiceTab = "issued";
-        render();
+        savePendingSplitCopies(source, newCopies);
+        toast(`已生成 ${newCopies.length} 張待開票`, "success");
+      });
+    }
+
+    // 工程合約分拆版面：按金額／按百分比，前 N-1 張自行輸入，最後一張自動為餘額，每張自選賬期
+    function openEngineeringSplitModal(itemId, source) {
+      const ctx = pendingSplitContext(itemId, source);
+      const { item, quotation, customerName, totalAmount, titleBase, ecContractNo, rootSourceId, sourceQuotationId, customer } = ctx;
+      const today = new Date().toISOString().slice(0, 10);
+      const rawPeriod = String(item.billingPeriod || "").trim();
+      const defaultMonth = /^\d{4}-\d{2}$/.test(rawPeriod) ? rawPeriod : today.slice(0, 7);
+      const MAX_SPLIT_COUNT = 50;
+
+      const modal = document.createElement("div");
+      modal.className = "um-modal-overlay";
+      modal.innerHTML = `
+        <div class="um-modal split-modal" role="dialog" aria-modal="true" aria-label="分拆發票（工程合約）">
+          <div class="um-modal-head">
+            <div><h2>分拆發票<span class="split-kind-tag">工程合約</span></h2></div>
+            <button class="um-modal-close" type="button" data-close-modal aria-label="關閉">×</button>
+          </div>
+          <form id="engineeringSplitForm">
+            <div class="split-summary">
+              <div><span>客戶</span><strong title="${escapeHtml(customerName)}">${escapeHtml(customerName)}</strong></div>
+              <div><span>項目</span><strong title="${escapeHtml(titleBase)}">${escapeHtml(titleBase)}</strong></div>
+              <div><span>原金額</span><strong>HKD ${totalAmount.toLocaleString()}</strong></div>
+              <div><span>原賬期</span><strong>${escapeHtml(rawPeriod || "—")}</strong></div>
+            </div>
+            <div class="split-section">
+              <h3>分拆設定</h3>
+              <div class="um-form-grid">
+                <div class="field">
+                  <label>分拆方式</label>
+                  <div style="display:flex;gap:16px;align-items:center;min-height:40px;">
+                    <label style="display:inline-flex;align-items:center;gap:6px;margin:0;"><input type="radio" name="splitMode" value="amount" checked style="width:auto;min-height:0;margin:0;"> 按金額</label>
+                    <label style="display:inline-flex;align-items:center;gap:6px;margin:0;"><input type="radio" name="splitMode" value="percent" style="width:auto;min-height:0;margin:0;"> 按百分比（%）</label>
+                  </div>
+                </div>
+                <div class="field">
+                  <label>分拆數量</label>
+                  <input name="splitCount" type="number" min="2" max="${MAX_SPLIT_COUNT}" step="1" value="2" required>
+                </div>
+              </div>
+            </div>
+            <div class="split-preview">
+              <div class="split-preview-head">
+                <strong>分拆明細</strong>
+                <span data-preview-summary>—</span>
+              </div>
+              <div class="split-preview-wrap" style="max-height:280px;">
+                <table class="split-preview-table eng-split-table">
+                  <thead data-eng-head></thead>
+                  <tbody data-eng-body></tbody>
+                </table>
+              </div>
+              <div class="split-diff" data-preview-note></div>
+            </div>
+            <div class="um-modal-actions">
+              <button type="button" class="secondary-btn" data-close-modal>取消</button>
+              <button type="submit" class="primary-btn" data-split-submit disabled>生成待開票</button>
+            </div>
+          </form>
+        </div>`;
+      document.body.appendChild(modal);
+      const close = () => modal.remove();
+      modal.querySelectorAll("[data-close-modal]").forEach(btn => btn.addEventListener("click", close));
+      modal.addEventListener("click", event => { if (event.target === modal) close(); });
+
+      const form = modal.querySelector("#engineeringSplitForm");
+      const countInput = form.querySelector('[name="splitCount"]');
+      const headEl = form.querySelector("[data-eng-head]");
+      const bodyEl = form.querySelector("[data-eng-body]");
+      const previewSummary = form.querySelector("[data-preview-summary]");
+      const previewNote = form.querySelector("[data-preview-note]");
+      const submitBtn = form.querySelector("[data-split-submit]");
+      const splitState = {
+        mode: "amount",
+        count: 2,
+        rows: Array.from({ length: 2 }, () => ({ value: "", billingPeriod: defaultMonth }))
+      };
+
+      const computeEngineeringPlan = () => {
+        const count = splitState.count;
+        const lastIndex = count - 1;
+        const amounts = new Array(count).fill(null);
+        const percents = new Array(count).fill(null);
+        const monthError = splitState.rows.findIndex(row => !/^\d{4}-\d{2}$/.test(String(row.billingPeriod || "")));
+        if (monthError >= 0) return { ok: false, tone: "error", message: `請選擇第 ${monthError + 1} 張的賬期。`, amounts, percents };
+        if (!(totalAmount > 0)) return { ok: false, tone: "error", message: "原項目金額必須大於 0。", amounts, percents };
+        const editableRows = splitState.rows.slice(0, lastIndex);
+        const hasBlank = editableRows.some(row => String(row.value).trim() === "");
+        if (hasBlank) {
+          const unit = splitState.mode === "amount" ? "金額" : "百分比";
+          editableRows.forEach((row, index) => {
+            const value = Number(row.value);
+            if (!Number.isFinite(value) || value <= 0) return;
+            if (splitState.mode === "amount") amounts[index] = splitMoney(value);
+            else { percents[index] = value; amounts[index] = splitMoney(totalAmount * value / 100); }
+          });
+          return {
+            ok: false,
+            tone: "hint",
+            message: `請輸入前 ${lastIndex} 張的${unit}，最後一張會自動計算為餘額。`,
+            amounts,
+            percents
+          };
+        }
+        const values = editableRows.map(row => Number(row.value));
+        if (values.some(value => !Number.isFinite(value) || value <= 0)) {
+          return { ok: false, tone: "error", message: `${splitState.mode === "amount" ? "金額" : "百分比"}必須大於 0。`, amounts, percents };
+        }
+        if (splitState.mode === "amount") {
+          values.forEach((value, index) => { amounts[index] = splitMoney(value); });
+          const sumPrev = splitMoney(values.reduce((sum, value) => sum + value, 0));
+          if (sumPrev >= totalAmount) {
+            return { ok: false, tone: "error", message: `前 ${lastIndex} 張金額合計必須小於原金額 HKD ${splitFormatMoney(totalAmount)}，請調整。`, amounts, percents };
+          }
+          const lastAmount = splitMoney(totalAmount - sumPrev);
+          if (!(lastAmount > 0)) {
+            return { ok: false, tone: "error", message: "最後一張餘額必須大於 0，請調整前面各張。", amounts, percents };
+          }
+          amounts[lastIndex] = lastAmount;
+          return { ok: true, tone: "", message: "", amounts, percents };
+        }
+        values.forEach((value, index) => {
+          percents[index] = splitMoney(value);
+          amounts[index] = splitMoney(totalAmount * value / 100);
+        });
+        const sumPercent = splitMoney(values.reduce((sum, value) => sum + value, 0));
+        if (sumPercent >= 100) {
+          return { ok: false, tone: "error", message: `前 ${lastIndex} 張百分比合計必須小於 100%，請調整。`, amounts, percents };
+        }
+        const lastPercent = splitMoney(100 - sumPercent);
+        if (!(lastPercent > 0)) {
+          return { ok: false, tone: "error", message: "最後一張百分比必須大於 0，請調整前面各張。", amounts, percents };
+        }
+        const sumPrevAmount = splitMoney(amounts.slice(0, lastIndex).reduce((sum, value) => sum + (value || 0), 0));
+        const lastAmount = splitMoney(totalAmount - sumPrevAmount);
+        if (!(lastAmount > 0)) {
+          return { ok: false, tone: "error", message: "最後一張餘額必須大於 0，請調整前面各張。", amounts, percents };
+        }
+        percents[lastIndex] = lastPercent;
+        amounts[lastIndex] = lastAmount;
+        return { ok: true, tone: "", message: "", amounts, percents };
+      };
+
+      const updateEngineeringPreview = () => {
+        const plan = computeEngineeringPlan();
+        previewSummary.textContent = `共 ${splitState.count} 張 · 合計 HKD ${splitFormatMoney(totalAmount)}`;
+        const lastIndex = splitState.count - 1;
+        const lastInput = bodyEl.querySelector(`[data-eng-row="${lastIndex}"][data-eng-field="value"]`);
+        if (splitState.mode === "amount") {
+          if (lastInput) lastInput.value = plan.amounts[lastIndex] != null ? plan.amounts[lastIndex].toFixed(2) : "";
+        } else {
+          splitState.rows.forEach((_, index) => {
+            const cell = bodyEl.querySelector(`[data-eng-amount="${index}"]`);
+            if (cell) cell.textContent = plan.amounts[index] != null ? splitFormatMoney(plan.amounts[index]) : "—";
+          });
+          if (lastInput) lastInput.value = plan.percents[lastIndex] != null ? String(plan.percents[lastIndex]) : "";
+        }
+        previewNote.className = "split-diff" + (plan.tone === "error" ? " is-error" : "");
+        previewNote.textContent = plan.message || "";
+        previewNote.hidden = plan.ok;
+        submitBtn.disabled = !plan.ok;
+      };
+
+      const renderEngineeringRows = () => {
+        headEl.innerHTML = splitState.mode === "amount"
+          ? `<tr><th style="width:56px;">期數</th><th>金額 (HKD)</th><th style="width:180px;">賬期</th></tr>`
+          : `<tr><th style="width:56px;">期數</th><th>百分比 (%)</th><th class="num">金額 (HKD)</th><th style="width:180px;">賬期</th></tr>`;
+        bodyEl.innerHTML = splitState.rows.map((row, index) => {
+          const isLast = index === splitState.count - 1;
+          const valueInput = `<input type="number" class="eng-split-input" data-eng-row="${index}" data-eng-field="value" min="0.01" ${splitState.mode === "percent" ? 'max="100"' : ""} step="0.01" ${isLast ? 'readonly tabindex="-1"' : ""} placeholder="${isLast ? "自動計算" : (splitState.mode === "amount" ? "輸入金額" : "輸入百分比")}" value="${escapeHtml(row.value)}">`;
+          const monthInput = `<input type="month" class="eng-split-month" data-eng-row="${index}" data-eng-field="billingPeriod" value="${escapeHtml(row.billingPeriod)}" required>`;
+          if (splitState.mode === "amount") {
+            return `<tr><td>${index + 1}</td><td>${valueInput}</td><td>${monthInput}</td></tr>`;
+          }
+          return `<tr><td>${index + 1}</td><td>${valueInput}</td><td class="num" data-eng-amount="${index}">—</td><td>${monthInput}</td></tr>`;
+        }).join("");
+        updateEngineeringPreview();
+      };
+
+      const applyEngineeringCount = rawValue => {
+        let count = parseInt(rawValue, 10);
+        if (!Number.isFinite(count) || count < 2) count = 2;
+        if (count > MAX_SPLIT_COUNT) count = MAX_SPLIT_COUNT;
+        countInput.value = String(count);
+        splitState.count = count;
+        while (splitState.rows.length < count) splitState.rows.push({ value: "", billingPeriod: defaultMonth });
+        splitState.rows.length = count;
+        renderEngineeringRows();
+      };
+
+      countInput.addEventListener("change", () => applyEngineeringCount(countInput.value));
+      form.querySelectorAll('[name="splitMode"]').forEach(radio => radio.addEventListener("change", () => {
+        const next = form.querySelector('[name="splitMode"]:checked').value;
+        if (next === splitState.mode) return;
+        splitState.mode = next;
+        splitState.rows.forEach(row => { row.value = ""; });
+        renderEngineeringRows();
+      }));
+      bodyEl.addEventListener("input", event => {
+        const input = event.target.closest("[data-eng-row]");
+        if (!input) return;
+        const index = Number(input.dataset.engRow);
+        const field = input.dataset.engField;
+        if (!splitState.rows[index]) return;
+        if (field === "value") splitState.rows[index].value = input.value;
+        if (field === "billingPeriod") splitState.rows[index].billingPeriod = input.value;
+        updateEngineeringPreview();
+      });
+      bodyEl.addEventListener("change", event => {
+        const input = event.target.closest("[data-eng-row]");
+        if (!input || input.dataset.engField !== "billingPeriod") return;
+        const index = Number(input.dataset.engRow);
+        if (splitState.rows[index]) splitState.rows[index].billingPeriod = input.value;
+        updateEngineeringPreview();
+      });
+      renderEngineeringRows();
+
+      form.addEventListener("submit", event => {
+        event.preventDefault();
+        const plan = computeEngineeringPlan();
+        if (!plan.ok) { toast(plan.message || "請檢查分拆設定", "error"); return; }
+        if (plan.amounts.some(amount => !(amount > 0))) { toast("分拆後出現非正數金額，請調整設定", "error"); return; }
+        const stamp = Date.now();
+        const newCopies = plan.amounts.map((amount, index) => {
+          const row = splitState.rows[index];
+          const percent = splitState.mode === "percent" ? plan.percents[index] : null;
+          return {
+            id: `COPY-SPLIT-${stamp}-${index + 1}`,
+            copiedFrom: rootSourceId,
+            sourceQuotationId,
+            sourceItemId: ctx.itemId,
+            splitGenerated: true,
+            splitType: "engineering",
+            splitMode: splitState.mode,
+            splitIndex: index + 1,
+            splitCount: splitState.count,
+            ...(percent != null ? { splitPercent: percent } : {}),
+            customerName: item.customerName || quotation?.customerName || customerName,
+            customerId: item.customerId || quotation?.customerId || customer?.id || "",
+            tenderAmount: amount,
+            amount,
+            title: `${row.billingPeriod} ${titleBase}（第 ${index + 1}/${splitState.count} 期）`,
+            ourRef: item.ourRef || quotation?.id || rootSourceId,
+            category: item.category || quotation?.category || "P",
+            ecContractNo,
+            createdAt: today,
+            billingPeriod: row.billingPeriod,
+            billingCycle: item.billingCycle || "一次性"
+          };
+        });
+        close();
+        savePendingSplitCopies(source, newCopies);
+        toast(`已生成 ${newCopies.length} 張待開票`, "success");
       });
     }
 
@@ -34577,6 +35237,14 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       });
     }
 
+    // 更新語言選項的選中狀態
+    function updateLangPopupActive() {
+      const current = window.ecI18n ? ecI18n.get() : "zh-TW";
+      document.querySelectorAll("[data-lang-option]").forEach(opt => {
+        opt.classList.toggle("active", opt.dataset.langOption === current);
+      });
+    }
+
     // 打開 / 關閉主題設置浮窗
     function openThemePopup() {
       updateThemePopupActive();
@@ -34589,6 +35257,19 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
     }
     $("#themePopupClose").addEventListener("click", closeThemePopup);
     $("#themePopupOverlay").addEventListener("click", closeThemePopup);
+
+    // 語言設置浮窗：獨立於主題設置
+    function openLangPopup() {
+      updateLangPopupActive();
+      $("#langPopupOverlay").classList.remove("hidden");
+      $("#langPopup").classList.remove("hidden");
+    }
+    function closeLangPopup() {
+      $("#langPopupOverlay").classList.add("hidden");
+      $("#langPopup").classList.add("hidden");
+    }
+    $("#langPopupClose").addEventListener("click", closeLangPopup);
+    $("#langPopupOverlay").addEventListener("click", closeLangPopup);
     // 點擊主題選項：切換顏色模式
     document.querySelectorAll("[data-theme-option]").forEach(opt => opt.addEventListener("click", () => {
       const theme = opt.dataset.themeOption;
@@ -34596,6 +35277,17 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       localStorage.setItem("ec-ui-theme", theme);
       updateThemePopupActive();
       toast(theme === "dark" ? "已切換為暗色模式" : "已切換為亮色模式", "success");
+    }));
+    // 點擊語言選項：切換顯示語言（繁／簡／英），先重渲染還原繁體源，再只改顯示層
+    document.querySelectorAll("[data-lang-option]").forEach(opt => opt.addEventListener("click", () => {
+      const lang = opt.dataset.langOption;
+      if (!window.ecI18n) return;
+      ecI18n.set(lang);
+      updateLangPopupActive();
+      closeLangPopup();
+      render();
+      if (window.ecUiRefresh) window.ecUiRefresh();
+      toast(ecI18n.LABELS[lang], "success");
     }));
 
     // 用戶下拉菜單動作綁定：退出登錄 / 主題設置等
@@ -34612,6 +35304,9 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       } else if (action === "theme") {
         // 打開主題設置浮窗，可選擇顏色模式
         openThemePopup();
+      } else if (action === "lang") {
+        // 打開語言設置浮窗，切換繁／簡／英
+        openLangPopup();
       } else if (action === "profile") {
         toast("個人信息功能待開發");
       } else if (action === "notify") {
@@ -35013,6 +35708,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
   <script src="warehouse-ui.js"></script>
   <script src="workbench.js"></script>
   <script src="hk-display-characters.js"></script>
+  <script src="i18n.js"></script>
   <script src="ui-standard.js"></script>
 </body>
 </html>
