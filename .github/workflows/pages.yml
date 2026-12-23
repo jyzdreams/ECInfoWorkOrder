@@ -35,7 +35,7 @@ jobs:
 
           # Copy complete formal PC prototype (root + /prototype/)
           for f in index.html ui-upgrade.css ec-brand.css workbench.css ui-standard.css warehouse.css \
-                   field-workflow.js hk-display-characters.js maintenance-sync.js notice-store.js \
+                   field-workflow.js hk-display-characters.js i18n.js maintenance-sync.js notice-store.js \
                    remediation.js table-csv.js ui-standard.js warehouse-ledger.js warehouse-ui.js \
                    workbench.js logo_ecinfo.svg; do
             cp "prototype/$f" _site/
