@@ -1,4 +1,12 @@
-(() => {
+(function startHub(harnessQA) {
+  if (harnessQA === undefined && new URLSearchParams(location.search).get('harnessQA') === '1') {
+    const fixture = document.createElement('script');
+    fixture.src = new URL('harness-qa-fixture.js', document.currentScript.src);
+    fixture.onload = () => startHub(window.harnessQAFixture);
+    fixture.onerror = () => { document.getElementById('view-title').textContent = 'QA 合成数据加载失败'; };
+    document.head.appendChild(fixture);
+    return;
+  }
   const D = window.HUB_DATA;
   const U = D.businessUpdate1026;
   // Current display projects the knowledge supplement; original embedded records stay immutable.
@@ -18,6 +26,7 @@
     { id: 'questions', number: '04', title: '待确认问题', children: [] },
     { id: 'qa', number: '05', title: '测试用例（QA）', children: [] },
   ];
+  if (harnessQA) primaryIa.push({ id: 'harness', number: '06', title: '协作规则与变更日志', children: [] });
   const sections = Object.fromEntries(primaryIa.map(x => [x.id, x]));
   const state = { view: 'progress', sub: '', flow: 'FLOW-MAIN', module: '', factStatus: '', search: '' };
   const statusBadge = (status, delivery = false) => `<span class="badge ${esc(String(status).toLowerCase())} ${delivery ? 'delivery-state' : 'fact-state'}">${esc(status)}</span>`;
@@ -99,7 +108,60 @@
     const subtitle = state.view === 'flows' ? (state.sub === '业务全景图' ? '业务全景图' : flowPageLabel()) : requirementPage ? '04-' + requirementPage.id + ' ' + requirementPage.title : state.sub;
     $('#view-title').textContent = state.search ? '全局搜索' : (sections[state.view]?.title || '总览看板') + (subtitle ? ' / ' + subtitle : '');
   }
+  function harnessView() {
+    const h = harnessQA;
+    const row=(title,body)=>`<section class="panel"><h2>${esc(title)}</h2><p>${esc(body)}</p></section>`;
+    const field=(k,v)=>`<dt><b>${esc(k)}</b></dt><dd>${esc(v)}</dd>`;
+    const logs=(cat,title)=>`<section class="panel" id="harness-log-${esc(cat)}"><h2>${esc(title)}</h2>
+      ${h.records.filter(x=>x.category===cat).map(x=>`<details style="border-top:1px solid #dce3e8;padding:12px 0">
+        <summary style="cursor:pointer"><strong>${esc(x.date)} · ${esc(x.action)}</strong> · ${esc(x.state)}</summary>
+        <dl class="detail-grid">
+          ${field('记录编号',x.id)}${field('修改前',x.before)}${field('修改后',x.after)}
+          ${field('原因／批准依据',x.basis)}${field('记录人／来源版本',x.actor+' · '+x.version)}
+          ${field('验证及限制',x.proof)}
+        </dl>
+        <details><summary>受影响编号（${x.ids.length} 项）</summary><p style="overflow-wrap:anywhere">${x.ids.map(esc).join('、')}</p></details>
+        ${x.link && x.link.startsWith('https://github.com/jyzdreams/ECInfoWorkOrder/commit/') ? `<p><a href="${esc(x.link)}" target="_blank" rel="noopener">查原 Git 版本 ↗</a></p>` : ''}
+      </details>`).join('') || '<p>暂无日志。</p>'}</section>`;
+    return `<div class="view hub-dashboard">
+      <section class="panel dash-bar"><p class="eyebrow">EC 工单 · 项目协作规则（Harness） · QA 合成示例 · ${esc(h.asOf)}</p>
+      <h2>范围怎么守住，成果怎么认定</h2>
+      <p>Hub 是唯一日常查看入口，只展示。PRD 管业务口径，测试用例管验证，工作台账管进度，Git 管版本。原型是被验证的成果，不反过来定需求。</p>
+      <button class="btn" data-view="progress">回到当前推进</button></section>
+      <section class="panel"><h2>谁负责什么</h2>
+        <ul>
+          <li><strong>用户</strong> 决定一期业务取舍和采用范围。客户业务签批另行记录。</li>
+          <li><strong>复核负责人</strong> 每轮确定一个目标，锁定版本，协调分工并复核证据。独立审核完成后才更新 Hub 并统一汇报。</li>
+          <li><strong>开发人员</strong> 只主写获准的候选并做开发自检，不能为自己的改动签署独立 QA 结论。</li>
+          <li><strong>Project Hub 专责</strong> 只维护 Hub 展示、日志与入口，不改业务需求、原型或测试用例。</li>
+          <li><strong>独立测试人员</strong> 负责独立 QA。按同一版本、同一用例清单复验，只记录结果，不改源码或用例通过标准，不代替客户验收。</li>
+          <li><strong>归档人员</strong> 保存旧候选和证据，不另设管理台账。</li>
+        </ul>
+        <p><strong>独立 QA 当前未复验</strong>（${esc(h.asOf)}）本页使用合成记录。开发自检不能替代独立复验。</p>
+      </section>
+      <section class="panel"><h2>什么时候测试</h2>
+        <ul>
+          <li><strong>原型改动后</strong> 验证受影响场景，并回归关键相邻场景。</li>
+          <li><strong>Hub 改动后</strong> 从源台账逐项核对展示的状态、编号、日志和链接，检查常用界面。</li>
+          <li><strong>定版前</strong> 才按固定基线运行全量用例。</li>
+        </ul>
+      </section>
+      <section class="panel"><h2>独立 QA 怎么记录和汇报</h2>
+        <p>每份结果逐项列明版本、用例编号、角色与环境、预期、实际、截图或日志，并标记通过、失败、受阻或未执行。交给 复核负责人 复核证据后统一汇报。</p>
+        <p>Windows 不可用时标为“未复验”。模拟 PASS 不等于业务验收。</p>
+      </section>
+      ${row('怎么推进和提醒','一次只推一个里程碑：先核范围和依据，再核 PRD、原型操作及用例，独立审完才汇报。只有完成且证据可看、关键阻塞、或需要拍板时才在聊天提醒；正式版本未采用前只在隔离候选工作。')}
+      ${row('变更怎样才算有效','改业务规则先确认依据和批准人；用例不能为了变绿而改预期。新增、修订、退出、驳回和回滚分别追加日志，保留原编号及失败证据。退出用例必须注明替代用例或覆盖缺口。采用前核对真实差异和日志、编号、批准及回归证据，缺一不采用。')}
+      <section class="panel"><h2>三类变更日志</h2><p>Hub 只读展示。以下 12 条均为合成示例，不代表项目进展或验收。</p><p><a href="#harness-log-prd">PRD 修改</a> · <a href="#harness-log-qa">测试用例增减</a> · <a href="#harness-log-progress">进度变更</a></p><p class="sub">候选可校验日志字段及编号；尚未配置 Git 自动拦截，不代表以后改文件会自动生成日志。</p></section>
+      ${logs('prd','PRD 修改日志')}${logs('qa','测试用例增减日志')}${logs('progress','进度增删改日志')}
+      </div>`;
+  }
   function progressView({ showOverview = false } = {}) {
+    if (harnessQA) return `<div class="view hub-dashboard"><section class="panel dash-bar">
+      <h2>当前推进 · QA 合成示例</h2>
+      <p>仅供 QA-HUB-01 检查导航和日志展示。三类共 12 条合成记录，不代表真实进度。</p>
+      <button class="btn" data-view="harness">协作规则与变更日志</button>
+    </section></div>`;
     // Read-only progress summary of existing records; no business data is written here.
     // IA frozen V1 (2026-10-25): seven stages only. Update states/current stage or fix links; keep business details in the on-demand overview.
     const w = D.workRegister;
@@ -2050,7 +2112,7 @@
   function flowsCombinedView() {
     return state.sub === '业务全景图' ? overview() : flowsView();
   }
-  const renderers = { progress: progressView, overview, flows: flowsCombinedView, requirements: requirementsView, design: requirementsView, questions: questionsView, status: progressView, evidence: evidenceView, facts: factsView, decisions: decisionView, trace: traceView };
+  const renderers = { ...(harnessQA ? { harness: harnessView } : {}), progress: progressView, overview, flows: flowsCombinedView, requirements: requirementsView, design: requirementsView, questions: questionsView, status: progressView, evidence: evidenceView, facts: factsView, decisions: decisionView, trace: traceView };
   function render() { nav(); $('#content').innerHTML = state.search ? searchView(state.search) : renderers[state.view](); }
   function closeDrawer() { $('#drawer').classList.remove('open'); $('#drawer').setAttribute('aria-hidden','true'); }
   function navigate(view, sub = '', flow = '', module = '') {
