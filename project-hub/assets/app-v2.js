@@ -1175,7 +1175,7 @@ ${logList(h)}</div>`;
         edges.push(`<path class="fc-edge ${tone}" data-from="${from}" data-to="${to}" d="${d}" marker-end="url(#${prefix}-${tone.includes('fc-transfer') ? 'transfer-arrow' : tone.includes('fc-main') ? 'main-arrow' : 'arrow'})"${from === 'p' && to === 'repair' ? ' aria-label="已有中单，引用维修履约"' : ''}/>`);
       };
       const t = (x,y,text,tone='') => {
-        const pending = /待核|待确认|待进一步确认/.test(text);
+        const pending = /待核|待确认|待进一步确认|C-05 待客户/.test(text);
         labels.push(`<text class="fc-label ${tone}${pending ? ' fc-action' : ''}" x="${x}" y="${y}" text-anchor="middle"${pending ? ' data-view="questions" role="button" tabindex="0"' : ''}>${esc(text)}</text>`);
       };
       if (!mobile) {
@@ -1190,7 +1190,7 @@ ${logList(h)}</div>`;
         n('renewal',680,109,210,36,'EC主动续保报价','entry');
         n('invitation',680,158,210,36,'邀请报价','entry');
         n('tender',680,217,180,40,'Tender','entry','tender');
-        n('po',680,276,210,36,'PO直接下单〔待核〕','pending','?');
+        n('po',680,276,210,36,'PO直接下单（一期暂缓）','pending','?');
         ['direct-quote','renewal','invitation'].forEach((id,i)=>e(id,'identify',`M785 ${60+i*49} H815 V328 H755`));
         n('acquisition-result',1178,217,265,56,'商务取得结果|未中标／取消／不投标','result');
         e('tender','acquisition-result','M770 217 H1045');
@@ -1206,8 +1206,8 @@ ${logList(h)}</div>`;
         n('mp',1180,423,290,66,'M+P｜维修＋保养','mp core');
         n('normal',260,501,174,42,'普通报价维修','p','p-quote'); n('instant',490,501,160,42,'即时维修','p','p-instant');
         e('p','normal','M290 456 V469 H260 V480'); e('p','instant','M290 456 V469 H490 V480');
-        n('cm',78,501,110,36,'CM紧急维修','p pending','p-cm'); e('p','cm','M167.5 423 H78 V483','fc-dashed');
-        t(100,553,'CM详细规则待确认','fc-quiet');
+        n('cm',78,501,110,36,'CM紧急维修','p','p-cm'); e('p','cm','M167.5 423 H78 V483');
+        t(135,553,'已纳一期（强抢规则 C-05 待客户）','fc-quiet');
         n('discovery',790,522,200,64,'保养发现维修需求','m');
         e('m','discovery','M790 456 V490');
         e('discovery','instant','M690 522 H630 V501 H570','fc-transfer');
@@ -1230,7 +1230,7 @@ ${logList(h)}</div>`;
         ['direct-quote','renewal','invitation'].forEach((id,i)=>e(id,'identify',`M345 ${244+i*54} H385 V800 H320`));
         n('tender',200,406,290,40,'Tender','entry','tender'); n('acquisition-result',200,468,290,50,'商务取得结果|未中标／取消／不投标','result');
         e('tender','acquisition-result','M200 426 V443'); e('tender','identify','M345 406 H385 V800 H320'); t(330,436,'中标 →','fc-quiet');
-        n('po',200,544,290,40,'PO直接下单〔待核〕','pending','?'); t(200,585,'邀请报价与Tender边界待核','fc-quiet');
+        n('po',200,544,290,40,'PO直接下单（一期暂缓）','pending','?'); t(200,585,'邀请报价与Tender边界待核','fc-quiet');
         t(200,618,'既有业务触发','fc-heading'); n('existing',200,661,290,40,'合同／保养计划／周期','entry');
         n('existing-m',200,720,300,46,'直达M保养履约 ↗|含M+P中的M部分','m reference','m-contract'); e('existing','existing-m','M200 681 V697');
         n('identify',200,800,240,54,'业务识别／分流','hub');
@@ -1240,7 +1240,7 @@ ${logList(h)}</div>`;
         e('identify','p','M200 827 V866','fc-main'); e('identify','m','M80 800 H10 V1160 H55','fc-main'); e('identify','mp','M80 800 H10 V1510 H50','fc-main');
         n('normal',110,1000,170,44,'普通报价维修','p','p-quote'); n('instant',300,1000,160,44,'即时维修','p','p-instant');
         e('p','normal','M200 934 V960 H110 V978'); e('p','instant','M200 934 V960 H300 V978');
-        n('cm',300,1068,170,44,'CM紧急维修','p pending','p-cm'); e('p','cm','M345 900 H390 V1068 H385','fc-dashed'); t(200,1115,'CM详细规则待确认','fc-quiet');
+        n('cm',300,1068,170,44,'CM紧急维修','p','p-cm'); e('p','cm','M345 900 H390 V1068 H385'); t(200,1115,'已纳一期（强抢规则 C-05 待客户）','fc-quiet');
         n('discovery',200,1240,260,48,'保养发现维修需求','m'); e('m','discovery','M200 1192 V1216');
         t(200,1290,'原M与新P分别推进','fc-quiet');
         n('to-instant',110,1370,170,54,'现场可处理＋客户同意|→P即时维修 ↗','p reference small','p-instant');
@@ -1256,9 +1256,9 @@ ${logList(h)}</div>`;
       return `<svg class="fc-diagram fc-${mobile ? 'narrow' : 'wide'}" viewBox="0 0 ${mobile ? '400 1780' : '1360 680'}" role="group" aria-label="EC业务全景流程图${mobile ? '，纵向版' : ''}"><defs><marker id="${prefix}-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto" markerUnits="strokeWidth"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8899a3"/></marker><marker id="${prefix}-main-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#284d65"/></marker><marker id="${prefix}-transfer-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#608a9f"/></marker></defs>${mobile ? '' : '<path class="fc-separator" d="M1025 476 V660"/>'}<g class="fc-edges">${edges.join('')}</g><g>${nodes.join('')}</g><g class="fc-labels">${labels.join('')}</g></svg>`;
     };
     const capabilities = [
-      [['报价', '报价修订'], '报价／修订'], [['MR／材料申请', '仓库供料', '采购', '材料准备'], 'MR／材料'],
+      [['报价', '报价修订'], '报价／修订'], [['MR／材料申请', '仓库供料', '采购', '材料准备'], 'MR / 内部仓库'],
       [['排期', '派工', '接单'], '排期／派工'], [['现场服务'], '现场服务'],
-      [['服务记录与客户签认'], 'SR／CP'], [['业务完工确认'], '完工确认'],
+      [['服务记录与客户签认'], 'SR／CP'], [['业务完工确认'], '完工提交（CP/SR即完工）'],
       [['财务资料核对', '补件'], '财务资料'], [['开票'], '开票'], [['收款'], '收款'],
     ].filter(([origins]) => origins.every(p => model.processes.includes(p)));
     return `<div class="view overview-view overview-flowchart" data-ia-version="flowchart-v1" data-model-version="${esc(model.version)}">

@@ -274,7 +274,7 @@ button.business-node{cursor:pointer}.business-node:hover{border-color:var(--acce
 .overview-flowchart .fc-node.result rect {fill:#f7f9f8;stroke:#bac8c1;}
 .overview-flowchart .fc-node.fc-secondary rect {fill:#fbfcfc;stroke:#c9d3d9;stroke-width:1;}
 .overview-flowchart .fc-node.fc-secondary text {font-size:15px;fill:#71818c;}
-.overview-flowchart [data-node="cm"] rect,.overview-flowchart [data-node="emergency"] rect {stroke-dasharray:4 3;}
+.overview-flowchart [data-node="emergency"] rect {stroke-dasharray:4 3;}
 .overview-flowchart .fc-node.pending rect {stroke-dasharray:5 3;fill:#fafaf8;}
 .overview-flowchart .fc-node.reference rect {stroke-width:1.8;}
 .overview-flowchart .fc-node.small text {font-size:15px;}
