@@ -17,7 +17,7 @@
     { id: 'requirements', number: '03', title: '系统需求（PRD）', children: [] },
     { id: 'questions', number: '04', title: '待确认问题', children: [] },
     { id: 'qa', number: '05', title: '测试管理', children: [] },
-    ...(D.workRegister?.harnessControl ? [{ id: 'harness', number: '06', title: '协作规则与变更日志', children: [] }] : []),
+    ...(D.workRegister?.harnessControl ? [{ id: 'harness', number: '06', title: '变更日志', children: [] }] : []),
     { id: 'governance', number: '07', title: '项目规范', children: [] },
   ];
   const sections = Object.fromEntries(primaryIa.map(x => [x.id, x]));
@@ -99,7 +99,7 @@
     $('#nav').innerHTML = primaryIa.map(section => `<div class="nav-group"><button class="nav-main ${state.view === section.id ? 'active' : ''}" data-view="${section.id}"><span>${section.number}</span>${esc(section.title)}</button>${state.view === section.id && section.children.length ? `<div class="nav-children">${section.children.map(child => `<button class="nav-child ${state.sub === child ? 'selected' : ''}" data-view="${section.id}" data-sub="${esc(child)}">${esc(child)}</button>`).join('')}</div>` : ''}</div>`).join('');
     const requirementPage = state.view === 'requirements' && D.requirementsV1?.pages.find(p => state.sub === 'v1:' + p.id);
     const subtitle = state.view === 'governance' ? '' : state.view === 'flows' ? (state.sub === '业务全景图' ? '业务全景图' : flowPageLabel()) : requirementPage ? '04-' + requirementPage.id + ' ' + requirementPage.title : state.sub;
-    $('#view-title').textContent = state.search ? '全局搜索' : state.view === 'harness' ? (state.sub || '协作规则') : (sections[state.view]?.title || '总览看板') + (subtitle ? ' / ' + subtitle : '');
+    $('#view-title').textContent = state.search ? '全局搜索' : state.view === 'harness' ? '06｜变更日志' : (sections[state.view]?.title || '总览看板') + (subtitle ? ' / ' + subtitle : '');
   }
   function logList(h){
     return `      <section class="panel home-records" id="home-history">
@@ -107,111 +107,67 @@
         <p>按登记日期倒序。点摘要查改前、改后和证据。登记状态不代表独立复核通过。</p>
         <div class="log-filter">
           <label>类别<select id="log-kind"><option value="">全部类别</option>${Object.entries(logKinds).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
+          ${[['actor','修改人',actorRole],['review','复核状态',reviewLabel]].map(([id,label,read])=>
+            `<label>${label}<select id="log-${id}"><option value="">全部</option>${[...new Set(h.records.map(read))].map(x=>`<option>${esc(x)}</option>`).join('')}</select></label>`).join('')}
           <label>关键词<input id="log-query" type="search" placeholder="日期 修改人 编号（空格组合）"></label>
           <button class="btn" id="log-reset">清空筛选</button>
         </div>
-        <p role="status" id="log-count">共 ${h.records.length} 条</p>
-        ${historyTable(h.records)}
+        <div class="log-pages"><label>每页 <select id="log-size"><option>10</option><option>20</option></select> 条</label>
+          <button class="btn" data-page-step="-1" disabled>上一页</button>
+          <span role="status" id="log-count" data-page="1">1 / ${Math.max(1,Math.ceil(h.records.length/10))} 页 · 共 ${h.records.length} 条</span>
+          <button class="btn" data-page-step="1" ${h.records.length<=10?'disabled':''}>下一页</button></div>
+        <div class="log-results">${historyTable(sortedLogs(h.records).slice(0,10))}</div>
       </section>`;
   }
   function harnessView() {
     const h = D.workRegister?.harnessControl;
-    const isLog=state.sub==='变更日志';
-    const switcher=`<div class="rule-switch">
-      <button data-view="harness" aria-pressed="${!isLog}">协作规则</button>
-      <button data-view="harness" data-sub="变更日志" aria-pressed="${isLog}">变更日志</button>
-      <button data-view="progress">返回首页</button></div>`;
-    if(isLog) return `<div class="view hub-dashboard">${switcher}
-${logList(h)}</div>`;
-    const row=(title,body)=>`<details class="rule-item"><summary>${esc(title)}</summary><p>${esc(body)}</p></details>`;
-    return `<div class="view hub-dashboard rule-book">${switcher}
-      <section class="panel">
-        <h2>今天的事怎么处理</h2>
-        <div class="rule-guide">
-          <article><strong>拿不准，找谁？</strong>Michael 只对接 PM。派单写明目标、commit、范围和验收标准。</article>
-          <article><strong>可以直接改什么？</strong>小田在独立工作树修改原型，不直推 main。截图与缓存不入库。</article>
-          <article><strong>怎样交验？</strong>小張主审、小黃独立复核同一候选 commit，PM 汇总证据，Michael 决定采纳。</article>
-        </div>
-        <p class="gate-note">${esc(window.HUB_HOME.pipelineTitle)} · 见下方协同与角色规范。</p>
-        <button class="btn" data-view="questions">查看待确认问题</button>
-      </section>
-      <section class="panel">
-      ${governanceView(h.collaborationSource)}
-      <h2>操作说明</h2>
-      <p>Hub 是唯一日常查看入口，只展示。PRD 管业务口径，测试用例管验证，工作台账管进度，Git 管版本。原型是被验证的成果，不反过来定需求。</p>
-      ${row('需求、用例和状态怎样变更','需求先核依据和批准人，用例按获批规则调整并留旧证据。任务状态在工作登记簿更新，追加改前、改后、原因和依据。初稿、已采用、已实测、客户签收分别记录。')}
-      ${row('QA 还要看设计和真实使用','从真实角色的任务出发，用正常界面走完查找、操作、核对和返回。桌面与手机先截图，再检查层级、可读性、对比度、点击范围、长文及缺值。分别报告功能缺陷、设计与体验问题、真实需求遗漏，附重现步骤和证据。')}
-      ${h.sameVersionReview ? `<details class="rule-item" id="same-version-review"><summary>提交、双审与复测</summary>
-        <ol>${h.sameVersionReview.steps.map(([title,body])=>`<li><strong>${esc(title)}。</strong>${esc(body)}</li>`).join('')}</ol>
-      </details>` : ''}
-      <details class="rule-item" id="model-selection" style="min-width:0;overflow-wrap:anywhere;line-height:1.65"><summary>模型选择与升级</summary>
-        <h3>Windows · 小張独立执行</h3>
-        <ul>
-          <li><strong>Neon Low</strong> 执行步骤和预期明确的用例。</li>
-          <li><strong>Neon High</strong> 复现或排查失败、核对冲突证据，或按授权修改测试脚本。</li>
-          <li><strong>Carbon</strong> 判断是否遗漏关键业务，或独立复审需求。</li>
-        </ul>
-        <h3>Mac mini · Project Hub</h3>
-        <ul>
-          <li><strong>GPT‑6.3 Astra Low</strong> 更新常规进度、登记证据、套用已定口径。</li>
-          <li><strong>GPT‑6.3 Astra High</strong> 核对 PRD、原型与证据之间的冲突。</li>
-        </ul>
-        <p>派单人按上述规则选择模型，在结果中记录执行机器、模型与等级、升级理由（未升级则注明）及证据。业务口径未定时，交由用户拍板。</p>
-        <p>由派单人手动选择，T3 不自动切换。默认模型和权限不变。QA 不推送、不合并，Hub 不擅改 PRD。</p>
-      </details>
-      <details class="rule-item" id="internal-v1" style="min-width:0;overflow-wrap:anywhere;line-height:1.65"><summary>从已定需求到内部开发</summary>
-        <ol>
-          <li><strong>定范围。</strong>先划清一期范围，再内部确认业务规则，客户确认另列。</li>
-          <li><strong>核场景。</strong>已定场景写入用例。用同一版本、同一样例从正常界面操作，记录前置条件、步骤、预期、实际和证据，逐项标记通过、未通过或未验证。</li>
-          <li><strong>按模块定版。</strong>锁定业务规则、原型版本和验收用例，形成内部 V1 后交开发。关键逻辑可先写自动化测试再实现，无需为此重做原型。</li>
-        </ol>
-        <p><strong>用例维护。</strong>优先保留现有用例，发现冲突先登记。只有业务规则变更获批后才同步修改预期，并保留旧证据。</p>
-        <p><strong>回归范围。</strong>改动前先圈定影响范围，改后定向复测受影响流程。涉及共享逻辑时扩大到相关模块，内部定版前必须全量回归。日常定时运行仅为后续选项，尚未启用。</p>
-      </details>
-
-      <details class="rule-item"><summary>什么时候测试</summary>
-        <ul>
-          <li><strong>原型改动后</strong> 验证受影响场景，并回归关键相邻场景。</li>
-          <li><strong>Hub 改动后</strong> 从源台账逐项核对展示的状态、编号、日志和链接，检查常用界面。</li>
-          <li><strong>定版前</strong> 必须按固定基线运行全量用例。</li>
-        </ul>
-      </details>
-      <details class="rule-item"><summary>独立 QA 怎么记录和汇报</summary>
-        <p>每份结果逐项列明版本、用例编号、角色与环境、预期、实际、截图或日志，并标记通过、失败、受阻或未执行。交给 PM 复核证据后统一汇报。</p>
-        <p>受阻或未执行的用例归为“未验证”，注明原因。模拟 PASS 不等于业务验收。</p>
-      </details>
-      ${row('怎么推进和提醒','一次只推一个里程碑：先核范围和依据，再核 PRD、原型操作及用例，独立审完才汇报。只有完成且证据可看、关键阻塞、或需要拍板时才在聊天提醒；正式版本未采用前只在隔离候选工作。')}
-      ${row('变更怎样才算有效','改业务规则先确认依据和批准人；用例不能为了变绿而改预期。新增、修订、退出、驳回和回滚分别追加日志，保留原编号及失败证据。退出用例必须注明替代用例或覆盖缺口。采用前核对真实差异和日志、编号、批准及回归证据，缺一不采用。')}
-      </section>
-      </div>`;
+    return `<div class="view hub-dashboard">${logList(h)}</div>`;
   }
   const recorded = value => esc(String(value ?? '').trim() || '未记录');
   const recordButton = (row,title) => `<button type="button" data-record="${esc(row.id)}" aria-haspopup="dialog">${recorded(title)} <span aria-hidden="true">›</span></button>`;
   const table = (name,cols,rows) => `<table aria-label="${name}"><thead><tr>${cols.map(c=>`<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${rows.join('') || `<tr><td colspan="${cols.length}">暂无记录</td></tr>`}</tbody></table>`;
 
   const logKinds={progress:'进度',prd:'PRD',qa:'测试用例',harness:'协作规则'};
+  const sortedLogs = records => [...records].reverse().sort((a,b)=>b.date.localeCompare(a.date));
+  const actorRole = ({actor}) => /Dot/.test(actor) ? 'Dot' : /Hub/.test(actor) ? 'Hub 专责' : /未核实/.test(actor) ? '待核实' : actor;
+  const reviewLabel = ({reviewResult,state}) => ({
+    PASS:'已通过', FAIL:'未通过', BLOCKED:'受阻'
+  })[reviewResult] || reviewResult || (/待.*复核/.test(state) ? '待复核' : '暂无复核记录');
   function historyTable(records) {
-    const logs=[...records].reverse().sort((a,b)=>b.date.localeCompare(a.date));
-    return table('历史记录',['日期','修改人','改动摘要','复核结果'],logs.map(l=>`<tr data-category="${esc(l.category)}"><td>${recorded(l.date)}<small>${esc(logKinds[l.category])}</small></td><td>${recorded(l.actor)}</td><td>${recordButton(l,l.action)}<small class="mobile-review">复核结果 · ${recorded(l.reviewResult)}</small></td><td>${recorded(l.reviewResult)}<small>登记 · ${recorded(l.state)}</small></td></tr>`));
+    return table('历史记录',['日期','修改人','改动摘要','复核结果'],records.map(l=>{
+      const label=reviewLabel(l);
+      const badge=`<span class="review-chip" data-result="${esc(label)}">${esc(label)}</span>`;
+      return `<tr data-category="${esc(l.category)}"><td>${recorded(l.date)}<small>${esc(logKinds[l.category])}</small></td><td>${recorded(actorRole(l))}</td><td>${recordButton(l,l.action)}<small class="mobile-review">${badge}</small></td><td>${badge}</td></tr>`;
+    }));
   }
-  function filterLogs(){
-    const query=$('#log-query').value.trim().toLowerCase(), kind=$('#log-kind').value;
-    const records=new Map(D.workRegister.harnessControl.records.map(l=>[l.id,l]));
-    let count=0;
-    document.querySelectorAll('#home-history tbody tr[data-category]').forEach(row=>{
-      const log=records.get(row.querySelector('[data-record]').dataset.record);
-      const text=[logKinds[log.category],...Object.values(log)].join(' ').toLowerCase();
-      row.hidden=!!((kind && kind!==log.category) || !query.split(/\s+/).every(term=>text.includes(term)));
-      if(!row.hidden)count++;
+  function filterLogs(root,step=0){
+    const value=id=>root.querySelector('#log-'+id).value;
+    const terms=value('query').trim().toLowerCase().split(/\s+/);
+    const rows=sortedLogs(D.workRegister.harnessControl.records).filter(l=>{
+      const text=[logKinds[l.category],actorRole(l),reviewLabel(l),...Object.values(l)].join(' ').toLowerCase();
+      return (!value('kind')||value('kind')===l.category) && (!value('actor')||value('actor')===actorRole(l))
+        && (!value('review')||value('review')===reviewLabel(l)) && terms.every(term=>text.includes(term));
     });
-    $('#log-count').textContent=count ? `显示 ${count} / ${records.size} 条` : '没有匹配记录，请更换关键词或清空筛选。';
+    const count=root.querySelector('#log-count'), size=Number(value('size'));
+    const pages=Math.max(1,Math.ceil(rows.length/size)), page=step?Math.min(pages,Math.max(1,Number(count.dataset.page)+step)):1;
+    count.dataset.page=page;
+    count.textContent=`${page} / ${pages} 页 · 共 ${rows.length} 条`;
+    root.querySelector('[data-page-step="-1"]').disabled=page===1;
+    root.querySelector('[data-page-step="1"]').disabled=page===pages;
+    root.querySelector('.log-results').innerHTML=historyTable(rows.slice((page-1)*size,page*size));
   }
-  document.addEventListener('input',e=>{if(e.target.matches('#log-query,#log-kind'))filterLogs()});
+  document.addEventListener('input',e=>{
+    if(e.target.matches('#home-history input,#home-history select')) filterLogs(e.target.closest('#home-history'));
+  });
   document.addEventListener('click',e=>{
-    if(e.target.id!=='log-reset')return;
-    $('#log-query').value=$('#log-kind').value='';
-    filterLogs();
-    $('#log-query').focus();
+    const root=e.target.closest('#home-history');
+    if(!root)return;
+    if(e.target.dataset.pageStep) filterLogs(root,Number(e.target.dataset.pageStep));
+    if(e.target.id==='log-reset'){
+      root.querySelectorAll('.log-filter input,.log-filter select').forEach(el=>el.value='');
+      filterLogs(root);
+      root.querySelector('#log-query').focus();
+    }
   });
   function homeRecords() {
     const h=window.HUB_HOME || {}, rows=h.rows || [];
@@ -1191,7 +1147,29 @@ ${logList(h)}</div>`;
         '<p>原始模型未单列此流程图。</p>'}</section>`;
   }
   function overview() {
-    return `<div class="view overview-view overview-flowchart" data-ia-version="flowchart-v1" data-model-version="${esc(D.currentBusinessModel?.version || '')}">${versionedDiagram('overview', overviewBody(false))}</div>`;
+    return `<div class="view overview-view overview-flowchart" data-ia-version="flowchart-v1" data-model-version="${esc(D.currentBusinessModel?.version || '')}">${versionedDiagram('overview', currentMap())}</div>`;
+  }
+  function currentMap() {
+    return `<section class="business-map">
+      <h2>核对客户与合同 · 新客先建档</h2>
+      <div class="map-lanes">
+        <section><h3><button class="inline-link" data-view="flows" data-sub="structure:call">客户服务 · CALL ↗</button></h3>
+          <p>紧急是 CALL 优先级，不自动派工。主管判断后分流。</p>
+          <ol><li>自行解决 → 记录处理结果</li><li>需要报价 → 报价公共池</li><li>需要上门 → 主管派工 → SR，现场可转即时维修或另行报价</li></ol></section>
+        <section><h3>商务取得</h3><p>直接报价 · 邀请报价 · ${link('flow','FLOW-TENDER','Tender ↗')}</p>
+          <p>中标 → 关联报价或无报价直申料。先查已有 MR，避免重复申请。</p>
+          <div class="map-exit" data-node="acquisition-result">商务取得结果<br>未中标／取消／不投标 → 结束</div></section>
+        <section><h3>既有业务触发</h3><p>合同周期保养 → 按计划上门</p><p>已有中单 → 进入维修履约</p><p class="map-exit">PO 直接下单 · 一期暂缓</p></section>
+      </div>
+      <h2>↓ 按业务内容进入履约</h2>
+      <div class="map-lanes">
+        <section><h3>P 维修</h3>${link('flow','FLOW-P','普通报价维修')} · ${link('flow','FLOW-INSTANT','即时维修')} · ${link('flow','FLOW-CM','CM 紧急维修')}<p>师傅提交最终 CP → 业务完成</p></section>
+        <section><h3>${link('flow','FLOW-M','M 周期保养 ↗')}</h3>每次上门一份 SR，发现维修需求可转 P。</section>
+        <section><h3><button class="inline-link" data-view="flows" data-sub="structure:mp">M+P 组合 ↗</button></h3>按约定分别跟进保养与维修。M 转 P 不自动成为组合业务。</section>
+      </div>
+      <div class="map-support"><section><h3>${link('flow','FLOW-MR','内部仓库 ↗')}</h3>材料申请 MR → 库存核对／采购 → 分批到货与领料</section>
+      <section><h3>${link('flow','FLOW-FINANCE','财务独立开票／收款 ↗')}</h3>业务完成、开票、收款分别记录，互不替代。</section></div>
+    </section>`;
   }
   function overviewBody(historical) {
     const poLabel = historical ? 'PO直接下单〔待核〕' : 'PO直接下单（一期暂缓）';
@@ -1335,19 +1313,21 @@ ${logList(h)}</div>`;
   // 03 navigation projection only: never add these presentation entries to D.flows.
   function flowGroups() {
     return [
-      { key: 'p', title: 'A｜P 维修', entries: [
+      { key: 'call', title: 'A｜客户服务', entries: [{ structure: 'call', title: '03-06 CALL受理与分流' }] },
+      { key: 'acquisition', title: 'B｜商务取得', entries: [{ flowId: 'FLOW-TENDER', title: '03-07 Tender办理' }] },
+      { key: 'p', title: 'C｜P 维修', entries: [
         { flowId: 'FLOW-P', title: '03-01 普通报价维修' },
         { flowId: 'FLOW-INSTANT', title: '03-02 即时维修' },
         { flowId: 'FLOW-CM', title: '03-03 CM紧急维修' },
       ] },
-      { key: 'm', title: 'B｜M 保养', entries: [{ flowId: 'FLOW-M', title: '03-04 合同周期保养' }] },
-      { key: 'mp', title: 'C｜M+P', entries: [{ structure: 'mp', title: '03-05 M+P组合控制' }] },
-      { key: 'call', title: 'D｜客户服务', entries: [{ structure: 'call', title: '03-06 CALL受理与分流' }] },
-      { key: 'acquisition', title: 'E｜商务取得', entries: [{ flowId: 'FLOW-TENDER', title: '03-07 Tender办理' }] },
-      { key: 'shared', title: 'F｜公共子流程与异常', entries: [
-        { flowId: 'FLOW-MR', title: 'MR／材料供给' },
-        { flowId: 'FLOW-FINANCE', title: '财务处理' },
-        { structure: 'exceptions', title: '异常闭环（丢单／撤单／改料／退款）' },
+      { key: 'm', title: 'D｜M 保养', entries: [{ flowId: 'FLOW-M', title: '03-04 合同周期保养' }] },
+      { key: 'mp', title: 'E｜M+P', entries: [{ structure: 'mp', title: '03-05 M+P组合控制' }] },
+      { key: 'shared', title: 'F｜内部一体化仓库', entries: [
+        { flowId: 'FLOW-MR', title: '03-08 MR／材料供给' },
+      ] },
+      { key: 'finance', title: 'G｜财务与异常', entries: [
+        { flowId: 'FLOW-FINANCE', title: '03-09 财务处理' },
+        { structure: 'exceptions', title: '03-10 异常闭环（丢单／撤单／改料／退款）' },
       ] },
     ];
   }
@@ -1356,7 +1336,7 @@ ${logList(h)}</div>`;
   }
   function findFlowBySub() { return D.flows.find(f => f.name === state.sub) || maps.flows.get(state.flow); }
   function flowPageLabel() {
-    if (state.sub.startsWith('structure:')) return ({ mp: '03-05 M+P组合控制', call: '03-06 CALL受理与分流', sources: '商务取得／其他取得方式', exceptions: '异常闭环（丢单／撤单／改料／退款）' })[state.sub.slice(10)] || '业务流程';
+    if (state.sub.startsWith('structure:')) return ({ mp: '03-05 M+P组合控制', call: '03-06 CALL受理与分流', sources: '商务取得／其他取得方式', exceptions: '03-10 异常闭环（丢单／撤单／改料／退款）' })[state.sub.slice(10)] || '业务流程';
     if (state.sub.startsWith('group:')) return flowGroups().find(g => g.key === state.sub.slice(6))?.title || '';
     const f = findFlowBySub();
     return f ? (['FLOW-MAIN', 'FLOW-MAINT-ISSUE'].includes(f.id) ? '历史追溯／' + f.name : flowDisplayName(f)) : '';
@@ -1364,8 +1344,7 @@ ${logList(h)}</div>`;
   function flowEntryRow(entry, selected = '') {
     const key = entry.flowId || 'structure:' + entry.structure;
     const action = entry.flowId ? `data-kind="flow" data-id="${esc(entry.flowId)}"` : `data-view="flows" data-sub="structure:${esc(entry.structure)}"`;
-    const status = entry.flowId ? maps.flows.get(entry.flowId)?.factStatus : 'PARTIAL';
-    return `<button class="flows-entry ${selected === key ? 'is-selected' : ''}" ${action}${selected === key ? ' aria-current="page"' : ''}><span>${esc(entry.title)}</span>${statusBadge(status || 'PARTIAL')}</button>`;
+    return `<button class="flows-entry ${selected === key ? 'is-selected' : ''}" ${action}${selected === key ? ' aria-current="page"' : ''}><span>${esc(entry.title)}</span></button>`;
   }
   function sourceMethodList(interactive = true) {
     return `<ul class="flows-methods">${[
@@ -1378,17 +1357,14 @@ ${logList(h)}</div>`;
     if (group.key === 'm') return `<div class="flows-group-relations"><span>发现维修需求</span><div>→ ${link('flow','FLOW-INSTANT','03-02 即时维修')}</div><div>→ ${link('flow','FLOW-P','03-01 普通报价维修')}</div></div>`;
     if (group.key === 'mp') return '<p class="flows-group-note">M部分引用M，P部分引用对应P流程；整体关系／结束条件待确认。</p>';
     if (group.key === 'call') return '<p class="flows-group-note">客服处理结果 · 上门查看／服务结果 · 后续报价／实际业务交接</p>';
-    if (group.key === 'acquisition') return sourceMethodList();
+    if (group.key === 'acquisition') return sourceMethodList(false);
     return '<p class="flows-group-note">财务处理内分资料核对／补件、开票、收款；不是三条新FLOW。</p>';
   }
   function flowDirectoryCards(groups) {
     return `<div class="flows-directory-grid">${groups.map(g => `<section class="flows-group" data-group="${g.key}"><h2>${esc(g.title)}</h2>${g.entries.map(e => flowEntryRow(e)).join('')}${flowGroupRelations(g)}</section>`).join('')}</div>`;
   }
   function flowSideDirectory(selected) {
-    return `<nav class="flows-local-nav" aria-label="业务流程分组"><button class="flows-directory-home" data-view="flows">全部流程分组</button>${flowGroups().map(g => `<section data-flow-group="${g.key}"><button class="flows-nav-heading" data-view="flows" data-sub="group:${g.key}">${esc(g.title)}</button>${g.entries.map(e => flowEntryRow(e,selected)).join('')}${g.key === 'acquisition' ? '<button class="flows-nav-extra" data-view="flows" data-sub="structure:sources">其他取得方式</button>' : ''}</section>`).join('')}${flowHistoryLinks()}</nav>`;
-  }
-  function flowHistoryLinks() {
-    return `<details class="flows-history"><summary>历史FLOW与追溯</summary><div>${link('flow','FLOW-MAIN','旧FLOW-MAIN｜历史总流程')}${link('flow','FLOW-MAINT-ISSUE','FLOW-MAINT-ISSUE｜M→P转换关系／历史追溯')}</div><p>原FLOW、节点、Decision及证据保留；上述记录不作为当前平级主流程。</p></details>`;
+    return `<nav class="flows-local-nav" aria-label="业务流程分组"><button class="flows-directory-home" data-view="flows">全部流程分组</button>${flowGroups().map(g => `<section data-flow-group="${g.key}"><button class="flows-nav-heading" data-view="flows" data-sub="group:${g.key}">${esc(g.title)}</button>${g.entries.map(e => flowEntryRow(e,selected)).join('')}</section>`).join('')}</nav>`;
   }
   function flowStructureView(kind) {
     const sourcePath = D.currentBusinessModel?.sourcePath;
@@ -1413,7 +1389,7 @@ ${logList(h)}</div>`;
     const steps = [
       ['报价需求'], ['进入报价公共池'], ['报价员接手'], ['报价版本沟通','V1 → V2 → V3…'],
       ['客户是否接受','最终版本？'], ['报价员确认中单'], ['按最终成交报价','生成1张MR'], ['MR可产生多个','采购PO'],
-      ['采购确认分批到货','通知主管分阶段派工'], ['师傅现场施工'], ['师傅提交最终','完工单（CP）'], ['P业务完成','（提交即完工）'],
+      ['备料与派工可并行','开工前核对放行条件'], ['师傅现场施工'], ['师傅提交最终','完工单（CP）'], ['P业务完成','（提交即完工）'],
     ];
     const processDiagram = narrow => {
       const prefix = 'p-quote-' + (narrow ? 'narrow' : 'wide');
@@ -1439,7 +1415,7 @@ ${logList(h)}</div>`;
       'P业务完成、开票、收款分别记录，不以收款阻止业务完成。',
     ];
     return `<div class="p-quote-workbench">
-      <section class="p-quote-process" aria-label="普通报价维修业务流程"><header><h2>普通报价维修｜业务流程</h2><p>本流程属于第一批部门测试整链　<button class="inline-link" data-kind="p-quote-test-chain">查看完整测试链 →</button></p></header>${processDiagram(false)}${processDiagram(true)}<p class="p-quote-completion">P业务完成不等于已开票／已收款，票款状态独立。</p></section>
+      <section class="p-quote-process" aria-label="普通报价维修业务流程"><header><h2>普通报价维修｜业务流程</h2><p>主管可提前派工。正式开工需核对派工与备料确认。</p><p>本流程属于第一批部门测试整链　<button class="inline-link" data-kind="p-quote-test-chain">查看完整测试链 →</button></p></header>${processDiagram(false)}${processDiagram(true)}<div class="map-support"><section><strong>本次未完成</strong> → 记录原因，安排再次上门，保留未完状态。</section><section><strong>返修</strong> → 可选关联原单，重新安排处理。缺签时须说明原因。</section></div><p class="p-quote-completion">P业务完成不等于已开票／已收款，票款状态独立。</p></section>
       <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">Michael 10/26会后人工确认，非客户正式签批；流程整体仍PARTIAL，维修整链未通过。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
         <section class="p-quote-fact-group" data-quote-group="b" id="p-quote-open" tabindex="-1"><h3>B. 当前待确认</h3><div class="p-quote-open-heading"><strong>中单后材料发生变化，报价／MR／PO如何修改和同步？</strong><span>OPEN／P0</span></div><small>OPEN-10-26-01 · 原C-13下的具体子问题</small><ul class="p-quote-open-items">${(U?.open.items||[]).map(t=>`<li>${esc(t)}？</li>`).join('')}</ul><p>当前没有结论，未选择任何处理方案。${link('question','OPEN-10-26-01','查看问题原记录 →')}</p><p class="p-quote-related-open">阶段材料可供施工由谁、在哪张单据确认及如何回EC，仍待明确。${link('question','C-04','查看C-04 →')}</p></section>
@@ -1529,7 +1505,7 @@ ${logList(h)}</div>`;
         return `<g class="p-quote-step${i===6?' is-result':''}${i===3?' p-instant-decision':''}"><rect x="${p.x-w/2}" y="${p.y-h/2}" width="${w}" height="${h}" rx="7"/><text class="p-quote-step-number" x="${p.x-w/2+10}" y="${p.y-h/2+15}">${String(i+1).padStart(2,'0')}</text><text class="p-quote-step-label" x="${p.x}" y="${p.y}" text-anchor="middle">${lines.map((line,j)=>`<tspan x="${p.x}" dy="${j?22:lines.length>1?-4:6}">${esc(line)}</tspan>`).join('')}</text></g>`;
       }).join('');
       const pending = `<path class="p-quote-open-line" d="M865 97 V126"/><a href="#cm-open" class="p-quote-open-marker"><rect x="742" y="126" width="246" height="34" rx="5"/><text x="865" y="148" text-anchor="middle">是：弹撞期提醒〔强抢规则待C-05〕</text></a><path class="p-quote-open-line" d="M272 215 H232"/><a href="#cm-open" class="p-quote-open-marker"><rect x="24" y="185" width="208" height="60" rx="5"/><text x="128" y="211" text-anchor="middle">报价／收费／单据细则<tspan x="128" dy="20">待客户确认（C-02/08）</tspan></text></a>`;
-      return `<svg class="p-quote-diagram p-quote-diagram-wide" style="display:block" viewBox="0 0 1000 280" role="group" aria-label="CM紧急维修业务流程"><defs><marker id="cm-svg-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8095a4"/></marker></defs><g class="p-quote-phase"><text x="28" y="16">建单与加急分派</text><text x="28" y="166">现场处理与提交即完工</text></g>${arrows}${nodes}${pending}</svg>`;
+      return `<svg class="p-quote-diagram single-diagram" viewBox="0 0 1000 280" role="group" aria-label="CM紧急维修业务流程"><defs><marker id="cm-svg-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8095a4"/></marker></defs><g class="p-quote-phase"><text x="28" y="16">建单与加急分派</text><text x="28" y="166">现场处理与提交即完工</text></g>${arrows}${nodes}${pending}</svg>`;
     };
     return `<div class="p-quote-workbench cm-workbench">
       <section class="p-quote-process" aria-label="CM紧急维修业务流程"><header><h2>CM紧急维修｜业务流程</h2><p>正式原型已打通独立 CM 建单 → 撞期提醒 → 现场完工闭环；强抢与收费细则仍标示待客户确认。</p></header>
@@ -1616,15 +1592,14 @@ ${logList(h)}</div>`;
       '现场可处理且客户同意直接维修时，可产生P即时维修，引用03-02；其收款、后补及完工规则在对应流程维护。',
     ];
     return `<div class="p-quote-workbench call-workbench">
-      <section class="p-quote-process" aria-label="CALL受理与分流业务流程"><header><h2>CALL受理与分流｜业务流程</h2><p>先受理、再由主管分流；CALL不等于派工，也不是所有业务的唯一入口。</p></header>
+      <section class="p-quote-process" aria-label="CALL受理与分流业务流程"><header><h2>CALL受理与分流｜业务流程</h2><p>先受理、再由主管分流；紧急仅为 CALL 优先级，不自动派工。</p></header>
         <div class="call-intake" aria-label="CALL受理主链">${[
-          ['客户来电／CALL','CS受理'],['查询并选择合同／客户','合同编号＋客户名称'],['记录CALL问题／需求',''],['选择主管','主管名称（区域）'],['主管处理',''],['判断处理方向','四方向分流'],
+          ['客户来电／CALL','CS受理'],['查询并选择合同／客户','合同编号＋客户名称'],['记录CALL问题／需求',''],['选择主管','主管名称（区域）'],['主管处理',''],['判断处理方向','三方向分流'],
         ].map(([title,note],i)=>box(`<small>${String(i+1).padStart(2,'0')}</small><strong>${title}</strong>${note?`<span>${note}</span>`:''}`,i===5?'call-choice':'')).join('')}</div>
-        <div class="call-routing" aria-label="主管四方向分流">
+        <div class="call-routing" aria-label="主管三方向分流">
           <section><h3>自行解决</h3>${down}${box('问题解决')}${down}${box('CALL结束','call-result')}<small>不必派工、报价或产生SR；具体关闭规则待确认。</small></section>
           <section><h3>需要报价</h3>${down}${box('报价组公共待办')}${down}${box('报价员接手')}${down}${link('flow','FLOW-P','后续报价 → 03-01 ↗')}<small>CALL不指定报价员；谁接手谁跟进。</small></section>
           <section><h3>需要上门</h3>${down}${box('主管派师傅')}${down}${box('师傅上门 → 现场处理')}<span class="call-down">↓ 见下方上门后分支</span></section>
-          <section><h3>紧急维修（CM）</h3>${down}${box('自动置顶「紧急」')}${down}${box('分派中心 CM 徽章＋撞期提醒')}${down}${link('flow','FLOW-CM','进入 03-03 CM 紧急维修 ↗')}<small>强抢与收费细则待客户 C-02/05 确认。</small></section>
         </div>
         <div class="call-onsite" aria-label="需要上门后的现场处理"><h3>上门后的处理</h3><div class="call-onsite-branches">
           <section><h4>正常检修／处理</h4>${box('完成现场工作 → 提交本次SR')}${down}${box('提交即完工 · 本次工单关闭','call-result')}<small>11/30内部口径：无主管确认门禁；关闭本次工作不等于整个合同完成。</small></section>
@@ -1652,7 +1627,7 @@ ${logList(h)}</div>`;
       '业务完成不等于已开票／已收款，票款状态独立；M+P金额、折扣及收款分配规则未决。',
     ];
     const basisPath=D.currentBusinessModel?.sourcePath;
-    const mpSvg = `<svg class="p-quote-diagram p-quote-diagram-wide" style="display:block" viewBox="0 0 1000 295" role="group" aria-label="M+P组合双支线并行流程图">
+    const mpSvg = `<svg class="p-quote-diagram single-diagram" viewBox="0 0 1000 295" role="group" aria-label="M+P组合双支线并行流程图">
       <defs><marker id="mp-svg-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8095a4"/></marker></defs>
       <g class="p-quote-phase"><text x="24" y="18">起点</text><text x="235" y="18">双支线独立推进（无固定先后 · 互不覆盖）</text><text x="795" y="18">汇总与未决边界</text></g>
       <path class="p-quote-arrow" d="M192 145 H225 V78 H255" marker-end="url(#mp-svg-arrow)"/>
@@ -1699,7 +1674,7 @@ ${logList(h)}</div>`;
       '当前不假设仓库通与工单系统已经自动打通；库存、出入库及状态回写的实现方式不在本页确定。',
     ];
     return `<div class="p-quote-workbench mr-workbench">
-      <section class="p-quote-process" aria-label="MR材料供给业务流程"><header><h2>MR／材料供给｜业务流程</h2><p>中单后的材料供给关系：1张MR可对应多个采购PO，按阶段采购、到货和施工。</p></header>
+      <section class="p-quote-process" aria-label="MR材料供给业务流程"><header><h2>内部一体化仓库 · MR／材料供给｜业务流程</h2><p>中单后的材料供给关系：1张MR可对应多个采购PO，按阶段采购、到货和施工。</p></header>
         <div class="mr-map" role="group" aria-label="最终成交报价中单后生成1张MR，可多采购PO并分阶段供料施工">
           <div class="mr-upstream">${link('flow','FLOW-P','上游：03-01 普通报价维修 ↗')}</div>${down}
           <div class="mr-node mr-origin"><strong>最终成交报价／中单</strong><small>报价员确认中单，承接成交材料需求</small></div>${down}
@@ -1730,7 +1705,7 @@ ${logList(h)}</div>`;
       ['截止／递交日期？','PARTIAL','原文要求具体时间、截止时间默认17:00；日期重命名表达需核对，不把投标日期与结果日期混用。','SOURCE-014 P4；C-15'],
       ['是否记录递交结果？','PARTIAL','“已投标”状态及回标骨架有依据；实际递交方式、回执和责任仍OPEN。','SOURCE-014 P6／7；CONFIRMED-016；C-15'],
       ['Tender结果有哪些？','CONFIRMED','工作副本明确待投标、已投标、已中标、未中标、已取消、不投标六种名称；合法转换未因此确认。','SOURCE-014 P7（明确诉求，非客户签批）'],
-      ['中标后怎样进入业务？','PARTIAL','按内容进入P／M／M+P；人员、对象与单据交接仍待核，不直接接MR施工。','CONFIRMED-016；C-03／15'],
+      ['中标后怎样进入业务？','PARTIAL','按内容进入P／M／M+P；人员、对象与单据交接仍待核，无报价可直接申料，申料不代表放行施工。','CONFIRMED-016；C-03／15'],
       ['是否重新判断P/M/M+P？','OPEN','按实际内容进入对应类型已明确；不等于必须中标后重新分类，也未禁止前期已记录类型。','CONFIRMED-011／016；C-02'],
       ['与普通报价的关系？','PARTIAL','Tender可产生报价，标书组可报价；不等于套用03-01全链或统一进CALL／SR公共池。','CONFIRMED-009；SOURCE-029第06项；10/26适用边界'],
       ['与邀请报价的关系？','PARTIAL','原文要求邀请报价关联／生成标书、两边可标中标；不是同义词，双对象同步与办理边界仍未定。','SOURCE-014 P21／24；SOURCE-033'],
@@ -1750,7 +1725,7 @@ ${logList(h)}</div>`;
       ['ECA/ECB','NO EVIDENCE','客户／工单代码存在政府前缀；本次未发现Tender专属绑定时点或合同编号映射闭环。'],
     ];
     const src=(path,label)=>`<a class="file-link" href="${encodeURI('../'+path)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
-    const tenderSvg = `<svg class="p-quote-diagram p-quote-diagram-wide" style="display:block" viewBox="0 0 1000 300" role="group" aria-label="标书办理全链流程图">
+    const tenderSvg = `<svg class="p-quote-diagram single-diagram" viewBox="0 0 1000 300" role="group" aria-label="标书办理全链流程图">
       <defs><marker id="td-svg-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8095a4"/></marker></defs>
       <g class="p-quote-phase"><text x="24" y="18">标书登记与正式回标（不限政府项目）</text><text x="260" y="166">中标下游衔接与未中标退出</text></g>
       <path class="p-quote-arrow" d="M224 72 H265" marker-end="url(#td-svg-arrow)"/>
@@ -1769,8 +1744,8 @@ ${logList(h)}</div>`;
       <a href="#tender-open" class="p-quote-open-marker"><rect x="320" y="260" width="420" height="30" rx="5"/><text x="530" y="280" text-anchor="middle">待客户拍板 C-15 / C-02：回标细则、中标交接与无报价申料授权 ↘</text></a>
     </svg>`;
     return `<div class="p-quote-workbench tender-workbench">
-      <section class="p-quote-process" aria-label="标书办理业务流程"><header><h2>标书办理（Tender，不限政府）｜业务流程</h2><p>正式原型已打通回标、防误点确认中标、一键生成报价与无报价申料（MR）；具体授权细则待客户 C-02/15 确认。</p></header>
-        ${tenderSvg}<div class="tender-refs" style="margin-top:10px">${link('flow','FLOW-P','中标转 P 维修 → 03-01')}${link('flow','FLOW-M','中标转 M 保养 → 03-04')}<button class="inline-link" data-view="flows" data-sub="structure:mp">中标转 M+P 组合 → 03-05</button></div><p class="tender-boundary">标书属于商务取得方式，不限政府项目；中标后按内容进入对应 P / M / M+P 履约。<a href="#tender-open">查看未决边界 ↓</a></p>
+      <section class="p-quote-process" aria-label="标书办理业务流程"><header><h2>标书办理（Tender，不限政府）｜业务流程</h2><p>中标后可关联报价，也可无报价直接申料（MR）。先查关联 MR，已有申请直接查看，避免重复生成。具体授权细则待客户 C-02/15 确认。</p></header>
+        ${tenderSvg}<div class="tender-refs">${link('flow','FLOW-P','中标转 P 维修 → 03-01')}${link('flow','FLOW-M','中标转 M 保养 → 03-04')}<button class="inline-link" data-view="flows" data-sub="structure:mp">中标转 M+P 组合 → 03-05</button></div><p class="tender-boundary">标书属于商务取得方式，不限政府项目；中标后按内容进入对应 P / M / M+P 履约。<a href="#tender-open">查看未决边界 ↓</a></p>
       </section>
       <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">来源身份分开：已确认Decision、用户说明、客户沟通工作副本诉求；均不等于本次客户正式签批。</p><ul><li>Tender属于业务取得方式；核心业务仍为P／M／M+P。〔SOURCE-033〕</li><li>Tender主要用于政府项目；中标后按业务内容进入M、P或M+P。〔CONFIRMED-016〕</li><li>Tender是报价来源之一；标书组可以制作标书报价。〔CONFIRMED-009；SOURCE-029第06项用户说明〕</li><li>0928工作副本要求负责人非必填、具体截止时间默认17:00、六种投标状态；状态转换与完整字段映射未定。〔SOURCE-014 P4／6／7〕</li><li>邀请报价有关联／生成标书及中标标记诉求；两者不作为同义词。〔SOURCE-014 P21／24〕</li><li>政府ECA／ECB等编号或分类另列；不能取代合同编号＋客户名称的业务识别基础。〔10/26人工确认〕</li></ul></section>
@@ -1815,7 +1790,7 @@ ${logList(h)}</div>`;
       ['车资／收据','PARTIAL','SR／CP有transportFee，部分文案供HR报销；未证明Taxi收据与财务交接、后补明细闭环。'],
     ];
     const src=(path,label)=>`<a class="file-link" href="${encodeURI('../'+path)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
-    const finSvg = `<svg class="p-quote-diagram p-quote-diagram-wide" style="display:block" viewBox="0 0 1000 310" role="group" aria-label="财务处理全链流程图">
+    const finSvg = `<svg class="p-quote-diagram single-diagram" viewBox="0 0 1000 310" role="group" aria-label="财务处理全链流程图">
       <defs><marker id="fin-svg-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8095a4"/></marker></defs>
       <g class="p-quote-phase"><text x="24" y="18">正常票款主链（业务完工 ≠ 已开票 ≠ 已收款）</text><text x="24" y="212">现场即时维修对账支线（免重复收款）</text></g>
       <path class="p-quote-arrow" d="M214 70 H255" marker-end="url(#fin-svg-arrow)"/>
@@ -1837,7 +1812,7 @@ ${logList(h)}</div>`;
     return `<div class="p-quote-workbench finance-workbench">
       <section class="p-quote-process" aria-label="财务处理业务关系"><header><h2>财务处理｜业务流程与票款关系</h2><p>正式原型已打通成交版金额同步、12期分拆发票、缺件填理由开票、部分/全额收款及现场已收款对账。</p></header>
         ${finSvg}
-        <div class="finance-map" role="group" aria-label="业务资料交接与业务、开票、收款三套独立状态" style="margin-top:12px">
+        <div class="finance-map" role="group" aria-label="业务资料交接与业务、开票、收款三套独立状态">
           <h3>三套状态分别记录</h3><div class="finance-states"><section><h4>业务状态</h4><p>11/30口径：师傅提交 CP/SR 即完工（无主管门禁）。</p><small>M／M+P整体结束规则仍待客户确认</small></section><section><h4>开票状态</h4><p>独立记录（含分拆与缺件填理由开票）。</p><small>特殊开票授权待客户确认</small></section><section><h4>收款状态</h4><p>独立记录（含部分收款与现场款对账）。</p><small>退款／冲销与分账规则待客户确认</small></section></div>
           <strong class="finance-principle">业务完成 ≠ 已开票 ≠ 已收款</strong><p class="finance-map-note">不是固定顺序，不规定必须先整项完工才能开票，也不以票款反向阻止业务完成。</p>
         </div><p class="finance-instant">${link('flow','FLOW-INSTANT','03-02即时维修 →')} 已现场收款 → 报价组补报价记录；不再次收款。登记／交款／对账细则仍${link('question','C-06','待C-06确认 →')}。</p>
@@ -1850,7 +1825,7 @@ ${logList(h)}</div>`;
       </section></div>`;
   }
   function exceptionsWorkbench() {
-    const excSvg = `<svg class="p-quote-diagram p-quote-diagram-wide" style="display:block" viewBox="0 0 1000 410" role="group" aria-label="四类异常闭环流程图">
+    const excSvg = `<svg class="p-quote-diagram single-diagram" viewBox="0 0 1000 410" role="group" aria-label="四类异常闭环流程图">
       <defs><marker id="exc-svg-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8095a4"/></marker></defs>
       <g class="p-quote-phase"><text x="24" y="18">一、丢单／未中标退出</text><text x="24" y="118">二、中单／派工后撤单</text><text x="24" y="218">三、中单后改料（OPEN-10-26-01）</text><text x="24" y="318">四、财务退款／红冲</text></g>
       <path class="p-quote-arrow" d="M274 60 H335" marker-end="url(#exc-svg-arrow)"/>
@@ -1916,11 +1891,11 @@ ${logList(h)}</div>`;
     const structure = state.sub.startsWith('structure:') ? state.sub.slice(10) : '';
     const f = structure ? null : findFlowBySub() || maps.flows.get('FLOW-P');
     const selected = structure ? 'structure:' + structure : f?.id || '';
-    const header = `<header class="flows-page-header"><p>本页按冻结02业务模型组织具体业务流程；跨业务关系通过引用连接，不重复维护相同履约链。</p><div><button class="inline-link" data-kind="current-business-overview">最新版00 →</button><button class="inline-link" data-view="overview">02业务全景 →</button></div></header>`;
     let body;
     if (structure) body = structure === 'call' ? callWorkbench() : structure === 'mp' ? combinationWorkbench() : structure === 'exceptions' ? exceptionsWorkbench() : flowStructureView(structure);
     else if (f) { state.flow = f.id; body = f.id === 'FLOW-P' ? ordinaryQuoteWorkbench(f) : f.id === 'FLOW-INSTANT' ? instantRepairWorkbench(f) : f.id === 'FLOW-CM' ? emergencyRepairWorkbench(f) : f.id === 'FLOW-M' ? maintenanceWorkbench(f) : f.id === 'FLOW-MR' ? materialSupplyWorkbench(f) : f.id === 'FLOW-TENDER' ? tenderWorkbench(f) : f.id === 'FLOW-FINANCE' ? financeWorkbench(f) : flowRelationNotice(f) + flowRecordBody(f); }
-    return `<div class="view flows-workspace">${header}<div class="flows-layout">${flowSideDirectory(selected)}<div class="flows-detail">${versionedDiagram(selected, body)}</div></div></div>`;
+    const status = ({CONFIRMED:'已确认',PARTIAL:'部分确认',OPEN:'待确认'})[f?.factStatus] || '待确认';
+    return `<div class="view flows-workspace"><div class="flows-layout">${flowSideDirectory(selected)}<div class="flows-detail">${versionedDiagram(selected, `<span class="review-chip" data-result="${status}">${status}</span>` + body)}</div></div></div>`;
   }
   function flowRecordBody(f) {
     const original = f;

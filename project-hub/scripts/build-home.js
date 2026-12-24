@@ -74,8 +74,8 @@ if(gates.length!==5 || !gates[4].includes('规范修改门禁') ||
 const versions=[agents,...governance.map(d=>d.markdown)].map(md=>
   md.match(/^> \*\*规范版本\*\*：`(v\d+\.\d+\.\d+)`/m)?.[1]);
 // Unchanged modules retain their own last approved version.
-if(versions.some(v=>!v) || new Set(versions.slice(0,3)).size!==1)
-  throw Error('规范版本缺失或 AGENTS.md、00、01 版本不一致');
+if(versions.some(v=>!v) || new Set([versions[0],versions[1],versions[5]]).size!==1)
+  throw Error('规范版本缺失或 AGENTS.md、00、04 版本不一致');
 const pipelineTitle=governance[1].markdown.split('\n').find(line=>line.startsWith('## 五、'))?.slice(3);
 const flow=lines.slice(lines.indexOf('## 07 项目规范全景图 · 协作闭环')+1)
   .filter(s=>/^[1-4]\. /.test(s))
@@ -98,5 +98,5 @@ const file=path.join(root,'index.html');
 const html=fs.readFileSync(file,'utf8');
 const target=/(?:<script>window\.HUB_HOME=.*?<\/script>)?(?=<script src="assets\/app-v2\.js)/;
 if(!target.test(html)) throw Error('未找到原 Hub 入口');
-const next=html.replace(target,()=>'<script>window.HUB_HOME='+JSON.stringify(home).replaceAll('<','\\u003c')+';</script>');
+const next=html.replace('<a href="README.md">维护说明 ↗</a>','').replaceAll('20261221-overview','20261225-b1').replace(target,()=>'<script>window.HUB_HOME='+JSON.stringify(home).replaceAll('<','\\u003c')+';</script>');
 if(next!==html) fs.writeFileSync(file,next);
