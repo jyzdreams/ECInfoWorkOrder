@@ -132,7 +132,7 @@ ${logList(h)}</div>`;
           <article><strong>可以直接改什么？</strong>小田在独立工作树修改原型，不直推 main。截图与缓存不入库。</article>
           <article><strong>怎样交验？</strong>小張主审、小黃独立复核同一候选 commit，PM 汇总证据，Michael 决定采纳。</article>
         </div>
-        <p class="gate-note">待做 · 自动双审和 Git 自动拦截未启用。日志仍需登记。</p>
+        <p class="gate-note">${esc(window.HUB_HOME.pipelineTitle)} · 见下方协同与角色规范。</p>
         <button class="btn" data-view="questions">查看待确认问题</button>
       </section>
       <section class="panel">
@@ -141,7 +141,7 @@ ${logList(h)}</div>`;
       <p>Hub 是唯一日常查看入口，只展示。PRD 管业务口径，测试用例管验证，工作台账管进度，Git 管版本。原型是被验证的成果，不反过来定需求。</p>
       ${row('需求、用例和状态怎样变更','需求先核依据和批准人，用例按获批规则调整并留旧证据。任务状态在工作登记簿更新，追加改前、改后、原因和依据。初稿、已采用、已实测、客户签收分别记录。')}
       ${row('QA 还要看设计和真实使用','从真实角色的任务出发，用正常界面走完查找、操作、核对和返回。桌面与手机先截图，再检查层级、可读性、对比度、点击范围、长文及缺值。分别报告功能缺陷、设计与体验问题、真实需求遗漏，附重现步骤和证据。')}
-      ${h.sameVersionReview ? `<details class="rule-item" id="same-version-review"><summary>提交、双审与复测</summary><p><strong>${esc(h.sameVersionReview.status)}</strong></p>
+      ${h.sameVersionReview ? `<details class="rule-item" id="same-version-review"><summary>提交、双审与复测</summary>
         <ol>${h.sameVersionReview.steps.map(([title,body])=>`<li><strong>${esc(title)}。</strong>${esc(body)}</li>`).join('')}</ol>
       </details>` : ''}
       <details class="rule-item" id="model-selection" style="min-width:0;overflow-wrap:anywhere;line-height:1.65"><summary>模型选择与升级</summary>
