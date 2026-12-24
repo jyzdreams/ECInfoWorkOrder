@@ -7,8 +7,32 @@
   const btn12 = document.getElementById('btn-mode-v12');
   const btn11 = document.getElementById('btn-mode-v11');
   const note = document.getElementById('qa-mode-note');
+  const currentNote = note.textContent;
 
   let state = { env: '全部', status: '全部', q: '', pageId: V12.pages[0]?.id || 'PAGE-001' };
+
+  const narrow = window.matchMedia('(max-width: 600px)');
+  function adaptCaseLayout() {
+    // Move existing nodes so filters, evidence and links keep their handlers.
+    if (!narrow.matches) {
+      root.querySelectorAll('details[data-mobile-qa]').forEach(d => d.replaceWith(...Array.from(d.children).slice(1)));
+      return;
+    }
+    function fold(container, label) {
+      if (!container || container.querySelector('details[data-mobile-qa]')) return;
+      const details = document.createElement('details');
+      details.dataset.mobileQa = '';
+      const summary = document.createElement('summary');
+      summary.textContent = label;
+      details.append(summary, ...container.children);
+      container.replaceChildren(details);
+    }
+    fold(root.querySelector('.panel-head'), '基线说明、历史统计与 Excel');
+    root.querySelectorAll('.v12-table tbody tr').forEach(row => {
+      if (row.cells.length === 3) fold(row.cells[1], '前置条件、操作步骤与预期结果');
+    });
+  }
+  narrow.addEventListener('change', adaptCaseLayout);
 
   function parseHash() {
     const h = location.hash || '';
@@ -31,7 +55,7 @@
     root.classList.toggle('v12-hidden', !is12);
     v11Root.classList.toggle('v12-hidden', is12);
     note.textContent = is12
-      ? '当前展示：唯一评审稿 v1.2 复核版草稿（未冻结）'
+      ? currentNote
       : '当前展示：11/06 v1.1 历史执行快照（供对比追溯）';
   }
 
@@ -140,6 +164,7 @@
       </section>
     `;
 
+    adaptCaseLayout();
     root.querySelector('#v12-toggle-pages').addEventListener('click', () => {
       state.pagesCollapsed = !state.pagesCollapsed;
       try { localStorage.setItem('ec_qa_pages_collapsed', state.pagesCollapsed ? '1' : '0'); } catch {}
@@ -147,7 +172,17 @@
     });
     root.querySelector('#v12-env').addEventListener('change', e => { state.env = e.target.value; renderV12(); });
     root.querySelector('#v12-st').addEventListener('change', e => { state.status = e.target.value; renderV12(); });
-    root.querySelector('#v12-q').addEventListener('input', e => { state.q = e.target.value; renderV12(); });
+    root.querySelector('#v12-q').addEventListener('input', e => {
+      if (narrow.matches && e.isComposing) return;
+      const caret = e.target.selectionStart;
+      state.q = e.target.value;
+      renderV12();
+      if (narrow.matches) {
+        const search = root.querySelector('#v12-q');
+        search.focus({ preventScroll: true });
+        search.setSelectionRange(caret, caret);
+      }
+    });
     root.querySelectorAll('.v12-page-btn').forEach(b => b.addEventListener('click', () => {
       state.pageId = b.dataset.pid;
       renderV12();

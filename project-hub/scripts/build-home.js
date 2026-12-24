@@ -1,0 +1,72 @@
+// Only refresh the home copy, leaving the embedded ledger and all other views intact.
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const lines = fs.readFileSync(path.join(root,'HOME.md'),'utf8').split(/\r?\n/).map(s=>s.trim());
+const field = prefix => lines.find(s=>s.startsWith(prefix))?.slice(prefix.length).trim() || '';
+const rows = lines.filter(s=>/^\|\s*[A-D] /.test(s)).map(s=>s.split('|').slice(1,-1).map(v=>v.trim()));
+if (rows.length!==4 || rows.some((r,i)=>r.length!==4 || !r[0].startsWith('ABCD'[i]+' '))) {
+  throw Error('请检查 HOME.md 的 A–D 四行和四列，未覆盖首页。');
+}
+// Private Markdown projection. Never fetch a source link or treat its filename as an image.
+function attachment(cell,id) {
+  const files=[], links=[], missing=[];
+  const rest=cell.replace(/(!?)\[([^\]]+)\]\(([^)]+)\)/g,(_,image,label,src)=>{
+    if(image && ['C-27','C-41'].includes(id) && src==='private-evidence/'+id+'.png'){
+      files.push([label,src]);
+      return '';
+    }
+    if(image && /^assets\/hub-evidence\/[\w.-]+\.(png|jpe?g|webp)$/i.test(src)){
+      const file=path.join(root,src);
+      if(fs.existsSync(file) && fs.realpathSync(file)===path.join(fs.realpathSync(root),src) && fs.statSync(file).isFile()){
+        const head=fs.readFileSync(file).subarray(0,12);
+        if(head.toString('hex').startsWith('89504e470d0a1a0a') || head.toString('hex').startsWith('ffd8ff') ||
+          (head.toString('ascii',0,4)==='RIFF' && head.toString('ascii',8)==='WEBP')) {
+          files.push([label,src]);
+          return '';
+        }
+      }
+    } else if(!image && /^https:\/\/alidocs\.dingtalk\.com\/i\/nodes\/[\w-]+(?:\?corpId=[\w-]+)?$/.test(src)){
+      links.push([label,src]);
+      return '';
+    }
+    missing.push(label);
+    return '';
+  }).trim();
+  if(rest && rest!=='无')missing.push(rest);
+  return {files,links,missing};
+}
+const ids=new Set(),sources=new Set();
+const bugs=fs.readFileSync(path.join(root,'HUB-BUGS.md'),'utf8').split(/\r?\n/)
+  .filter(line=>line.startsWith('|') && !/^\|\s*(编号|---)/.test(line))
+  .map(line=>{
+    const cells=line.split('|').slice(1,-1).map(v=>v.trim());
+    const [id,type,place,issue,expected,status,version,retest,original,verified,module,source,sourceId,review]=cells;
+    const record=/^https:\/\/alidocs\.dingtalk\.com\/notable\/record\?dentryUuid=[\w-]+&rowId=([\w-]+)&sheetId=[\w-]+&viewId=[\w-]+$/.exec(source);
+    const key=record ? record[1] : source+'#'+sourceId;
+    if(cells.length!==14 || cells.some(v=>!v) || !/^[A-Z][A-Z0-9-]*-\d+$/.test(id) ||
+       ids.has(id) || sources.has(key) || (module==='Hub')!==id.startsWith('HUB-'))
+      throw Error('编号、来源、模块或字段异常：'+id);
+    ids.add(id);sources.add(key);
+    const photos=[attachment(original,id),attachment(verified)];
+    if(record){
+      if(id!==sourceId || review!=='Dot 已核原记录' || status!=='已报告／待同版复测' || verified!=='无' || retest!=='未复测')
+        throw Error('原始报告状态或编号异常：'+id);
+    } else
+    if(module!=='Hub' && (review!=='已核证并去重' || [source,sourceId,version,status].some(v=>/^(无|未记录|待核)$/.test(v)) ||
+      !photos.some(p=>p.files.length || p.links.length))) throw Error('工单缺陷尚缺核证、去重或附件依据：'+id);
+    return {id,type,place,issue,expected,status,version,retest,module,source,sourceId,review,photos};
+  });
+const directory=path.resolve(root,'../docs/governance');
+const governance=fs.readdirSync(directory).filter(f=>/^0[0-7]-[A-Z][A-Z-]*\.md$/.test(f)).sort()
+  .map(file=>({file,markdown:fs.readFileSync(path.join(directory,file),'utf8')}));
+if(governance.length!==8 || governance.some((d,i)=>!d.file.startsWith('0'+i+'-') || !d.markdown.startsWith('# ')))
+  throw Error('缺少总纲或规范模块，未覆盖首页');
+const home={governance,bugs,title:field('# '),goal:field('目标：'),deliverable:field('交付结果：'),rows,action:field('当前动作：'),blocker:field('卡点：'),source:field('依据：')};
+if(rows.filter(r=>r[1]==='当前').length!==1) console.warn('当前标记缺失或重复，首页将提示核实。');
+const file=path.join(root,'index.html');
+const html=fs.readFileSync(file,'utf8');
+const target=/(?:<script>window\.HUB_HOME=.*?<\/script>)?(?=<script src="assets\/app-v2\.js)/;
+if(!target.test(html)) throw Error('未找到原 Hub 入口');
+const next=html.replace(target,()=>'<script>window.HUB_HOME='+JSON.stringify(home).replaceAll('<','\\u003c')+';</script>');
+if(next!==html) fs.writeFileSync(file,next);
