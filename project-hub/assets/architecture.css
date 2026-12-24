@@ -861,3 +861,68 @@ button.business-node{cursor:pointer}.business-node:hover{border-color:var(--acce
 .pb-step-body { font-size: 13px; line-height: 1.55; color: var(--text); }
 .pb-step-expect { margin-top: 5px; font-size: 12px; color: #0f5132; background: #ecfdf5; border-radius: 6px; padding: 5px 8px; line-height: 1.5; }
 .pb-footer-box { background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-top: 14px; }
+
+/* Hub navigation and business flow diagrams */
+#nav > .nav-group > .nav-children .nav-child {
+  font-size:13px;
+  line-height:1.55;
+  padding:6px 9px;
+}
+.flows-workspace .flows-local-nav,
+.flows-workspace .p-quote-process {
+  border-radius:14px;
+  border-color:#dce5ec;
+  box-shadow:0 3px 12px #1939530a;
+}
+.flows-workspace .flows-nav-heading {
+  padding:6px 7px;
+  font-size:13px;
+  font-weight:700;
+  color:#294359;
+}
+.flows-workspace .flows-local-nav .flows-entry {
+  align-items:center;
+  border:0;
+  border-radius:7px;
+  padding:7px;
+  font-size:12px;
+  line-height:1.5;
+}
+.flows-workspace .flows-local-nav .flows-entry:hover {background:#f1f6fa}
+.flows-workspace .flows-local-nav .flows-entry.is-selected {
+  background:#e3f4ef;
+  box-shadow:inset 3px 0 #158573;
+  font-weight:650;
+  border-radius:7px;
+}
+.flows-workspace .flows-local-nav .flows-entry .badge {font-size:10px;padding:2px 5px}
+.flows-workspace .p-quote-diagram {margin-block:18px 12px}
+.flows-workspace .p-quote-step rect {
+  rx:12px;
+  fill:#f5f9ff;
+  stroke:#abc4df;
+  filter:drop-shadow(0 3px 3px #284d7614);
+}
+.flows-workspace .p-quote-step-number {fill:#476482;font-weight:650}
+.flows-workspace .p-quote-step-label {fill:#1e3954;font-weight:550}
+.flows-workspace .p-quote-step:is(.p-instant-decision,.m-contract-decision) rect {
+  fill:#f2efff;
+  stroke:#9684d6;
+}
+.flows-workspace :is(.p-instant-decision,.m-contract-decision) text {fill:#584297}
+.flows-workspace .p-quote-step.is-result rect {fill:#e3f7ed;stroke:#56a786}
+.flows-workspace .p-quote-step.is-result text {fill:#11664b}
+.flows-workspace .p-quote-arrow {stroke:#54758f;stroke-width:2;stroke-linecap:round}
+.flows-workspace .p-quote-diagram marker path {fill:#54758f}
+.flows-workspace .p-quote-open-line {stroke:#be8126;stroke-width:1.5;stroke-dasharray:5 4}
+.flows-workspace .p-quote-open-marker rect {rx:8px;fill:#fff5dc;stroke:#dfa549}
+.flows-workspace .p-quote-open-marker text {fill:#86500b;font-weight:600}
+@media(min-width:761px) {
+  .flows-workspace .flows-local-nav section + section {border-top:1px solid #e6edf2;padding-top:8px}
+}
+@media(max-width:760px) {
+  .flows-workspace .flows-local-nav {gap:8px;padding:8px}
+  .flows-workspace .flows-local-nav .flows-entry {padding:5px 6px;gap:3px}
+  .flows-workspace .p-quote-diagram {margin-block:10px}
+}
+.flows-workspace .p-quote-diagram-wide:has([data-quote-step]) .p-quote-phase text:last-child {transform:translateX(128px)}
