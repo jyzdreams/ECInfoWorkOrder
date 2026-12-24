@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <script>if(window.parent!==window && new URLSearchParams(location.search).get('embedded')==='1')document.documentElement.classList.add('qa-embedded')</script>
   <title>测试用例（QA） · EC Project Hub</title>
   <link rel="stylesheet" href="assets/styles.css">
   <link rel="stylesheet" href="assets/qa.css?v=20261130-hub-v2">
@@ -41,6 +42,9 @@
     .v12-hidden{display:none!important}
     @media(max-width:1050px){.v12-split{grid-template-columns:1fr}}
     @media(max-width:900px){.v12-layout{grid-template-columns:1fr}.v12-pages{max-height:240px}}
+    .qa-embedded .sidebar,.qa-embedded .topbar{display:none!important}
+    .qa-embedded body main{margin:0!important;width:100%!important;min-width:0}
+    .qa-embedded .qa-view{padding:0!important}
   </style>
 </head>
 <body>

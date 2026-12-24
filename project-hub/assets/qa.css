@@ -4,3 +4,36 @@
 .qa-review-banner{background:#fff3cf;border-color:#e6bd59}.qa-batch-tag{border-color:#e6bd59;background:#ffe8a8;color:#694600}.qa-issues tr.qa-issue-batch-row td{background:#fff2c4}.qa-issues tr.qa-issue-batch-row td:first-child{box-shadow:inset 4px 0 #c98500}
 .qa-issues th:nth-child(6){width:160px}.qa-issues td:nth-child(6) .qa-result{max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;line-height:1.35}.qa-issues td:nth-child(7){white-space:nowrap}
  .qa-review-banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:11px 14px;margin:0 0 12px;border:1px solid #efd58b;border-left:4px solid #d38b13;border-radius:7px;background:#fff8e5;color:#704b00;font-size:12px}.qa-review-banner strong{font-size:13px}.qa-batch-tag{display:block;width:max-content;max-width:100%;margin-top:5px;padding:3px 7px;border:1px solid #efd58b;border-radius:999px;background:#fff0c2;color:#704b00;font-size:10px;font-weight:700;line-height:1.35;white-space:normal}.qa-review-banner .qa-batch-tag{margin-top:0}.qa-issues tr.qa-issue-batch-row td{background:#fff9e8}.qa-issues tr.qa-issue-batch-row td:first-child{box-shadow:inset 3px 0 #d38b13}.qa-drawer-head .qa-batch-tag{margin-top:7px}
+
+@media (max-width: 600px) {
+  body:has(.qa-view) .sidebar .brand,body:has(.qa-view) .topbar {display:none}
+  body.sidebar-collapsed:has(.qa-view) .sidebar {width:100%!important;padding:10px!important}
+  body.sidebar-collapsed:has(.qa-view) main {margin-left:0!important}
+  .qa-view .qa-ver-bar {gap:6px;margin-bottom:8px}
+  .qa-view .qa-ver-btn {flex:1;padding:6px;min-height:44px;font-size:12px}
+  .qa-view .badge {white-space:normal;overflow-wrap:anywhere;max-width:100%;height:auto;line-height:1.5}
+  #v12-root .stats {grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 8px}
+  #v12-root .stat {padding:7px 10px;min-height:0}
+  #v12-root .stat strong {font-size:20px;line-height:1.2}
+  #v12-root .stat span {font-size:12px;line-height:1.4}
+  #v12-root .panel {padding:10px;overflow-wrap:anywhere}
+  #v12-root .panel-head {display:block;margin-bottom:6px}
+  #v12-root summary {color:#096c60;font-size:14px;font-weight:600;line-height:1.5;cursor:pointer;padding:11px 0;min-height:44px}
+  #v12-root .toolbar {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 10px}
+  #v12-root .toolbar>* {min-width:0;width:100%;height:44px;font-size:14px}
+  #v12-st,#v12-q {grid-column:1/-1}
+  #v12-root .v12-layout {grid-template-columns:minmax(0,1fr);gap:10px}
+  #v12-root .v12-pages {max-height:144px;padding:4px}
+  #v12-root .v12-page-btn {min-height:44px;font-size:14px}
+  #v12-root .table-wrap {overflow:visible;border:0;background:transparent}
+  #v12-root .v12-table,#v12-root .v12-table tbody {display:block;min-width:0!important;width:100%;white-space:normal}
+  #v12-root .v12-table thead {display:none}
+  #v12-root .v12-table tr {display:flex;flex-direction:column;border:1px solid #d7e2e7;border-radius:10px;margin-bottom:12px;background:white;padding:12px;gap:8px}
+  #v12-root .v12-table td {padding:0!important;border:0;white-space:normal;overflow-wrap:anywhere;line-height:1.55;font-size:14px;width:100%;text-align:left}
+  #v12-root .v12-table td:first-child>strong {font:600 12px/1.5 monospace;color:#476176}
+  #v12-root .v12-table td:first-child>div:first-of-type {font-size:16px}
+  #v12-root .v12-table td:nth-child(2) {order:3;border-top:1px solid #e0e8ee}
+  #v12-root .v12-table td:last-child .badge {display:block;padding:7px 9px;font-size:13px;text-align:left}
+  #v12-root .v12-col-box,#v12-root .v12-pre {font-size:14px;line-height:1.6}
+  #v12-root .v12-col-box strong {font-size:13px}
+}

@@ -16,7 +16,9 @@
     { id: 'flows', number: '02', title: '业务流程', children: ['业务全景图', '各业务流程'] },
     { id: 'requirements', number: '03', title: '系统需求（PRD）', children: [] },
     { id: 'questions', number: '04', title: '待确认问题', children: [] },
-    { id: 'qa', number: '05', title: '测试用例（QA）', children: [] },
+    { id: 'qa', number: '05', title: '测试管理', children: [] },
+    ...(D.workRegister?.harnessControl ? [{ id: 'harness', number: '06', title: '协作规则与变更日志', children: [] }] : []),
+    { id: 'governance', number: '07', title: '项目规范', children: [] },
   ];
   const sections = Object.fromEntries(primaryIa.map(x => [x.id, x]));
   const state = { view: 'progress', sub: '', flow: 'FLOW-MAIN', module: '', factStatus: '', search: '' };
@@ -96,8 +98,289 @@
   function nav() {
     $('#nav').innerHTML = primaryIa.map(section => `<div class="nav-group"><button class="nav-main ${state.view === section.id ? 'active' : ''}" data-view="${section.id}"><span>${section.number}</span>${esc(section.title)}</button>${state.view === section.id && section.children.length ? `<div class="nav-children">${section.children.map(child => `<button class="nav-child ${state.sub === child ? 'selected' : ''}" data-view="${section.id}" data-sub="${esc(child)}">${esc(child)}</button>`).join('')}</div>` : ''}</div>`).join('');
     const requirementPage = state.view === 'requirements' && D.requirementsV1?.pages.find(p => state.sub === 'v1:' + p.id);
-    const subtitle = state.view === 'flows' ? (state.sub === '业务全景图' ? '业务全景图' : flowPageLabel()) : requirementPage ? '04-' + requirementPage.id + ' ' + requirementPage.title : state.sub;
-    $('#view-title').textContent = state.search ? '全局搜索' : (sections[state.view]?.title || '总览看板') + (subtitle ? ' / ' + subtitle : '');
+    const subtitle = state.view === 'governance' ? '' : state.view === 'flows' ? (state.sub === '业务全景图' ? '业务全景图' : flowPageLabel()) : requirementPage ? '04-' + requirementPage.id + ' ' + requirementPage.title : state.sub;
+    $('#view-title').textContent = state.search ? '全局搜索' : state.view === 'harness' ? (state.sub || '协作规则') : (sections[state.view]?.title || '总览看板') + (subtitle ? ' / ' + subtitle : '');
+  }
+  function logList(h){
+    return `      <section class="panel home-records" id="home-history">
+        <h2>变更日志</h2>
+        <p>按登记日期倒序。点摘要查改前、改后和证据。登记状态不代表独立复核通过。</p>
+        <div class="log-filter">
+          <label>类别<select id="log-kind"><option value="">全部类别</option>${Object.entries(logKinds).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
+          <label>关键词<input id="log-query" type="search" placeholder="日期 修改人 编号（空格组合）"></label>
+          <button class="btn" id="log-reset">清空筛选</button>
+        </div>
+        <p role="status" id="log-count">共 ${h.records.length} 条</p>
+        ${historyTable(h.records)}
+      </section>`;
+  }
+  function harnessView() {
+    const h = D.workRegister?.harnessControl;
+    const isLog=state.sub==='变更日志';
+    const switcher=`<div class="rule-switch">
+      <button data-view="harness" aria-pressed="${!isLog}">协作规则</button>
+      <button data-view="harness" data-sub="变更日志" aria-pressed="${isLog}">变更日志</button>
+      <button data-view="progress">返回首页</button></div>`;
+    if(isLog) return `<div class="view hub-dashboard">${switcher}
+${logList(h)}</div>`;
+    const row=(title,body)=>`<details class="rule-item"><summary>${esc(title)}</summary><p>${esc(body)}</p></details>`;
+    return `<div class="view hub-dashboard rule-book">${switcher}
+      <section class="panel">
+        <h2>今天的事怎么处理</h2>
+        <div class="rule-guide">
+          <article><strong>拿不准，找谁？</strong>Michael 只对接 PM。派单写明目标、commit、范围和验收标准。</article>
+          <article><strong>可以直接改什么？</strong>小田在独立工作树修改原型，不直推 main。截图与缓存不入库。</article>
+          <article><strong>怎样交验？</strong>小張主审、小黃独立复核同一候选 commit，PM 汇总证据，Michael 决定采纳。</article>
+        </div>
+        <p class="gate-note">${esc(window.HUB_HOME.pipelineTitle)} · 见下方协同与角色规范。</p>
+        <button class="btn" data-view="questions">查看待确认问题</button>
+      </section>
+      <section class="panel">
+      ${governanceView(h.collaborationSource)}
+      <h2>操作说明</h2>
+      <p>Hub 是唯一日常查看入口，只展示。PRD 管业务口径，测试用例管验证，工作台账管进度，Git 管版本。原型是被验证的成果，不反过来定需求。</p>
+      ${row('需求、用例和状态怎样变更','需求先核依据和批准人，用例按获批规则调整并留旧证据。任务状态在工作登记簿更新，追加改前、改后、原因和依据。初稿、已采用、已实测、客户签收分别记录。')}
+      ${row('QA 还要看设计和真实使用','从真实角色的任务出发，用正常界面走完查找、操作、核对和返回。桌面与手机先截图，再检查层级、可读性、对比度、点击范围、长文及缺值。分别报告功能缺陷、设计与体验问题、真实需求遗漏，附重现步骤和证据。')}
+      ${h.sameVersionReview ? `<details class="rule-item" id="same-version-review"><summary>提交、双审与复测</summary>
+        <ol>${h.sameVersionReview.steps.map(([title,body])=>`<li><strong>${esc(title)}。</strong>${esc(body)}</li>`).join('')}</ol>
+      </details>` : ''}
+      <details class="rule-item" id="model-selection" style="min-width:0;overflow-wrap:anywhere;line-height:1.65"><summary>模型选择与升级</summary>
+        <h3>Windows · 小張独立执行</h3>
+        <ul>
+          <li><strong>Neon Low</strong> 执行步骤和预期明确的用例。</li>
+          <li><strong>Neon High</strong> 复现或排查失败、核对冲突证据，或按授权修改测试脚本。</li>
+          <li><strong>Carbon</strong> 判断是否遗漏关键业务，或独立复审需求。</li>
+        </ul>
+        <h3>Mac mini · Project Hub</h3>
+        <ul>
+          <li><strong>GPT‑6.3 Astra Low</strong> 更新常规进度、登记证据、套用已定口径。</li>
+          <li><strong>GPT‑6.3 Astra High</strong> 核对 PRD、原型与证据之间的冲突。</li>
+        </ul>
+        <p>派单人按上述规则选择模型，在结果中记录执行机器、模型与等级、升级理由（未升级则注明）及证据。业务口径未定时，交由用户拍板。</p>
+        <p>由派单人手动选择，T3 不自动切换。默认模型和权限不变。QA 不推送、不合并，Hub 不擅改 PRD。</p>
+      </details>
+      <details class="rule-item" id="internal-v1" style="min-width:0;overflow-wrap:anywhere;line-height:1.65"><summary>从已定需求到内部开发</summary>
+        <ol>
+          <li><strong>定范围。</strong>先划清一期范围，再内部确认业务规则，客户确认另列。</li>
+          <li><strong>核场景。</strong>已定场景写入用例。用同一版本、同一样例从正常界面操作，记录前置条件、步骤、预期、实际和证据，逐项标记通过、未通过或未验证。</li>
+          <li><strong>按模块定版。</strong>锁定业务规则、原型版本和验收用例，形成内部 V1 后交开发。关键逻辑可先写自动化测试再实现，无需为此重做原型。</li>
+        </ol>
+        <p><strong>用例维护。</strong>优先保留现有用例，发现冲突先登记。只有业务规则变更获批后才同步修改预期，并保留旧证据。</p>
+        <p><strong>回归范围。</strong>改动前先圈定影响范围，改后定向复测受影响流程。涉及共享逻辑时扩大到相关模块，内部定版前必须全量回归。日常定时运行仅为后续选项，尚未启用。</p>
+      </details>
+
+      <details class="rule-item"><summary>什么时候测试</summary>
+        <ul>
+          <li><strong>原型改动后</strong> 验证受影响场景，并回归关键相邻场景。</li>
+          <li><strong>Hub 改动后</strong> 从源台账逐项核对展示的状态、编号、日志和链接，检查常用界面。</li>
+          <li><strong>定版前</strong> 必须按固定基线运行全量用例。</li>
+        </ul>
+      </details>
+      <details class="rule-item"><summary>独立 QA 怎么记录和汇报</summary>
+        <p>每份结果逐项列明版本、用例编号、角色与环境、预期、实际、截图或日志，并标记通过、失败、受阻或未执行。交给 PM 复核证据后统一汇报。</p>
+        <p>受阻或未执行的用例归为“未验证”，注明原因。模拟 PASS 不等于业务验收。</p>
+      </details>
+      ${row('怎么推进和提醒','一次只推一个里程碑：先核范围和依据，再核 PRD、原型操作及用例，独立审完才汇报。只有完成且证据可看、关键阻塞、或需要拍板时才在聊天提醒；正式版本未采用前只在隔离候选工作。')}
+      ${row('变更怎样才算有效','改业务规则先确认依据和批准人；用例不能为了变绿而改预期。新增、修订、退出、驳回和回滚分别追加日志，保留原编号及失败证据。退出用例必须注明替代用例或覆盖缺口。采用前核对真实差异和日志、编号、批准及回归证据，缺一不采用。')}
+      </section>
+      </div>`;
+  }
+  const recorded = value => esc(String(value ?? '').trim() || '未记录');
+  const recordButton = (row,title) => `<button type="button" data-record="${esc(row.id)}" aria-haspopup="dialog">${recorded(title)} <span aria-hidden="true">›</span></button>`;
+  const table = (name,cols,rows) => `<table aria-label="${name}"><thead><tr>${cols.map(c=>`<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${rows.join('') || `<tr><td colspan="${cols.length}">暂无记录</td></tr>`}</tbody></table>`;
+
+  const logKinds={progress:'进度',prd:'PRD',qa:'测试用例',harness:'协作规则'};
+  function historyTable(records) {
+    const logs=[...records].reverse().sort((a,b)=>b.date.localeCompare(a.date));
+    return table('历史记录',['日期','修改人','改动摘要','复核结果'],logs.map(l=>`<tr data-category="${esc(l.category)}"><td>${recorded(l.date)}<small>${esc(logKinds[l.category])}</small></td><td>${recorded(l.actor)}</td><td>${recordButton(l,l.action)}<small class="mobile-review">复核结果 · ${recorded(l.reviewResult)}</small></td><td>${recorded(l.reviewResult)}<small>登记 · ${recorded(l.state)}</small></td></tr>`));
+  }
+  function filterLogs(){
+    const query=$('#log-query').value.trim().toLowerCase(), kind=$('#log-kind').value;
+    const records=new Map(D.workRegister.harnessControl.records.map(l=>[l.id,l]));
+    let count=0;
+    document.querySelectorAll('#home-history tbody tr[data-category]').forEach(row=>{
+      const log=records.get(row.querySelector('[data-record]').dataset.record);
+      const text=[logKinds[log.category],...Object.values(log)].join(' ').toLowerCase();
+      row.hidden=!!((kind && kind!==log.category) || !query.split(/\s+/).every(term=>text.includes(term)));
+      if(!row.hidden)count++;
+    });
+    $('#log-count').textContent=count ? `显示 ${count} / ${records.size} 条` : '没有匹配记录，请更换关键词或清空筛选。';
+  }
+  document.addEventListener('input',e=>{if(e.target.matches('#log-query,#log-kind'))filterLogs()});
+  document.addEventListener('click',e=>{
+    if(e.target.id!=='log-reset')return;
+    $('#log-query').value=$('#log-kind').value='';
+    filterLogs();
+    $('#log-query').focus();
+  });
+  function homeRecords() {
+    const h=window.HUB_HOME || {}, rows=h.rows || [];
+    const current=rows.filter(r=>r[1]==='当前');
+    const active=current.length===1;
+    return `<section class="panel delivery-plan">
+      <div class="plan-title"><h2>${recorded(h.title)}</h2>
+        <button class="btn" data-list="tasks" aria-haspopup="dialog">任务管理</button>
+        <button class="btn" data-list="history" aria-haspopup="dialog">历史记录</button>
+      </div>
+      <dl class="stage-goal"><dt>本阶段目标</dt><dd>${recorded(h.goal)}</dd>
+        <dt>交付结果</dt><dd>${recorded(h.deliverable)}</dd></dl>
+      ${active ? '' : '<p role="status">当前标记缺失或重复，无法确定正在推进的部分。</p>'}
+      <div class="plan-row plan-head"><span>共四部分</span><span>已有成果</span><span>还差什么 / 下一步</span></div>
+      ${rows.map(([name,mark,done,next])=>`<div class="plan-row ${active && mark==='当前'?'is-current':''}">
+        <strong>${esc(name)} ${active && mark==='当前'?'<small>当前</small>':''}</strong>
+        <span>${recorded(done)}</span><span>${recorded(next)}</span></div>`).join('')}
+    </section>`;
+  }
+
+  function taskList(tasks) {
+    return `<section class="home-records" id="home-tasks">
+      <div class="log-filter">
+        <label>状态<select id="task-mode"><option value="active">进行中 / 待确认</option><option value="blocked">未完成且有卡点</option><option value="all">全部任务</option></select></label>
+        <label>查任务<input id="task-query" type="search" placeholder="任务、编号、负责人或卡点"></label>
+        <button class="btn" id="task-reset">清空筛选</button>
+      </div>
+      <p role="status" id="task-count"></p>
+      ${table('任务管理',['任务','负责人','状态','卡点','截止'],tasks.map(t=>`<tr><td>${recordButton(t,t.title)}<small>${esc(t.id)}</small></td><td>${recorded(t.owner)}</td><td>${recorded(t.status)}</td><td><div>${recorded(t.blocker)}</div></td><td>${recorded(t.plannedFinish)}</td></tr>`))}
+    </section>`;
+  }
+  function filterTasks(){
+    const mode=$('#task-mode').value, words=$('#task-query').value.trim().toLowerCase().split(/\s+/);
+    const tasks=D.workRegister.tasks;
+    let count=0;
+    document.querySelectorAll('#home-tasks tbody tr').forEach((tr,i)=>{
+      const t=tasks[i];
+      if(!t)return;
+      const active=['进行中','待确认','待前置确认'].includes(t.status);
+      const blocked=t.status!=='已完成' && !!t.blocker?.trim();
+      const text=[t.title,t.id,t.owner,t.status,t.blocker,t.next].join(' ').toLowerCase();
+      tr.hidden=(mode==='active' && !active) || (mode==='blocked' && !blocked) || !words.every(q=>/^task-[0-9]+$/.test(q) ? t.id.toLowerCase()===q : text.includes(q));
+      if(!tr.hidden)count++;
+    });
+    $('#task-count').textContent=count ? `显示 ${count} / ${tasks.length} 条 · 点任务看验收标准及证据` : '没有匹配任务，请切换全部或清空筛选。';
+  }
+  document.addEventListener('input',e=>{if(e.target.matches('#task-mode,#task-query'))filterTasks()});
+  if(!$('#record-detail')) document.body.insertAdjacentHTML('beforeend','<dialog id="record-detail" aria-labelledby="record-heading"></dialog>');
+  const modal=$('#record-detail');
+  let origin;
+  function showRecords(button,title,html){
+    origin={button,y:window.scrollY};
+    modal.innerHTML=`<div class="record-bar"><h2 id="record-heading">${esc(title)}</h2><button class="btn" data-dismiss autofocus>关闭</button></div>${html}`;
+    modal.showModal();
+    modal.scrollTop=0;
+  }
+  modal.addEventListener('close',()=>{
+    modal.replaceChildren();
+    origin?.button.focus({preventScroll:true});
+    if(origin)window.scrollTo({top:origin.y,behavior:'instant'});
+    origin=null;
+  });
+  document.addEventListener('click', e=>{
+    if(e.target.closest('[data-dismiss]'))return modal.close();
+    if(e.target.closest('[data-back-list]')){
+      const list=$('#record-list'), button=list.querySelector('[aria-current]');
+      $('#record-body').remove();
+      $('[data-back-list]').remove();
+      list.hidden=false;
+      modal.scrollTop=Number(list.dataset.offset);
+      button.focus({preventScroll:true});
+      button.removeAttribute('aria-current');
+      return;
+    }
+    if(e.target.id==='task-reset'){
+      $('#task-mode').value='all';
+      $('#task-query').value='';
+      filterTasks();
+      return;
+    }
+    const trigger=e.target.closest('[data-list]');
+    if(trigger){
+      const tasks=trigger.dataset.list==='tasks';
+      const content=tasks ? taskList(D.workRegister.tasks) : logList(D.workRegister.harnessControl);
+      showRecords(trigger,trigger.textContent,`<div id="record-list">${content}</div>`);
+      if(tasks)filterTasks();
+      return;
+    }
+    const button=e.target.closest('.home-records [data-record]');
+    if(!button)return;
+    const id=button.dataset.record, w=D.workRegister;
+    const t=w.tasks?.find(x=>x.id===id), l=w.harnessControl?.records.find(x=>x.id===id);
+    const bug=button.closest('#bugs-pane') && window.HUB_HOME.bugs.find(row=>row.id===id);
+    const fields=bug ? Object.entries({'模块':bug.module,'类型':bug.type,'位置':bug.place,'现状':bug.issue,'期望':bug.expected,'状态':bug.status,'来源':bug.source.startsWith('https://alidocs.dingtalk.com/notable/record?')?'钉钉 · EC 工單系統 需求確認與進度 → 待確認問題':bug.source,'来源编号':bug.sourceId,'版本与证据':bug.version,'复测':bug.retest}) : t ? [['负责人',t.owner],['截止',t.plannedFinish],['状态',t.status],['卡点',t.blocker],['下一步',t.next],['完成标准',t.doneWhen],['关联需求',t.requirementIds?.join('、')],['任务结果',t.result],['测试结果',t.testResult],['业务验收',t.businessAcceptance],['证据',t.evidence]]
+      : [['日期',l.date],['修改人',l.actor],['复核人',l.reviewer || l.actor.match(/复核[：:]([^；]+)/)?.[1]],['复核结果',l.reviewResult],['登记状态',l.state],['改前',l.before],['改后',l.after],['原因',l.basis],['涉及',l.ids.join('、')],['版本',l.version],['证据',l.proof]];
+    const body=`<h2>${esc(bug ? bug.place : t ? t.title : l.action)}</h2><small>${esc(id)}</small>
+      <dl>${fields.map(([k,v])=>`<dt>${k}</dt><dd>${recorded(v)}</dd>`).join('')}</dl>
+      ${l?.link?.startsWith('https://') ? `<a href="${esc(l.link)}" target="_blank" rel="noopener">打开原始证据 ↗</a>` : ''}`;
+    if(bug)return showRecords(button,id+' · '+bug.module,`<section id="record-body">${body}${bugSource(bug)}${bugImages(bug)}</section>`);
+    if(!modal.open)return showRecords(button,'变更详情',body);
+    const list=$('#record-list');
+    list.dataset.offset=modal.scrollTop;
+    button.setAttribute('aria-current','true');
+    list.hidden=true;
+    modal.querySelector('[data-dismiss]').insertAdjacentHTML('beforebegin','<button class="btn" data-back-list>← 返回列表</button>');
+    list.insertAdjacentHTML('afterend',`<section id="record-body">${body}</section>`);
+    modal.scrollTop=0;
+    $('[data-back-list]').focus({preventScroll:true});
+  });
+
+  // Separate independent checks, keeping a single condition and its context together.
+  function coverageItems(items) {
+    if(items.length===1)return items[0];
+    return '<ol class="coverage-items">'+items.map(v=>`<li>${v}</li>`).join('')+'</ol>';
+  }
+  function coverageText(text) {
+    const pending=text.match(/^(.+?)(?:，(?=手机与电脑)|、(?=报表指标))(.+?)(?:，均未核完。|尚未逐项核对。)$/);
+    if(pending)return '尚未核完：'+coverageItems(pending.slice(1).map(esc));
+    const checks=text.match(/^(按同一客户编号追踪|按同一中单版本追到完工单，核对|分开核对|按同一工单串联)(.+?)(各自的放行凭据。|，逐项比对两端状态。|。)$/);
+    if(checks){
+      const [,lead,items,end]=checks;
+      const parts=items.split(/、|和(?= CALL|主管通知|正式开工|收款记录)/);
+      if(parts.length>1)return esc(lead+(end.startsWith('各自')?'各自的放行凭据':''))+'：'+coverageItems(parts.map(v=>esc(v.trim())))+(end.startsWith('，')?esc(end.slice(1)):'');
+    }
+    if(text.includes('再核双支关闭及即时维修补单、收款防重')) {
+      return coverageItems(text.split(/，(?=再核)|及(?=即时维修补单)|、(?=收款防重)/).map(esc));
+    }
+    return coverageItems(text.split(/(?<=。)(?=.)|，(?=即时维修补单未核|中标凭据交接未核|再核双支关闭|从报表指标反查)|、(?=中标凭据到下游接收)/).map(esc));
+  }
+  function attentionHome(review) {
+    return `<section aria-label="当前推进与关注点" id="attention-review" style="display:grid;gap:12px;margin-bottom:14px">
+      ${review.coverage?.length ? `<section class="panel" id="delivery-coverage" style="margin:0;min-width:0">
+        <h2>一期交付盘点 · 七组概览</h2>
+        <p>关键规则已完成首轮对照。现有证据仅覆盖部分场景，整条流程仍待逐项核实。</p>
+
+        <style>
+          #delivery-coverage .coverage-line{display:grid;grid-template-columns:1fr 2.3fr 1.65fr 1.5fr;gap:16px;padding:14px 0;border-top:1px solid #dce3e8;line-height:1.6;overflow-wrap:anywhere}
+          #delivery-coverage .coverage-label{display:none}
+          @media(max-width:950px){
+            #delivery-coverage .coverage-line{grid-template-columns:1fr;gap:6px}
+            #delivery-coverage .coverage-head{display:none}
+            #delivery-coverage .coverage-label{display:inline}
+          }
+        </style>
+        <div class="coverage-line coverage-head"><b>业务事项</b><b>已核证 · 正式入口与历史记录</b><b>缺口或冲突</b><b>建议下一步</b></div>
+        ${review.coverage.map((x,i)=>`<article class="coverage-line">
+          <strong>${i+1} · ${esc(x.name)}</strong>
+          <div>${coverageItems(['PRD '+esc(x.prd),...x.entry.split(/、(?=\d{3})/).map(v=>esc(v.replace(/\d{3}/g,'PAGE-$&'))),'<b>历史 PASS</b> · '+esc(x.qa)])}</div>
+          <div><b class="coverage-label">缺口或冲突 · </b>${coverageText(x.gap)}</div>
+          <div><b class="coverage-label">建议下一步 · </b>${coverageText(x.next)}</div>
+        </article>`).join('')}
+      </section>` : ''}
+      <section class="panel" id="plan-evidence" style="margin:0">
+        <h2>四个里程碑与依据</h2>
+        <p>${recorded(window.HUB_HOME?.source)}</p>
+        <details><summary>查看原登记摘要与提醒</summary>
+        <p class="sub">正式基线 8220757 · PRD V1 页码 · 正式原型入口按 PAGE 编号索引。QA v1.3 共 270 条，81 条历史脚本 PASS、182 条待人工、7 条待客户确认。RC10 候选 63 条另计。本轮未实测，未作客户验收。</p>
+          <p>当前动作 · ${recorded(window.HUB_HOME?.action)}</p><p>卡点 · ${recorded(window.HUB_HOME?.blocker)}</p>
+          ${[review.current,review.progress,review.goal,review.next,review.decision,review.alert].map(v=>`<p>${recorded(v)}</p>`).join('')}
+        </details>
+        <p class="sub">点开里程碑看成果和证据。完成指内部审核，不是客户验收。</p>
+        ${review.milestones.map(m=>`<details style="padding:10px 0;border-top:1px solid #dce3e8">
+          <summary style="cursor:pointer"><strong>${esc(m.title)}</strong> · ${esc(m.status)}</summary>
+          <p>${esc(m.summary)}</p>
+          <ul>${m.details.map(d=>`<li>${esc(d)}</li>`).join('')}</ul>
+        </details>`).join('')}
+      </section>
+      <p class="sub">${esc(review.warning)}</p>
+    </section>`;
   }
   function progressView({ showOverview = false } = {}) {
     // Read-only progress summary of existing records; no business data is written here.
@@ -682,6 +965,9 @@
     }, { pending: 0, pass: 0, fail: 0 });
     window.__HUB_BIG_TASKS = bigTasks;
     return `<div class="view hub-dashboard" data-ia-version="workbench-v2">
+      ${homeRecords(w)}
+      ${w.attentionReview ? attentionHome(w.attentionReview) : ''}
+      <details id="home-snapshot"><summary>客户推进、历史快照与其他模块（12 月 2 日，不是当前进度）</summary>
       <section class="panel dash-bar">
         <div class="dash-bar-main">
           <div>
@@ -865,7 +1151,7 @@
           </table>
         </div>
       </section>
-    </div>`;
+    </details></div>`;
   }
   function overview() {
     // 02 is a read-only flowchart projection. References reuse existing FLOWs.
@@ -2050,11 +2336,269 @@
   function flowsCombinedView() {
     return state.sub === '业务全景图' ? overview() : flowsView();
   }
-  const renderers = { progress: progressView, overview, flows: flowsCombinedView, requirements: requirementsView, design: requirementsView, questions: questionsView, status: progressView, evidence: evidenceView, facts: factsView, decisions: decisionView, trace: traceView };
+  function testManagement() {
+    const bugs=window.HUB_HOME?.bugs || [];
+    return `<div class="view test-management">
+      <div class="rule-switch" role="tablist" aria-label="测试管理">
+        <button role="tab" id="cases-tab" aria-controls="cases-pane" aria-selected="true">测试用例</button>
+        <button role="tab" id="bugs-tab" aria-controls="bugs-pane" aria-selected="false" tabindex="-1">Bug 列表</button>
+      </div>
+      <div role="tabpanel" id="cases-pane" aria-labelledby="cases-tab">
+        <iframe title="测试用例库" src="qa.html?embedded=1"></iframe>
+      </div>
+      <section role="tabpanel" id="bugs-pane" aria-labelledby="bugs-tab" hidden class="panel home-records">
+        <h2>EC 工单系统 · Bug 列表</h2>
+        <p class="bug-totals">工单待复测 ${bugs.filter(b=>b.status==='已报告／待同版复测' && b.module!=='Hub').length} 条 · Hub 界面问题 ${bugs.filter(b=>b.module==='Hub').length} 条（单列）</p>
+        <div class="log-filter">
+          <label>模块<select id="bug-module"><option value="">全部模块</option><option value=":ec">工单系统（不含 Hub）</option>
+            ${[...new Set(bugs.map(b=>b.module))].sort().map(m=>`<option>${esc(m)}</option>`).join('')}</select></label>
+          <label>搜索<input id="bug-query" type="search" placeholder="编号、问题、状态或来源"></label>
+          <button class="btn" id="bug-reset">清空</button>
+        </div>
+        <p id="bug-count" role="status">显示 ${bugs.length} 条</p>
+        ${table('Bug 列表',['编号','模块','问题','状态','截图'],bugs.map(b=>{
+          const count=new Set(b.photos.flatMap(p=>p.files.map(f=>f[1]))).size;
+          const links=b.photos.reduce((n,p)=>n+p.links.length,0);
+          return `<tr data-bug="${esc(b.id)}"><td>${recordButton(b,b.id)}</td><td>${esc(b.module)}</td>
+            <td>${esc(b.issue)}</td><td>${esc(b.status)}</td><td>${count ? count+' 张':'无'}${links ? '<small>来源链接 '+links+'</small>':''}</td></tr>`;
+        }))}
+      </section></div>`;
+  }
+  function filterBugs(){
+    const module=$('#bug-module').value, words=$('#bug-query').value.trim().toLowerCase().split(/\s+/);
+    let n=0;
+    document.querySelectorAll('#bugs-pane tr[data-bug]').forEach((tr,i)=>{
+      const b=window.HUB_HOME.bugs[i];
+      const text=[b.id,b.type,b.place,b.module,b.issue,b.status,b.source,b.sourceId,b.version].join(' ').toLowerCase();
+      tr.hidden=!!((module===':ec' ? b.module==='Hub' : module && b.module!==module) || !words.every(q=>text.includes(q)));
+      if(!tr.hidden)n++;
+    });
+    $('#bug-count').textContent=n ? `显示 ${n} 条` : module===':ec' && !window.HUB_HOME.bugs.some(b=>b.module!=='Hub')
+      ? '暂无已核实并导入的工单缺陷，原始记录待核。' : '没有匹配的问题，请调整筛选条件。';
+  }
+  document.addEventListener('input',e=>{if(e.target.matches('#bug-module,#bug-query'))filterBugs()});
+  document.addEventListener('click',e=>{
+    if(e.target.id==='bug-reset'){
+      $('#bug-module').value=$('#bug-query').value='';
+      filterBugs();
+    }
+    const row=e.target.closest('#bugs-pane tr[data-bug]');
+    if(row && !e.target.closest('button'))row.querySelector('button').click();
+  });
+  function selectTestTab(target){
+    for(const tab of document.querySelectorAll('.test-management [role=tab]')){
+      const selected=tab===target;
+      tab.setAttribute('aria-selected',String(selected));
+      tab.tabIndex=selected ? 0 : -1;
+      document.getElementById(tab.getAttribute('aria-controls')).hidden=!selected;
+    }
+    target.focus({preventScroll:true});
+  }
+  document.addEventListener('keydown',e=>{
+    if(e.target.matches('.test-management [role=tab]') && ['ArrowLeft','ArrowRight'].includes(e.key)){
+      e.preventDefault();
+      selectTestTab($('.test-management [aria-selected=false]'));
+    }
+  });
+
+  function bugSource(bug) {
+    return bug.source.startsWith('https://alidocs.dingtalk.com/notable/record?') ?
+      `<a href="${esc(bug.source)}" target="_blank" rel="noopener noreferrer">查看钉钉原记录 · ${esc(bug.sourceId)}（需原权限）</a>` : '';
+  }
+  function bugImages(bug) {
+    return ['问题截图','复测截图'].map((label,i)=>{
+      const {files,links,missing}=bug.photos[i];
+      return `<h3>${label}</h3><div class="bug-gallery">${files.map(([alt,path])=>
+        `<button data-photo><img src="${esc(path)}" alt="${esc(alt)}"><span>${esc(alt)} · 查看原图</span></button>`
+      ).join('') || (i===0 && bug.id==='C-30'?'无图片 · 原记录未附图':'无图片')}</div>
+        ${links.map(([label,url])=>`<p><a href="${esc(url)}" rel="noopener noreferrer" target="_blank">受限来源 · ${esc(label)}</a>（未导入图片）</p>`).join('')}
+        ${missing.map(name=>`<p>未取得图片 · ${esc(name)}</p>`).join('')}`;
+    }).join('');
+  }
+  let photoOrigin;
+  function closePhoto(){
+    const viewer=$('#bug-viewer');
+    if(!viewer)return;
+    viewer.remove();
+    $('#record-body').hidden=false;
+    modal.scrollTop=photoOrigin.y;
+    photoOrigin.button.focus({preventScroll:true});
+    photoOrigin=null;
+  }
+  modal.addEventListener('cancel',e=>{
+    if($('#bug-viewer')){e.preventDefault();closePhoto()}
+  });
+  modal.addEventListener('error',e=>{
+    const button=e.target.closest('[data-photo]');
+    if(button){button.disabled=true;button.textContent='图片未嵌入或不可用，请按原权限查阅来源'}
+  },true);
+  document.addEventListener('click',e=>{
+    const tab=e.target.closest('.test-management [role=tab]');
+    if(tab)return selectTestTab(tab);
+    if(e.target.closest('[data-photo-back]'))return closePhoto();
+    const button=e.target.closest('[data-photo]');
+    if(!button)return;
+    const img=button.querySelector('img');
+    photoOrigin={button,y:modal.scrollTop};
+    $('#record-body').hidden=true;
+    modal.insertAdjacentHTML('beforeend',`<div id="bug-viewer">
+      <div class="photo-bar"><button class="btn" data-photo-back>← 返回详情</button>
+      <button class="btn" data-zoom aria-pressed="false">原始尺寸</button></div>
+      <p>${esc(img.alt)}</p><div class="photo-scroll" tabindex="0"><img src="${esc(img.getAttribute('src'))}" alt="${esc(img.alt)}"></div></div>`);
+    modal.scrollTop=0;
+    $('[data-photo-back]').focus({preventScroll:true});
+    $('[data-zoom]').onclick=ev=>{
+      const zoom=$('.photo-scroll').classList.toggle('original');
+      ev.target.setAttribute('aria-pressed',String(zoom));
+      ev.target.textContent=zoom?'适应宽度':'原始尺寸';
+    };
+  });
+
+  function switchPolicyTab(tab) {
+    const panel=$('#policy-text');
+    state.sub=tab.dataset.policy;
+    for(const item of tab.parentElement.children){
+      item.setAttribute('aria-selected',String(item===tab));
+      item.tabIndex=item===tab ? 0 : -1;
+    }
+    panel.setAttribute('aria-labelledby',tab.id);
+    panel.innerHTML=governanceView(undefined,true);
+    tab.focus({preventScroll:true});
+  }
+  document.addEventListener('click',event=>{
+    const tab=event.target.closest('[data-policy]');
+    if(tab)switchPolicyTab(tab);
+  });
+  document.addEventListener('keydown',event=>{
+    if(!event.target.matches('[data-policy]'))return;
+    const tabs=Array.from(event.target.parentElement.children);
+    const i=tabs.indexOf(event.target);
+    const next={ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:tabs.length-1}[event.key];
+    if(next===undefined)return;
+    event.preventDefault();
+    switchPolicyTab(tabs[(next+tabs.length)%tabs.length]);
+  });
+
+  const compactMap=matchMedia('(max-width: 1050px)');
+  function policyDiagram(){
+    const {policyVersion,flow,atlas}=window.HUB_HOME;
+    const mobile=compactMap.matches, width=mobile?370:1240;
+    const text=(x,y,value,size=16,color='#173746',weight=500)=>
+      `<text x="${x}" y="${y}" fill="${color}" font-size="${size}" font-weight="${weight}">${esc(value)}</text>`;
+    const box=(x,y,w,h,fill,r=12)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"/>`;
+    const top=mobile?276:154, step=mobile?182:306, card=mobile?338:286;
+    const foot=top+(mobile?728:222), height=foot+(mobile?265:160);
+    let svg=box(0,0,width,height,'#f1f5f7',16)+box(0,0,width,top-16,'#103e40',14);
+    svg+=text(18,32,'EC 项目规范一图通  '+policyVersion,mobile?21:26,'white',700);
+    svg+=text(mobile?18:960,mobile?59:32,'AGENTS.md  /  五条红线',16,'#a6e7d9',650);
+    atlas.rules.forEach((rule,i)=>{
+      const x=mobile?18:18+i*242,y=mobile?88+i*28:74;
+      svg+=text(x,y,'0'+(i+1),15,'#85dfca',700)+text(x+29,y,rule,mobile?16:17,'white',650);
+    });
+    const states=atlas.states.split(' ≠ ');
+    if(mobile){
+      svg+=text(18,230,states.slice(0,2).join(' ≠ '),14,'#bdebe3');
+      svg+=text(18,250,'≠ '+states.slice(2).join(' ≠ '),14,'#bdebe3');
+    }else svg+=text(18,113,atlas.states,16,'#bdebe3');
+    flow.forEach(([title,body],i)=>{
+      const x=16+(mobile?0:i*step),y=top+(mobile?i*step:0),h=mobile?160:200;
+      const ink=['#075e54','#29558b','#654596','#8c491b'][i];
+      const [who,modules,...actions]=body.split(' · ');
+      svg+=box(x,y,card,h,'white')+box(x+14,y+14,34,27,ink,7);
+      svg+=text(x+21,y+33,'0'+(i+1),15,'white',700)+text(x+57,y+34,title,19,ink,700);
+      svg+=text(x+14,y+65,who,15,ink,650)+text(x+14,y+(mobile?90:99),modules,15,'#334e62',650);
+      actions.forEach((v,j)=>{svg+=text(x+14,y+(mobile?119:143)+j*24,v,15)});
+      if(i<3)svg+=text(x+(mobile?card/2-8:card),y+(mobile?h+18:105),mobile?'↓':'→',19,'#206c65',700);
+    });
+    svg+=box(12,foot,width-24,height-foot-12,'#dfeeea')+text(25,foot+27,'四个日常入口',17,'#10564d',700);
+    const labels=['查资料','记进度','客户表','验原型'];
+    atlas.entries.forEach((v,i)=>{svg+=text(mobile?25:25+i*298,foot+54+(mobile?i*23:0),labels[i]+'  /  '+v,15)});
+    [atlas.check,atlas.mock].forEach((cmd,i)=>{
+      const y=foot+(mobile?156+i*51:92+i*32);
+      svg+=text(25,y,i?'原型演示 · 仅 Mock':'改动前检查 · missing 0',14,'#10564d',700);
+      svg+=text(mobile?25:245,y+(mobile?21:0),cmd,mobile?12:16);
+    });
+    return `<svg class="policy-flow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="EC 项目规范一图通 ${esc(policyVersion)}">${svg}</svg>`;
+  }
+  compactMap.addEventListener('change',()=>{
+    const svg=$('.policy-flow');
+    if(svg)svg.outerHTML=policyDiagram();
+  });
+  document.addEventListener('click',event=>{
+    const opener=event.target.closest('[data-map-open]');
+    if(!opener)return;
+    const dialog=$('#policy-viewer'),area=dialog.querySelector('section');
+    area.append(opener.querySelector('svg'));
+    dialog.showModal();
+    dialog.onclose=()=>{
+      opener.append(area.querySelector('svg'));
+      area.classList.remove('zoomed');
+      opener.focus({preventScroll:true});
+    };
+    const zoom=dialog.querySelector('[data-map-zoom]');
+    zoom.textContent='放大 2×';
+    zoom.onclick=()=>{zoom.textContent=area.classList.toggle('zoomed')?'适应宽度':'放大 2×'};
+  });
+
+  function governanceView(source, panelOnly=false) {
+    const docs=window.HUB_HOME?.governance || [];
+    const selected=docs.find(d=>d.file===(source || state.sub)) || docs[0];
+    if(!selected)return '<p>未加载规范，请运行 node project-hub/scripts/build-v2.js --hub-only</p>';
+    const jump=(d,text)=>`<button class="btn" data-view="governance" data-sub="${esc(d.file)}" aria-pressed="${d===selected}">${esc(text)}</button>`;
+    const inline=text=>esc(text).replaceAll('\\|','|')
+      .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/`([^`]+)`/g,'<code>$1</code>')
+      .replace(/\[([^\]]+)\]\(([\w.-]+\.md)\)/g,(raw,label,file)=>{
+        const d=docs.find(d=>d.file===file);
+        return d ? jump(d,label) : raw;
+      });
+    const lines=selected.markdown.replace('本草案获批后，','').replace('草案 / 评审中','初稿 / 评审中').split(/\r?\n/);
+    const body=[];
+    for(let i=0;i<lines.length;i++){
+      const s=lines[i].trim();
+      if(!s || s==='---')continue;
+      if(s.startsWith('|')){
+        const cells=line=>line.trim().slice(1,-1).split(/(?<!\\)\|/).map(v=>inline(v.trim()));
+        const headings=cells(s), rows=[];
+        i++;
+        while(lines[i+1]?.startsWith('|'))rows.push('<tr>'+cells(lines[++i]).map(v=>'<td>'+v+'</td>').join('')+'</tr>');
+        body.push('<div class="policy-grid">'+table('规范对照',headings,rows)+'</div>');
+      }else if(s.startsWith('```')){
+        const code=[];
+        while(++i<lines.length && !lines[i].trim().startsWith('```'))code.push(lines[i]);
+        body.push('<pre>'+esc(code.join('\n'))+'</pre>');
+      }else {
+        const tag=s.startsWith('# ')?'h2':s.startsWith('## ')?'h3':s.startsWith('### ')?'h4':'p';
+        body.push(`<${tag}>${inline(s.replace(/^(?:#+|>)\s*/,''))}</${tag}>`);
+      }
+    }
+    if(source)return `<article class="policy"><small>docs/governance/${esc(selected.file)}</small>${body.join('')}</article>`;
+    const panel=`<small>来源 · docs/governance/${esc(selected.file)}</small>
+        ${body.join('')}`;
+    if(panelOnly)return panel;
+    const {gates}=window.HUB_HOME;
+    const moduleName=d=>d.markdown.split('\n')[0].replace(/^# /,'');
+    return `<div class="view policy">
+      <section class="panel policy-map" aria-label="项目规范全景图">
+        <button data-map-open aria-label="全屏查看 EC 项目规范一图通" aria-haspopup="dialog">${policyDiagram()}<span>全屏查看 ↗</span></button>
+        <dialog id="policy-viewer" aria-label="规范全景图"><form method="dialog"><button class="btn" type="button" data-map-zoom>放大 2×</button><button class="btn" autofocus>关闭</button></form><section tabindex="0"></section></dialog>
+        <small>来源 · AGENTS.md、00～07 规范与 HOME.md</small>
+        <details class="policy-gates">
+          <summary>AGENTS.md · 五条铁律 <span>展开全文</span></summary>
+          <ol>${gates.map(line=>`<li>${inline(line)}</li>`).join('')}</ol>
+        </details>
+        <h3>总纲与七个模块</h3>
+        <nav role="tablist" aria-label="项目规范模块">${docs.map((d,i)=>`
+          <button class="btn" role="tab" id="policy-tab-${i}" data-policy="${esc(d.file)}" aria-controls="policy-text"
+            aria-selected="${d===selected}" tabindex="${d===selected?0:-1}">${i?esc(moduleName(d)):'00 总纲'}</button>`).join('')}</nav>
+      </section>
+      <article id="policy-text" role="tabpanel" aria-labelledby="policy-tab-${docs.indexOf(selected)}" tabindex="0" class="panel">${panel}</article></div>`;
+
+  }
+
+  const renderers = { governance: governanceView, qa: testManagement, harness: harnessView, progress: progressView, overview, flows: flowsCombinedView, requirements: requirementsView, design: requirementsView, questions: questionsView, status: progressView, evidence: evidenceView, facts: factsView, decisions: decisionView, trace: traceView };
   function render() { nav(); $('#content').innerHTML = state.search ? searchView(state.search) : renderers[state.view](); }
   function closeDrawer() { $('#drawer').classList.remove('open'); $('#drawer').setAttribute('aria-hidden','true'); }
   function navigate(view, sub = '', flow = '', module = '') {
-    if (view === 'qa') { window.location.href = 'qa.html'; return; }
     if (view === 'overview') { view = 'flows'; sub = '业务全景图'; }
     if (view === 'design' || view === 'status') { view = 'progress'; sub = ''; }
     if (view === 'flows') {
@@ -2068,6 +2612,11 @@
       }
     }
     closeDrawer(); state.view = view; state.sub = sub; state.module = module || (view === 'requirements' && D.moduleNames.includes(sub) ? sub : ''); state.factStatus = ''; if (view === 'flows') state.flow = flow || (sub && sub !== '业务全景图' ? D.flows.find(f => f.name === sub)?.id || 'FLOW-P' : 'FLOW-P'); else if (flow) state.flow = flow; state.search = ''; $('#global-search').value = ''; render(); window.scrollTo({top:0,behavior:'instant'});
+    if(view==='governance' && sub){
+      const article=$('#policy-text');
+      article.focus({preventScroll:true});
+      article.scrollIntoView({block:'start',behavior:'instant'});
+    }
   }
 
   function drawer(html) { $('#drawer-content').innerHTML = html; $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden','false'); }
