@@ -1,80 +1,43 @@
-<!-- SPECKIT START -->
-For additional context about technologies to be used, project structure,
-shell commands, and other important information, read the current plan
-<!-- SPECKIT END -->
+# ECInfoWorkOrder 项目 AI 启动门禁（AGENTS.md）
 
-## 项目执行前置规则（处理 EC 项目前必读）
+> **规范版本**：`v1.1.0` ｜ **生效日期**：2026-12-24（Michael 批准）  
+> **定位**：所有进入本仓库的 AI 窗口（PM / Hub / 原型 / QA）启动时**自动加载的最高优先级门禁**。旧版历史细则已备份归档，凡有冲突一律以本文件及 `docs/governance/00-INDEX.md` 为准。
 
-处理 EC 项目前，必须读取项目 `README.md`，以及 `docs/governance/` 下的：
+---
 
-- `FILE-WRITING-RULES.md`
-- `TEAM-COLLABORATION.md`
-- `GITHUB-SUBMISSION-RULES.md`
+## 一、五条不可触碰的铁律
 
-所有文件修改、协作、提交和交接必须遵循这些规则。
-无法读取时明确说明，不得声称已经遵守。
+1. **严禁直推 `main` 与擅自发布**：正式版为 GitHub `main`；所有改动必须在独立分支 / worktree 完成并提交候选 commit；GitHub Pages 仅由 Michael 手动触发审批。
+2. **先验证、后同步**：涉及 `prototype/`、`project-hub/` 或对外交付件的改动，必须先在隔离分支完成，经 **Win-QA（小張）与 Mac-QA（小黃）双端同测同一候选 commit** 并由 Michael 拍板采纳后，才可同步。
+3. **禁止过程文件与敏感件入库**：测试截图、`.codex/`、`backups/`、Office 锁文件与客户敏感原件不得提交进 Git 仓库。
+4. **状态口径严禁混用**：`资料整理` ≠ `内部 QA 通过` ≠ `用户终验` ≠ `客户正式签批`；无同一 commit 实测证据不得关闭 Bug。
+5. **规范修改门禁（严禁擅自大改）**：未经 Michael 明确批准，**严禁任何 AI 或成员批量改写 `AGENTS.md` 或 `docs/governance/00～07`**；修订必须先备份、仅做局部差异修改、经 Michael 确认后，由 Hub 从 Markdown 源文件单向重新投影（严禁手改 Hub 展示文本）。
 
-## 正式维护版保护（2026-10-15用户批准，所有AI必读）
+---
 
-先读 `docs/governance/FORMAL-VERSION-WORKFLOW.md`。唯一正式版本为GitHub main，只有用户jyzdreams及其授权AI可更新；同事及其AI在各自克隆的独立工作分支修改同路径副本。不要在目录中复制正式/范本双文件，不共享用户账号或凭据。
+## 二、按角色必读路由（只读与你相关的模块）
 
-同事内容先固定基线/候选提交，AI列修改前后、依据、冲突、影响与验证，用户逐组选择采用/暂缓/不采用后才同步。Excel按原编号回填，不整份覆盖；知识先核底层资料再生成Hub；不得以pull/自动合并/覆盖文件绕过审查。规则保护包括入口、底层知识、生成脚本、治理与发布配置。
+开工前先读总纲 [docs/governance/00-INDEX.md](docs/governance/00-INDEX.md)，再按角色读对应模块：
 
-main禁止删除及非快进推送；Pages仅用户账号在main手动触发并审批，未获具体发布指令不得发布。工作分支推送/PR不是正式更新。2026-10-15用户已授权本批完整基线保存、提交推送和远端保护配置；此授权不等于同事未来修改均已获准，亦不改变客户确认/UAT状态。
+| 窗口角色 | 必读规范 | 唯一可写 / 负责边界 |
+| --- | --- | --- |
+| **`EC\|M團隊\|PM\|總控`** | `01-COLLABORATION.md` · `02-REQUIREMENTS.md` | 总控协调、核对 Git 与证据、集中汇报；**不改产品代码、不自动合并/发布** |
+| **`EC\|M團隊\|Hub\|小李`** | `02-REQUIREMENTS.md` · `03-DIRECTORY-FILES.md` · `07-TOOLS-ENV.md` | 维护 `project-hub/`、`WORK-REGISTER.json` 投影与「项目规范」页 |
+| **`EC\|T團隊\|小田`（原型/开发）** | `04-UI-PROTOTYPE.md` · `05-GIT-RELEASE.md` · `03-DIRECTORY-FILES.md` | 仅在独立 worktree 改 `prototype/` 并推候选 commit；不碰 `main`、`project-hub/` |
+| **`EC\|M團隊\|Win-QA\|小張` / `Mac-QA\|小黃`** | `06-QA-ACCEPTANCE.md` · `07-TOOLS-ENV.md` | 针对**同一候选 commit**独立实测，输出 `PASS/FAIL/BLOCKED` 与证据（截图不入库） |
 
-## 内部记录与客户Excel（2026-10-19确认，2026-11-30更新）
+---
 
-先读 `docs/governance/WORK-AND-CLIENT-VIEWS.md`。日常先看Hub当前推进；内部TASK/批次/UAT唯一维护源为 `docs/review/project-work/WORK-REGISTER.json`。对外客户表固定放在 `requirement-confirm/`（当前为 `EC工單系統客戶需求確認與進度表v1.0.xlsx`，对应内部 v3.4 简易版，不含内部项目进度，同时在 `outputs/<批次>/` 保留原件），原内部v2保留历史、停止双写。原编号和批准/验收状态保留。
+## 三、机器可验门禁（动手与提交前必跑）
 
-## EC 项目总指挥（2026-11-19 确认，2026-11-30 更新）
+- **动手前防呆**：先核对当前分支不在 `main`；提交前必看 `git status`，**严禁盲目 `git add .`**，确认未夹带截图、`.codex/` 或缓存。
+- **改 Hub / 治理文档前必跑**：`node project-hub/scripts/build-v2.js --check-paths`（必须 `missing: 0`）。
+- **本地演示原型必用 Mock**：`python3 prototype/serve-mock.py 18861`（**严禁**运行连真实仓库通的 `server.py`）。
 
-进入 EC 总指挥或受其派工的 Session，先读[总指挥规范](docs/governance/project-command/README.md)。用户只与总指挥沟通；执行与独立 QA 分开，将候选成果和证据交给总指挥，由总指挥亲自复核、统一交付。模型以当时可核实的为准，并在交付报告中注明实际使用的模型。日常推进仍从 Hub 与唯一工作记录接续。
+---
 
-**原型和 Hub 必须先由用户验证，再同步。** `prototype/`、`project-hub/` 的页面、数据、生成投影和脚本改动，先在隔离副本做候选。总指挥先列文件与页面、改前改后、影响、候选版本和验证入口。用户验证并明确采用后，只同步获准内容。此要求也适用于本地日常工作副本和单独刷新 Hub 工作记录投影。
+## 四、自动闭环流水线与分角色汇报
 
-## 当前项目文件规则
-
-本项目当前以 `docs/governance/FILE-WRITING-RULES.md` 作为文件写入和目录归类规则。开始创建、移动或生成文件前，必须先读取该文件；如果历史路径与当前目录结构冲突，以用户当前目录和该规则为准，不自动恢复已移动或删除的历史文件。
-
-## 工作流程规范
-
-### 三个日常工作入口与文档分类（2026-10-11用户确定）
-
-1. 先读README.md和docs/governance/FILE-WRITING-RULES.md，从指定入口选当前文件，不因名字“最新/最终”另选基线。
-2. 推进使用README指定内部工作记录，不新建并行工作板。客户Excel只按业务里程碑/待确认事项导出，意见复核回填内部记录及对应知识；旧Excel冻结，不双写。
-3. 当前原型只有prototype/，历史原型只对比；修改必须有需求/决定和验收场景，页面存在不反向批准需求。
-4. 日常知识入口为project-hub/index.html；底层业务资料在docs/knowledge/。整理文档按docs/knowledge、analysis、audit、review、governance、history六类维护，应用目录仅保留必要简短说明。客户原件materials/、交付文件outputs/和完整备份保留原位置。
-5. 分开客户确认、原型修改、业务验收，不以旧表估算或机器完整率替代项目进度。
-6. 原件与历史不删除/静默覆盖；无必要不移动。确需移动先核对源/目标/引用，再验路径/哈希，不恢复materials/raw/或旧specs/。
-7. 目录整理仅更新位置、引用和Hub路径，不改变业务编号/状态；Excel内容升级、最新规则整合、原型整改仍待完成，不标为Done。Hub旧快照/机器完整率不是实时项目进度。
-
-### 多人协作（2026-10-11）
-
-开始前阅读docs/governance/TEAM-COLLABORATION.md，约定批次、编号、负责文件和整合人。推进Excel每批一人统一回填；同一原型文件和Hub生成文件每批一人主写，保留同事未提交修改，不自行回滚或覆盖。新客户资料统一materials/inbox/，原名原内容；新检查/预览中间产物放.codex/，正式审计/验收证据放docs对应批次，交付材料放outputs/。Hub必要脚本和路径映射唯一维护源为project-hub/scripts/，先运行node project-hub/scripts/build-v2.js --check-paths；本轮目录/治理收尾不运行业务重建。
-
-当前未进入正式开发，没有当前有效开发plan.md；历史计划仅追溯，不为上方历史SpecKit提示恢复旧规格目录。正式开发另按获批准范围和项目宪法建立计划。
-
-### GitHub共享与过程产物（2026-10-12）
-
-提交前读取docs/governance/GITHUB-SUBMISSION-RULES.md。Codex临时产物、工具缓存、本地backups、审计提取缓存、inspect记录和锁文件不提交；正式报告及其引用证据、可复用测试源码和Hub必要工具保留。停止跟踪只处理准确清单，保留本地文件与同事暂存修改，不全目录清空索引。目录/治理任务不擅自创建提交、推送或触发发布。.github/仅维护GitHub配置，业务规范放docs/governance/。
-
-### 每轮固定进展汇报（2026-10-12用户确定）
-
-2026-10-14补充：每个回复须显示当前整体推进位置，不能只有本轮变更。最终回复先列当前阶段/批次、已走通部分（局部/整链分开）、未完成/阻塞和下一执行动作，再报告推进表、原型、知识库的本轮变化；答疑也适用。中间更新说明当前检查节点。依据现有主表/证据，不新增台账或编造百分比。
-
-2026-11-19补充：总指挥每次回复（包括答疑和过程中更新）开头先说明当前正在推进的大任务、已经走到的实际步骤、卡点和下一步。详细用例和单项变更在同一大任务报告内交代。
-
-每次对话结束都在最终回复中按“推进表、原型、知识库”三项汇报相对本轮开始的实际变化，遵循docs/governance/TEAM-COLLABORATION.md第7节。写明具体编号/页面/规则、完成或验证状态、未解决事项和下一步；没有变化也明确写“本轮无变化”并说明原因。历史成果只作为当前基线，不反复算成本轮新增；资料整理、客户确认、原型修改、业务验收分别记录。对话汇报不是第二套进度台账，不因汇报而修改Excel状态或重建Hub。
-
-### 任务完成后的交接流程
-
-每次工作结束后，必须执行以下流程：
-
-1. **任务完成确认**：明确告知用户当前任务已完成，并简要总结完成的工作内容
-2. **主动询问新任务**：使用 AskUserQuestion 工具弹出对话框，询问用户是否有新的工作任务
-3. **保持流程连续性**：通过对话框收集新任务需求，确保任务之间的无缝衔接，不中断当前执行流程
-
-**示例流程**：
-- 完成当前任务 → 总结工作内容 → 弹出对话框询问"是否有新的工作任务需要处理？" → 接收新任务 → 继续执行
-
-这样可以确保工作流程的连续性，让用户能够持续下达指令，而不需要重新开始对话或中断当前的工作上下文。
+- **大任务内自动闭环（减少打扰 Michael）**：大任务获 Michael 启动批准后，`小田`/`小李` 推候选 commit → **PM 自动核对改动范围（防越界）并直接并行派发 `Win-QA|小張` + `Mac-QA|小黃` 同测同一 commit**；若任一端 FAIL，PM 自动打回修改并复测（最多 2 轮，仍卡住再升级）；**双端全 PASS 后再一次性打包交 Michael 终审采纳**。
+- **`EC|M團隊|PM|總控`**：阶段推进或交付汇报时，简明交代「整体位置（当前大任务/卡点/下一步）+ 三入口（推进表/原型/知识库）实际变化」。
+- **开发 / 原型（`小田`） / Hub（`小李`） / QA（`小張`/`小黃`）**：无需贴三入口长表，只精准回传 **分支 + 候选 commit SHA + 改动/实测范围 + PASS/FAIL/BLOCKED 与证据路径**。
