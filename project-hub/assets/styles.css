@@ -324,7 +324,7 @@ ec-cases .archive{color:var(--hold);background:var(--bg)}
 .case-layout{grid-template-columns:224px minmax(0,1fr);align-items:start}
 .case-layout.collapsed{grid-template-columns:minmax(0,1fr)}
 .case-layout.collapsed .case-nav{display:none}
-.case-nav{display:grid;position:sticky;top:80px;max-height:calc(100dvh - 96px);overflow:auto;padding:8px}
+.case-nav{display:grid;padding:8px}
 .case-nav .v12-page-btn{border:0;text-align:left;background:transparent;padding:8px;border-radius:6px;font-size:var(--nav-size);cursor:pointer;color:var(--text)}
 .case-nav .v12-page-btn:is(:hover,[aria-current=page]){background:var(--accent);color:var(--panel)}
 .case-results{min-width:0;overflow-wrap:anywhere;scroll-margin-top:90px}
@@ -336,7 +336,7 @@ ec-cases .archive{color:var(--hold);background:var(--bg)}
 ec-cases :is(small,.badge){font-size:var(--note-size)}
 @media(max-width:900px){
  .case-layout,.case-pair,.decision-grid{grid-template-columns:minmax(0,1fr)}
- .case-nav{position:static;max-height:180px}
+ .case-nav{grid-template-columns:repeat(2,minmax(0,1fr))}
  .case-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
  .decision-grid button:not([hidden]){grid-template-columns:minmax(0,1fr);justify-items:start}
  .case-metrics button{padding:10px}

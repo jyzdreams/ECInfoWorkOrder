@@ -2782,9 +2782,10 @@
   function closeDrawer() {
     const pane=$('#drawer');
     if(!pane.classList.contains('open'))return;
+    drawerOrigin?.focus({preventScroll:true});
+    if(pane.contains(document.activeElement))document.activeElement.blur();
     pane.classList.remove('open');
     pane.setAttribute('aria-hidden','true');
-    drawerOrigin?.focus({preventScroll:true});
   }
   function navigate(view, sub = '', flow = '', module = '') {
     if (view === 'overview') { view = 'flows'; sub = '业务全景图'; }
