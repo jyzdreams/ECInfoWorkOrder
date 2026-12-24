@@ -62,7 +62,16 @@ const governance=fs.readdirSync(directory).filter(f=>/^0[0-7]-[A-Z][A-Z-]*\.md$/
   .map(file=>({file,markdown:fs.readFileSync(path.join(directory,file),'utf8')}));
 if(governance.length!==8 || governance.some((d,i)=>!d.file.startsWith('0'+i+'-') || !d.markdown.startsWith('# ')))
   throw Error('缺少总纲或规范模块，未覆盖首页');
-const home={governance,bugs,title:field('# '),goal:field('目标：'),deliverable:field('交付结果：'),rows,action:field('当前动作：'),blocker:field('卡点：'),source:field('依据：')};
+const agents=fs.readFileSync(path.resolve(root,'../AGENTS.md'),'utf8');
+const gates=agents.split(/^## /m)[1].split(/\r?\n/).filter(s=>/^\d+\. /.test(s)).map(s=>s.slice(3));
+const roles={};
+for(const [,name] of governance[1].markdown.matchAll(/^\| \*\*`EC([^`]+)`/gm)){
+  const parts=name.replaceAll('\\|','|').split('|').slice(-2);
+  roles[parts[0]]=parts.join('|');
+}
+if(gates.length!==5 || !gates[4].includes('规范修改门禁') ||
+   !['T團隊','Win-QA','Mac-QA','PM','Hub'].every(k=>roles[k])) throw Error('请核对 AGENTS.md 门禁及 01 角色表');
+const home={gates,roles,governance,bugs,title:field('# '),goal:field('目标：'),deliverable:field('交付结果：'),rows,action:field('当前动作：'),blocker:field('卡点：'),source:field('依据：')};
 if(rows.filter(r=>r[1]==='当前').length!==1) console.warn('当前标记缺失或重复，首页将提示核实。');
 const file=path.join(root,'index.html');
 const html=fs.readFileSync(file,'utf8');

@@ -2486,8 +2486,33 @@ ${logList(h)}</div>`;
       }
     }
     if(source)return `<article class="policy"><small>docs/governance/${esc(selected.file)}</small>${body.join('')}</article>`;
-    return `<div class="view policy"><nav aria-label="项目规范模块">${docs.map((d,i)=>jump(d,i?d.markdown.split('\n')[0].replace(/^# /,'').replace('（草案）',''):'00 总纲')).join('')}</nav>
-      <article class="panel"><small>docs/governance/${esc(selected.file)}</small>${body.join('')}</article></div>`;
+    const {gates,roles}=window.HUB_HOME;
+    const person=key=>esc(roles[key]);
+    const moduleName=d=>d.markdown.split('\n')[0].replace(/^# /,'');
+    return `<div class="view policy">
+      <section class="panel policy-map" aria-label="项目规范全景图">
+        <h2>EC 项目规范全景图</h2>
+        <small>来源 · AGENTS.md ＋ docs/governance/00-INDEX.md 至 07-TOOLS-ENV.md</small>
+        <details class="policy-gates">
+          <summary>AGENTS.md · 五条铁律 <span>展开全文</span></summary>
+          <ol>${gates.map(line=>`<li>${inline(line)}</li>`).join('')}</ol>
+        </details>
+        <div class="policy-limit">${inline(gates[4])}</div>
+        <h3>协作闭环</h3>
+        <ol class="policy-flow">
+          <li><strong>${person('T團隊')}</strong>独立 worktree 修改原型</li>
+          <li><strong>候选 commit</strong>锁定同一版本</li>
+          <li><strong>${person('Win-QA')}<br>${person('Mac-QA')}</strong>同一 commit 双端独立实测</li>
+          <li><strong>${person('PM')}</strong>汇总复核证据</li>
+          <li><strong>Michael</strong>拍板采纳 · 手动发布</li>
+          <li><strong>${person('Hub')}</strong>Markdown 单向投影</li>
+        </ol>
+        <h3>总纲与七个模块</h3>
+        <nav aria-label="项目规范模块">${docs.map((d,i)=>jump(d,i?moduleName(d):'00 总纲')).join('')}</nav>
+      </section>
+      <article id="policy-text" tabindex="-1" class="panel"><small>来源 · docs/governance/${esc(selected.file)}</small>
+        <button class="btn" data-view="governance">返回全景图 ↑</button>${body.join('')}</article></div>`;
+
   }
 
   const renderers = { governance: governanceView, qa: testManagement, harness: harnessView, progress: progressView, overview, flows: flowsCombinedView, requirements: requirementsView, design: requirementsView, questions: questionsView, status: progressView, evidence: evidenceView, facts: factsView, decisions: decisionView, trace: traceView };
@@ -2507,6 +2532,11 @@ ${logList(h)}</div>`;
       }
     }
     closeDrawer(); state.view = view; state.sub = sub; state.module = module || (view === 'requirements' && D.moduleNames.includes(sub) ? sub : ''); state.factStatus = ''; if (view === 'flows') state.flow = flow || (sub && sub !== '业务全景图' ? D.flows.find(f => f.name === sub)?.id || 'FLOW-P' : 'FLOW-P'); else if (flow) state.flow = flow; state.search = ''; $('#global-search').value = ''; render(); window.scrollTo({top:0,behavior:'instant'});
+    if(view==='governance' && sub){
+      const article=$('#policy-text');
+      article.focus({preventScroll:true});
+      article.scrollIntoView({block:'start',behavior:'instant'});
+    }
   }
 
   function drawer(html) { $('#drawer-content').innerHTML = html; $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden','false'); }
