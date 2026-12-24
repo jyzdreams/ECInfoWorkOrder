@@ -1,3 +1,5 @@
+> **现行规范指引（2026-12-24）**：本文件保留为历史细则与追溯依据；当前执行口径请优先以 [00-INDEX.md](00-INDEX.md) 及 `01`～`07` 模块规范为准。
+
 # EC 项目 GitHub 提交规范
 
 > **2026-10-19当前分工：** 用户已确认内部记录与客户Excel分开，Hub统一展示。[内部推进与客户表规范](WORK-AND-CLIENT-VIEWS.md)替换本文所有“任务只回填内部Excel”的旧约定。唯一内部推进源为 `docs/review/project-work/WORK-REGISTER.json`；客户表见根README，旧内部Excel保留历史并停止双写。其余正式版保护、原编号、事实和验收边界保持。

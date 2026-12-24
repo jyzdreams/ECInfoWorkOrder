@@ -128,35 +128,24 @@ ${logList(h)}</div>`;
       <section class="panel">
         <h2>今天的事怎么处理</h2>
         <div class="rule-guide">
-          <article><strong>拿不准，找谁？</strong>Dot 协调和锁版本。业务取舍请用户决定，客户签批另记。</article>
-          <article><strong>可以直接改什么？</strong>只改获准范围内的候选。需求变更先确认，用例冲突先登记。</article>
-          <article><strong>怎样交验？</strong>交版本、用例、实际结果和证据。关键流程由 Windows 主审、Mac 独立复核，Dot 汇总。</article>
+          <article><strong>拿不准，找谁？</strong>Michael 只对接 PM。派单写明目标、commit、范围和验收标准。</article>
+          <article><strong>可以直接改什么？</strong>小田在独立工作树修改原型，不直推 main。截图与缓存不入库。</article>
+          <article><strong>怎样交验？</strong>小張主审、小黃独立复核同一候选 commit，PM 汇总证据，Michael 决定采纳。</article>
         </div>
         <p class="gate-note">待做 · 自动双审和 Git 自动拦截未启用。日志仍需登记。</p>
         <button class="btn" data-view="questions">查看待确认问题</button>
       </section>
       <section class="panel">
-      <h2>协作说明</h2>
+      ${governanceView(h.collaborationSource)}
+      <h2>操作说明</h2>
       <p>Hub 是唯一日常查看入口，只展示。PRD 管业务口径，测试用例管验证，工作台账管进度，Git 管版本。原型是被验证的成果，不反过来定需求。</p>
-      ${row('需求、用例和状态怎样变更','需求先核依据和批准人，用例按获批规则调整并留旧证据。任务状态在工作登记簿更新，追加改前、改后、原因和依据。草案、已采用、已实测、客户签收分别记录。')}
+      ${row('需求、用例和状态怎样变更','需求先核依据和批准人，用例按获批规则调整并留旧证据。任务状态在工作登记簿更新，追加改前、改后、原因和依据。初稿、已采用、已实测、客户签收分别记录。')}
       ${row('QA 还要看设计和真实使用','从真实角色的任务出发，用正常界面走完查找、操作、核对和返回。桌面与手机先截图，再检查层级、可读性、对比度、点击范围、长文及缺值。分别报告功能缺陷、设计与体验问题、真实需求遗漏，附重现步骤和证据。')}
-      <details class="rule-item"><summary>谁负责什么</summary>
-        <ul>
-          <li><strong>用户</strong> 决定一期业务取舍和采用范围。客户业务签批另行记录。</li>
-          <li><strong>Dot</strong> 每轮确定一个目标，锁定版本，协调分工并复核证据。独立审核完成后才更新 Hub 并统一汇报。</li>
-          <li><strong>Mac mini · 开发 Codex</strong> 只主写获准的候选并做开发自检，不能为自己的改动签署独立 QA 结论。</li>
-          <li><strong>Project Hub 专责 · GPT-6.3 Astra Low</strong> 只维护 Hub 展示、日志与入口，不改业务需求、原型或测试用例。</li>
-          <li><strong>Mac · 独立 QA</strong> 独立核对规则与用例，按正常界面执行并记录差异。本轮已使用 Luna Max Fast，不设为全局默认。</li>
-          <li><strong>Windows · Antigravity</strong> 已可独立执行 QA，具体结论以各用例证据为准。按同一版本、同一用例清单复验，只记录结果，不改源码或用例通过标准，不代替客户验收。</li>
-          <li><strong>Air</strong> 保存旧候选和证据，不另设管理台账。</li>
-        </ul>
-        <p><strong>双端独立 QA</strong> 仅关键流程由 Mac 和 Windows 双方复核。两端使用同一版本、同一用例和同一样例，各自执行、判定并留证。Hub 只汇总，不代判。开发自检、独立 QA 和真实业务验收分别记录。</p>
-      </details>
       ${h.sameVersionReview ? `<details class="rule-item" id="same-version-review"><summary>提交、双审与复测</summary><p><strong>${esc(h.sameVersionReview.status)}</strong></p>
         <ol>${h.sameVersionReview.steps.map(([title,body])=>`<li><strong>${esc(title)}。</strong>${esc(body)}</li>`).join('')}</ol>
       </details>` : ''}
       <details class="rule-item" id="model-selection" style="min-width:0;overflow-wrap:anywhere;line-height:1.65"><summary>模型选择与升级</summary>
-        <h3>Windows · EC｜独立 QA 直接执行</h3>
+        <h3>Windows · 小張独立执行</h3>
         <ul>
           <li><strong>Neon Low</strong> 执行步骤和预期明确的用例。</li>
           <li><strong>Neon High</strong> 复现或排查失败、核对冲突证据，或按授权修改测试脚本。</li>
@@ -188,7 +177,7 @@ ${logList(h)}</div>`;
         </ul>
       </details>
       <details class="rule-item"><summary>独立 QA 怎么记录和汇报</summary>
-        <p>每份结果逐项列明版本、用例编号、角色与环境、预期、实际、截图或日志，并标记通过、失败、受阻或未执行。交给 Dot 复核证据后统一汇报。</p>
+        <p>每份结果逐项列明版本、用例编号、角色与环境、预期、实际、截图或日志，并标记通过、失败、受阻或未执行。交给 PM 复核证据后统一汇报。</p>
         <p>受阻或未执行的用例归为“未验证”，注明原因。模拟 PASS 不等于业务验收。</p>
       </details>
       ${row('怎么推进和提醒','一次只推一个里程碑：先核范围和依据，再核 PRD、原型操作及用例，独立审完才汇报。只有完成且证据可看、关键阻塞、或需要拍板时才在聊天提醒；正式版本未采用前只在隔离候选工作。')}
@@ -2465,9 +2454,9 @@ ${logList(h)}</div>`;
     };
   });
 
-  function governanceView() {
+  function governanceView(source) {
     const docs=window.HUB_HOME?.governance || [];
-    const selected=docs.find(d=>d.file===state.sub) || docs[0];
+    const selected=docs.find(d=>d.file===(source || state.sub)) || docs[0];
     if(!selected)return '<p>未加载规范，请运行 node project-hub/scripts/build-v2.js --hub-only</p>';
     const jump=(d,text)=>`<button class="btn" data-view="governance" data-sub="${esc(d.file)}" aria-pressed="${d===selected}">${esc(text)}</button>`;
     const inline=text=>esc(text).replaceAll('\\|','|')
@@ -2476,7 +2465,7 @@ ${logList(h)}</div>`;
         const d=docs.find(d=>d.file===file);
         return d ? jump(d,label) : raw;
       });
-    const lines=selected.markdown.split(/\r?\n/);
+    const lines=selected.markdown.replace('本草案获批后，','').replace('草案 / 评审中','初稿 / 评审中').split(/\r?\n/);
     const body=[];
     for(let i=0;i<lines.length;i++){
       const s=lines[i].trim();
@@ -2496,6 +2485,7 @@ ${logList(h)}</div>`;
         body.push(`<${tag}>${inline(s.replace(/^(?:#+|>)\s*/,''))}</${tag}>`);
       }
     }
+    if(source)return `<article class="policy"><small>docs/governance/${esc(selected.file)}</small>${body.join('')}</article>`;
     return `<div class="view policy"><nav aria-label="项目规范模块">${docs.map((d,i)=>jump(d,i?d.markdown.split('\n')[0].replace(/^# /,'').replace('（草案）',''):'00 总纲')).join('')}</nav>
       <article class="panel"><small>docs/governance/${esc(selected.file)}</small>${body.join('')}</article></div>`;
   }
