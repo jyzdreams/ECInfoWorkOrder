@@ -71,7 +71,10 @@ for(const [,name] of governance[1].markdown.matchAll(/^\| \*\*`EC([^`]+)`/gm)){
 }
 if(gates.length!==5 || !gates[4].includes('规范修改门禁') ||
    !['T團隊','Win-QA','Mac-QA','PM','Hub'].every(k=>roles[k])) throw Error('请核对 AGENTS.md 门禁及 01 角色表');
-const home={gates,roles,governance,bugs,title:field('# '),goal:field('目标：'),deliverable:field('交付结果：'),rows,action:field('当前动作：'),blocker:field('卡点：'),source:field('依据：')};
+const versions=[agents,...governance.map(d=>d.markdown)].map(md=>
+  md.match(/^> \*\*规范版本\*\*：`(v\d+\.\d+\.\d+)`/m)?.[1]);
+if(!versions[0] || new Set(versions).size!==1) throw Error('AGENTS.md 与 00～07 规范版本缺失或不一致');
+const home={policyVersion:versions[0],gates,roles,governance,bugs,title:field('# '),goal:field('目标：'),deliverable:field('交付结果：'),rows,action:field('当前动作：'),blocker:field('卡点：'),source:field('依据：')};
 if(rows.filter(r=>r[1]==='当前').length!==1) console.warn('当前标记缺失或重复，首页将提示核实。');
 const file=path.join(root,'index.html');
 const html=fs.readFileSync(file,'utf8');

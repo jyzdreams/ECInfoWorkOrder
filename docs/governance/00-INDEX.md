@@ -1,6 +1,6 @@
 # EC 工单系统项目规范总纲
 
-> **状态**：现行版（2026-12-24，Michael 批准）
+> **规范版本**：`v1.0.0` ｜ **状态**：现行版（2026-12-24，Michael 批准）
 > **适用对象**：Michael、所有 AI 协同窗口、进入 T3 Code 改原型的同事（`EC|T團隊|小田`）
 > **单一数据源**：本目录 `00-INDEX.md` 及 `01`～`07` 模块为现行项目规范唯一维护源；获批后由 Hub 专责（`小李`）同步展示至 Project Hub 左侧「项目规范」。
 
@@ -40,3 +40,11 @@
 | **07** | **工具与环境规范** | [07-TOOLS-ENV.md](07-TOOLS-ENV.md) | 所有 AI 窗口与同事 |
 
 > **与历史规范的关系**：`FILE-WRITING-RULES.md`、`TEAM-COLLABORATION.md`、`GITHUB-SUBMISSION-RULES.md`、`FORMAL-VERSION-WORKFLOW.md`、`WORK-AND-CLIENT-VIEWS.md`、`project-command/README.md` 保留为历史细则与追溯依据；本草案获批后，凡有冲突一律以 `00-INDEX.md` 及 `01`～`07` 为准。
+
+---
+
+## 四、规范版本记录
+
+| 版本 | 日期 | 变更摘要 | 批准人 |
+| --- | --- | --- | --- |
+| `v1.0.0` | 2026-12-24 | 首版规范体系定稿（`AGENTS.md` 门禁 + `00`～`07` 七大模块 + 根目录三层分级 + 规范修改门禁 + Hub 规范全景图） | Michael |

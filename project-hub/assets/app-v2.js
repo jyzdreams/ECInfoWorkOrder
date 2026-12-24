@@ -2491,7 +2491,7 @@ ${logList(h)}</div>`;
     const moduleName=d=>d.markdown.split('\n')[0].replace(/^# /,'');
     return `<div class="view policy">
       <section class="panel policy-map" aria-label="项目规范全景图">
-        <h2>EC 项目规范全景图</h2>
+        <h2>EC 项目规范全景图 <small>${esc(window.HUB_HOME.policyVersion)}</small></h2>
         <small>来源 · AGENTS.md ＋ docs/governance/00-INDEX.md 至 07-TOOLS-ENV.md</small>
         <details class="policy-gates">
           <summary>AGENTS.md · 五条铁律 <span>展开全文</span></summary>
