@@ -218,7 +218,7 @@ body:has(#record-detail[open]){overflow:hidden}
 
 .policy nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px;margin-bottom:16px}
 .policy button.btn{white-space:normal;min-height:44px;text-align:left;overflow-wrap:anywhere}
-.policy button[aria-pressed=true]{background:#105e54;color:white}
+.policy button[aria-pressed=true],.policy [data-policy][aria-selected=true]{background:#105e54;color:white}
 .policy article{min-width:0;line-height:1.7;overflow-wrap:anywhere}
 .policy article h3{border-top:1px solid #dce5e9;padding-top:14px;margin-top:22px}
 .policy-grid,.policy pre{max-width:100%;overflow:auto}

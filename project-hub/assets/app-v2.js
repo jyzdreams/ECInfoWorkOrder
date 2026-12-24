@@ -2454,7 +2454,32 @@ ${logList(h)}</div>`;
     };
   });
 
-  function governanceView(source) {
+  function switchPolicyTab(tab) {
+    const panel=$('#policy-text');
+    state.sub=tab.dataset.policy;
+    for(const item of tab.parentElement.children){
+      item.setAttribute('aria-selected',String(item===tab));
+      item.tabIndex=item===tab ? 0 : -1;
+    }
+    panel.setAttribute('aria-labelledby',tab.id);
+    panel.innerHTML=governanceView(undefined,true);
+    tab.focus({preventScroll:true});
+  }
+  document.addEventListener('click',event=>{
+    const tab=event.target.closest('[data-policy]');
+    if(tab)switchPolicyTab(tab);
+  });
+  document.addEventListener('keydown',event=>{
+    if(!event.target.matches('[data-policy]'))return;
+    const tabs=Array.from(event.target.parentElement.children);
+    const i=tabs.indexOf(event.target);
+    const next={ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:tabs.length-1}[event.key];
+    if(next===undefined)return;
+    event.preventDefault();
+    switchPolicyTab(tabs[(next+tabs.length)%tabs.length]);
+  });
+
+  function governanceView(source, panelOnly=false) {
     const docs=window.HUB_HOME?.governance || [];
     const selected=docs.find(d=>d.file===(source || state.sub)) || docs[0];
     if(!selected)return '<p>未加载规范，请运行 node project-hub/scripts/build-v2.js --hub-only</p>';
@@ -2486,6 +2511,9 @@ ${logList(h)}</div>`;
       }
     }
     if(source)return `<article class="policy"><small>docs/governance/${esc(selected.file)}</small>${body.join('')}</article>`;
+    const panel=`<small>来源 · docs/governance/${esc(selected.file)}</small>
+        <button class="btn" data-view="governance">返回全景图 ↑</button>${body.join('')}`;
+    if(panelOnly)return panel;
     const {gates,flow}=window.HUB_HOME;
     const moduleName=d=>d.markdown.split('\n')[0].replace(/^# /,'');
     return `<div class="view policy">
@@ -2502,10 +2530,11 @@ ${logList(h)}</div>`;
           ${flow.map(([title,body],i)=>`<li><strong>0${i+1} · ${esc(title)}</strong>${esc(body)}</li>`).join('')}
         </ol>
         <h3>总纲与七个模块</h3>
-        <nav aria-label="项目规范模块">${docs.map((d,i)=>jump(d,i?moduleName(d):'00 总纲')).join('')}</nav>
+        <nav role="tablist" aria-label="项目规范模块">${docs.map((d,i)=>`
+          <button class="btn" role="tab" id="policy-tab-${i}" data-policy="${esc(d.file)}" aria-controls="policy-text"
+            aria-selected="${d===selected}" tabindex="${d===selected?0:-1}">${i?esc(moduleName(d)):'00 总纲'}</button>`).join('')}</nav>
       </section>
-      <article id="policy-text" tabindex="-1" class="panel"><small>来源 · docs/governance/${esc(selected.file)}</small>
-        <button class="btn" data-view="governance">返回全景图 ↑</button>${body.join('')}</article></div>`;
+      <article id="policy-text" role="tabpanel" aria-labelledby="policy-tab-${docs.indexOf(selected)}" tabindex="0" class="panel">${panel}</article></div>`;
 
   }
 
