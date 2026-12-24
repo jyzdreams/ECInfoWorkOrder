@@ -1153,7 +1153,49 @@ ${logList(h)}</div>`;
       </section>
     </details></div>`;
   }
+  // Append revisions here. Keep original FLOW records separate from displayFlow corrections.
+  const diagramVersions = [
+    { id:'current', label:'现行版（2026-12-24 · D-01 更新）' },
+    { id:'2026-10-25', label:'历史基线（2026-10-25 · 原始模型）', overview:() => overviewBody(true), flow:baselineFlow },
+  ];
+  function versionedDiagram(key, current) {
+    return `<div class="diagram-versions" data-diagram-key="${esc(key)}">
+      <label>图表版本<select>${diagramVersions.map(v => `<option value="${v.id}">${v.label}</option>`).join('')}</select></label>
+      <div role="status" class="diagram-history-note" hidden>历史版本只读参考，现行口径请看 2026-12-24 现行版</div>
+      <div class="diagram-current">${current}</div><div class="diagram-archive" hidden></div>
+    </div>`;
+  }
+  document.addEventListener('change', event => {
+    if (!event.target.matches('.diagram-versions > label > select')) return;
+    const root = event.target.closest('.diagram-versions');
+    const key = root.dataset.diagramKey;
+    const version = diagramVersions.find(v => v.id === event.target.value);
+    const archive = root.querySelector('.diagram-archive');
+    const historical = version.id !== 'current';
+    // Short baselines must leave enough page height to preserve the scroll position.
+    root.style.minHeight = Math.max(0, window.innerHeight - root.getBoundingClientRect().top) + 'px';
+    archive.innerHTML = historical ? (key === 'overview' ? version.overview() : version.flow(key)) : '';
+    archive.hidden = !historical;
+    root.querySelector('.diagram-current').hidden = historical;
+    root.querySelector('.diagram-history-note').hidden = !historical;
+  });
+  function baselineFlow(key) {
+    const flow = maps.flows.get(key);
+    const model = D.currentBusinessModel;
+    const items = model?.version === '2026-10-25' ? model.items.filter(item =>
+      (flow && item.flowId === key) || 'structure:' + item.key === key ||
+      (key === 'structure:sources' && ['direct-quote','invited-quote','po-direct'].includes(item.key))) : [];
+    return `<section class="baseline-flow"><h2>${esc(flow?.name || flowPageLabel())}</h2>
+      ${items.map(item => `<h3>${esc(item.title)}</h3><p>${esc(item.known)}</p><p>待核对 · ${esc(item.pending)}</p>`).join('')}
+      ${flow ? `<p>${esc(flow.summary)}</p><ol>${flow.nodes.map(node => `<li><strong>${esc(node.label)}</strong><div>${esc(node.actor)} · ${esc(node.action)}</div></li>`).join('')}</ol>` :
+        '<p>原始模型未单列此流程图。</p>'}</section>`;
+  }
   function overview() {
+    return `<div class="view overview-view overview-flowchart" data-ia-version="flowchart-v1" data-model-version="${esc(D.currentBusinessModel?.version || '')}">${versionedDiagram('overview', overviewBody(false))}</div>`;
+  }
+  function overviewBody(historical) {
+    const poLabel = historical ? 'PO直接下单〔待核〕' : 'PO直接下单（一期暂缓）';
+    const cmNote = historical ? 'CM详细规则待确认' : '已纳一期（强抢规则 C-05 待客户）';
     // 02 is a read-only flowchart projection. References reuse existing FLOWs.
     const model = D.currentBusinessModel;
     if (!model) return '<div class="view overview-flowchart"><p>业务模型资料尚未载入，请先核对知识源。</p></div>';
@@ -1162,11 +1204,11 @@ ${logList(h)}</div>`;
       return item?.flowId && maps.flows.has(item.flowId) ? ` data-kind="flow" data-id="${esc(item.flowId)}"` : '';
     };
     const diagram = mobile => {
-      const prefix = mobile ? 'ec-map-narrow' : 'ec-map-wide';
+      const prefix = (historical ? 'archive-' : '') + (mobile ? 'ec-map-narrow' : 'ec-map-wide');
       const nodes = [], edges = [], labels = [];
       const n = (id, x, y, w, h, text, tone = '', key = '', shape = 'rect') => {
         if (['service-question','service-result','visit-result','acquisition-result','po','cm','emergency','existing-m'].includes(id)) tone += ' fc-secondary';
-        const action = key === '?' ? ' data-view="questions"' : target(key);
+        const action = historical ? '' : key === '?' ? ' data-view="questions"' : target(key);
         nodes.push(`<g class="fc-node ${tone}${action ? ' fc-action' : ''}" data-node="${id}" data-box="${x-w/2},${y-h/2},${w},${h}"${action}${action ? ' role="button" tabindex="0"' : ''}><title>${esc(action ? key === '?' ? '查看待确认问题' : '进入已有流程查看；不代表流程已确认' : text.replaceAll('|','；'))}</title>${shape === 'diamond' ? `<polygon points="${x},${y-h/2} ${x+w/2},${y} ${x},${y+h/2} ${x-w/2},${y}"/>` : `<rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="${tone.includes('result') ? 20 : 8}"/>`}<text x="${x}" y="${y}" text-anchor="middle">${text.split('|').map((line,i,a) => `<tspan x="${x}" dy="${i ? 23 : -(a.length-1)*11.5+(tone.includes('core') ? 10 : 6)}">${esc(line)}</tspan>`).join('')}</text></g>`);
       };
       const e = (from, to, d, tone = '') => {
@@ -1175,7 +1217,7 @@ ${logList(h)}</div>`;
         edges.push(`<path class="fc-edge ${tone}" data-from="${from}" data-to="${to}" d="${d}" marker-end="url(#${prefix}-${tone.includes('fc-transfer') ? 'transfer-arrow' : tone.includes('fc-main') ? 'main-arrow' : 'arrow'})"${from === 'p' && to === 'repair' ? ' aria-label="已有中单，引用维修履约"' : ''}/>`);
       };
       const t = (x,y,text,tone='') => {
-        const pending = /待核|待确认|待进一步确认|C-05 待客户/.test(text);
+        const pending = !historical && /待核|待确认|待进一步确认|C-05 待客户/.test(text);
         labels.push(`<text class="fc-label ${tone}${pending ? ' fc-action' : ''}" x="${x}" y="${y}" text-anchor="middle"${pending ? ' data-view="questions" role="button" tabindex="0"' : ''}>${esc(text)}</text>`);
       };
       if (!mobile) {
@@ -1190,7 +1232,7 @@ ${logList(h)}</div>`;
         n('renewal',680,109,210,36,'EC主动续保报价','entry');
         n('invitation',680,158,210,36,'邀请报价','entry');
         n('tender',680,217,180,40,'Tender','entry','tender');
-        n('po',680,276,210,36,'PO直接下单（一期暂缓）','pending','?');
+        n('po',680,276,210,36,poLabel,'pending','?');
         ['direct-quote','renewal','invitation'].forEach((id,i)=>e(id,'identify',`M785 ${60+i*49} H815 V328 H755`));
         n('acquisition-result',1178,217,265,56,'商务取得结果|未中标／取消／不投标','result');
         e('tender','acquisition-result','M770 217 H1045');
@@ -1206,8 +1248,8 @@ ${logList(h)}</div>`;
         n('mp',1180,423,290,66,'M+P｜维修＋保养','mp core');
         n('normal',260,501,174,42,'普通报价维修','p','p-quote'); n('instant',490,501,160,42,'即时维修','p','p-instant');
         e('p','normal','M290 456 V469 H260 V480'); e('p','instant','M290 456 V469 H490 V480');
-        n('cm',78,501,110,36,'CM紧急维修','p','p-cm'); e('p','cm','M167.5 423 H78 V483');
-        t(135,553,'已纳一期（强抢规则 C-05 待客户）','fc-quiet');
+        n('cm',78,501,110,36,'CM紧急维修',historical ? 'p pending' : 'p','p-cm'); e('p','cm','M167.5 423 H78 V483',historical ? 'fc-dashed' : '');
+        t(historical ? 100 : 135,553,cmNote,'fc-quiet');
         n('discovery',790,522,200,64,'保养发现维修需求','m');
         e('m','discovery','M790 456 V490');
         e('discovery','instant','M690 522 H630 V501 H570','fc-transfer');
@@ -1230,7 +1272,7 @@ ${logList(h)}</div>`;
         ['direct-quote','renewal','invitation'].forEach((id,i)=>e(id,'identify',`M345 ${244+i*54} H385 V800 H320`));
         n('tender',200,406,290,40,'Tender','entry','tender'); n('acquisition-result',200,468,290,50,'商务取得结果|未中标／取消／不投标','result');
         e('tender','acquisition-result','M200 426 V443'); e('tender','identify','M345 406 H385 V800 H320'); t(330,436,'中标 →','fc-quiet');
-        n('po',200,544,290,40,'PO直接下单（一期暂缓）','pending','?'); t(200,585,'邀请报价与Tender边界待核','fc-quiet');
+        n('po',200,544,290,40,poLabel,'pending','?'); t(200,585,'邀请报价与Tender边界待核','fc-quiet');
         t(200,618,'既有业务触发','fc-heading'); n('existing',200,661,290,40,'合同／保养计划／周期','entry');
         n('existing-m',200,720,300,46,'直达M保养履约 ↗|含M+P中的M部分','m reference','m-contract'); e('existing','existing-m','M200 681 V697');
         n('identify',200,800,240,54,'业务识别／分流','hub');
@@ -1240,7 +1282,7 @@ ${logList(h)}</div>`;
         e('identify','p','M200 827 V866','fc-main'); e('identify','m','M80 800 H10 V1160 H55','fc-main'); e('identify','mp','M80 800 H10 V1510 H50','fc-main');
         n('normal',110,1000,170,44,'普通报价维修','p','p-quote'); n('instant',300,1000,160,44,'即时维修','p','p-instant');
         e('p','normal','M200 934 V960 H110 V978'); e('p','instant','M200 934 V960 H300 V978');
-        n('cm',300,1068,170,44,'CM紧急维修','p','p-cm'); e('p','cm','M345 900 H390 V1068 H385'); t(200,1115,'已纳一期（强抢规则 C-05 待客户）','fc-quiet');
+        n('cm',300,1068,170,44,'CM紧急维修',historical ? 'p pending' : 'p','p-cm'); e('p','cm','M345 900 H390 V1068 H385',historical ? 'fc-dashed' : ''); t(200,1115,cmNote,'fc-quiet');
         n('discovery',200,1240,260,48,'保养发现维修需求','m'); e('m','discovery','M200 1192 V1216');
         t(200,1290,'原M与新P分别推进','fc-quiet');
         n('to-instant',110,1370,170,54,'现场可处理＋客户同意|→P即时维修 ↗','p reference small','p-instant');
@@ -1256,15 +1298,15 @@ ${logList(h)}</div>`;
       return `<svg class="fc-diagram fc-${mobile ? 'narrow' : 'wide'}" viewBox="0 0 ${mobile ? '400 1780' : '1360 680'}" role="group" aria-label="EC业务全景流程图${mobile ? '，纵向版' : ''}"><defs><marker id="${prefix}-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto" markerUnits="strokeWidth"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8899a3"/></marker><marker id="${prefix}-main-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#284d65"/></marker><marker id="${prefix}-transfer-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#608a9f"/></marker></defs>${mobile ? '' : '<path class="fc-separator" d="M1025 476 V660"/>'}<g class="fc-edges">${edges.join('')}</g><g>${nodes.join('')}</g><g class="fc-labels">${labels.join('')}</g></svg>`;
     };
     const capabilities = [
-      [['报价', '报价修订'], '报价／修订'], [['MR／材料申请', '仓库供料', '采购', '材料准备'], 'MR / 内部仓库'],
+      [['报价', '报价修订'], '报价／修订'], [['MR／材料申请', '仓库供料', '采购', '材料准备'], historical ? 'MR／材料' : 'MR / 内部仓库'],
       [['排期', '派工', '接单'], '排期／派工'], [['现场服务'], '现场服务'],
-      [['服务记录与客户签认'], 'SR／CP'], [['业务完工确认'], '完工提交（CP/SR即完工）'],
+      [['服务记录与客户签认'], 'SR／CP'], [['业务完工确认'], historical ? '完工确认' : '完工提交（CP/SR即完工）'],
       [['财务资料核对', '补件'], '财务资料'], [['开票'], '开票'], [['收款'], '收款'],
     ].filter(([origins]) => origins.every(p => model.processes.includes(p)));
-    return `<div class="view overview-view overview-flowchart" data-ia-version="flowchart-v1" data-model-version="${esc(model.version)}">
-      ${U ? `<div class="sync-contract"><strong>业务识别基础：客户 → 合同编号＋客户名称 → 业务识别</strong><span>一客多合同、一合同一客户，客户名称可重复；政府ECA／ECB等编号或分类另列。</span></div>` : ''}<div class="fc-map">${diagram(false)}${diagram(true)}</div>
+    return `<div>
+      ${U && !historical ? `<div class="sync-contract"><strong>业务识别基础：客户 → 合同编号＋客户名称 → 业务识别</strong><span>一客多合同、一合同一客户，客户名称可重复；政府ECA／ECB等编号或分类另列。</span></div>` : ''}<div class="fc-map">${diagram(false)}${diagram(true)}</div>
       <section class="fc-capabilities" aria-label="公共业务能力"><strong>公共业务能力</strong><div>${capabilities.map(([origins,label])=>`<span data-process-refs="${esc(origins.join('、'))}">${esc(label)}</span>`).join('')}</div><p>按实际业务调用，不代表统一执行顺序。</p></section>
-      <section class="fc-results" aria-label="业务及财务结果"><h2>业务／财务结果</h2><div><span>客服处理结果</span><span>商务取得结果</span><span>维修履约结果</span><span>本期保养结果</span><span>财务结果</span></div><strong>业务完工 ≠ 已开票 ≠ 已收款</strong><footer><span>M合同整体结束／M+P整单结束规则待确认</span><button class="inline-link" data-view="questions">查看待确认问题 →</button></footer></section>
+      <section class="fc-results" aria-label="业务及财务结果"><h2>业务／财务结果</h2><div><span>客服处理结果</span><span>商务取得结果</span><span>维修履约结果</span><span>本期保养结果</span><span>财务结果</span></div><strong>业务完工 ≠ 已开票 ≠ 已收款</strong><footer><span>M合同整体结束／M+P整单结束规则待确认</span>${historical ? '' : '<button class="inline-link" data-view="questions">查看待确认问题 →</button>'}</footer></section>
     </div>`;
   }
   function factTable(list) {
@@ -1878,7 +1920,7 @@ ${logList(h)}</div>`;
     let body;
     if (structure) body = structure === 'call' ? callWorkbench() : structure === 'mp' ? combinationWorkbench() : structure === 'exceptions' ? exceptionsWorkbench() : flowStructureView(structure);
     else if (f) { state.flow = f.id; body = f.id === 'FLOW-P' ? ordinaryQuoteWorkbench(f) : f.id === 'FLOW-INSTANT' ? instantRepairWorkbench(f) : f.id === 'FLOW-CM' ? emergencyRepairWorkbench(f) : f.id === 'FLOW-M' ? maintenanceWorkbench(f) : f.id === 'FLOW-MR' ? materialSupplyWorkbench(f) : f.id === 'FLOW-TENDER' ? tenderWorkbench(f) : f.id === 'FLOW-FINANCE' ? financeWorkbench(f) : flowRelationNotice(f) + flowRecordBody(f); }
-    return `<div class="view flows-workspace">${header}<div class="flows-layout">${flowSideDirectory(selected)}<div class="flows-detail">${body}</div></div></div>`;
+    return `<div class="view flows-workspace">${header}<div class="flows-layout">${flowSideDirectory(selected)}<div class="flows-detail">${versionedDiagram(selected, body)}</div></div></div>`;
   }
   function flowRecordBody(f) {
     const original = f;
