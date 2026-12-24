@@ -1,6 +1,6 @@
 # 07 工具与环境规范
 
-> **规范版本**：`v1.0.0` ｜ **状态**：现行版（2026-12-24，Michael 批准）
+> **规范版本**：`v1.0.0` ｜ **状态**：现行版（2026-12-24，Michael 批准）  
 > **适用范围**：T3 Code 多窗口协同、Project Hub 构建、原型本地演示与验证环境。
 
 ---
@@ -8,7 +8,7 @@
 ## 一、T3 Code 跨窗口与跨机协同规范
 
 1. **统一走 T3 MCP 协议**：PM 通过 T3 Code 原生线程工具（`t3_thread_list / read / send`）与跨机环境连接（`t3_environment_links`）协调各窗口，不采用键鼠模拟（Computer Use）或轮询脚本。
-2. **跨机权限边界**：若远程 Windows 环境为 `approval-required` 或受限链接，PM 先通过 `t3_thread_read` 只读核查状态；需远端执行任务时，由 Michael 确认配对权限或直接在 Windows 端放行。
+2. **跨机权限边界**：若远程 Windows 环境（`DESKTOP-CBEBG8SR`）为 `approval-required` 或受限链接，PM 先通过 `t3_thread_read` 只读核查状态；需远端执行任务时，由 Michael 确认配对权限或直接在 Windows 端放行。
 3. **线程引用格式**：在协作汇报中引用其他窗口时，保留可点击的线程链接，方便 Michael 一键跳转。
 
 ---

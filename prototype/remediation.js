@@ -306,9 +306,17 @@
       changes: `R${q.acceptedRevision} · ${q.category} · ${acceptanceNote}` });
     notifyFinForWonQuotation(q);
     notifyQuotationCategory(q, "已確認中單");
+    // 保養合約（M／M+P）中單後自動分拆成多張待開票，送到會計部「發票管理 → 待開票」
+    let maintenanceSplitCount = 0;
+    try {
+      if (typeof generateMaintenanceSplitPending === "function") maintenanceSplitCount = generateMaintenanceSplitPending(q) || 0;
+    } catch (error) {
+      console.error("保養合約分拆待開票失敗", error);
+    }
     saveDataToLocalStorage();
     const syncText = mr ? "，材料需求單已送倉庫管理" : "";
-    toast(`已確認 R${q.acceptedRevision} 中單${q.mrId ? `，MR ${q.mrId}` : ""}${syncText}`, "success");
+    const splitText = maintenanceSplitCount ? `，已分拆 ${maintenanceSplitCount} 張待開票到會計部` : "";
+    toast(`已確認 R${q.acceptedRevision} 中單${q.mrId ? `，MR ${q.mrId}` : ""}${syncText}${splitText}`, "success");
     render();
     return true;
   }
