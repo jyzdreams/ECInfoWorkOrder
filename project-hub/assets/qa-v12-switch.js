@@ -73,6 +73,9 @@
           <input type="search" id="v12-q" placeholder="搜索全部用例" value="${esc(s.query)}">
           <button class="btn" id="qa-reset">一键重置</button>
         </div>
+        <label class="case-picker">测试页面<select id="case-picker" data-filter="page" ${pages.length?'':'disabled'}>
+          ${pages.map(p=>`<option value="${p.id}" ${p===active?'selected':''}>${p.id.slice(5)} · ${esc(p.name)}（${p.cases.length}）</option>`).join('')}
+        </select></label>
         <div class="case-layout ${s.collapsed?'collapsed':''}">
           <nav class="case-nav" aria-label="测试页面列表">${pages.map(p=>`<button class="v12-page-btn" data-pid="${p.id}" aria-current="${p===active?'page':'false'}">${p.id.slice(5)} · ${esc(p.name)}（${p.cases.length}）</button>`).join('')}</nav>
           <section class="case-results"><h2>${active?esc(active.name)+' · '+esc(active.env):'没有匹配的用例'}</h2>

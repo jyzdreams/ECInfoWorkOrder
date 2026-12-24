@@ -96,7 +96,7 @@
   const deliveryCard = item => `<button class="delivery-card" data-view="design" data-sub="${esc(item.kind)}"><strong>${esc(item.kind)}</strong>${statusBadge(item.status, true)}<small>${item.count} 个文件 · ${item.status === 'MISSING' ? '缺口' : '待内容核验'}</small></button>`;
 
   function nav() {
-    $('#nav').innerHTML = primaryIa.map(section => `<div class="nav-group"><button class="nav-main ${state.view === section.id ? 'active' : ''}" data-view="${section.id}"><span>${section.number}</span>${esc(section.title)}</button>${state.view === section.id && section.children.length ? `<div class="nav-children">${section.children.map(child => `<button class="nav-child ${state.sub === child ? 'selected' : ''}" data-view="${section.id}" data-sub="${esc(child)}">${esc(child)}</button>`).join('')}</div>` : ''}</div>`).join('');
+    $('#nav').innerHTML = primaryIa.map(section => `<div class="nav-group"><button class="nav-main ${state.view === section.id ? 'active' : ''}" data-view="${section.id}"><span>${section.number}</span>${esc(section.title)}</button>${state.view === section.id && section.children.length ? `<div class="nav-children">${section.children.map(child => `<button class="nav-child ${state.sub === child || (child==='各业务流程' && state.sub!=='业务全景图') ? 'selected' : ''}" data-view="${section.id}" data-sub="${esc(child)}">${esc(child)}</button>`).join('')}</div>` : ''}</div>`).join('');
     const requirementPage = state.view === 'requirements' && D.requirementsV1?.pages.find(p => state.sub === 'v1:' + p.id);
     const subtitle = state.view === 'governance' ? '' : state.view === 'flows' ? (state.sub === '业务全景图' ? '业务全景图' : flowPageLabel()) : requirementPage ? '04-' + requirementPage.id + ' ' + (pageTitles[requirementPage.id] || requirementPage.title) : state.sub;
     $('#view-title').textContent = state.search ? '全局搜索' : state.view === 'harness' ? '06｜变更日志' : (sections[state.view]?.title || '总览看板') + (subtitle ? ' / ' + subtitle : '');
@@ -1118,22 +1118,38 @@
     return `<div class="diagram-versions" data-diagram-key="${esc(key)}">
       <label>图表版本<select>${diagramVersions.map(v => `<option value="${v.id}">${v.label}</option>`).join('')}</select></label>
       <div role="status" class="diagram-history-note" hidden>历史版本只读参考，现行口径请看 2026-12-24 现行版</div>
+      ${key==='overview'?'<button class="btn map-scale" aria-pressed="false">放大并横滑查看</button>':''}
       <div class="diagram-current">${current}</div><div class="diagram-archive" hidden></div>
     </div>`;
   }
   document.addEventListener('change', event => {
+    if(event.target.id==='flow-picker'){
+      const key=event.target.value;
+      if(key.startsWith('structure:'))navigate('flows',key);
+      else navigate('flows',maps.flows.get(key).name,key);
+      return;
+    }
     if (!event.target.matches('.diagram-versions > label > select')) return;
     const root = event.target.closest('.diagram-versions');
     const key = root.dataset.diagramKey;
     const version = diagramVersions.find(v => v.id === event.target.value);
     const archive = root.querySelector('.diagram-archive');
     const historical = version.id !== 'current';
-    // Short baselines must leave enough page height to preserve the scroll position.
-    root.style.minHeight = Math.max(0, window.innerHeight - root.getBoundingClientRect().top) + 'px';
+    const scale=root.querySelector('.map-scale[aria-pressed=true]');
+    if(scale)scale.click();
     archive.innerHTML = historical ? (key === 'overview' ? version.overview() : version.flow(key)) : '';
     archive.hidden = !historical;
     root.querySelector('.diagram-current').hidden = historical;
     root.querySelector('.diagram-history-note').hidden = !historical;
+  });
+  document.addEventListener('click',event=>{
+    const button=event.target.closest('.map-scale');
+    if(!button)return;
+    const container=button.closest('.diagram-versions');
+    const expanded=container.classList.toggle('map-expanded');
+    button.textContent=expanded?'适应宽度':'放大并横滑查看';
+    button.setAttribute('aria-pressed',String(expanded));
+    container.querySelectorAll('.diagram-current,.diagram-archive').forEach(area=>area.scrollLeft=0);
   });
   function baselineFlow(key) {
     const flow = maps.flows.get(key);
@@ -1364,7 +1380,11 @@
     return `<div class="flows-directory-grid">${groups.map(g => `<section class="flows-group" data-group="${g.key}"><h2>${esc(g.title)}</h2>${g.entries.map(e => flowEntryRow(e)).join('')}${flowGroupRelations(g)}</section>`).join('')}</div>`;
   }
   function flowSideDirectory(selected) {
-    return `<nav class="flows-local-nav" aria-label="业务流程分组"><button class="flows-directory-home" data-view="flows">全部流程分组</button>${flowGroups().map(g => `<section data-flow-group="${g.key}"><button class="flows-nav-heading" data-view="flows" data-sub="group:${g.key}">${esc(g.title)}</button>${g.entries.map(e => flowEntryRow(e,selected)).join('')}</section>`).join('')}</nav>`;
+    const options=flowGroups().map(group=>`<optgroup label="${esc(group.title)}">${group.entries.map(entry=>{
+      const key=entry.flowId||'structure:'+entry.structure;
+      return `<option value="${esc(key)}" ${selected===key?'selected':''}>${esc(entry.title)}</option>`;
+    }).join('')}</optgroup>`).join('');
+    return `<label class="flow-picker">业务流程<select id="flow-picker">${options}</select></label><nav class="flows-local-nav" aria-label="业务流程分组"><button class="flows-directory-home" data-view="flows">全部流程分组</button>${flowGroups().map(g => `<section data-flow-group="${g.key}"><button class="flows-nav-heading" data-view="flows" data-sub="group:${g.key}">${esc(g.title)}</button>${g.entries.map(e => flowEntryRow(e,selected)).join('')}</section>`).join('')}</nav>`;
   }
   function flowStructureView(kind) {
     const sourcePath = D.currentBusinessModel?.sourcePath;
@@ -1415,7 +1435,11 @@
       'P业务完成、开票、收款分别记录，不以收款阻止业务完成。',
     ];
     return `<div class="p-quote-workbench">
-      <section class="p-quote-process" aria-label="普通报价维修业务流程"><header><h2>普通报价维修｜业务流程</h2><p>主管可提前派工。正式开工需核对派工与备料确认。</p><p>本流程属于第一批部门测试整链　<button class="inline-link" data-kind="p-quote-test-chain">查看完整测试链 →</button></p></header>${processDiagram(false)}${processDiagram(true)}<div class="map-support"><section><strong>本次未完成</strong> → 记录原因，安排再次上门，保留未完状态。</section><section><strong>返修</strong> → 可选关联原单，重新安排处理。缺签时须说明原因。</section></div><p class="p-quote-completion">P业务完成不等于已开票／已收款，票款状态独立。</p></section>
+      <section class="p-quote-process" aria-label="普通报价维修业务流程"><header><h2>普通报价维修｜业务流程</h2><p>主管可提前派工。正式开工需核对派工与备料确认。</p><p>本流程属于第一批部门测试整链　<button class="inline-link" data-kind="p-quote-test-chain">查看完整测试链 →</button></p></header>${processDiagram(false)}${processDiagram(true)}
+        <ol class="quote-timeline" aria-label="普通报价维修十二步">${steps.map((lines,i)=>`<li><strong>${lines.map(esc).join(' ')}</strong>
+          ${i===4?'<span>否 → 丢单关闭。接受则继续。</span>':''}
+          ${i===6?'<a href="#p-quote-open">中单后材料变更 · 待确认 ↘</a>':''}</li>`).join('')}</ol>
+        <div class="map-support"><section><strong>本次未完成</strong> → 记录原因，安排再次上门，保留未完状态。</section><section><strong>返修</strong> → 可选关联原单，重新安排处理。缺签时须说明原因。</section></div><p class="p-quote-completion">P业务完成不等于已开票／已收款，票款状态独立。</p></section>
       <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">Michael 10/26会后人工确认，非客户正式签批；流程整体仍PARTIAL，维修整链未通过。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
         <section class="p-quote-fact-group" data-quote-group="b" id="p-quote-open" tabindex="-1"><h3>B. 当前待确认</h3><div class="p-quote-open-heading"><strong>中单后材料发生变化，报价／MR／PO如何修改和同步？</strong><span>OPEN／P0</span></div><small>OPEN-10-26-01 · 原C-13下的具体子问题</small><ul class="p-quote-open-items">${(U?.open.items||[]).map(t=>`<li>${esc(t)}？</li>`).join('')}</ul><p>当前没有结论，未选择任何处理方案。${link('question','OPEN-10-26-01','查看问题原记录 →')}</p><p class="p-quote-related-open">阶段材料可供施工由谁、在哪张单据确认及如何回EC，仍待明确。${link('question','C-04','查看C-04 →')}</p></section>
@@ -1926,7 +1950,7 @@
   // 04 V1 only. Business facts and legacy REQs are read-only references, never rewritten here.
   function requirementV1Badge(value) { return `<span class="req-v1-badge" data-maturity="${esc(value)}">${esc(value)}</span>`; }
   function requirementV1Table(headers, rows) {
-    return `<div class="table-wrap req-v1-table"><table><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(cell=>`<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    return `<div class="table-wrap req-v1-table"><table><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map((cell,i)=>`<td data-column="${esc(headers[i])}">${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
   function requirementV1Basis(numbers) {
     return `<span class="req-v1-basis">${numbers.map(n=>`<a href="${encodeURI('../'+U.sourcePath)}#confirm-10-26-${String(n).padStart(2,'0')}" target="_blank" rel="noopener">10/26-${String(n).padStart(2,'0')}</a>`).join(' · ')}</span>`;
@@ -2652,6 +2676,7 @@
     if(!opener)return;
     const dialog=$('#policy-viewer'),area=dialog.querySelector('section');
     area.append(opener.querySelector('svg'));
+    area.scrollTo(0,0);
     dialog.showModal();
     dialog.onclose=()=>{
       opener.append(area.querySelector('svg'));
@@ -2660,7 +2685,13 @@
     };
     const zoom=dialog.querySelector('[data-map-zoom]');
     zoom.textContent='放大 2×';
-    zoom.onclick=()=>{zoom.textContent=area.classList.toggle('zoomed')?'适应宽度':'放大 2×'};
+    zoom.onclick=()=>{
+      const expanded=area.classList.toggle('zoomed');
+      zoom.textContent=expanded?'适应宽度':'放大 2×';
+      area.scrollTop*=expanded?2:0.5;
+      if(!expanded)area.scrollLeft=0;
+    };
+    area.ondblclick=()=>zoom.click();
   });
 
   function governanceView(source, panelOnly=false) {
@@ -2721,6 +2752,24 @@
   const renderers = { governance: governanceView, qa: testManagement, harness: harnessView, progress: progressView, overview, flows: flowsCombinedView, requirements: requirementsView, design: requirementsView, questions: questionsView, status: progressView, evidence: evidenceView, facts: factsView, decisions: decisionView, trace: traceView };
   function render() { nav(); $('#content').innerHTML = state.search ? searchView(state.search) : renderers[state.view]();
     if($('.prd-body'))distinguishBaseline();
+    // Keep the diagram at its original scale and expand only the hit area.
+    for(const link of document.querySelectorAll('.flows-detail svg .p-quote-open-marker')){
+      const box=link.querySelector('rect');
+      if(!box)continue;
+      const target=box.cloneNode(false);
+      target.setAttribute('class','marker-hit');
+      target.setAttribute('y',Number(box.getAttribute('y'))+Number(box.getAttribute('height'))/2-32);
+      target.setAttribute('height',64);
+      link.prepend(target);
+    }
+    for(const svg of document.querySelectorAll('.flows-detail .single-diagram')){
+      const pane=document.createElement('div');
+      pane.className='flow-pan';
+      pane.setAttribute('aria-label','流程图，可横向滑动');
+      pane.tabIndex=0;
+      svg.replaceWith(pane);
+      pane.append(svg);
+    }
     if($('#decision-count'))filterDecisions();
     if($('#v12-root')&&!customElements.get('ec-cases')&&!document.querySelector('#qa-data')){
       for(const [id,src] of [['qa-data','data/qa-v12.js'],['qa-component','assets/qa-v12-switch.js']]){
@@ -2729,7 +2778,14 @@
       }
     }
   }
-  function closeDrawer() { $('#drawer').classList.remove('open'); $('#drawer').setAttribute('aria-hidden','true'); }
+  let drawerOrigin;
+  function closeDrawer() {
+    const pane=$('#drawer');
+    if(!pane.classList.contains('open'))return;
+    pane.classList.remove('open');
+    pane.setAttribute('aria-hidden','true');
+    drawerOrigin?.focus({preventScroll:true});
+  }
   function navigate(view, sub = '', flow = '', module = '') {
     if (view === 'overview') { view = 'flows'; sub = '业务全景图'; }
     if (view === 'design' || view === 'status') { view = 'progress'; sub = ''; }
@@ -2751,7 +2807,15 @@
     }
   }
 
-  function drawer(html) { $('#drawer-content').innerHTML = html; $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden','false'); }
+  function drawer(html) {
+    const pane=$('#drawer');
+    if(!pane.classList.contains('open'))drawerOrigin=document.activeElement;
+    $('#drawer-content').innerHTML=html;
+    pane.classList.add('open');
+    pane.setAttribute('aria-hidden','false');
+    pane.scrollTop=0;
+    $('#drawer-close').focus({preventScroll:true});
+  }
   function detailRow(label, value) { return `<dt>${esc(label)}</dt><dd>${value ?? '<span class="empty-ref">UNLINKED</span>'}</dd>`; }
   function detail(id, kind) {
     if (kind === 'flow-playbook') {
