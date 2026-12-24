@@ -2486,8 +2486,7 @@ ${logList(h)}</div>`;
       }
     }
     if(source)return `<article class="policy"><small>docs/governance/${esc(selected.file)}</small>${body.join('')}</article>`;
-    const {gates,roles}=window.HUB_HOME;
-    const person=key=>esc(roles[key]);
+    const {gates,flow}=window.HUB_HOME;
     const moduleName=d=>d.markdown.split('\n')[0].replace(/^# /,'');
     return `<div class="view policy">
       <section class="panel policy-map" aria-label="项目规范全景图">
@@ -2498,14 +2497,9 @@ ${logList(h)}</div>`;
           <ol>${gates.map(line=>`<li>${inline(line)}</li>`).join('')}</ol>
         </details>
         <div class="policy-limit">${inline(gates[4])}</div>
-        <h3>协作闭环</h3>
+        <h3>协作闭环</h3><small>图示来源 · HOME.md，角色取自 01-COLLABORATION.md</small>
         <ol class="policy-flow">
-          <li><strong>${person('T團隊')}</strong>独立 worktree 修改原型</li>
-          <li><strong>候选 commit</strong>锁定同一版本</li>
-          <li><strong>${person('Win-QA')}<br>${person('Mac-QA')}</strong>同一 commit 双端独立实测</li>
-          <li><strong>${person('PM')}</strong>汇总复核证据</li>
-          <li><strong>Michael</strong>拍板采纳 · 手动发布</li>
-          <li><strong>${person('Hub')}</strong>Markdown 单向投影</li>
+          ${flow.map(([title,body],i)=>`<li><strong>0${i+1} · ${esc(title)}</strong>${esc(body)}</li>`).join('')}
         </ol>
         <h3>总纲与七个模块</h3>
         <nav aria-label="项目规范模块">${docs.map((d,i)=>jump(d,i?moduleName(d):'00 总纲')).join('')}</nav>
