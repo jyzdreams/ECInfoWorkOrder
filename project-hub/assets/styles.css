@@ -231,23 +231,22 @@ body:has(#record-detail[open]){overflow:hidden}
 .policy-map h3{margin-top:20px;font-size:16px}
 .policy-gates summary{margin-top:16px;padding:12px 14px;color:white;background:#124940;border-radius:10px 10px 0 0;cursor:pointer;font-weight:650}
 .policy-gates summary span{float:right;font-weight:400;font-size:13px}
-.policy-limit{background:#eaf6f2;border-radius:0 0 10px 10px;padding:12px 14px;line-height:1.65}
 .policy-gates li{line-height:1.7;margin-bottom:8px}
-.policy-flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px;margin:10px 0 0;padding:0;list-style:none}
-.policy-flow li{position:relative;padding:12px 9px;background:#f3f6fa;border:1px solid #d7e2e9;border-radius:10px;font-size:13px;line-height:1.55}
-.policy-flow li:first-child,.policy-flow li:nth-child(3){background:#ecf8f4;border-color:#abd8cb}
-.policy-flow strong{display:block;color:#0c6056;margin-bottom:5px;font-size:14px}
-.policy-flow li+li:before{content:'→';position:absolute;left:-20px;top:40%;color:#12685b;font-size:16px}
 .policy-map nav{grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
 #policy-text{scroll-margin-top:100px}
-#policy-text>button{margin-left:10px}
 @media(max-width:1050px){
- .policy-flow{grid-template-columns:1fr;gap:16px}
- .policy-flow li{padding:10px 12px}
- .policy-flow strong{margin:0}
- .policy-flow li+li:before{content:'↓';top:-22px;left:48%}
  .policy-map nav{grid-template-columns:repeat(2,minmax(0,1fr))}
  .policy-map{padding:12px}
  .policy-map h2{font-size:19px}
  .policy-gates summary{padding:12px 8px;font-size:14px}
 }
+
+[data-map-open]{display:block;width:100%;border:none;padding:0;background:none;cursor:zoom-in;color:#075e54;text-align:right;font:inherit}
+[data-map-open] span{display:inline-block;padding:6px}
+.policy-flow{width:100%;display:block;height:auto;font-family:system-ui,sans-serif}
+#policy-viewer{width:100vw;max-width:none;height:100dvh;max-height:none;box-sizing:border-box;border:none;margin:0;padding:10px}
+#policy-viewer[open]{display:flex;flex-direction:column}
+#policy-viewer form{display:flex;justify-content:flex-end;gap:8px;padding-bottom:8px}
+#policy-viewer section{overflow:auto;overscroll-behavior:contain}
+#policy-viewer .zoomed svg{width:200%;max-width:none}
+body:has(#policy-viewer[open]){overflow:hidden}

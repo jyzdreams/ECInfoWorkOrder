@@ -85,7 +85,11 @@ const flow=lines.slice(lines.indexOf('## 07 项目规范全景图 · 协作闭�
     })];
   });
 if(flow.length!==4)throw Error('全景图须包含四环');
-const home={flow,policyVersion:versions[0],gates,roles,governance,bugs,title:field('# '),goal:field('目标：'),deliverable:field('交付结果：'),rows,action:field('当前动作：'),blocker:field('卡点：'),source:field('依据：')};
+const atlas={rules:field('红线摘要：').split(' · '),states:field('状态区分：'),
+  entries:field('日常入口：').split(' · '),check:field('检查命令：'),mock:field('演示命令：')};
+if(atlas.rules.length!==5 || atlas.entries.length!==4 || !atlas.states || !atlas.check || !atlas.mock ||
+   flow.some(([,body])=>body.split(' · ').length!==4))throw Error('请检查 HOME.md 全景图字段');
+const home={atlas,flow,policyVersion:versions[0],gates,roles,governance,bugs,title:field('# '),goal:field('目标：'),deliverable:field('交付结果：'),rows,action:field('当前动作：'),blocker:field('卡点：'),source:field('依据：')};
 if(rows.filter(r=>r[1]==='当前').length!==1) console.warn('当前标记缺失或重复，首页将提示核实。');
 const file=path.join(root,'index.html');
 const html=fs.readFileSync(file,'utf8');

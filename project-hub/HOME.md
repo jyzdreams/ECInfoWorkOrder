@@ -19,7 +19,13 @@
 
 ## 07 项目规范全景图 · 协作闭环
 
-1. **需求与合理性评审** 先审 A 一期范围与 B 业务规则，确认需求合理后再动手。
-2. **独立 worktree 实现** {T團隊} 按已评审需求改原型，推送候选 commit。
-3. **双端同测与合理性核验** {Win-QA} 与 {Mac-QA} 在同一 commit 交叉实测。场景 → PRD → 页面 → 用例 → 证据。
-4. **复核、采纳与投影** {PM} 复核，Michael 拍板采纳、手动发布。{Hub} 从单一数据源投影。
+1. **需求与合理性评审** PM / Michael · 02 业务与 PRD · 先审 A 一期范围与 B 业务规则 · 核实需求合理性，Hub 为唯一 PRD
+2. **独立 worktree 实现** {T團隊} · 03 目录 + 04 UI 与原型 + 05 Git · 仅改 prototype/，其余目录只读 · 按已评审需求推候选 commit
+3. **双端交叉实测** {Win-QA} + {Mac-QA} · 06 QA 与测试用例 · 同一 commit 核验合理性，截图不入库 · 场景 → PRD → 页面 → 用例 → 证据
+4. **复核、采纳与投影** {PM} → Michael → {Hub} · 01 协同 + 07 工具 · PM 核清单，Michael 拍板及手动发布 · Hub 从 .md 单向投影
+
+红线摘要：禁直推 main 或擅自发布 · 先双端验证，后同步 · 截图、敏感原件不入库 · 四态分离，不混用 · 规范禁止擅自大改
+状态区分：资料整理 ≠ 内部 QA 通过 ≠ 用户终验 ≠ 客户正式签批
+日常入口：Hub · WORK-REGISTER.json · requirement-confirm/ · prototype/
+检查命令：node project-hub/scripts/build-v2.js --check-paths
+演示命令：python3 prototype/serve-mock.py 18861
