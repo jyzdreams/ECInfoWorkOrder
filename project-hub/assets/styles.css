@@ -436,3 +436,9 @@ ec-cases :is(small,.badge){font-size:var(--note-size)}
   #content .revision-filter input:checked:before{content:'✓';background:var(--accent);color:var(--panel)}
   #content .map-expanded .business-map :is(p,li,section,.inline-link){font-size:var(--heading-size)!important}
 }
+
+.business-map{overflow-x:auto}
+.business-map svg{width:100%;min-width:940px}
+.business-map .fc-action{cursor:pointer}
+.business-map .fc-action:is(:hover,:focus-visible) rect{stroke:#11998c;stroke-width:3}
+.business-map>button{justify-self:end}
