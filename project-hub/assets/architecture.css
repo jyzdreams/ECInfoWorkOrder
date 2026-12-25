@@ -1067,3 +1067,9 @@ button.business-node{cursor:pointer}.business-node:hover{border-color:var(--acce
   .spec article table { min-width:0 }
   .spec article tr { break-inside:avoid }
 }
+
+.prd-tools .prd-full {margin-left:auto;background:var(--accent);color:var(--panel);padding:9px 14px;border-radius:8px;text-decoration:none}
+.spec article details {padding:16px;border:1px solid var(--line);border-radius:8px}
+.spec article summary {cursor:pointer;font-weight:600;color:var(--accent)}
+.spec article .yes {color:var(--ok)}
+.spec article .later {color:var(--muted)}
