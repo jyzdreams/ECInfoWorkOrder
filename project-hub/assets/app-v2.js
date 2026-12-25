@@ -2438,62 +2438,23 @@
     return `<div class="prd-tools"><div class="prd-switch" role="group" aria-label="版本对照">
       <button data-view="requirements" data-sub="v2:01" aria-pressed="${v2}">PRD V2 规格书（Markdown 单源）</button>
       <button data-view="requirements" data-sub="v1:04" aria-pressed="${!v2}">旧版 V1（原稿留底）</button>
-    </div><button data-prd-print>打印</button></div>` + (v2 ? specification() : requirementsOriginal());
+    </div><a class="prd-full" href="./prd-v2.html">打开完整规格书（支持 / 搜索 · 深色 · 列印）↗</a><button data-prd-print>打印</button></div>` + (v2 ? specification() : requirementsOriginal());
   }
 
-  function prdMarkdown(chapter) {
-    const inline = text => esc(text).replace(/\x60([^\x60]+)\x60/g,'<code>$1</code>')
-      .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)<>]+)\)/g,'<a href="$2">$1</a>');
-    const lines = chapter.markdown.split(/\r?\n/);
-    function list(start) {
-      const indent = lines[start].search(/\S/);
-      const tag = /^\d/.test(lines[start].trim()) ? 'ol' : 'ul';
-      const marker = tag === 'ol' ? /^\d+\.\s+/ : /^[-*]\s+/;
-      let html = '<'+tag+'>', next = start;
-      while (lines[next]?.search(/\S/) === indent && marker.test(lines[next].trim())) {
-        html += '<li>'+inline(lines[next++].trim().replace(marker,''));
-        if (lines[next]?.search(/\S/) > indent && /^(?:[-*]|\d+\.)\s/.test(lines[next].trim())) {
-          const nested = list(next);
-          html += nested.html;
-          next = nested.next;
-        }
-        html += '</li>';
-      }
-      return {html:html+'</'+tag+'>', next};
-    }
-    const cells = (line, tag) => line.slice(1,-1).split(/(?<!\\)\|/)
-      .map(cell => `<${tag}>${inline(cell.trim().replace(/\\\|/g,'|'))}</${tag}>`).join('');
-    const out = [];
-    let section = 0;
-    for (let i=0; i<lines.length; i++) {
-      const line = lines[i].trim();
-      if (!line || line.startsWith('# ') || line==='---') continue;
-      if (line.startsWith('## ')) {
-        const item = chapter.sections[section++];
-        out.push(`<h3 id="${item.anchor}">${inline(item.title)}</h3>`);
-      } else if (line.startsWith('### ')) out.push('<h4>'+inline(line.slice(4))+'</h4>');
-      else if (line.startsWith('|') && /^\|\s*:?-+/.test(lines[i+1])) {
-        out.push('<div class="table-wrap"><table><thead><tr>'+cells(line,'th')+'</tr></thead><tbody>');
-        i++;
-        while (lines[i+1]?.startsWith('|')) out.push('<tr>'+cells(lines[++i],'td')+'</tr>');
-        out.push('</tbody></table></div>');
-      } else if (line.startsWith('>')) out.push('<blockquote>'+inline(line.slice(1))+'</blockquote>');
-      else if (line.startsWith('```')) {
-        const code = [];
-        while (++i<lines.length && !lines[i].startsWith('```')) code.push(lines[i]);
-        out.push('<pre><code>'+esc(code.join('\n'))+'</code></pre>');
-      } else if (/^(?:[-*]|\d+\.)\s/.test(line)) {
-        const result = list(i);
-        out.push(result.html);
-        i = result.next - 1;
-      } else out.push('<p>'+inline(line)+'</p>');
-    }
-    return out.join('');
-  }
-
+  let reader, loading;
   function specification() {
-    const chapters = D.prdV2;
+    if (!reader) {
+      loading ||= import('./prd-markdown.js').then(async module => {
+        reader = { chapters: await module.loadChapters(), render: module.prdMarkdown };
+        if (state.view === 'requirements' && !state.search) render();
+      }).catch(() => {
+        loading = null;
+        const message = document.querySelector('#prd-loading');
+        if (message) message.textContent = '规格书加载失败，请刷新重试';
+      });
+      return '<p id="prd-loading">正在加载规格书…</p>';
+    }
+    const chapters = reader.chapters;
     const current = chapters.find(c => state.sub === 'v2:'+c.id) || chapters[0];
     const index = chapters.indexOf(current);
     const label = c => c.id+' '+esc(c.title.split(' / ')[0]);
@@ -2509,7 +2470,7 @@
       <div class="req-v1-layout"><nav class="req-v1-local-nav" aria-label="规格书章节"><div>${menu}</div>${links}</nav>
       <article><header><h2>${label(current)}</h2><div>${step(chapters[index-1],'← 上一章')}${step(chapters[index+1],'下一章 →')}</div></header>
       <small>${esc(current.sourcePath.split('/').slice(-2).join('/'))}</small>
-      ${prdMarkdown(current)}</article></div>${links}</div>`;
+      ${reader.render(current)}</article></div>${links}</div>`;
   }
 
   function requirementsOriginal() {
@@ -3199,5 +3160,5 @@
   });
   $('#global-search').addEventListener('input', event => {closeDrawer();state.search=event.target.value.trim();render()});
   function toast(message){const t=$('#toast');t.textContent=message;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)}
-  render();
+  if (["#flows","#qa","#requirements"].includes(location.hash)) navigate(location.hash.slice(1)); else render();
 })();

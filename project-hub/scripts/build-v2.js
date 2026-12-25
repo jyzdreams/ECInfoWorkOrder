@@ -179,15 +179,7 @@ if (process.argv.includes('--work-register-only')) {
   process.exit(0);
 }
 if (process.argv.includes('--prd-v2-only')) {
-  const file = path.join(hub, 'index.html');
-  const html = fs.readFileSync(file, 'utf8');
-  const match = html.match(/window\.HUB_DATA=(.*?);<\/script>/s);
-  if (!match) throw new Error('Missing embedded Hub data');
-  const model = { ...JSON.parse(match[1]), prdV2 };
   json('prd-v2.json', prdV2);
-  json('hub-data.json', model);
-  const payload = JSON.stringify(model).replace(/</g, '\\u003c');
-  fs.writeFileSync(file, html.replace(match[0], () => 'window.HUB_DATA=' + payload + ';</script>'));
   process.exit(0);
 }
 if (process.argv.includes('--requirements-v1-only')) {
