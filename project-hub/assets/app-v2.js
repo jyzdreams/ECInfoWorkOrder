@@ -17,7 +17,7 @@
     { id: 'requirements', number: '03', title: '系统需求（PRD）', children: [] },
     { id: 'questions', number: '04', title: '待确认问题', children: [] },
     { id: 'qa', number: '05', title: '测试管理', children: [] },
-    ...(D.workRegister?.harnessControl ? [{ id: 'harness', number: '06', title: '协作规则与变更日志', children: [] }] : []),
+    ...(D.workRegister?.harnessControl ? [{ id: 'harness', number: '06', title: '变更日志', children: [] }] : []),
     { id: 'governance', number: '07', title: '项目规范', children: [] },
   ];
   const sections = Object.fromEntries(primaryIa.map(x => [x.id, x]));
@@ -96,10 +96,10 @@
   const deliveryCard = item => `<button class="delivery-card" data-view="design" data-sub="${esc(item.kind)}"><strong>${esc(item.kind)}</strong>${statusBadge(item.status, true)}<small>${item.count} 个文件 · ${item.status === 'MISSING' ? '缺口' : '待内容核验'}</small></button>`;
 
   function nav() {
-    $('#nav').innerHTML = primaryIa.map(section => `<div class="nav-group"><button class="nav-main ${state.view === section.id ? 'active' : ''}" data-view="${section.id}"><span>${section.number}</span>${esc(section.title)}</button>${state.view === section.id && section.children.length ? `<div class="nav-children">${section.children.map(child => `<button class="nav-child ${state.sub === child ? 'selected' : ''}" data-view="${section.id}" data-sub="${esc(child)}">${esc(child)}</button>`).join('')}</div>` : ''}</div>`).join('');
+    $('#nav').innerHTML = primaryIa.map(section => `<div class="nav-group"><button class="nav-main ${state.view === section.id ? 'active' : ''}" data-view="${section.id}"><span>${section.number}</span>${esc(section.title)}</button>${state.view === section.id && section.children.length ? `<div class="nav-children">${section.children.map(child => `<button class="nav-child ${state.sub === child || (child==='各业务流程' && state.sub!=='业务全景图') ? 'selected' : ''}" data-view="${section.id}" data-sub="${esc(child)}">${esc(child)}</button>`).join('')}</div>` : ''}</div>`).join('');
     const requirementPage = state.view === 'requirements' && D.requirementsV1?.pages.find(p => state.sub === 'v1:' + p.id);
-    const subtitle = state.view === 'governance' ? '' : state.view === 'flows' ? (state.sub === '业务全景图' ? '业务全景图' : flowPageLabel()) : requirementPage ? '04-' + requirementPage.id + ' ' + requirementPage.title : state.sub;
-    $('#view-title').textContent = state.search ? '全局搜索' : state.view === 'harness' ? (state.sub || '协作规则') : (sections[state.view]?.title || '总览看板') + (subtitle ? ' / ' + subtitle : '');
+    const subtitle = state.view === 'governance' ? '' : state.view === 'flows' ? (state.sub === '业务全景图' ? '业务全景图' : flowPageLabel()) : requirementPage ? '04-' + requirementPage.id + ' ' + (pageTitles[requirementPage.id] || requirementPage.title) : state.sub;
+    $('#view-title').textContent = state.search ? '全局搜索' : state.view === 'harness' ? '06｜变更日志' : (sections[state.view]?.title || '总览看板') + (subtitle ? ' / ' + subtitle : '');
   }
   function logList(h){
     return `      <section class="panel home-records" id="home-history">
@@ -107,111 +107,67 @@
         <p>按登记日期倒序。点摘要查改前、改后和证据。登记状态不代表独立复核通过。</p>
         <div class="log-filter">
           <label>类别<select id="log-kind"><option value="">全部类别</option>${Object.entries(logKinds).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
+          ${[['actor','修改人',actorRole],['review','复核状态',reviewLabel]].map(([id,label,read])=>
+            `<label>${label}<select id="log-${id}"><option value="">全部</option>${[...new Set(h.records.map(read))].map(x=>`<option>${esc(x)}</option>`).join('')}</select></label>`).join('')}
           <label>关键词<input id="log-query" type="search" placeholder="日期 修改人 编号（空格组合）"></label>
           <button class="btn" id="log-reset">清空筛选</button>
         </div>
-        <p role="status" id="log-count">共 ${h.records.length} 条</p>
-        ${historyTable(h.records)}
+        <div class="log-pages"><label>每页 <select id="log-size"><option>10</option><option>20</option></select> 条</label>
+          <button class="btn" data-page-step="-1" disabled>上一页</button>
+          <span role="status" id="log-count" data-page="1">1 / ${Math.max(1,Math.ceil(h.records.length/10))} 页 · 共 ${h.records.length} 条</span>
+          <button class="btn" data-page-step="1" ${h.records.length<=10?'disabled':''}>下一页</button></div>
+        <div class="log-results">${historyTable(sortedLogs(h.records).slice(0,10))}</div>
       </section>`;
   }
   function harnessView() {
     const h = D.workRegister?.harnessControl;
-    const isLog=state.sub==='变更日志';
-    const switcher=`<div class="rule-switch">
-      <button data-view="harness" aria-pressed="${!isLog}">协作规则</button>
-      <button data-view="harness" data-sub="变更日志" aria-pressed="${isLog}">变更日志</button>
-      <button data-view="progress">返回首页</button></div>`;
-    if(isLog) return `<div class="view hub-dashboard">${switcher}
-${logList(h)}</div>`;
-    const row=(title,body)=>`<details class="rule-item"><summary>${esc(title)}</summary><p>${esc(body)}</p></details>`;
-    return `<div class="view hub-dashboard rule-book">${switcher}
-      <section class="panel">
-        <h2>今天的事怎么处理</h2>
-        <div class="rule-guide">
-          <article><strong>拿不准，找谁？</strong>Michael 只对接 PM。派单写明目标、commit、范围和验收标准。</article>
-          <article><strong>可以直接改什么？</strong>小田在独立工作树修改原型，不直推 main。截图与缓存不入库。</article>
-          <article><strong>怎样交验？</strong>小張主审、小黃独立复核同一候选 commit，PM 汇总证据，Michael 决定采纳。</article>
-        </div>
-        <p class="gate-note">${esc(window.HUB_HOME.pipelineTitle)} · 见下方协同与角色规范。</p>
-        <button class="btn" data-view="questions">查看待确认问题</button>
-      </section>
-      <section class="panel">
-      ${governanceView(h.collaborationSource)}
-      <h2>操作说明</h2>
-      <p>Hub 是唯一日常查看入口，只展示。PRD 管业务口径，测试用例管验证，工作台账管进度，Git 管版本。原型是被验证的成果，不反过来定需求。</p>
-      ${row('需求、用例和状态怎样变更','需求先核依据和批准人，用例按获批规则调整并留旧证据。任务状态在工作登记簿更新，追加改前、改后、原因和依据。初稿、已采用、已实测、客户签收分别记录。')}
-      ${row('QA 还要看设计和真实使用','从真实角色的任务出发，用正常界面走完查找、操作、核对和返回。桌面与手机先截图，再检查层级、可读性、对比度、点击范围、长文及缺值。分别报告功能缺陷、设计与体验问题、真实需求遗漏，附重现步骤和证据。')}
-      ${h.sameVersionReview ? `<details class="rule-item" id="same-version-review"><summary>提交、双审与复测</summary>
-        <ol>${h.sameVersionReview.steps.map(([title,body])=>`<li><strong>${esc(title)}。</strong>${esc(body)}</li>`).join('')}</ol>
-      </details>` : ''}
-      <details class="rule-item" id="model-selection" style="min-width:0;overflow-wrap:anywhere;line-height:1.65"><summary>模型选择与升级</summary>
-        <h3>Windows · 小張独立执行</h3>
-        <ul>
-          <li><strong>Neon Low</strong> 执行步骤和预期明确的用例。</li>
-          <li><strong>Neon High</strong> 复现或排查失败、核对冲突证据，或按授权修改测试脚本。</li>
-          <li><strong>Carbon</strong> 判断是否遗漏关键业务，或独立复审需求。</li>
-        </ul>
-        <h3>Mac mini · Project Hub</h3>
-        <ul>
-          <li><strong>GPT‑6.3 Astra Low</strong> 更新常规进度、登记证据、套用已定口径。</li>
-          <li><strong>GPT‑6.3 Astra High</strong> 核对 PRD、原型与证据之间的冲突。</li>
-        </ul>
-        <p>派单人按上述规则选择模型，在结果中记录执行机器、模型与等级、升级理由（未升级则注明）及证据。业务口径未定时，交由用户拍板。</p>
-        <p>由派单人手动选择，T3 不自动切换。默认模型和权限不变。QA 不推送、不合并，Hub 不擅改 PRD。</p>
-      </details>
-      <details class="rule-item" id="internal-v1" style="min-width:0;overflow-wrap:anywhere;line-height:1.65"><summary>从已定需求到内部开发</summary>
-        <ol>
-          <li><strong>定范围。</strong>先划清一期范围，再内部确认业务规则，客户确认另列。</li>
-          <li><strong>核场景。</strong>已定场景写入用例。用同一版本、同一样例从正常界面操作，记录前置条件、步骤、预期、实际和证据，逐项标记通过、未通过或未验证。</li>
-          <li><strong>按模块定版。</strong>锁定业务规则、原型版本和验收用例，形成内部 V1 后交开发。关键逻辑可先写自动化测试再实现，无需为此重做原型。</li>
-        </ol>
-        <p><strong>用例维护。</strong>优先保留现有用例，发现冲突先登记。只有业务规则变更获批后才同步修改预期，并保留旧证据。</p>
-        <p><strong>回归范围。</strong>改动前先圈定影响范围，改后定向复测受影响流程。涉及共享逻辑时扩大到相关模块，内部定版前必须全量回归。日常定时运行仅为后续选项，尚未启用。</p>
-      </details>
-
-      <details class="rule-item"><summary>什么时候测试</summary>
-        <ul>
-          <li><strong>原型改动后</strong> 验证受影响场景，并回归关键相邻场景。</li>
-          <li><strong>Hub 改动后</strong> 从源台账逐项核对展示的状态、编号、日志和链接，检查常用界面。</li>
-          <li><strong>定版前</strong> 必须按固定基线运行全量用例。</li>
-        </ul>
-      </details>
-      <details class="rule-item"><summary>独立 QA 怎么记录和汇报</summary>
-        <p>每份结果逐项列明版本、用例编号、角色与环境、预期、实际、截图或日志，并标记通过、失败、受阻或未执行。交给 PM 复核证据后统一汇报。</p>
-        <p>受阻或未执行的用例归为“未验证”，注明原因。模拟 PASS 不等于业务验收。</p>
-      </details>
-      ${row('怎么推进和提醒','一次只推一个里程碑：先核范围和依据，再核 PRD、原型操作及用例，独立审完才汇报。只有完成且证据可看、关键阻塞、或需要拍板时才在聊天提醒；正式版本未采用前只在隔离候选工作。')}
-      ${row('变更怎样才算有效','改业务规则先确认依据和批准人；用例不能为了变绿而改预期。新增、修订、退出、驳回和回滚分别追加日志，保留原编号及失败证据。退出用例必须注明替代用例或覆盖缺口。采用前核对真实差异和日志、编号、批准及回归证据，缺一不采用。')}
-      </section>
-      </div>`;
+    return `<div class="view hub-dashboard">${logList(h)}</div>`;
   }
   const recorded = value => esc(String(value ?? '').trim() || '未记录');
   const recordButton = (row,title) => `<button type="button" data-record="${esc(row.id)}" aria-haspopup="dialog">${recorded(title)} <span aria-hidden="true">›</span></button>`;
   const table = (name,cols,rows) => `<table aria-label="${name}"><thead><tr>${cols.map(c=>`<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${rows.join('') || `<tr><td colspan="${cols.length}">暂无记录</td></tr>`}</tbody></table>`;
 
   const logKinds={progress:'进度',prd:'PRD',qa:'测试用例',harness:'协作规则'};
+  const sortedLogs = records => [...records].reverse().sort((a,b)=>b.date.localeCompare(a.date));
+  const actorRole = ({actor}) => /Dot/.test(actor) ? 'Dot' : /Hub/.test(actor) ? 'Hub 专责' : /未核实/.test(actor) ? '待核实' : actor;
+  const reviewLabel = ({reviewResult,state}) => ({
+    PASS:'已通过', FAIL:'未通过', BLOCKED:'受阻'
+  })[reviewResult] || reviewResult || (/待.*复核/.test(state) ? '待复核' : '暂无复核记录');
   function historyTable(records) {
-    const logs=[...records].reverse().sort((a,b)=>b.date.localeCompare(a.date));
-    return table('历史记录',['日期','修改人','改动摘要','复核结果'],logs.map(l=>`<tr data-category="${esc(l.category)}"><td>${recorded(l.date)}<small>${esc(logKinds[l.category])}</small></td><td>${recorded(l.actor)}</td><td>${recordButton(l,l.action)}<small class="mobile-review">复核结果 · ${recorded(l.reviewResult)}</small></td><td>${recorded(l.reviewResult)}<small>登记 · ${recorded(l.state)}</small></td></tr>`));
+    return table('历史记录',['日期','修改人','改动摘要','复核结果'],records.map(l=>{
+      const label=reviewLabel(l);
+      const badge=`<span class="review-chip" data-result="${esc(label)}">${esc(label)}</span>`;
+      return `<tr data-category="${esc(l.category)}"><td>${recorded(l.date)}<small>${esc(logKinds[l.category])}</small></td><td>${recorded(actorRole(l))}</td><td>${recordButton(l,l.action)}<small class="mobile-review">${badge}</small></td><td>${badge}</td></tr>`;
+    }));
   }
-  function filterLogs(){
-    const query=$('#log-query').value.trim().toLowerCase(), kind=$('#log-kind').value;
-    const records=new Map(D.workRegister.harnessControl.records.map(l=>[l.id,l]));
-    let count=0;
-    document.querySelectorAll('#home-history tbody tr[data-category]').forEach(row=>{
-      const log=records.get(row.querySelector('[data-record]').dataset.record);
-      const text=[logKinds[log.category],...Object.values(log)].join(' ').toLowerCase();
-      row.hidden=!!((kind && kind!==log.category) || !query.split(/\s+/).every(term=>text.includes(term)));
-      if(!row.hidden)count++;
+  function filterLogs(root,step=0){
+    const value=id=>root.querySelector('#log-'+id).value;
+    const terms=value('query').trim().toLowerCase().split(/\s+/);
+    const rows=sortedLogs(D.workRegister.harnessControl.records).filter(l=>{
+      const text=[logKinds[l.category],actorRole(l),reviewLabel(l),...Object.values(l)].join(' ').toLowerCase();
+      return (!value('kind')||value('kind')===l.category) && (!value('actor')||value('actor')===actorRole(l))
+        && (!value('review')||value('review')===reviewLabel(l)) && terms.every(term=>text.includes(term));
     });
-    $('#log-count').textContent=count ? `显示 ${count} / ${records.size} 条` : '没有匹配记录，请更换关键词或清空筛选。';
+    const count=root.querySelector('#log-count'), size=Number(value('size'));
+    const pages=Math.max(1,Math.ceil(rows.length/size)), page=step?Math.min(pages,Math.max(1,Number(count.dataset.page)+step)):1;
+    count.dataset.page=page;
+    count.textContent=`${page} / ${pages} 页 · 共 ${rows.length} 条`;
+    root.querySelector('[data-page-step="-1"]').disabled=page===1;
+    root.querySelector('[data-page-step="1"]').disabled=page===pages;
+    root.querySelector('.log-results').innerHTML=historyTable(rows.slice((page-1)*size,page*size));
   }
-  document.addEventListener('input',e=>{if(e.target.matches('#log-query,#log-kind'))filterLogs()});
+  document.addEventListener('input',e=>{
+    if(e.target.matches('#home-history input,#home-history select')) filterLogs(e.target.closest('#home-history'));
+  });
   document.addEventListener('click',e=>{
-    if(e.target.id!=='log-reset')return;
-    $('#log-query').value=$('#log-kind').value='';
-    filterLogs();
-    $('#log-query').focus();
+    const root=e.target.closest('#home-history');
+    if(!root)return;
+    if(e.target.dataset.pageStep) filterLogs(root,Number(e.target.dataset.pageStep));
+    if(e.target.id==='log-reset'){
+      root.querySelectorAll('.log-filter input,.log-filter select').forEach(el=>el.value='');
+      filterLogs(root);
+      root.querySelector('#log-query').focus();
+    }
   });
   function homeRecords() {
     const h=window.HUB_HOME || {}, rows=h.rows || [];
@@ -1153,7 +1109,141 @@ ${logList(h)}</div>`;
       </section>
     </details></div>`;
   }
+  // Append revisions here. Keep original FLOW records separate from displayFlow corrections.
+  const diagramVersions = [
+    { id:'current', label:'现行版（2026-12-24 · D-01 更新）' },
+    { id:'2026-10-25', label:'历史基线（2026-10-25 · 原始模型）', overview:() => overviewBody(true), flow:baselineFlow },
+  ];
+  function versionedDiagram(key, current) {
+    return `<div class="diagram-versions" data-diagram-key="${esc(key)}">
+      <label>图表版本<select>${diagramVersions.map(v => `<option value="${v.id}">${v.label}</option>`).join('')}</select></label>
+      <div role="status" class="diagram-history-note" hidden>历史版本只读参考，现行口径请看 2026-12-24 现行版</div>
+      ${key==='overview'?'<button class="btn map-scale" aria-pressed="false">放大并横滑查看</button>':''}
+      <div class="diagram-current">${current}</div><div class="diagram-archive" hidden></div>
+    </div>`;
+  }
+  document.addEventListener('change', event => {
+    if(event.target.id==='flow-picker'){
+      const key=event.target.value;
+      if(key.startsWith('structure:'))navigate('flows',key);
+      else navigate('flows',maps.flows.get(key).name,key);
+      return;
+    }
+    if (!event.target.matches('.diagram-versions > label > select')) return;
+    const root = event.target.closest('.diagram-versions');
+    const key = root.dataset.diagramKey;
+    const version = diagramVersions.find(v => v.id === event.target.value);
+    const archive = root.querySelector('.diagram-archive');
+    const historical = version.id !== 'current';
+    const scale=root.querySelector('.map-scale[aria-pressed=true]');
+    if(scale)scale.click();
+    archive.innerHTML = historical ? (key === 'overview' ? version.overview() : version.flow(key)) : '';
+    archive.hidden = !historical;
+    root.querySelector('.diagram-current').hidden = historical;
+    root.querySelector('.diagram-history-note').hidden = !historical;
+  });
+  document.addEventListener('click',event=>{
+    const button=event.target.closest('.map-scale');
+    if(!button)return;
+    const container=button.closest('.diagram-versions');
+    const expanded=container.classList.toggle('map-expanded');
+    button.textContent=expanded?'适应宽度':'放大并横滑查看';
+    button.setAttribute('aria-pressed',String(expanded));
+    container.querySelectorAll('.diagram-current,.diagram-archive').forEach(area=>area.scrollLeft=0);
+  });
+  function baselineFlow(key) {
+    const flow = maps.flows.get(key);
+    const model = D.currentBusinessModel;
+    const items = model?.version === '2026-10-25' ? model.items.filter(item =>
+      (flow && item.flowId === key) || 'structure:' + item.key === key ||
+      (key === 'structure:sources' && ['direct-quote','invited-quote','po-direct'].includes(item.key))) : [];
+    return `<section class="baseline-flow"><h2>${esc(flow?.name || flowPageLabel())}</h2>
+      ${items.map(item => `<h3>${esc(item.title)}</h3><p>${esc(item.known)}</p><p>待核对 · ${esc(item.pending)}</p>`).join('')}
+      ${flow ? `<p>${esc(flow.summary)}</p><ol>${flow.nodes.map(node => `<li><strong>${esc(node.label)}</strong><div>${esc(node.actor)} · ${esc(node.action)}</div></li>`).join('')}</ol>` :
+        '<p>原始模型未单列此流程图。</p>'}</section>`;
+  }
   function overview() {
+    return `<div class="view overview-view overview-flowchart" data-ia-version="flowchart-v1" data-model-version="${esc(D.currentBusinessModel?.version || '')}">${versionedDiagram('overview', currentMap())}</div>`;
+  }
+  function currentMap() {
+    const nodes = [], paths = [];
+    const line = d => paths.push(`<path d="${d}" fill="none" stroke="#68858b" stroke-width="1.7" marker-end="url(#route-tip)"/>`);
+    const label = (x,y,value,size=15,color='#48616a',weight=500) =>
+      `<text x="${x}" y="${y}" text-anchor="middle" fill="${color}" font-size="${size}" font-weight="${weight}">${esc(value)}</text>`;
+    const box = (id,x,y,w,title,note='',action='',color='') => {
+      const attrs = !action ? '' : action.startsWith('FLOW-') ? `data-kind="flow" data-id="${action}"` : `data-view="flows" data-sub="structure:${action}"`;
+      const h = note ? 66 : 46;
+      nodes.push(`<g data-node="${id}" ${attrs ? `${attrs} class="fc-action" role="button" tabindex="0"` : ''}>
+        <rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="9" fill="${color || 'white'}" stroke="${color || '#b9cdd0'}"/>
+        ${label(x,y+(note?-4:6),title,color?20:17,color?'white':'#173940',650)}
+        ${note ? label(x,y+20,note) : ''}
+        ${attrs ? label(x+w/2-15,y-h/2+18,'↗',14,color?'white':'#13766e') : ''}</g>`);
+    };
+    const teal = '#106761', blue = '#214e79', purple = '#59427b';
+    const columns = [180,540,900];
+    nodes.push(label(540,43,'业务识别基础：客户（新客先建档） → 合同编号 + 客户名称 → 业务识别',18,teal,650));
+    ['客户服务入口（CALL）','商务取得','既有业务触发'].forEach((title,i) => {
+      const x = columns[i];
+      paths.push(`<rect x="${x-172}" y="80" width="344" height="324" rx="14" fill="#f2f7f7"/>`);
+      nodes.push(label(x,113,title,19,teal,700));
+    });
+    box('call',180,166,300,'CALL 受理','紧急为 CALL 优先级，不自动派工','call');
+    ['即场解决 · 记录并关闭','报价任务 · 进入报价公共池','主管／CR 派工 · 上门服务'].forEach((title,i) => {
+      const y = 240+i*64;
+      box('call-'+i,199,y,262,title);
+      line(`M43 199V${y}H66`);
+    });
+    box('quote',540,156,300,'直接报价  /  邀请报价');
+    box('tender',540,231,300,'Tender','中标可直接申料，关联报价防重复','FLOW-TENDER');
+    box('acquisition-result',540,325,300,'商务取得结果','未中标／取消／不投标 → 结束');
+    line('M540 264V290');
+    nodes.push(label(540,388,'PO直接下单（一期暂缓）'));
+    box('plan',900,156,300,'合同  /  保养计划  /  周期');
+    box('existing-m',900,234,300,'直达 M 保养履约','','FLOW-M',teal);
+    line('M900 179V209');
+    nodes.push(label(900,289,'含 M+P 中的 M 部分'));
+    box('dispatch',540,453,300,'业务识别 / 分流','','','#23474e');
+    paths.push('<path d="M330 368H344" stroke="#68858b" stroke-width="1.7"/>');
+    line('M330 304H344V414H190V453H388');
+    nodes.push(label(286,443,'有实际业务需求'));
+    paths.push('<path d="M390 231H375" stroke="#68858b" stroke-width="1.7"/>');
+    line('M390 156H375V414H540V428');
+    nodes.push(label(617,420,'报价获批 / 中标'));
+    const trunks = [['p','P  |  维修',blue,'FLOW-P'],['m','M  |  保养',teal,'FLOW-M'],['mp','M+P  |  维修+保养',purple,'mp']];
+    trunks.forEach(([id,title,color,action],i) => {
+      const x = columns[i];
+      box(id,x,530,324,title,'',action,color);
+      line(`M540 476V491H${x}V505`);
+    });
+    [['FLOW-CM','CM 紧急维修','直接指派 · 不走前置流程'],['FLOW-P','普通报价维修',''],['FLOW-INSTANT','即时维修','']].forEach(([flow,title,sub],i) => {
+      const y = 599+i*64;
+      box(flow,198,y,288,title,sub,flow);
+      line(`M32 553V${y}H52`);
+    });
+    box('discovery',540,599,324,'保养中发现维修需求');
+    line('M540 553V574');
+    line('M540 622V663H344');
+    line('M652 622V727H344');
+    nodes.push(label(441,651,'需要报价'),label(497,715,'现场可处理 + 客户同意'));
+    box('mp-m',918,609,288,'M 部分','引用保养履约','FLOW-M');
+    box('mp-p',918,703,288,'P 部分','引用维修履约','FLOW-P');
+    line('M752 553V609H772'); line('M752 609V703H772');
+    nodes.push(label(540,751,'保养转维修不自动成为组合业务'));
+    box('mr',180,815,330,'MR / 内部仓库','申料 → 库存核对或采购 → 领料','FLOW-MR');
+    box('done',540,815,330,'完工提交（CP/SR即完工）','师傅提交最终单据');
+    box('finance',900,815,330,'财务独立开票 / 收款','业务完工 ≠ 已开票 ≠ 已收款','FLOW-FINANCE');
+    return `<section class="business-map">
+      <svg viewBox="0 0 1080 862" role="group" aria-label="EC业务全景流程图">
+        <defs><marker id="route-tip" markerWidth="6" markerHeight="6" refX="5.5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#68858b"/></marker></defs>
+        <rect y="768" width="1080" height="94" rx="12" fill="#e1efec"/>
+        ${paths.join('')}${nodes.join('')}
+      </svg>
+      <button class="inline-link" data-view="questions">查看待确认事项 ↗</button>
+    </section>`;
+  }
+  function overviewBody(historical) {
+    const poLabel = historical ? 'PO直接下单〔待核〕' : 'PO直接下单（一期暂缓）';
+    const cmNote = historical ? 'CM详细规则待确认' : '已纳一期（强抢规则 C-05 待客户）';
     // 02 is a read-only flowchart projection. References reuse existing FLOWs.
     const model = D.currentBusinessModel;
     if (!model) return '<div class="view overview-flowchart"><p>业务模型资料尚未载入，请先核对知识源。</p></div>';
@@ -1162,11 +1252,11 @@ ${logList(h)}</div>`;
       return item?.flowId && maps.flows.has(item.flowId) ? ` data-kind="flow" data-id="${esc(item.flowId)}"` : '';
     };
     const diagram = mobile => {
-      const prefix = mobile ? 'ec-map-narrow' : 'ec-map-wide';
+      const prefix = (historical ? 'archive-' : '') + (mobile ? 'ec-map-narrow' : 'ec-map-wide');
       const nodes = [], edges = [], labels = [];
       const n = (id, x, y, w, h, text, tone = '', key = '', shape = 'rect') => {
         if (['service-question','service-result','visit-result','acquisition-result','po','cm','emergency','existing-m'].includes(id)) tone += ' fc-secondary';
-        const action = key === '?' ? ' data-view="questions"' : target(key);
+        const action = historical ? '' : key === '?' ? ' data-view="questions"' : target(key);
         nodes.push(`<g class="fc-node ${tone}${action ? ' fc-action' : ''}" data-node="${id}" data-box="${x-w/2},${y-h/2},${w},${h}"${action}${action ? ' role="button" tabindex="0"' : ''}><title>${esc(action ? key === '?' ? '查看待确认问题' : '进入已有流程查看；不代表流程已确认' : text.replaceAll('|','；'))}</title>${shape === 'diamond' ? `<polygon points="${x},${y-h/2} ${x+w/2},${y} ${x},${y+h/2} ${x-w/2},${y}"/>` : `<rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="${tone.includes('result') ? 20 : 8}"/>`}<text x="${x}" y="${y}" text-anchor="middle">${text.split('|').map((line,i,a) => `<tspan x="${x}" dy="${i ? 23 : -(a.length-1)*11.5+(tone.includes('core') ? 10 : 6)}">${esc(line)}</tspan>`).join('')}</text></g>`);
       };
       const e = (from, to, d, tone = '') => {
@@ -1175,7 +1265,7 @@ ${logList(h)}</div>`;
         edges.push(`<path class="fc-edge ${tone}" data-from="${from}" data-to="${to}" d="${d}" marker-end="url(#${prefix}-${tone.includes('fc-transfer') ? 'transfer-arrow' : tone.includes('fc-main') ? 'main-arrow' : 'arrow'})"${from === 'p' && to === 'repair' ? ' aria-label="已有中单，引用维修履约"' : ''}/>`);
       };
       const t = (x,y,text,tone='') => {
-        const pending = /待核|待确认|待进一步确认/.test(text);
+        const pending = !historical && /待核|待确认|待进一步确认|C-05 待客户/.test(text);
         labels.push(`<text class="fc-label ${tone}${pending ? ' fc-action' : ''}" x="${x}" y="${y}" text-anchor="middle"${pending ? ' data-view="questions" role="button" tabindex="0"' : ''}>${esc(text)}</text>`);
       };
       if (!mobile) {
@@ -1190,7 +1280,7 @@ ${logList(h)}</div>`;
         n('renewal',680,109,210,36,'EC主动续保报价','entry');
         n('invitation',680,158,210,36,'邀请报价','entry');
         n('tender',680,217,180,40,'Tender','entry','tender');
-        n('po',680,276,210,36,'PO直接下单〔待核〕','pending','?');
+        n('po',680,276,210,36,poLabel,'pending','?');
         ['direct-quote','renewal','invitation'].forEach((id,i)=>e(id,'identify',`M785 ${60+i*49} H815 V328 H755`));
         n('acquisition-result',1178,217,265,56,'商务取得结果|未中标／取消／不投标','result');
         e('tender','acquisition-result','M770 217 H1045');
@@ -1206,8 +1296,8 @@ ${logList(h)}</div>`;
         n('mp',1180,423,290,66,'M+P｜维修＋保养','mp core');
         n('normal',260,501,174,42,'普通报价维修','p','p-quote'); n('instant',490,501,160,42,'即时维修','p','p-instant');
         e('p','normal','M290 456 V469 H260 V480'); e('p','instant','M290 456 V469 H490 V480');
-        n('cm',78,501,110,36,'CM紧急维修','p pending','p-cm'); e('p','cm','M167.5 423 H78 V483','fc-dashed');
-        t(100,553,'CM详细规则待确认','fc-quiet');
+        n('cm',78,501,110,36,'CM紧急维修',historical ? 'p pending' : 'p','p-cm'); e('p','cm','M167.5 423 H78 V483',historical ? 'fc-dashed' : '');
+        t(historical ? 100 : 135,553,cmNote,'fc-quiet');
         n('discovery',790,522,200,64,'保养发现维修需求','m');
         e('m','discovery','M790 456 V490');
         e('discovery','instant','M690 522 H630 V501 H570','fc-transfer');
@@ -1230,7 +1320,7 @@ ${logList(h)}</div>`;
         ['direct-quote','renewal','invitation'].forEach((id,i)=>e(id,'identify',`M345 ${244+i*54} H385 V800 H320`));
         n('tender',200,406,290,40,'Tender','entry','tender'); n('acquisition-result',200,468,290,50,'商务取得结果|未中标／取消／不投标','result');
         e('tender','acquisition-result','M200 426 V443'); e('tender','identify','M345 406 H385 V800 H320'); t(330,436,'中标 →','fc-quiet');
-        n('po',200,544,290,40,'PO直接下单〔待核〕','pending','?'); t(200,585,'邀请报价与Tender边界待核','fc-quiet');
+        n('po',200,544,290,40,poLabel,'pending','?'); t(200,585,'邀请报价与Tender边界待核','fc-quiet');
         t(200,618,'既有业务触发','fc-heading'); n('existing',200,661,290,40,'合同／保养计划／周期','entry');
         n('existing-m',200,720,300,46,'直达M保养履约 ↗|含M+P中的M部分','m reference','m-contract'); e('existing','existing-m','M200 681 V697');
         n('identify',200,800,240,54,'业务识别／分流','hub');
@@ -1240,7 +1330,7 @@ ${logList(h)}</div>`;
         e('identify','p','M200 827 V866','fc-main'); e('identify','m','M80 800 H10 V1160 H55','fc-main'); e('identify','mp','M80 800 H10 V1510 H50','fc-main');
         n('normal',110,1000,170,44,'普通报价维修','p','p-quote'); n('instant',300,1000,160,44,'即时维修','p','p-instant');
         e('p','normal','M200 934 V960 H110 V978'); e('p','instant','M200 934 V960 H300 V978');
-        n('cm',300,1068,170,44,'CM紧急维修','p pending','p-cm'); e('p','cm','M345 900 H390 V1068 H385','fc-dashed'); t(200,1115,'CM详细规则待确认','fc-quiet');
+        n('cm',300,1068,170,44,'CM紧急维修',historical ? 'p pending' : 'p','p-cm'); e('p','cm','M345 900 H390 V1068 H385',historical ? 'fc-dashed' : ''); t(200,1115,cmNote,'fc-quiet');
         n('discovery',200,1240,260,48,'保养发现维修需求','m'); e('m','discovery','M200 1192 V1216');
         t(200,1290,'原M与新P分别推进','fc-quiet');
         n('to-instant',110,1370,170,54,'现场可处理＋客户同意|→P即时维修 ↗','p reference small','p-instant');
@@ -1256,15 +1346,15 @@ ${logList(h)}</div>`;
       return `<svg class="fc-diagram fc-${mobile ? 'narrow' : 'wide'}" viewBox="0 0 ${mobile ? '400 1780' : '1360 680'}" role="group" aria-label="EC业务全景流程图${mobile ? '，纵向版' : ''}"><defs><marker id="${prefix}-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto" markerUnits="strokeWidth"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8899a3"/></marker><marker id="${prefix}-main-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#284d65"/></marker><marker id="${prefix}-transfer-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#608a9f"/></marker></defs>${mobile ? '' : '<path class="fc-separator" d="M1025 476 V660"/>'}<g class="fc-edges">${edges.join('')}</g><g>${nodes.join('')}</g><g class="fc-labels">${labels.join('')}</g></svg>`;
     };
     const capabilities = [
-      [['报价', '报价修订'], '报价／修订'], [['MR／材料申请', '仓库供料', '采购', '材料准备'], 'MR／材料'],
+      [['报价', '报价修订'], '报价／修订'], [['MR／材料申请', '仓库供料', '采购', '材料准备'], historical ? 'MR／材料' : 'MR / 内部仓库'],
       [['排期', '派工', '接单'], '排期／派工'], [['现场服务'], '现场服务'],
-      [['服务记录与客户签认'], 'SR／CP'], [['业务完工确认'], '完工确认'],
+      [['服务记录与客户签认'], 'SR／CP'], [['业务完工确认'], historical ? '完工确认' : '完工提交（CP/SR即完工）'],
       [['财务资料核对', '补件'], '财务资料'], [['开票'], '开票'], [['收款'], '收款'],
     ].filter(([origins]) => origins.every(p => model.processes.includes(p)));
-    return `<div class="view overview-view overview-flowchart" data-ia-version="flowchart-v1" data-model-version="${esc(model.version)}">
-      ${U ? `<div class="sync-contract"><strong>业务识别基础：客户 → 合同编号＋客户名称 → 业务识别</strong><span>一客多合同、一合同一客户，客户名称可重复；政府ECA／ECB等编号或分类另列。</span></div>` : ''}<div class="fc-map">${diagram(false)}${diagram(true)}</div>
+    return `<div>
+      ${U && !historical ? `<div class="sync-contract"><strong>业务识别基础：客户 → 合同编号＋客户名称 → 业务识别</strong><span>一客多合同、一合同一客户，客户名称可重复；政府ECA／ECB等编号或分类另列。</span></div>` : ''}<div class="fc-map">${diagram(false)}${diagram(true)}</div>
       <section class="fc-capabilities" aria-label="公共业务能力"><strong>公共业务能力</strong><div>${capabilities.map(([origins,label])=>`<span data-process-refs="${esc(origins.join('、'))}">${esc(label)}</span>`).join('')}</div><p>按实际业务调用，不代表统一执行顺序。</p></section>
-      <section class="fc-results" aria-label="业务及财务结果"><h2>业务／财务结果</h2><div><span>客服处理结果</span><span>商务取得结果</span><span>维修履约结果</span><span>本期保养结果</span><span>财务结果</span></div><strong>业务完工 ≠ 已开票 ≠ 已收款</strong><footer><span>M合同整体结束／M+P整单结束规则待确认</span><button class="inline-link" data-view="questions">查看待确认问题 →</button></footer></section>
+      <section class="fc-results" aria-label="业务及财务结果"><h2>业务／财务结果</h2><div><span>客服处理结果</span><span>商务取得结果</span><span>维修履约结果</span><span>本期保养结果</span><span>财务结果</span></div><strong>业务完工 ≠ 已开票 ≠ 已收款</strong><footer><span>M合同整体结束／M+P整单结束规则待确认</span>${historical ? '' : '<button class="inline-link" data-view="questions">查看待确认问题 →</button>'}</footer></section>
     </div>`;
   }
   function factTable(list) {
@@ -1293,19 +1383,21 @@ ${logList(h)}</div>`;
   // 03 navigation projection only: never add these presentation entries to D.flows.
   function flowGroups() {
     return [
-      { key: 'p', title: 'A｜P 维修', entries: [
+      { key: 'call', title: 'A｜客户服务', entries: [{ structure: 'call', title: '03-06 CALL受理与分流' }] },
+      { key: 'acquisition', title: 'B｜商务取得', entries: [{ flowId: 'FLOW-TENDER', title: '03-07 Tender办理' }] },
+      { key: 'p', title: 'C｜P 维修', entries: [
         { flowId: 'FLOW-P', title: '03-01 普通报价维修' },
         { flowId: 'FLOW-INSTANT', title: '03-02 即时维修' },
         { flowId: 'FLOW-CM', title: '03-03 CM紧急维修' },
       ] },
-      { key: 'm', title: 'B｜M 保养', entries: [{ flowId: 'FLOW-M', title: '03-04 合同周期保养' }] },
-      { key: 'mp', title: 'C｜M+P', entries: [{ structure: 'mp', title: '03-05 M+P组合控制' }] },
-      { key: 'call', title: 'D｜客户服务', entries: [{ structure: 'call', title: '03-06 CALL受理与分流' }] },
-      { key: 'acquisition', title: 'E｜商务取得', entries: [{ flowId: 'FLOW-TENDER', title: '03-07 Tender办理' }] },
-      { key: 'shared', title: 'F｜公共子流程与异常', entries: [
-        { flowId: 'FLOW-MR', title: 'MR／材料供给' },
-        { flowId: 'FLOW-FINANCE', title: '财务处理' },
-        { structure: 'exceptions', title: '异常闭环（丢单／撤单／改料／退款）' },
+      { key: 'm', title: 'D｜M 保养', entries: [{ flowId: 'FLOW-M', title: '03-04 合同周期保养' }] },
+      { key: 'mp', title: 'E｜M+P', entries: [{ structure: 'mp', title: '03-05 M+P组合控制' }] },
+      { key: 'shared', title: 'F｜内部一体化仓库', entries: [
+        { flowId: 'FLOW-MR', title: '03-08 MR／材料供给' },
+      ] },
+      { key: 'finance', title: 'G｜财务与异常', entries: [
+        { flowId: 'FLOW-FINANCE', title: '03-09 财务处理' },
+        { structure: 'exceptions', title: '03-10 异常闭环（丢单／撤单／改料／退款）' },
       ] },
     ];
   }
@@ -1314,7 +1406,7 @@ ${logList(h)}</div>`;
   }
   function findFlowBySub() { return D.flows.find(f => f.name === state.sub) || maps.flows.get(state.flow); }
   function flowPageLabel() {
-    if (state.sub.startsWith('structure:')) return ({ mp: '03-05 M+P组合控制', call: '03-06 CALL受理与分流', sources: '商务取得／其他取得方式', exceptions: '异常闭环（丢单／撤单／改料／退款）' })[state.sub.slice(10)] || '业务流程';
+    if (state.sub.startsWith('structure:')) return ({ mp: '03-05 M+P组合控制', call: '03-06 CALL受理与分流', sources: '商务取得／其他取得方式', exceptions: '03-10 异常闭环（丢单／撤单／改料／退款）' })[state.sub.slice(10)] || '业务流程';
     if (state.sub.startsWith('group:')) return flowGroups().find(g => g.key === state.sub.slice(6))?.title || '';
     const f = findFlowBySub();
     return f ? (['FLOW-MAIN', 'FLOW-MAINT-ISSUE'].includes(f.id) ? '历史追溯／' + f.name : flowDisplayName(f)) : '';
@@ -1322,8 +1414,7 @@ ${logList(h)}</div>`;
   function flowEntryRow(entry, selected = '') {
     const key = entry.flowId || 'structure:' + entry.structure;
     const action = entry.flowId ? `data-kind="flow" data-id="${esc(entry.flowId)}"` : `data-view="flows" data-sub="structure:${esc(entry.structure)}"`;
-    const status = entry.flowId ? maps.flows.get(entry.flowId)?.factStatus : 'PARTIAL';
-    return `<button class="flows-entry ${selected === key ? 'is-selected' : ''}" ${action}${selected === key ? ' aria-current="page"' : ''}><span>${esc(entry.title)}</span>${statusBadge(status || 'PARTIAL')}</button>`;
+    return `<button class="flows-entry ${selected === key ? 'is-selected' : ''}" ${action}${selected === key ? ' aria-current="page"' : ''}><span>${esc(entry.title)}</span></button>`;
   }
   function sourceMethodList(interactive = true) {
     return `<ul class="flows-methods">${[
@@ -1336,17 +1427,18 @@ ${logList(h)}</div>`;
     if (group.key === 'm') return `<div class="flows-group-relations"><span>发现维修需求</span><div>→ ${link('flow','FLOW-INSTANT','03-02 即时维修')}</div><div>→ ${link('flow','FLOW-P','03-01 普通报价维修')}</div></div>`;
     if (group.key === 'mp') return '<p class="flows-group-note">M部分引用M，P部分引用对应P流程；整体关系／结束条件待确认。</p>';
     if (group.key === 'call') return '<p class="flows-group-note">客服处理结果 · 上门查看／服务结果 · 后续报价／实际业务交接</p>';
-    if (group.key === 'acquisition') return sourceMethodList();
+    if (group.key === 'acquisition') return sourceMethodList(false);
     return '<p class="flows-group-note">财务处理内分资料核对／补件、开票、收款；不是三条新FLOW。</p>';
   }
   function flowDirectoryCards(groups) {
     return `<div class="flows-directory-grid">${groups.map(g => `<section class="flows-group" data-group="${g.key}"><h2>${esc(g.title)}</h2>${g.entries.map(e => flowEntryRow(e)).join('')}${flowGroupRelations(g)}</section>`).join('')}</div>`;
   }
   function flowSideDirectory(selected) {
-    return `<nav class="flows-local-nav" aria-label="业务流程分组"><button class="flows-directory-home" data-view="flows">全部流程分组</button>${flowGroups().map(g => `<section data-flow-group="${g.key}"><button class="flows-nav-heading" data-view="flows" data-sub="group:${g.key}">${esc(g.title)}</button>${g.entries.map(e => flowEntryRow(e,selected)).join('')}${g.key === 'acquisition' ? '<button class="flows-nav-extra" data-view="flows" data-sub="structure:sources">其他取得方式</button>' : ''}</section>`).join('')}${flowHistoryLinks()}</nav>`;
-  }
-  function flowHistoryLinks() {
-    return `<details class="flows-history"><summary>历史FLOW与追溯</summary><div>${link('flow','FLOW-MAIN','旧FLOW-MAIN｜历史总流程')}${link('flow','FLOW-MAINT-ISSUE','FLOW-MAINT-ISSUE｜M→P转换关系／历史追溯')}</div><p>原FLOW、节点、Decision及证据保留；上述记录不作为当前平级主流程。</p></details>`;
+    const options=flowGroups().map(group=>`<optgroup label="${esc(group.title)}">${group.entries.map(entry=>{
+      const key=entry.flowId||'structure:'+entry.structure;
+      return `<option value="${esc(key)}" ${selected===key?'selected':''}>${esc(entry.title)}</option>`;
+    }).join('')}</optgroup>`).join('');
+    return `<label class="flow-picker">业务流程<select id="flow-picker">${options}</select></label><nav class="flows-local-nav" aria-label="业务流程分组"><button class="flows-directory-home" data-view="flows">全部流程分组</button>${flowGroups().map(g => `<section data-flow-group="${g.key}"><button class="flows-nav-heading" data-view="flows" data-sub="group:${g.key}">${esc(g.title)}</button>${g.entries.map(e => flowEntryRow(e,selected)).join('')}</section>`).join('')}</nav>`;
   }
   function flowStructureView(kind) {
     const sourcePath = D.currentBusinessModel?.sourcePath;
@@ -1371,7 +1463,7 @@ ${logList(h)}</div>`;
     const steps = [
       ['报价需求'], ['进入报价公共池'], ['报价员接手'], ['报价版本沟通','V1 → V2 → V3…'],
       ['客户是否接受','最终版本？'], ['报价员确认中单'], ['按最终成交报价','生成1张MR'], ['MR可产生多个','采购PO'],
-      ['采购确认分批到货','通知主管分阶段派工'], ['师傅现场施工'], ['师傅提交最终','完工单（CP）'], ['P业务完成','（提交即完工）'],
+      ['备料与派工可并行','开工前核对放行条件'], ['师傅现场施工'], ['师傅提交最终','完工单（CP）'], ['P业务完成','（提交即完工）'],
     ];
     const processDiagram = narrow => {
       const prefix = 'p-quote-' + (narrow ? 'narrow' : 'wide');
@@ -1397,7 +1489,11 @@ ${logList(h)}</div>`;
       'P业务完成、开票、收款分别记录，不以收款阻止业务完成。',
     ];
     return `<div class="p-quote-workbench">
-      <section class="p-quote-process" aria-label="普通报价维修业务流程"><header><h2>普通报价维修｜业务流程</h2><p>本流程属于第一批部门测试整链　<button class="inline-link" data-kind="p-quote-test-chain">查看完整测试链 →</button></p></header>${processDiagram(false)}${processDiagram(true)}<p class="p-quote-completion">P业务完成不等于已开票／已收款，票款状态独立。</p></section>
+      <section class="p-quote-process" aria-label="普通报价维修业务流程"><header><h2>普通报价维修｜业务流程</h2><p>主管可提前派工。正式开工需核对派工与备料确认。</p><p>本流程属于第一批部门测试整链　<button class="inline-link" data-kind="p-quote-test-chain">查看完整测试链 →</button></p></header>${processDiagram(false)}${processDiagram(true)}
+        <ol class="quote-timeline" aria-label="普通报价维修十二步">${steps.map((lines,i)=>`<li><strong>${lines.map(esc).join(' ')}</strong>
+          ${i===4?'<span>否 → 丢单关闭。接受则继续。</span>':''}
+          ${i===6?'<a href="#p-quote-open">中单后材料变更 · 待确认 ↘</a>':''}</li>`).join('')}</ol>
+        <div class="map-support"><section><strong>本次未完成</strong> → 记录原因，安排再次上门，保留未完状态。</section><section><strong>返修</strong> → 可选关联原单，重新安排处理。缺签时须说明原因。</section></div><p class="p-quote-completion">P业务完成不等于已开票／已收款，票款状态独立。</p></section>
       <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">Michael 10/26会后人工确认，非客户正式签批；流程整体仍PARTIAL，维修整链未通过。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
         <section class="p-quote-fact-group" data-quote-group="b" id="p-quote-open" tabindex="-1"><h3>B. 当前待确认</h3><div class="p-quote-open-heading"><strong>中单后材料发生变化，报价／MR／PO如何修改和同步？</strong><span>OPEN／P0</span></div><small>OPEN-10-26-01 · 原C-13下的具体子问题</small><ul class="p-quote-open-items">${(U?.open.items||[]).map(t=>`<li>${esc(t)}？</li>`).join('')}</ul><p>当前没有结论，未选择任何处理方案。${link('question','OPEN-10-26-01','查看问题原记录 →')}</p><p class="p-quote-related-open">阶段材料可供施工由谁、在哪张单据确认及如何回EC，仍待明确。${link('question','C-04','查看C-04 →')}</p></section>
@@ -1487,7 +1583,7 @@ ${logList(h)}</div>`;
         return `<g class="p-quote-step${i===6?' is-result':''}${i===3?' p-instant-decision':''}"><rect x="${p.x-w/2}" y="${p.y-h/2}" width="${w}" height="${h}" rx="7"/><text class="p-quote-step-number" x="${p.x-w/2+10}" y="${p.y-h/2+15}">${String(i+1).padStart(2,'0')}</text><text class="p-quote-step-label" x="${p.x}" y="${p.y}" text-anchor="middle">${lines.map((line,j)=>`<tspan x="${p.x}" dy="${j?22:lines.length>1?-4:6}">${esc(line)}</tspan>`).join('')}</text></g>`;
       }).join('');
       const pending = `<path class="p-quote-open-line" d="M865 97 V126"/><a href="#cm-open" class="p-quote-open-marker"><rect x="742" y="126" width="246" height="34" rx="5"/><text x="865" y="148" text-anchor="middle">是：弹撞期提醒〔强抢规则待C-05〕</text></a><path class="p-quote-open-line" d="M272 215 H232"/><a href="#cm-open" class="p-quote-open-marker"><rect x="24" y="185" width="208" height="60" rx="5"/><text x="128" y="211" text-anchor="middle">报价／收费／单据细则<tspan x="128" dy="20">待客户确认（C-02/08）</tspan></text></a>`;
-      return `<svg class="p-quote-diagram p-quote-diagram-wide" style="display:block" viewBox="0 0 1000 280" role="group" aria-label="CM紧急维修业务流程"><defs><marker id="cm-svg-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8095a4"/></marker></defs><g class="p-quote-phase"><text x="28" y="16">建单与加急分派</text><text x="28" y="166">现场处理与提交即完工</text></g>${arrows}${nodes}${pending}</svg>`;
+      return `<svg class="p-quote-diagram single-diagram" viewBox="0 0 1000 280" role="group" aria-label="CM紧急维修业务流程"><defs><marker id="cm-svg-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8095a4"/></marker></defs><g class="p-quote-phase"><text x="28" y="16">建单与加急分派</text><text x="28" y="166">现场处理与提交即完工</text></g>${arrows}${nodes}${pending}</svg>`;
     };
     return `<div class="p-quote-workbench cm-workbench">
       <section class="p-quote-process" aria-label="CM紧急维修业务流程"><header><h2>CM紧急维修｜业务流程</h2><p>正式原型已打通独立 CM 建单 → 撞期提醒 → 现场完工闭环；强抢与收费细则仍标示待客户确认。</p></header>
@@ -1574,15 +1670,14 @@ ${logList(h)}</div>`;
       '现场可处理且客户同意直接维修时，可产生P即时维修，引用03-02；其收款、后补及完工规则在对应流程维护。',
     ];
     return `<div class="p-quote-workbench call-workbench">
-      <section class="p-quote-process" aria-label="CALL受理与分流业务流程"><header><h2>CALL受理与分流｜业务流程</h2><p>先受理、再由主管分流；CALL不等于派工，也不是所有业务的唯一入口。</p></header>
+      <section class="p-quote-process" aria-label="CALL受理与分流业务流程"><header><h2>CALL受理与分流｜业务流程</h2><p>先受理、再由主管分流；紧急仅为 CALL 优先级，不自动派工。</p></header>
         <div class="call-intake" aria-label="CALL受理主链">${[
-          ['客户来电／CALL','CS受理'],['查询并选择合同／客户','合同编号＋客户名称'],['记录CALL问题／需求',''],['选择主管','主管名称（区域）'],['主管处理',''],['判断处理方向','四方向分流'],
+          ['客户来电／CALL','CS受理'],['查询并选择合同／客户','合同编号＋客户名称'],['记录CALL问题／需求',''],['选择主管','主管名称（区域）'],['主管处理',''],['判断处理方向','三方向分流'],
         ].map(([title,note],i)=>box(`<small>${String(i+1).padStart(2,'0')}</small><strong>${title}</strong>${note?`<span>${note}</span>`:''}`,i===5?'call-choice':'')).join('')}</div>
-        <div class="call-routing" aria-label="主管四方向分流">
+        <div class="call-routing" aria-label="主管三方向分流">
           <section><h3>自行解决</h3>${down}${box('问题解决')}${down}${box('CALL结束','call-result')}<small>不必派工、报价或产生SR；具体关闭规则待确认。</small></section>
           <section><h3>需要报价</h3>${down}${box('报价组公共待办')}${down}${box('报价员接手')}${down}${link('flow','FLOW-P','后续报价 → 03-01 ↗')}<small>CALL不指定报价员；谁接手谁跟进。</small></section>
           <section><h3>需要上门</h3>${down}${box('主管派师傅')}${down}${box('师傅上门 → 现场处理')}<span class="call-down">↓ 见下方上门后分支</span></section>
-          <section><h3>紧急维修（CM）</h3>${down}${box('自动置顶「紧急」')}${down}${box('分派中心 CM 徽章＋撞期提醒')}${down}${link('flow','FLOW-CM','进入 03-03 CM 紧急维修 ↗')}<small>强抢与收费细则待客户 C-02/05 确认。</small></section>
         </div>
         <div class="call-onsite" aria-label="需要上门后的现场处理"><h3>上门后的处理</h3><div class="call-onsite-branches">
           <section><h4>正常检修／处理</h4>${box('完成现场工作 → 提交本次SR')}${down}${box('提交即完工 · 本次工单关闭','call-result')}<small>11/30内部口径：无主管确认门禁；关闭本次工作不等于整个合同完成。</small></section>
@@ -1610,7 +1705,7 @@ ${logList(h)}</div>`;
       '业务完成不等于已开票／已收款，票款状态独立；M+P金额、折扣及收款分配规则未决。',
     ];
     const basisPath=D.currentBusinessModel?.sourcePath;
-    const mpSvg = `<svg class="p-quote-diagram p-quote-diagram-wide" style="display:block" viewBox="0 0 1000 295" role="group" aria-label="M+P组合双支线并行流程图">
+    const mpSvg = `<svg class="p-quote-diagram single-diagram" viewBox="0 0 1000 295" role="group" aria-label="M+P组合双支线并行流程图">
       <defs><marker id="mp-svg-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8095a4"/></marker></defs>
       <g class="p-quote-phase"><text x="24" y="18">起点</text><text x="235" y="18">双支线独立推进（无固定先后 · 互不覆盖）</text><text x="795" y="18">汇总与未决边界</text></g>
       <path class="p-quote-arrow" d="M192 145 H225 V78 H255" marker-end="url(#mp-svg-arrow)"/>
@@ -1657,7 +1752,7 @@ ${logList(h)}</div>`;
       '当前不假设仓库通与工单系统已经自动打通；库存、出入库及状态回写的实现方式不在本页确定。',
     ];
     return `<div class="p-quote-workbench mr-workbench">
-      <section class="p-quote-process" aria-label="MR材料供给业务流程"><header><h2>MR／材料供给｜业务流程</h2><p>中单后的材料供给关系：1张MR可对应多个采购PO，按阶段采购、到货和施工。</p></header>
+      <section class="p-quote-process" aria-label="MR材料供给业务流程"><header><h2>内部一体化仓库 · MR／材料供给｜业务流程</h2><p>中单后的材料供给关系：1张MR可对应多个采购PO，按阶段采购、到货和施工。</p></header>
         <div class="mr-map" role="group" aria-label="最终成交报价中单后生成1张MR，可多采购PO并分阶段供料施工">
           <div class="mr-upstream">${link('flow','FLOW-P','上游：03-01 普通报价维修 ↗')}</div>${down}
           <div class="mr-node mr-origin"><strong>最终成交报价／中单</strong><small>报价员确认中单，承接成交材料需求</small></div>${down}
@@ -1688,7 +1783,7 @@ ${logList(h)}</div>`;
       ['截止／递交日期？','PARTIAL','原文要求具体时间、截止时间默认17:00；日期重命名表达需核对，不把投标日期与结果日期混用。','SOURCE-014 P4；C-15'],
       ['是否记录递交结果？','PARTIAL','“已投标”状态及回标骨架有依据；实际递交方式、回执和责任仍OPEN。','SOURCE-014 P6／7；CONFIRMED-016；C-15'],
       ['Tender结果有哪些？','CONFIRMED','工作副本明确待投标、已投标、已中标、未中标、已取消、不投标六种名称；合法转换未因此确认。','SOURCE-014 P7（明确诉求，非客户签批）'],
-      ['中标后怎样进入业务？','PARTIAL','按内容进入P／M／M+P；人员、对象与单据交接仍待核，不直接接MR施工。','CONFIRMED-016；C-03／15'],
+      ['中标后怎样进入业务？','PARTIAL','按内容进入P／M／M+P；人员、对象与单据交接仍待核，无报价可直接申料，申料不代表放行施工。','CONFIRMED-016；C-03／15'],
       ['是否重新判断P/M/M+P？','OPEN','按实际内容进入对应类型已明确；不等于必须中标后重新分类，也未禁止前期已记录类型。','CONFIRMED-011／016；C-02'],
       ['与普通报价的关系？','PARTIAL','Tender可产生报价，标书组可报价；不等于套用03-01全链或统一进CALL／SR公共池。','CONFIRMED-009；SOURCE-029第06项；10/26适用边界'],
       ['与邀请报价的关系？','PARTIAL','原文要求邀请报价关联／生成标书、两边可标中标；不是同义词，双对象同步与办理边界仍未定。','SOURCE-014 P21／24；SOURCE-033'],
@@ -1708,7 +1803,7 @@ ${logList(h)}</div>`;
       ['ECA/ECB','NO EVIDENCE','客户／工单代码存在政府前缀；本次未发现Tender专属绑定时点或合同编号映射闭环。'],
     ];
     const src=(path,label)=>`<a class="file-link" href="${encodeURI('../'+path)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
-    const tenderSvg = `<svg class="p-quote-diagram p-quote-diagram-wide" style="display:block" viewBox="0 0 1000 300" role="group" aria-label="标书办理全链流程图">
+    const tenderSvg = `<svg class="p-quote-diagram single-diagram" viewBox="0 0 1000 300" role="group" aria-label="标书办理全链流程图">
       <defs><marker id="td-svg-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8095a4"/></marker></defs>
       <g class="p-quote-phase"><text x="24" y="18">标书登记与正式回标（不限政府项目）</text><text x="260" y="166">中标下游衔接与未中标退出</text></g>
       <path class="p-quote-arrow" d="M224 72 H265" marker-end="url(#td-svg-arrow)"/>
@@ -1727,8 +1822,8 @@ ${logList(h)}</div>`;
       <a href="#tender-open" class="p-quote-open-marker"><rect x="320" y="260" width="420" height="30" rx="5"/><text x="530" y="280" text-anchor="middle">待客户拍板 C-15 / C-02：回标细则、中标交接与无报价申料授权 ↘</text></a>
     </svg>`;
     return `<div class="p-quote-workbench tender-workbench">
-      <section class="p-quote-process" aria-label="标书办理业务流程"><header><h2>标书办理（Tender，不限政府）｜业务流程</h2><p>正式原型已打通回标、防误点确认中标、一键生成报价与无报价申料（MR）；具体授权细则待客户 C-02/15 确认。</p></header>
-        ${tenderSvg}<div class="tender-refs" style="margin-top:10px">${link('flow','FLOW-P','中标转 P 维修 → 03-01')}${link('flow','FLOW-M','中标转 M 保养 → 03-04')}<button class="inline-link" data-view="flows" data-sub="structure:mp">中标转 M+P 组合 → 03-05</button></div><p class="tender-boundary">标书属于商务取得方式，不限政府项目；中标后按内容进入对应 P / M / M+P 履约。<a href="#tender-open">查看未决边界 ↓</a></p>
+      <section class="p-quote-process" aria-label="标书办理业务流程"><header><h2>标书办理（Tender，不限政府）｜业务流程</h2><p>中标后可关联报价，也可无报价直接申料（MR）。先查关联 MR，已有申请直接查看，避免重复生成。具体授权细则待客户 C-02/15 确认。</p></header>
+        ${tenderSvg}<div class="tender-refs">${link('flow','FLOW-P','中标转 P 维修 → 03-01')}${link('flow','FLOW-M','中标转 M 保养 → 03-04')}<button class="inline-link" data-view="flows" data-sub="structure:mp">中标转 M+P 组合 → 03-05</button></div><p class="tender-boundary">标书属于商务取得方式，不限政府项目；中标后按内容进入对应 P / M / M+P 履约。<a href="#tender-open">查看未决边界 ↓</a></p>
       </section>
       <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">来源身份分开：已确认Decision、用户说明、客户沟通工作副本诉求；均不等于本次客户正式签批。</p><ul><li>Tender属于业务取得方式；核心业务仍为P／M／M+P。〔SOURCE-033〕</li><li>Tender主要用于政府项目；中标后按业务内容进入M、P或M+P。〔CONFIRMED-016〕</li><li>Tender是报价来源之一；标书组可以制作标书报价。〔CONFIRMED-009；SOURCE-029第06项用户说明〕</li><li>0928工作副本要求负责人非必填、具体截止时间默认17:00、六种投标状态；状态转换与完整字段映射未定。〔SOURCE-014 P4／6／7〕</li><li>邀请报价有关联／生成标书及中标标记诉求；两者不作为同义词。〔SOURCE-014 P21／24〕</li><li>政府ECA／ECB等编号或分类另列；不能取代合同编号＋客户名称的业务识别基础。〔10/26人工确认〕</li></ul></section>
@@ -1773,7 +1868,7 @@ ${logList(h)}</div>`;
       ['车资／收据','PARTIAL','SR／CP有transportFee，部分文案供HR报销；未证明Taxi收据与财务交接、后补明细闭环。'],
     ];
     const src=(path,label)=>`<a class="file-link" href="${encodeURI('../'+path)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
-    const finSvg = `<svg class="p-quote-diagram p-quote-diagram-wide" style="display:block" viewBox="0 0 1000 310" role="group" aria-label="财务处理全链流程图">
+    const finSvg = `<svg class="p-quote-diagram single-diagram" viewBox="0 0 1000 310" role="group" aria-label="财务处理全链流程图">
       <defs><marker id="fin-svg-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8095a4"/></marker></defs>
       <g class="p-quote-phase"><text x="24" y="18">正常票款主链（业务完工 ≠ 已开票 ≠ 已收款）</text><text x="24" y="212">现场即时维修对账支线（免重复收款）</text></g>
       <path class="p-quote-arrow" d="M214 70 H255" marker-end="url(#fin-svg-arrow)"/>
@@ -1795,7 +1890,7 @@ ${logList(h)}</div>`;
     return `<div class="p-quote-workbench finance-workbench">
       <section class="p-quote-process" aria-label="财务处理业务关系"><header><h2>财务处理｜业务流程与票款关系</h2><p>正式原型已打通成交版金额同步、12期分拆发票、缺件填理由开票、部分/全额收款及现场已收款对账。</p></header>
         ${finSvg}
-        <div class="finance-map" role="group" aria-label="业务资料交接与业务、开票、收款三套独立状态" style="margin-top:12px">
+        <div class="finance-map" role="group" aria-label="业务资料交接与业务、开票、收款三套独立状态">
           <h3>三套状态分别记录</h3><div class="finance-states"><section><h4>业务状态</h4><p>11/30口径：师傅提交 CP/SR 即完工（无主管门禁）。</p><small>M／M+P整体结束规则仍待客户确认</small></section><section><h4>开票状态</h4><p>独立记录（含分拆与缺件填理由开票）。</p><small>特殊开票授权待客户确认</small></section><section><h4>收款状态</h4><p>独立记录（含部分收款与现场款对账）。</p><small>退款／冲销与分账规则待客户确认</small></section></div>
           <strong class="finance-principle">业务完成 ≠ 已开票 ≠ 已收款</strong><p class="finance-map-note">不是固定顺序，不规定必须先整项完工才能开票，也不以票款反向阻止业务完成。</p>
         </div><p class="finance-instant">${link('flow','FLOW-INSTANT','03-02即时维修 →')} 已现场收款 → 报价组补报价记录；不再次收款。登记／交款／对账细则仍${link('question','C-06','待C-06确认 →')}。</p>
@@ -1808,7 +1903,7 @@ ${logList(h)}</div>`;
       </section></div>`;
   }
   function exceptionsWorkbench() {
-    const excSvg = `<svg class="p-quote-diagram p-quote-diagram-wide" style="display:block" viewBox="0 0 1000 410" role="group" aria-label="四类异常闭环流程图">
+    const excSvg = `<svg class="p-quote-diagram single-diagram" viewBox="0 0 1000 410" role="group" aria-label="四类异常闭环流程图">
       <defs><marker id="exc-svg-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8095a4"/></marker></defs>
       <g class="p-quote-phase"><text x="24" y="18">一、丢单／未中标退出</text><text x="24" y="118">二、中单／派工后撤单</text><text x="24" y="218">三、中单后改料（OPEN-10-26-01）</text><text x="24" y="318">四、财务退款／红冲</text></g>
       <path class="p-quote-arrow" d="M274 60 H335" marker-end="url(#exc-svg-arrow)"/>
@@ -1874,11 +1969,11 @@ ${logList(h)}</div>`;
     const structure = state.sub.startsWith('structure:') ? state.sub.slice(10) : '';
     const f = structure ? null : findFlowBySub() || maps.flows.get('FLOW-P');
     const selected = structure ? 'structure:' + structure : f?.id || '';
-    const header = `<header class="flows-page-header"><p>本页按冻结02业务模型组织具体业务流程；跨业务关系通过引用连接，不重复维护相同履约链。</p><div><button class="inline-link" data-kind="current-business-overview">最新版00 →</button><button class="inline-link" data-view="overview">02业务全景 →</button></div></header>`;
     let body;
     if (structure) body = structure === 'call' ? callWorkbench() : structure === 'mp' ? combinationWorkbench() : structure === 'exceptions' ? exceptionsWorkbench() : flowStructureView(structure);
     else if (f) { state.flow = f.id; body = f.id === 'FLOW-P' ? ordinaryQuoteWorkbench(f) : f.id === 'FLOW-INSTANT' ? instantRepairWorkbench(f) : f.id === 'FLOW-CM' ? emergencyRepairWorkbench(f) : f.id === 'FLOW-M' ? maintenanceWorkbench(f) : f.id === 'FLOW-MR' ? materialSupplyWorkbench(f) : f.id === 'FLOW-TENDER' ? tenderWorkbench(f) : f.id === 'FLOW-FINANCE' ? financeWorkbench(f) : flowRelationNotice(f) + flowRecordBody(f); }
-    return `<div class="view flows-workspace">${header}<div class="flows-layout">${flowSideDirectory(selected)}<div class="flows-detail">${body}</div></div></div>`;
+    const status = ({CONFIRMED:'已确认',PARTIAL:'部分确认',OPEN:'待确认'})[f?.factStatus] || '待确认';
+    return `<div class="view flows-workspace"><div class="flows-layout">${flowSideDirectory(selected)}<div class="flows-detail">${versionedDiagram(selected, `<span class="review-chip" data-result="${status}">${status}</span>` + body)}</div></div></div>`;
   }
   function flowRecordBody(f) {
     const original = f;
@@ -1909,25 +2004,48 @@ ${logList(h)}</div>`;
   // 04 V1 only. Business facts and legacy REQs are read-only references, never rewritten here.
   function requirementV1Badge(value) { return `<span class="req-v1-badge" data-maturity="${esc(value)}">${esc(value)}</span>`; }
   function requirementV1Table(headers, rows) {
-    return `<div class="table-wrap req-v1-table"><table><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(cell=>`<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    return `<div class="table-wrap req-v1-table"><table><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map((cell,i)=>`<td data-column="${esc(headers[i])}">${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
   function requirementV1Basis(numbers) {
     return `<span class="req-v1-basis">${numbers.map(n=>`<a href="${encodeURI('../'+U.sourcePath)}#confirm-10-26-${String(n).padStart(2,'0')}" target="_blank" rel="noopener">10/26-${String(n).padStart(2,'0')}</a>`).join(' · ')}</span>`;
   }
   function requirementV1Questions(ids) { return ids.map(id=>link('question',id)).join(' · '); }
   function requirementV1Section(title, body, id='') { return `<section class="panel req-v1-section"${id?` id="${esc(id)}"`:''}><h3>${esc(title)}</h3>${body}</section>`; }
+  const pageTitles = {'09':'内部一体化仓库','11':'紧急维修与标书','12':'通用规则与验收'};
+  const pageSummary = [
+    ['一期范围按 12/19 决议执行，12/24 补充五项内部决策。','业务、移动单据、财务与权限统计纳入一期。','C-01 范围签字及各模块细则'],
+    ['用客户与合同识别业务，关联工单、单据和票款。','共用对象和关系，保留来源编号。','C-09 编号样张'],
+    ['岗位权限与业务状态分开维护。','按岗位控制操作，业务完成与票款独立。','C-02 终态、C-03 授权名单'],
+    ['用合同编号与客户名称检索，新客先建档。','一客可有多份合同。','C-09 编号及前缀'],
+    ['客服受理后由主管分流，紧急不自动派工。','自行解决、报价或上门。','C-03 夜班跨区权限'],
+    ['报价员接手后跟进版本和中单。','成交版本生成材料申请。','C-13 中单后变更'],
+    ['师傅提交最终 CP 即完工，无需主管审批。','移动单据支持返修可选关联原单，缺签须说明。','C-08 打印、交付及补证'],
+    ['按合同排期，每次服务独立提交 SR。','本次服务完成与整份合同完成分开。','C-10 首尾期和改期'],
+    ['组合业务分别跟进维修与保养。','保养转维修不自动变为组合业务。','C-14 票款分摊'],
+    ['内部仓库按批次备料，主管决定阶段派工。','支持多笔采购和分批到货，不恢复外部仓库通。','C-04 放行岗位与凭据'],
+    ['开票、收款与业务完成独立记录。','人工冲销或红字留痕，暂缓 Peachtree 自动对接。','C-14 分摊与会计回执'],
+    ['紧急维修和投标均纳入一期。','中标转交并防重复领料、派单。无报价直接 PO 暂缓。','C-05 撞期协调、C-03／15 交接授权'],
+    ['统一编号、附件、通知与验收规则。','纳入权限与统计报表，外部自动邮件和短信暂缓。','C-09 编号、C-12 归档权限']
+  ];
+  // D-02 also supersedes references in maintenance, combination and finance.
+  const completionRefs=[
+    ['04-06-I','pFulfillment','action'],['04-06-J','pFulfillment','result'],
+    ['04-06-K','pFulfillment','action'],['04-07-G','mService','action'],
+    ['04-08-D','mpControl','action'],['04-10-B','financeHandoff','result']
+  ];
+  function pageChanges(id){
+    if(id==='00')return prdDecisions;
+    return clauseChanges().filter(c=>c.clause.startsWith('04-'+id+'-'));
+  }
   function requirementV1Overview(R) {
-    const c = R.projectContext || D.workRegister?.project || { frozenBatches: 0, scopeApproval: '一期范围未批准' };
-    const wr = R.workReview || { reviewLabel: R.reviewStatus || '评审中', currentDomain: c.currentBatch || '04-09 EC 一体化仓库与全模块基线对齐（待用户验收）' };
-    const srcPath = R.sourcePath || 'project-hub/data/requirements-v1.json';
-    return `<h2>需求总览</h2><p class="req-v1-lead">当前阶段：${esc(c.stage || '业务流程确认阶段')}</p>
-      <p class="req-v1-boundary">${esc(c.wholeChain || '维修整链未正式通过')} · ${esc(c.frozenBatches ?? 0)}批业务正式定稿 · ${esc(c.scopeApproval || '一期范围未批准')}。当前需求域及评审状态见下方。</p>
-      <p class="req-v1-review">${esc(wr.reviewLabel)}：${esc(wr.currentDomain)}</p>
-      <div class="req-v1-legend">${Object.entries(R.maturityLegend || {}).map(([k,v])=>`<span>${requirementV1Badge(k)} ${esc(v)}</span>`).join('')}</div>
-      ${requirementV1Section('当前需求域',requirementV1Table(['需求域','成熟度','本轮落地'],(R.pages || []).filter(p=>p.id!=='00').map(p=>[
-        `<button class="inline-link" data-view="requirements" data-sub="v1:${p.id}">04-${p.id} ${esc(p.title)}</button>`,requirementV1Badge(p.maturity),esc(p.note)])))}
-      <p class="req-v1-blocked">${requirementV1Badge('BLOCKED')} ${requirementV1Questions(['C-04'])}：阶段材料确认及施工交接、EC 内置轻量仓库 vs 外部宜搭仓库通选型仍待香港客户最终确认。</p>
-      <p class="req-v1-links"><a href="${encodeURI('../'+srcPath)}" target="_blank" rel="noopener">04 V1需求维护源 ↗</a><a href="../docs/review/project-work/WORK-REGISTER.json" target="_blank" rel="noopener">内部工作记录 ↗</a><button class="inline-link" data-view="requirements" data-sub="legacy">历史REQ／需求追溯（119条） →</button></p>`;
+    const index=(id,label)=>`<button class="inline-link" data-view="requirements" data-sub="v1:${id}">${esc(label)}</button>`;
+    return `<h2>一期范围矩阵</h2><p>${index('06','师傅移动单据 ↗')} · ${index('12','统计报表 ↗')}</p>
+      ${requirementV1Table(['需求域','一期范围与暂缓事项','待客户确认'],R.pages.slice(1).map(p=>[
+        index(p.id,'04-'+p.id+' '+p.title),...pageSummary[Number(p.id)].slice(1).map(esc)]))}
+      <p>另行暂缓借用、升降设备及无报价直接 PO。宜搭仓库通仅供字段参考。</p>
+      <h2>修订总表 · 12/24</h2>
+      ${prdDecisions.map(c=>revisionComparison(R,c)).join('')}
+      <p><a href="data/requirements-v1.json">V1 维护源 ↗</a> · <a href="../docs/review/project-work/WORK-REGISTER.json">内部工作记录 ↗</a></p>`;
   }
   function requirementV1Objects(R) {
     return `<h2>核心对象与关系</h2><p class="req-v1-boundary">只表达已有依据的逻辑关系，不决定数据库表、技术ID或全表外键。</p>
@@ -1950,7 +2068,7 @@ ${logList(h)}</div>`;
       ${requirementV1Section('① 需求摘要',`<p class="req-v1-lead">${esc(C.goal)}</p><p>${requirementV1Badge(C.maturity)} <strong>${esc(C.maturityLabel)}</strong> · ${esc(C.reviewStatus)} · ${esc(C.customerApproval)}</p><p class="sub">${esc(C.factBoundary)}</p>`)}
       ${requirementV1Section('② 业务依据',`<p>当前采用Michael会后确认 ${requirementV1Basis(C.basis)}；不是客户正式签批，也不是原型规则批准。</p><div class="req-v1-links"><button class="inline-link" data-view="flows" data-sub="structure:call">03-06 CALL当前业务基线 →</button><button class="inline-link" data-view="overview">02业务全景 →</button><button class="inline-link" data-kind="current-business-overview">最新版00 →</button></div><details class="req-v1-evidence"><summary>原始沟通、Decision及适用边界</summary>${evidence}</details>`)}
       ${requirementV1Section('③ 系统行为',requirementV1Table(['行为','角色／前置','系统结果','依据／验收'],C.behaviors.map(b=>[
-        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result),requirementV1Basis(b.basis)+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
+        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>${clauseRevisions(R,b.id)}`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result),requirementV1Basis(b.basis)+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
       ]))+'<p class="sub">A～F是04-03内部行为单元，不创建新的全局REQ编号。对象关系改变不等于新增维护岗位授权。</p>')}
       ${requirementV1Section('④ 规则、字段与权限',requirementV1Table(['对象／字段','含义及要求','依据身份'],C.fields.map(f=>[
         '<strong>'+esc(f.object)+'</strong><br>'+esc(f.field),esc(f.meaning)+'<p>'+esc(f.requirement)+'</p>',esc(f.identity)+(f.basis.length?'<br>'+requirementV1Basis(f.basis):'')
@@ -1971,7 +2089,7 @@ ${logList(h)}</div>`;
       ${requirementV1Section('① 需求摘要',`<p class="req-v1-lead">${esc(C.goal)}</p><p>${requirementV1Badge(C.maturity)} <strong>${esc(C.maturityLabel)}</strong> · ${esc(C.reviewStatus)} · ${esc(C.customerApproval)}</p><p class="sub">${esc(C.factBoundary)}</p><button class="inline-link" data-view="requirements" data-sub="v1:03">合同搜索与业务上下文：引用04-03 →</button>`)}
       ${requirementV1Section('② 业务依据',`<p>当前采用Michael会后确认 ${requirementV1Basis(C.basis)} 及03-06业务基线；不是客户正式签批。</p><div class="req-v1-links"><button class="inline-link" data-view="flows" data-sub="structure:call">03-06 CALL受理与分流 →</button><button class="inline-link" data-view="overview">02业务全景 →</button><button class="inline-link" data-view="requirements" data-sub="v1:01">04-01对象关系 →</button><button class="inline-link" data-view="requirements" data-sub="v1:02">04-02状态与权限 →</button></div><details class="req-v1-evidence"><summary>原始沟通、Decision及未决依据</summary>${evidence}</details>`)}
       ${requirementV1Section('③ 系统行为',requirementV1Table(['行为','角色／前置','系统结果与边界','依据／验收'],C.behaviors.map(b=>[
-        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
+        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>${clauseRevisions(R,b.id)}`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
       ]))+'<p class="sub">'+esc(C.behaviorNote)+'</p>')}
       ${requirementV1Section('④ 规则与数据',`<h4>对象与交接关系</h4>`+requirementV1Table(['对象关系','基数','已有依据／OPEN'],C.relations.map(r=>[
         esc(r.from)+' → '+esc(r.to),esc(r.cardinality),esc(r.meaning)+'<br>'+requirementV1Basis(r.basis)+(r.openIds.length?'<br>'+requirementV1Questions(r.openIds):'')
@@ -1995,7 +2113,7 @@ ${logList(h)}</div>`;
       ${requirementV1Section('① 需求摘要',`<p class="req-v1-lead">${esc(C.goal)}</p><p>${requirementV1Badge(C.maturity)} <strong>${esc(C.maturityLabel)}</strong> · ${esc(C.reviewStatus)} · ${esc(C.customerApproval)}</p><p class="sub">${esc(C.factBoundary)}</p><button class="inline-link" data-view="requirements" data-sub="v1:03">合同搜索与业务上下文：引用04-03 →</button>`)}
       ${requirementV1Section('② 业务依据',`<p>当前采用Michael会后确认 ${requirementV1Basis(C.basis)} ；即时维修后补适用 <a href="${encodeURI('../'+U.sourcePath)}#instant-followup-20261027" target="_blank" rel="noopener">SOURCE-039／10/27确认</a>。不是客户正式签批。</p><div class="req-v1-links"><button class="inline-link" data-kind="flow" data-id="FLOW-P">03-01普通报价维修 →</button><button class="inline-link" data-kind="flow" data-id="FLOW-INSTANT">03-02即时维修 →</button><button class="inline-link" data-view="flows" data-sub="structure:call">03-06 CALL来源 →</button><button class="inline-link" data-view="requirements" data-sub="v1:04">04-04 CALL接口 →</button><button class="inline-link" data-view="overview">02业务全景 →</button><button class="inline-link" data-view="requirements" data-sub="v1:01">04-01对象关系 →</button><button class="inline-link" data-view="requirements" data-sub="v1:02">04-02状态与权限 →</button></div><details class="req-v1-evidence"><summary>原始沟通、Decision及未决依据</summary>${evidence}</details>`)}
       ${requirementV1Section('③ 系统行为',requirementV1Table(['行为','角色／前置','系统结果与边界','依据／验收'],C.behaviors.map(b=>[
-        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
+        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>${clauseRevisions(R,b.id)}`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
       ]))+'<p class="sub">'+esc(C.behaviorNote)+'</p>'+`<h4>普通报价 vs 即时维修后补报价</h4>`+requirementV1Table(['路径','进入前提','本页处理','输出','边界'],C.pathComparison.map(p=>[esc(p.path),esc(p.entry),esc(p.handling),esc(p.output),esc(p.boundary)])))}
       ${requirementV1Section('④ 规则与数据',`<h4>对象与交接关系</h4>`+requirementV1Table(['对象关系','基数','已有依据／OPEN'],C.relations.map(r=>[
         esc(r.from)+' → '+esc(r.to),esc(r.cardinality),esc(r.meaning)+'<br>'+requirementV1Basis(r.basis)+(r.openIds.length?'<br>'+requirementV1Questions(r.openIds):'')
@@ -2022,7 +2140,7 @@ ${logList(h)}</div>`;
       ${requirementV1Section('① 需求摘要',`<p class="req-v1-lead">${esc(C.goal)}</p><p>${requirementV1Badge(C.maturity)} <strong>${esc(C.maturityLabel)}</strong> · ${esc(C.reviewStatus)} · ${esc(C.customerApproval)}</p><p class="sub">${esc(C.factBoundary)}</p><button class="inline-link" data-view="requirements" data-sub="v1:03">合同与客户上下文：引用04-03 →</button>`)}
       ${requirementV1Section('② 业务依据',`<p>当前采用Michael会后确认 ${requirementV1Basis(C.basis)} ；即时维修后补适用 <a href="${encodeURI('../'+U.sourcePath)}#instant-followup-20261027" target="_blank" rel="noopener">SOURCE-039／10/27确认</a>。不是客户正式签批。</p><div class="req-v1-links"><button class="inline-link" data-kind="flow" data-id="FLOW-P">03-01普通报价维修 →</button><button class="inline-link" data-kind="flow" data-id="FLOW-INSTANT">03-02即时维修 →</button><button class="inline-link" data-kind="flow" data-id="FLOW-MR">MR／材料供给基线 →</button><button class="inline-link" data-view="requirements" data-sub="v1:05">04-05成交输出 →</button><button class="inline-link" data-view="requirements" data-sub="v1:09">04-09材料需求（结构入口）→</button><button class="inline-link" data-view="requirements" data-sub="v1:10">04-10财务需求（结构入口）→</button><button class="inline-link" data-view="overview">02业务全景 →</button><button class="inline-link" data-view="requirements" data-sub="v1:01">04-01对象关系 →</button><button class="inline-link" data-view="requirements" data-sub="v1:02">04-02状态与权限 →</button></div><details class="req-v1-evidence"><summary>原始沟通、Decision及未决依据</summary>${evidence}</details>`)}
       ${requirementV1Section('③ 系统行为',normalFlow+`<h4>普通报价维修 vs 即时维修</h4>`+requirementV1Table(['环节','普通报价维修','即时维修'],C.pathComparison.map(p=>[esc(p.step),esc(p.normal),esc(p.instant)]))+`<p class="req-v1-boundary">${esc(C.instantChain)}</p><p class="req-v1-boundary">${esc(C.mToPBoundary)}</p><h4>可验收系统行为</h4>`+requirementV1Table(['行为','角色／前置','系统结果与边界','依据／验收'],C.behaviors.map(b=>[
-        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
+        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>${clauseRevisions(R,b.id)}`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
       ]))+'<p class="sub">'+esc(C.behaviorNote)+'</p>')}
       ${requirementV1Section('④ 规则与数据',`<h4>对象与交接关系</h4>`+requirementV1Table(['对象关系','基数','已有依据／OPEN'],C.relations.map(r=>[
         esc(r.from)+' → '+esc(r.to),esc(r.cardinality),esc(r.meaning)+'<br>'+requirementV1Basis(r.basis)+(r.openIds.length?'<br>'+requirementV1Questions(r.openIds):'')
@@ -2050,7 +2168,7 @@ ${logList(h)}</div>`;
       ${requirementV1Section('① 需求摘要',`<p class="req-v1-lead">${esc(C.goal)}</p><p>${requirementV1Badge(C.maturity)} <strong>${esc(C.maturityLabel)}</strong> · ${esc(C.reviewStatus)} · ${esc(C.customerApproval)}</p><p class="sub">${esc(C.factBoundary)}</p><button class="inline-link" data-view="requirements" data-sub="v1:03">合同与客户上下文：引用04-03 →</button>`)}
       ${requirementV1Section('② 业务依据',`<p>当前采用Michael会后确认 ${requirementV1Basis(C.basis)} ；CR排程及逐次安排引用 ${sourceRefs(['SOURCE-029','SOURCE-032'])}。不把03示意图或Prototype推断为整体结束算法；不是客户签批。</p><div class="req-v1-links"><button class="inline-link" data-kind="flow" data-id="FLOW-M">03-04合同周期保养 →</button><button class="inline-link" data-view="requirements" data-sub="v1:05">04-05报价接口 →</button><button class="inline-link" data-view="requirements" data-sub="v1:06">04-06 P履约接口 →</button><button class="inline-link" data-view="requirements" data-sub="v1:10">04-10财务需求（结构入口）→</button><button class="inline-link" data-view="overview">02业务全景 →</button><button class="inline-link" data-view="requirements" data-sub="v1:01">04-01对象关系 →</button><button class="inline-link" data-view="requirements" data-sub="v1:02">04-02状态与权限 →</button></div><details class="req-v1-evidence"><summary>原始沟通、Decision及未决依据</summary>${evidence}</details>`)}
       ${requirementV1Section('③ 系统行为',hierarchy+branches+`<h4>可验收系统行为</h4>`+requirementV1Table(['行为','角色／前置','系统结果与边界','依据／验收'],C.behaviors.map(b=>[
-        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+(b.sourceRefs?.length?'<br>'+sourceRefs(b.sourceRefs):'')+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
+        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>${clauseRevisions(R,b.id)}`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+(b.sourceRefs?.length?'<br>'+sourceRefs(b.sourceRefs):'')+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
       ]))+'<p class="sub">'+esc(C.behaviorNote)+'</p>')}
       ${requirementV1Section('④ 规则与数据',`<h4>对象与交接关系</h4>`+requirementV1Table(['对象关系','基数','已有依据／OPEN'],C.relations.map(r=>[
         esc(r.from)+' → '+esc(r.to),esc(r.cardinality),esc(r.meaning)+'<br>'+requirementV1Basis(r.basis)+(r.openIds.length?'<br>'+requirementV1Questions(r.openIds):'')
@@ -2078,7 +2196,7 @@ ${logList(h)}</div>`;
       ${requirementV1Section('① 需求摘要',`<p class="req-v1-lead">${esc(C.goal)}</p><p>${requirementV1Badge(C.maturity)} <strong>${esc(C.maturityLabel)}</strong> · ${esc(C.reviewStatus)} · ${esc(C.customerApproval)}</p><p class="sub">${esc(C.factBoundary)}</p><button class="inline-link" data-view="requirements" data-sub="v1:03">合同与客户上下文：引用04-03 →</button>`)}
       ${requirementV1Section('② 业务依据',`<p>当前采用Michael会后确认 ${requirementV1Basis(C.basis)} ；核心模型引用 ${sourceRefs(['SOURCE-033'])}，无固定先后引用 ${sourceRefs(['SOURCE-001'])}。组合视图及保护要求区分业务事实与本轮系统需求，不代表客户签批。</p><div class="req-v1-links"><button class="inline-link" data-view="flows" data-sub="structure:mp">03-05 M+P业务基线 →</button><button class="inline-link" data-view="requirements" data-sub="v1:07">04-07 M部分 →</button><button class="inline-link" data-view="requirements" data-sub="v1:05">04-05报价接口 →</button><button class="inline-link" data-view="requirements" data-sub="v1:06">04-06 P履约接口 →</button><button class="inline-link" data-view="requirements" data-sub="v1:09">04-09材料需求（结构入口）→</button><button class="inline-link" data-view="requirements" data-sub="v1:10">04-10财务需求（结构入口）→</button><button class="inline-link" data-view="overview">02业务全景 →</button><button class="inline-link" data-view="requirements" data-sub="v1:01">04-01对象关系 →</button><button class="inline-link" data-view="requirements" data-sub="v1:02">04-02状态与权限 →</button></div><details class="req-v1-evidence"><summary>原始沟通、Decision及未决依据</summary>${evidence}</details>`)}
       ${requirementV1Section('③ 系统行为',dual+tracks+aggregate+`<h4>可验收系统行为</h4>`+requirementV1Table(['行为','角色／前置','系统结果与边界','依据／验收'],C.behaviors.map(b=>[
-        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+(b.sourceRefs?.length?'<br>'+sourceRefs(b.sourceRefs):'')+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
+        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>${clauseRevisions(R,b.id)}`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+(b.sourceRefs?.length?'<br>'+sourceRefs(b.sourceRefs):'')+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
       ]))+'<p class="sub">'+esc(C.behaviorNote)+'</p>')}
       ${requirementV1Section('④ 规则与数据',`<h4>对象与交接关系</h4>`+requirementV1Table(['对象关系','基数','已有依据／OPEN'],C.relations.map(r=>[
         esc(r.from)+' → '+esc(r.to),esc(r.cardinality),esc(r.meaning)+'<br>'+requirementV1Basis(r.basis)+(r.openIds.length?'<br>'+requirementV1Questions(r.openIds):'')
@@ -2103,11 +2221,11 @@ ${logList(h)}</div>`;
     const f=C.materialModel;
     const graph=`<h4>普通成交报价至阶段施工：业务关系</h4><div class="req-mr-model">${row(f.upstream,'upstream')}<div class="req-mr-down" aria-hidden="true">↓ 1 MR → N采购PO</div><div class="req-mr-orders">${f.orders.map(n=>`<article><strong>${esc(n.title)}</strong><small>${esc(n.detail)}</small></article>`).join('')}</div><div class="req-mr-down" aria-hidden="true">↓</div><div class="req-mr-batches"><strong>${esc(f.batchTitle)}</strong><p>${esc(f.batchBoundary)}</p></div><div class="req-mr-down" aria-hidden="true">↓</div><div class="req-mr-blocker" id="req-mr-c04">${requirementV1Badge(f.blocker.status)} ${requirementV1Questions(['C-04'])}<strong>${esc(f.blocker.title)}</strong><p>${f.blocker.questions.map(esc).join('　')}</p><small>${esc(f.blocker.boundary)}</small></div><div class="req-mr-down" aria-hidden="true">↓〔待业务确认后承接〕</div><button class="inline-link req-mr-output" data-view="requirements" data-sub="v1:06">${esc(f.output)} →</button><p class="sub">${esc(f.note)}</p></div>`;
     const change=`<div class="req-mr-change" id="req-mr-change"><strong>成交后材料变化 · OPEN / P0</strong><p>${esc(C.changeBoundary)}</p>${link('question','OPEN-10-26-01','OPEN-10-26-01 →')} · ${requirementV1Questions(['C-13'])}</div>`;
-    return `<h2>MR、采购PO与材料衔接</h2>
+    return `<h2>内部一体化仓库</h2>
       ${requirementV1Section('① 需求摘要',`<p class="req-v1-lead">${esc(C.goal)}</p><p>${requirementV1Badge(C.maturity)} <strong>${esc(C.maturityLabel)}</strong> · ${esc(C.reviewStatus)} · ${esc(C.customerApproval)}</p><p class="sub">${esc(C.factBoundary)}</p><p class="req-mr-key-boundary">${requirementV1Questions(['C-04'])} BLOCKED　·　${link('question','OPEN-10-26-01','成交后材料变化 OPEN →')}</p><button class="inline-link" data-view="requirements" data-sub="v1:03">合同与客户上下文：引用04-03 →</button>`)}
       ${requirementV1Section('② 业务依据',`<p>当前采用Michael会后确认 ${requirementV1Basis(C.basis)}。原始会议 ${sourceRefs(['SOURCE-036'])} 中客户分阶段表达与演示／变更提案分开；${sourceRefs(['SOURCE-032','SOURCE-022'])} 只沿有效范围引用，不代表客户签批。</p><div class="req-v1-links"><button class="inline-link" data-kind="flow" data-id="FLOW-MR">03 MR／材料供给基线 →</button><button class="inline-link" data-kind="flow" data-id="FLOW-P">03-01普通报价维修 →</button>${['03','05','06','08','02'].map(id=>`<button class="inline-link" data-view="requirements" data-sub="v1:${id}">引用04-${id} →</button>`).join('')}</div><details class="req-v1-evidence"><summary>原始沟通、Decision及未决依据</summary>${evidence}</details>`)}
       ${requirementV1Section('③ 系统行为',graph+change+`<h4>可验收系统行为</h4>`+requirementV1Table(['行为','角色／前置','系统结果与边界','依据／验收'],C.behaviors.map(b=>[
-        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+(b.sourceRefs?.length?'<br>'+sourceRefs(b.sourceRefs):'')+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
+        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>${clauseRevisions(R,b.id)}`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+(b.sourceRefs?.length?'<br>'+sourceRefs(b.sourceRefs):'')+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
       ]))+'<p class="sub">'+esc(C.behaviorNote)+'</p>')}
       ${requirementV1Section('④ 对象／状态／权限',`<h4>对象与交接关系</h4>`+requirementV1Table(['对象关系','基数','已有依据／OPEN'],C.relations.map(r=>[
         esc(r.from)+' → '+esc(r.to),esc(r.cardinality),esc(r.meaning)+'<br>'+requirementV1Basis(r.basis)+(r.openIds.length?'<br>'+requirementV1Questions(r.openIds):'')
@@ -2136,7 +2254,7 @@ ${logList(h)}</div>`;
       ${requirementV1Section('① 需求摘要',`<p class="req-v1-lead">${esc(C.goal)}</p><p>${requirementV1Badge(C.maturity)} <strong>${esc(C.maturityLabel)}</strong> · ${esc(C.reviewStatus)} · ${esc(C.customerApproval)}</p><p class="sub">${esc(C.factBoundary)}</p><button class="inline-link" data-view="requirements" data-sub="v1:03">合同与客户上下文：引用04-03 →</button>`)}
       ${requirementV1Section('② 业务依据',`<p>当前采用Michael会后确认 ${requirementV1Basis(C.basis)}，即时维修边界引用 ${sourceRefs(['SOURCE-039'])}。${sourceRefs(['SOURCE-014'])} 保留明确资料／字段诉求与未决适用；${sourceRefs(['SOURCE-004','SOURCE-001'])} 保留历史身份，不等于客户正式签批。</p><div class="req-v1-links"><button class="inline-link" data-kind="flow" data-id="FLOW-FINANCE">03财务处理基线 →</button><button class="inline-link" data-kind="flow" data-id="FLOW-INSTANT">03-02即时维修 →</button>${['03','05','06','07','08','09','02'].map(id=>`<button class="inline-link" data-view="requirements" data-sub="v1:${id}">引用04-${id} →</button>`).join('')}</div><details class="req-v1-evidence"><summary>原始沟通、Decision及未决依据</summary>${evidence}</details>`)}
       ${requirementV1Section('③ 系统行为',graph+instant+documents+`<h4>可验收系统行为</h4>`+requirementV1Table(['行为','角色／前置','系统结果与边界','依据／验收'],C.behaviors.map(b=>[
-        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+(b.sourceRefs?.length?'<br>'+sourceRefs(b.sourceRefs):'')+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
+        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>${clauseRevisions(R,b.id)}`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+(b.sourceRefs?.length?'<br>'+sourceRefs(b.sourceRefs):'')+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
       ]))+'<p class="sub">'+esc(C.behaviorNote)+'</p>')}
       ${requirementV1Section('④ 对象／状态／权限',`<h4>对象与交接关系</h4>`+requirementV1Table(['对象关系','基数','已有依据／OPEN'],C.relations.map(r=>[
         esc(r.from)+' → '+esc(r.to),esc(r.cardinality),esc(r.meaning)+'<br>'+requirementV1Basis(r.basis)+(r.openIds.length?'<br>'+requirementV1Questions(r.openIds):'')
@@ -2160,11 +2278,11 @@ ${logList(h)}</div>`;
     const audit=rows=>requirementV1Table(['核对事项','事实状态','已有依据与未决'],rows.map(a=>[esc(a.title),esc(a.status),esc(a.answer)+'<small class="req-v1-code">'+esc(a.basis)+'</small>']));
     const boundaries=`<p class="req-part-principle">CM ≠ 第四核心业务分类　·　Tender ≠ P／M／M+P　·　来源 ≠ 履约分类</p><div class="req-part-groups">${C.boundaryGroups.map(g=>`<article data-part-group="${g.key}"><header><strong>${esc(g.title)}</strong>${requirementV1Badge(g.maturity)}</header><p>${esc(g.position)}</p><dl><dt>A. 已有明确事实</dt><dd>${esc(g.known)}</dd><dt>B. PARTIAL</dt><dd>${esc(g.partial)}</dd><dt>C. OPEN</dt><dd>${esc(g.open)}</dd></dl>${link('flow',g.reference,'查看既有03流程 →')} ${requirementV1Questions(g.ids)}</article>`).join('')}</div><details class="req-v1-evidence"><summary>CM十项／Tender八项事实核对</summary><h4>CM</h4>${audit(C.cmAudit)}<h4>Tender</h4>${audit(C.tenderAudit)}</details>`;
     const others=`<h4>其他PARTIAL范围：身份与一期边界</h4>`+requirementV1Table(['线索／定位','已知及成熟度','仍不能确定'],C.otherScopes.map(o=>['<strong>'+esc(o.title)+'</strong><br>'+esc(o.kind),esc(o.status)+'<p>'+esc(o.known)+'</p>',esc(o.boundary)+'<br>'+requirementV1Questions(o.openIds)]));
-    return `<h2>CM、Tender及其他PARTIAL范围</h2>
+    return `<h2>紧急维修与标书</h2>
       ${requirementV1Section('① 需求摘要',`<p class="req-v1-lead">${esc(C.goal)}</p><p>${requirementV1Badge(C.maturity)} <strong>${esc(C.maturityLabel)}</strong> · ${esc(C.reviewStatus)} · ${esc(C.customerApproval)}</p><p class="sub">${esc(C.factBoundary)}</p><button class="inline-link" data-view="requirements" data-sub="v1:03">合同与客户上下文：引用04-03 →</button>`)}
       ${requirementV1Section('② 业务依据',`<p>模型按 ${sourceRefs(['SOURCE-033'])}；历史CM岗位差异见 ${sourceRefs(['SOURCE-005','SOURCE-001'])}，Tender明确诉求见 ${sourceRefs(['SOURCE-014'])}。10/26 ${requirementV1Basis(C.basis)} 及SOURCE-039只在各自适用范围引用，不扩成CM完整链或客户一期批准。</p><div class="req-v1-links">${['FLOW-CM','FLOW-TENDER'].map(id=>link('flow',id,id==='FLOW-CM'?'03-03 CM →':'03-07 Tender →')).join('')}${['03','04','05','06','07','08','09','10','02'].map(id=>`<button class="inline-link" data-view="requirements" data-sub="v1:${id}">引用04-${id} →</button>`).join('')}</div><details class="req-v1-evidence"><summary>原始沟通、Decision及未决依据</summary>${evidence}</details>`)}
       ${requirementV1Section('③ 系统行为',boundaries+others+`<h4>可验收系统行为</h4>`+requirementV1Table(['行为','角色／前置','系统结果与边界','依据／验收'],C.behaviors.map(b=>[
-        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+(b.sourceRefs?.length?'<br>'+sourceRefs(b.sourceRefs):'')+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
+        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>${clauseRevisions(R,b.id)}`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+(b.sourceRefs?.length?'<br>'+sourceRefs(b.sourceRefs):'')+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
       ]))+'<p class="sub">'+esc(C.behaviorNote)+'</p>')}
       ${requirementV1Section('④ 对象／状态／权限',`<h4>对象与交接关系</h4>`+requirementV1Table(['对象关系','基数','已有依据／OPEN'],C.relations.map(r=>[
         esc(r.from)+' → '+esc(r.to),esc(r.cardinality),esc(r.meaning)+'<br>'+requirementV1Basis(r.basis)+(r.openIds.length?'<br>'+requirementV1Questions(r.openIds):'')
@@ -2190,11 +2308,11 @@ ${logList(h)}</div>`;
     const numbers=`<h4>编号事实与未决边界</h4>`+requirementV1Table(['对象','已有依据','仍不定义'],C.numberRules.map(n=>[esc(n.object),esc(n.known),esc(n.boundary)]));
     const attachments=`<h4>资料按对象引用</h4>`+requirementV1Table(['业务对象','已有资料依据','边界／引用'],C.attachmentRules.map(a=>[esc(a.object),esc(a.known),esc(a.boundary)+`<br><button class="inline-link" data-view="requirements" data-sub="v1:${a.reference}">04-${a.reference} →</button>`]));
     const handoffs=`<h4>业务交接与通知机制</h4>`+requirementV1Table(['交接','已有依据','未决边界'],C.handoffs.map(h=>[esc(h.title),esc(h.known),esc(h.boundary)]));
-    return `<h2>编号、附件、通知与验收规则</h2>
+    return `<h2>通用规则与验收</h2>
       ${requirementV1Section('① 需求摘要',`<p class="req-v1-lead">${esc(C.goal)}</p><p>${requirementV1Badge(C.maturity)} <strong>${esc(C.maturityLabel)}</strong> · ${esc(C.reviewStatus)} · ${esc(C.customerApproval)}</p><p class="sub">${esc(C.factBoundary)}</p><button class="inline-link" data-view="requirements" data-sub="v1:03">合同与客户上下文：引用04-03 →</button>`)}
       ${requirementV1Section('② 业务依据',`<p>Michael人工确认 ${requirementV1Basis(C.basis)}；纸单编号候选见 ${sourceRefs(['SOURCE-022'])}，采购知会边界见 ${sourceRefs(['SOURCE-032'])}。现有需求及工作记录只作为需求／验收表达依据，不代替客户事实。</p><div class="req-v1-links">${['03','04','05','06','07','08','09','10','11','02'].map(id=>`<button class="inline-link" data-view="requirements" data-sub="v1:${id}">引用04-${id} →</button>`).join('')}</div><details class="req-v1-evidence"><summary>原始沟通、Decision及未决依据</summary>${evidence}</details>`)}
       ${requirementV1Section('③ 系统行为',graph+references+numbers+attachments+handoffs+`<h4>可验收系统行为</h4>`+requirementV1Table(['行为','角色／前置','系统结果与边界','依据／验收'],C.behaviors.map(b=>[
-        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+(b.sourceRefs?.length?'<br>'+sourceRefs(b.sourceRefs):'')+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
+        `<strong>${esc(b.id.slice(-1))} · ${esc(b.title)}</strong><p>${esc(b.action)}</p>${clauseRevisions(R,b.id)}`,esc(b.role)+'<p>'+esc(b.precondition)+'</p>',esc(b.result)+'<p>'+esc(b.boundary)+'</p>'+(b.requirementOrigin?'<small>'+esc(b.requirementOrigin)+'</small>':''),requirementV1Basis(b.basis)+(b.sourceRefs?.length?'<br>'+sourceRefs(b.sourceRefs):'')+'<br>'+b.acceptanceIds.map(id=>`<a href="#req-v1-${id}">${esc(id)}</a>`).join(' · ')
       ]))+'<p class="sub">'+esc(C.behaviorNote)+'</p>')}
       ${requirementV1Section('④ 规则、对象与权限',`<h4>对象与交接关系</h4>`+requirementV1Table(['对象关系','基数','已有依据／OPEN'],C.relations.map(r=>[
         esc(r.from)+' → '+esc(r.to),esc(r.cardinality),esc(r.meaning)+'<br>'+requirementV1Basis(r.basis)+(r.openIds.length?'<br>'+requirementV1Questions(r.openIds):'')
@@ -2211,16 +2329,79 @@ ${logList(h)}</div>`;
       ]))+`<details class="req-v1-evidence"><summary>已检查但本轮不承接的旧REQ范围</summary><ul>${C.reviewedLegacyNotAdopted.map(m=>`<li>${link('requirement',m.id)}：${esc(m.reason)}</li>`).join('')}</ul></details><p><a href="${encodeURI('../'+R.sourcePath)}" target="_blank" rel="noopener">需求维护原文 ↗</a></p>`)}
     `;
   }
+  // 2026-12-24 MILESTONE-AB-PRD-INVENTORY-DRAFT.md, Michael's decision log.
+  // Keep the decision layer separate from the unmodified V1 source and its review status.
+  const prdDecisions = [
+    {"id": "D-02", "title": "提交 CP／SR 即完工", "kind": "替代旧条款", "domain": "pFulfillment", "clause": "04-06-H", "field": "result", "after": "以 12/19「师傅提交 CP/SR 即完工、不需主管审批」覆盖旧 PRD 条款"},
+    {"id": "D-03", "title": "返修关联与缺签说明", "kind": "新增", "domain": "pFulfillment", "clause": "04-06-H", "field": "boundary", "after": "一期按「可选关联原单 + 缺签必填原因说明」落 PRD，最终随客户签批"},
+    {"id": "D-04", "title": "分阶段施工与放行", "kind": "已修订", "domain": "materialSupply", "clause": "04-09-F", "field": "result", "after": "保留 C-04 待客户确认；PRD 先按 3 步写清：批次备齐通知主管 → 主管决定先派第 1 阶段 → 整单保持「进行中」至最终 CP 完工"},
+    {"id": "D-05", "title": "标书交接与防重复领料", "kind": "新增", "domain": "partialScopes", "clause": "04-11-F", "field": "result", "after": "一期做「中标一键转交主管/派工池 + 关联报价防重复领料/派单」，岗位人选保留 C-03/15 待客户确认"},
+    {"id": "D-06", "title": "财务冲销与回执", "kind": "已修订", "domain": "financeHandoff", "clause": "04-10-H", "field": "boundary", "after": "Michael 跟进黄志刚核实 12/23 回执；一期按「不删原账、人工冲销/红字留痕」落 PRD，细则保留 C-14 待客户确认"}
+  ];
+  function revisionComparison(R, change) {
+    const {id,title,kind,domain,clause,field,after} = change;
+    const before = R[domain]?.behaviors.find(b => b.id === clause)?.[field];
+    return `<details class="prd-change" open><summary><span data-kind-label="${kind}">${kind}</span> ${id} · ${title} <small>${clause}</small></summary>
+      <div><section><strong>改前 · V1 相关原文</strong><p><del>${esc(before || '未找到对应原文')}</del></p></section>
+      <section><strong>改后 · 12/24 内部决策原文</strong><p><mark>${esc(after)}</mark></p></section></div></details>`;
+  }
+  function prdRevisionBar(R) {
+    const rounds = (R.roundHistory || []).slice().reverse().map(r => {
+      const domain = [R.callIntake,R.quotation,R.pFulfillment,R.mService,R.mpControl,R.materialSupply,R.financeHandoff,R.partialScopes]
+        .find(item => item && r.round.startsWith(item.id.slice(0,5)));
+      const version = domain?.version || R.version;
+      const date = version.match(/(20\d{2})(\d{2})(\d{2})/)?.slice(1).join('-');
+      return `<li><strong>${esc(r.round)}</strong><small>版本日期 ${date || '未记录'} · ${esc(version)} · 批准人未具名</small>
+        <p>${esc(r.scope.current.join('；'))}</p><small>${esc(r.note)}</small></li>`;
+    });
+    return `<details class="prd-revisions"><summary>修订记录 <strong>${esc(R.version)}</strong> <span>2026-12-24 · 5 项内部决策</span></summary>
+      <p>批准人 Michael · D-02～D-06 为内部决策，尚未写入 V1 正文，客户待确认项保留。</p>
+      ${prdDecisions.map(change => revisionComparison(R,change)).join('')}
+      <ol>${rounds.join('')}</ol></details>`;
+  }
+  function clauseChanges(){
+    const completion=prdDecisions.find(c=>c.id==='D-02');
+    return [...prdDecisions,...completionRefs.map(([clause,domain,field])=>({...completion,clause,domain,field}))];
+  }
+  function clauseRevisions(R,clause){
+    return clauseChanges().filter(c=>c.clause===clause).map(c=>revisionComparison(R,c)).join('');
+  }
+  function distinguishBaseline(){
+    const root=$('.prd-body');
+    if(!root?.querySelector('.revision-note'))return;
+    const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+    // Mark only superseded wording, preserving adjacent scope and evidence.
+    const superseded=/(?:CP提交不能自动等于P完成|(?:最终)?CP提交与主管确认分[开离]|主管按已确认规则完成P|主管(?:核对(?:并|／)?确认(?:本次工作完成|本次工作)?|确认(?:P完成|P完工|本次工作完成|本次工作|本次工单|完成条件|完成|结果|(?=[，。；／及分主]|$)))|交主管核对)/g;
+    const nodes=[];
+    while(walker.nextNode()){
+      const node=walker.currentNode;
+      if(!node.parentElement.closest('details,button,a,del,mark,.revision-note,.req-v1-source')&&node.data.search(superseded)!==-1)nodes.push(node);
+    }
+    for(const node of nodes){
+      const fragments=[];
+      let start=0;
+      for(const match of node.data.matchAll(superseded)){
+        const old=document.createElement('del');
+        old.className='prior-completion';
+        old.title='V1 旧口径，已由 D-02 替代';
+        old.textContent=match[0];
+        fragments.push(node.data.slice(start,match.index),old);
+        start=match.index+match[0].length;
+      }
+      node.replaceWith(...fragments,node.data.slice(start));
+    }
+  }
   function requirementsView() {
-    const R=D.requirementsV1;
-    if (!R) return legacyRequirementsView();
+    if (!D.requirementsV1) return legacyRequirementsView();
+    const R={...D.requirementsV1,pages:D.requirementsV1.pages.map(p=>({...p,title:pageTitles[p.id]||p.title,
+      group:p.id==='11'?'二、业务域需求':p.id==='12'?'三、公共要求':p.group}))};
     const pageId=state.sub.startsWith('v1:')?state.sub.slice(3):'00';
     const legacy=!!state.sub&&!state.sub.startsWith('v1:');
     const current=R.pages.find(p=>p.id===pageId)||R.pages[0];
     const groups=[...new Set(R.pages.map(p=>p.group))];
-    const navItem=p=>`<button class="${!legacy&&current.id===p.id?'selected':''}" data-view="requirements" data-sub="v1:${p.id}"${!legacy&&current.id===p.id?' aria-current="page"':''}><span>04-${p.id}</span> ${esc(p.title)}</button>`;
-    const localNav=`<nav class="req-v1-local-nav" aria-label="系统需求二级目录">${groups.map(g=>`<div><h3>${esc(g)}</h3>${R.pages.filter(p=>p.group===g).map(navItem).join('')}</div>`).join('')}<div><h3>保留追溯</h3><button data-view="requirements" data-sub="legacy" class="${legacy?'selected':''}">历史REQ／需求追溯（119条）</button><button data-view="requirements" data-sub="本轮要求核对">10/12沟通增量（39项）</button></div></nav>`;
-    const mobileNav=`<label class="req-v1-mobile-nav">系统需求目录<select id="requirements-v1-page">${R.pages.map(p=>`<option value="v1:${p.id}"${!legacy&&current.id===p.id?' selected':''}>04-${p.id} ${esc(p.title)}</option>`).join('')}<option value="legacy"${legacy?' selected':''}>历史REQ／需求追溯（119条）</option></select></label>`;
+    const navItem=p=>`<button class="${!legacy&&current.id===p.id?'selected':''}" data-view="requirements" data-sub="v1:${p.id}"${!legacy&&current.id===p.id?' aria-current="page"':''}><span>04-${p.id}</span> ${esc(p.title)}${pageChanges(p.id).length?'<small class="revision-dot">修订</small>':''}</button>`;
+    const localNav=`<nav class="req-v1-local-nav" aria-label="系统需求二级目录">${groups.map(g=>`<div><h3>${esc(g)}</h3>${R.pages.filter(p=>p.group===g).map(navItem).join('')}</div>`).join('')}<details><summary>历史追溯（归档）</summary><button data-view="requirements" data-sub="legacy" class="${legacy?'selected':''}">历史REQ／需求追溯（119条）</button><button data-view="requirements" data-sub="本轮要求核对">10/12沟通增量（39项）</button></details></nav>`;
+    const mobileNav=`<label class="req-v1-mobile-nav">系统需求目录<select id="requirements-v1-page">${R.pages.map(p=>`<option value="v1:${p.id}"${!legacy&&current.id===p.id?' selected':''}>04-${p.id} ${esc(p.title)}${pageChanges(p.id).length?' · 修订':''}</option>`).join('')}<option value="legacy"${legacy?' selected':''}>历史REQ／需求追溯（119条）</option><option value="本轮要求核对"${state.sub==='本轮要求核对'?' selected':''}>归档 · 10/12 沟通增量</option></select></label>`;
     let body;
     if (legacy) body=`<div class="req-v1-legacy-note"><h2>历史REQ／需求追溯</h2><p>119条原编号、来源和待确认状态保留，不作为已批准开发清单。客户／合同的当前表达见 <button class="inline-link" data-view="requirements" data-sub="v1:03">04-03 →</button>。</p></div>`+legacyRequirementsView();
     else if (current.id==='00') body=requirementV1Overview(R);
@@ -2237,7 +2418,15 @@ ${logList(h)}</div>`;
     else if (current.id==='11'&&R.partialScopes) body=requirementV1Partial(R);
     else if (current.id==='12'&&R.commonRules) body=requirementV1Common(R);
     else body=`<h2>04-${current.id} ${esc(current.title)}</h2><p>${requirementV1Badge(current.maturity)} ${esc(current.note)}</p><p class="req-v1-boundary">本轮仅建立结构入口，尚未编写本业务域需求，不代表需求批准或功能完成。</p><button class="inline-link" data-view="requirements" data-sub="v1:03">查看本轮客户／合同需求样板 →</button>`;
-    return `<div class="view req-v1" data-requirements-version="${esc(R.version)}">${mobileNav}<div class="req-v1-layout">${localNav}<div class="req-v1-content">${body}</div></div></div>`;
+    if (!legacy) {
+      const changes=pageChanges(current.id);
+      const summary=pageSummary[Number(current.id)];
+      body=`<section class="prd-brief">${['本页结论','一期边界','待客户项'].map((label,i)=>`<p><strong>${label}</strong>${esc(summary[i])}</p>`).join('')}</section>
+        <label class="revision-filter"><input type="checkbox"> 仅看本轮修订项（${changes.length}）</label>
+        <div class="revision-only">${changes.map(c=>revisionComparison(R,c)).join('')||'<p>本页没有本轮修订。</p>'}</div>
+        <div class="prd-body">${current.id!=='00'&&changes.some(c=>c.id==='D-02')?'<p class="revision-note">D-02 · 师傅提交最终 CP／本次 SR 即完工，无需主管审批。删除线保留旧版对照。</p>':''}${body}</div>`;
+    }
+    return `<div class="view req-v1" data-requirements-version="${esc(R.version)}">${legacy ? '' : prdRevisionBar(R)}${mobileNav}<div class="req-v1-layout">${localNav}<div class="req-v1-content">${body}</div></div></div>`;
   }
   function legacyRequirementsView() {
     if (state.sub === '本轮要求核对') {
@@ -2253,43 +2442,55 @@ ${logList(h)}</div>`;
     if(!c)return '';
     return panel('本轮业务核对记录 · 2026-10-16', `<p>${esc(c.note)}</p><div class="file-actions"><a class="btn" href="${encodeURI('../'+c.questionsPath)}">问题清单：C编号及本轮补充</a><a class="btn" href="${encodeURI('../'+c.path)}">17项回答与原话依据</a></div><p>下一项先向用户核实：${esc(D.internalReview?.guidedQuestion || '')}</p>`, '只完成记录和问题同步；客户待决未关闭，原型本轮未改。');
   }
-  function questionsView() {
-    const clientIds = new Set(['C-01', 'C-02', 'C-04', 'C-05', 'C-06', 'C-08', 'C-09', 'C-10', 'C-15']);
-    const internalIds = new Set(['C-03', 'C-07', 'C-11', 'C-12', 'C-13', 'C-14', 'C-16']);
-    const allC = activeQuestions.filter(q => /^C-\d{2}$/.test(q.id));
-    const clientList = allC.filter(q => clientIds.has(q.id));
-    const internalList = allC.filter(q => internalIds.has(q.id));
-    const renderCards = list => `<div class="q-clean-list">${list.map(q => `<article class="q-clean-item">
-      <div class="q-clean-head">
-        <span class="badge ${q.priority === 'P0' ? 'conflict' : 'pending'}">${esc(q.priority || 'P1')}</span>
-        <strong>${esc(q.id)} · ${esc(q.title)}</strong>
-        <button class="inline-link" data-kind="question" data-id="${esc(q.id)}">查看依据与选项 →</button>
-      </div>
-      <p>${esc(q.reason || q.description || '')}</p>
-      ${q.flowIds?.length ? `<div class="q-clean-tags">${q.flowIds.map(fid => `<span class="chip">${esc(fid)}</span>`).join('')}</div>` : ''}
-    </article>`).join('')}</div>`;
-    return `<div class="view questions-current">
-      <section class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>待客户确认（${clientList.length} 项）</h2>
-            <p class="sub">与对外客户表 v1.0「待確認問題」一一对应，需带给香港客户拍板。</p>
-          </div>
-          <a class="btn" href="${encodeURI('../' + D.workRegister.clientExport.path)}" target="_blank" rel="noopener">打开客户表 v1.0 ↗</a>
-        </div>
-        ${renderCards(clientList)}
-      </section>
-      <section class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>内部先拍板（${internalList.length} 项）</h2>
-            <p class="sub">先由项目内部核对并确定方案，确实定不了的再转给客户。</p>
-          </div>
-        </div>
-        ${renderCards(internalList)}
-      </section>
-    </div>`;
+  const signaturePending='内部已定口（待客户签字）', undecided='真正未决（待客户拍板）';
+  const decisionRows=[
+    ['一期范围','一期纳入哪些业务？','12/19 纳入维修、保养、投标、内部仓库、移动单据、财务与权限统计，直接 PO 暂缓。'],
+    ['状态权限','业务对象如何进入和结束？','提交最终 CP／本次 SR 即完工，其他对象的终态仍需逐项核对。'],
+    ['状态权限','夜班跨区和特殊操作由谁授权？','12/24 明确中标转交方向，具体接手人和跨区名单待核。'],
+    ['内部仓库','分批备料后怎样放行施工？','12/24 按批次备齐通知主管，由主管决定阶段派工，整单至最终 CP 才完成。'],
+    ['紧急维修','紧急任务撞期如何改派？','紧急仅为优先级，拒绝、改期与协调权限待定。'],
+    ['财务','现场收款后如何交款对账？','现场已收款不重复收费，交款和对账岗位待定。'],
+    ['客户服务','后续施工是否沿用原服务记录？','恢复原单或新建关联单的编号规则待定。'],
+    ['移动单据','师傅如何完工及补证？','12/19 提交 CP／SR 即完工，无需主管审批。12/24 明确缺签须说明，返修可选关联原单。'],
+    ['通用规则','单据前缀和编号如何组合？','待客户提供样张核对编号和关联规则。'],
+    ['保养','保养首尾期及改期如何计算？','按合同排期，续保提醒与例外周期待定。'],
+    ['移动单据','能否独立创建或修改服务报告？','无来电记录建单及提交后修改权限待定。'],
+    ['通用规则','附件如何限量、保留和调阅？','照片数量、原件保留期及调阅授权待定。'],
+    ['内部仓库','撤单、重开或改料怎样影响下游？','已采购材料、排程及发票如何联动仍待核。'],
+    ['财务','组合单如何分摊及冲销？','12/24 暂按人工冲销留痕，分摊细则及会计回执待核。'],
+    ['标书','回标与报价如何交付并留回执？','中标交接需防重复领料和派单，日期映射及回执待核。'],
+    ['一期范围','借用与升降设备是否另立需求？','12/19 一期暂缓，后续是否独立立项待定。']
+  ];
+  function decisionFor(id){
+    const row=decisionRows[Number(id.slice(2))-1];
+    if(!row||!/^C-\d{2}$/.test(id))return null;
+    const [module,title,latest]=row;
+    return {id,module,title,latest,status:['C-01','C-04','C-08'].includes(id)?signaturePending:undecided};
   }
+  function questionsView() {
+    const rows=activeQuestions.map(q=>decisionFor(q.id)).filter(Boolean);
+    const options=key=>[...new Set(rows.map(r=>r[key]))].map(x=>`<option>${esc(x)}</option>`).join('');
+    return `<div class="view questions-current"><section class="panel"><h2>决策中心</h2>
+      <p>内部口径仍待签字。未决事项先由项目组核实，再提交客户。</p>
+      <div class="toolbar"><select aria-label="状态" id="decision-status"><option value="">全部状态</option>${options('status')}</select>
+      <select aria-label="模块" id="decision-module"><option value="">全部模块</option>${options('module')}</select>
+      <a class="file-link" href="${encodeURI('../'+D.workRegister.clientExport.path)}">客户表 v1.0 ↗</a></div>
+      <div class="decision-grid">${rows.map(r=>`<button data-kind="question" data-id="${r.id}" data-module="${r.module}" data-status="${r.status}">
+        <strong>${r.id} · ${r.module}</strong><small>${r.status}</small><b>${r.title}</b><span>${r.latest}</span></button>`).join('')}</div>
+      <div class="log-pages"><button class="btn" id="decision-prev" disabled>上一页</button><span role="status" id="decision-count">1 / ${Math.ceil(rows.length/10)} 页 · 共 ${rows.length} 项</span><button class="btn" id="decision-next">下一页</button></div></section></div>`;
+  }
+  function filterDecisions(page=1){
+    const buttons=[...document.querySelectorAll('.decision-grid button')];
+    const rows=buttons.filter(b=>['status','module'].every(k=>!$('#decision-'+k).value||$('#decision-'+k).value===b.dataset[k]));
+    const pages=Math.max(1,Math.ceil(rows.length/10));
+    buttons.forEach(b=>b.hidden=true);
+    rows.slice((page-1)*10,page*10).forEach(b=>b.hidden=false);
+    $('#decision-prev').disabled=page===1;
+    $('#decision-next').disabled=page===pages;
+    $('#decision-count').textContent=`${page} / ${pages} 页 · 共 ${rows.length} 项`;
+  }
+  document.addEventListener('change',e=>{if(e.target.matches('#decision-module,#decision-status'))filterDecisions()});
+  document.addEventListener('click',e=>{if(e.target.matches('#decision-prev,#decision-next'))filterDecisions(e.target.id==='decision-next'?2:1)});
   function evidenceView() {
     const sub = state.sub || 'Source';
     if (sub === 'Source') return `<div class="view">${U?panel('10/26证据身份与追溯',`<p>客户会议原始表达、AI纪要、Codex审计推断、Michael人工确认及OPEN分别记录，不能互相冒充。</p>${U.sources.map(s=>`<div class="sync-source-row"><strong>${esc(s.id)} · ${esc(s.name)}</strong><span>${esc(s.identity)}</span><div>${s.paths.map((p,i)=>`<a class="file-link" href="${encodeURI('../'+p)}" target="_blank" rel="noopener">${esc(s.paths.length>1?'原件'+(i+1):'打开原文')} ↗</a>`).join(' ')}</div></div>`).join('')}${confirmationRef([1,2,7,11,12,14,15,16,19,20])}`):''}${sourceList()}</div>`;
@@ -2344,7 +2545,7 @@ ${logList(h)}</div>`;
         <button role="tab" id="bugs-tab" aria-controls="bugs-pane" aria-selected="false" tabindex="-1">Bug 列表</button>
       </div>
       <div role="tabpanel" id="cases-pane" aria-labelledby="cases-tab">
-        <iframe title="测试用例库" src="qa.html?embedded=1"></iframe>
+        <ec-cases id="v12-root"></ec-cases><details class="qa-history"><summary>历史追溯（归档）</summary><a href="qa.html#overview">v1.1 历史快照 ↗</a></details>
       </div>
       <section role="tabpanel" id="bugs-pane" aria-labelledby="bugs-tab" hidden class="panel home-records">
         <h2>EC 工单系统 · Bug 列表</h2>
@@ -2529,6 +2730,7 @@ ${logList(h)}</div>`;
     if(!opener)return;
     const dialog=$('#policy-viewer'),area=dialog.querySelector('section');
     area.append(opener.querySelector('svg'));
+    area.scrollTo(0,0);
     dialog.showModal();
     dialog.onclose=()=>{
       opener.append(area.querySelector('svg'));
@@ -2537,7 +2739,13 @@ ${logList(h)}</div>`;
     };
     const zoom=dialog.querySelector('[data-map-zoom]');
     zoom.textContent='放大 2×';
-    zoom.onclick=()=>{zoom.textContent=area.classList.toggle('zoomed')?'适应宽度':'放大 2×'};
+    zoom.onclick=()=>{
+      const expanded=area.classList.toggle('zoomed');
+      zoom.textContent=expanded?'适应宽度':'放大 2×';
+      area.scrollTop*=expanded?2:0.5;
+      if(!expanded)area.scrollLeft=0;
+    };
+    area.ondblclick=()=>zoom.click();
   });
 
   function governanceView(source, panelOnly=false) {
@@ -2596,8 +2804,43 @@ ${logList(h)}</div>`;
   }
 
   const renderers = { governance: governanceView, qa: testManagement, harness: harnessView, progress: progressView, overview, flows: flowsCombinedView, requirements: requirementsView, design: requirementsView, questions: questionsView, status: progressView, evidence: evidenceView, facts: factsView, decisions: decisionView, trace: traceView };
-  function render() { nav(); $('#content').innerHTML = state.search ? searchView(state.search) : renderers[state.view](); }
-  function closeDrawer() { $('#drawer').classList.remove('open'); $('#drawer').setAttribute('aria-hidden','true'); }
+  function render() { nav(); $('#content').innerHTML = state.search ? searchView(state.search) : renderers[state.view]();
+    if($('.prd-body'))distinguishBaseline();
+    // Keep the diagram at its original scale and expand only the hit area.
+    for(const link of document.querySelectorAll('.flows-detail svg .p-quote-open-marker')){
+      const box=link.querySelector('rect');
+      if(!box)continue;
+      const target=box.cloneNode(false);
+      target.setAttribute('class','marker-hit');
+      target.setAttribute('y',Number(box.getAttribute('y'))+Number(box.getAttribute('height'))/2-32);
+      target.setAttribute('height',64);
+      link.prepend(target);
+    }
+    for(const svg of document.querySelectorAll('.flows-detail .single-diagram')){
+      const pane=document.createElement('div');
+      pane.className='flow-pan';
+      pane.setAttribute('aria-label','流程图，可横向滑动');
+      pane.tabIndex=0;
+      svg.replaceWith(pane);
+      pane.append(svg);
+    }
+    if($('#decision-count'))filterDecisions();
+    if($('#v12-root')&&!customElements.get('ec-cases')&&!document.querySelector('#qa-data')){
+      for(const [id,src] of [['qa-data','data/qa-v12.js'],['qa-component','assets/qa-v12-switch.js']]){
+        const script=document.createElement('script');
+        script.id=id;script.async=false;script.src=src;document.head.append(script);
+      }
+    }
+  }
+  let drawerOrigin;
+  function closeDrawer() {
+    const pane=$('#drawer');
+    if(!pane.classList.contains('open'))return;
+    drawerOrigin?.focus({preventScroll:true});
+    if(pane.contains(document.activeElement))document.activeElement.blur();
+    pane.classList.remove('open');
+    pane.setAttribute('aria-hidden','true');
+  }
   function navigate(view, sub = '', flow = '', module = '') {
     if (view === 'overview') { view = 'flows'; sub = '业务全景图'; }
     if (view === 'design' || view === 'status') { view = 'progress'; sub = ''; }
@@ -2619,7 +2862,15 @@ ${logList(h)}</div>`;
     }
   }
 
-  function drawer(html) { $('#drawer-content').innerHTML = html; $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden','false'); }
+  function drawer(html) {
+    const pane=$('#drawer');
+    if(!pane.classList.contains('open'))drawerOrigin=document.activeElement;
+    $('#drawer-content').innerHTML=html;
+    pane.classList.add('open');
+    pane.setAttribute('aria-hidden','false');
+    pane.scrollTop=0;
+    $('#drawer-close').focus({preventScroll:true});
+  }
   function detailRow(label, value) { return `<dt>${esc(label)}</dt><dd>${value ?? '<span class="empty-ref">UNLINKED</span>'}</dd>`; }
   function detail(id, kind) {
     if (kind === 'flow-playbook') {
@@ -2738,7 +2989,11 @@ ${logList(h)}</div>`;
     if (kind === 'requirement') { const r=maps.requirements.get(id);if(!r)return;const t=D.traces.find(t=>t.requirementId===id);const current=state.view==='requirements'&&D.requirementsV1?.customerContract.legacyMappings.some(m=>m.id===id)?'<p class="req-v1-current-link">本条客户／合同相关范围的当前表达：<button class="inline-link" data-kind="requirements-v1-current">04-03客户与合同识别 →</button>；原记录及其他范围保留。</p>':'';const callCurrent=state.view==='requirements'&&(state.sub==='v1:04'||state.sub==='legacy'||state.sub==='本轮要求核对')&&D.requirementsV1?.callIntake?.legacyMappings.some(m=>m.id===id)?'<p>本条CALL相关范围的当前表达：<button class="inline-link" data-kind="requirements-v1-current" data-id="04">04-04 CALL受理与分流 →</button>；其他旧范围保持。</p>':'';const quoteCurrent=state.view==='requirements'&&(state.sub==='v1:05'||state.sub==='legacy'||state.sub==='本轮要求核对')&&D.requirementsV1?.quotation?.legacyMappings.some(m=>m.id===id)?'<p>本条报价相关范围的当前表达：<button class="inline-link" data-kind="requirements-v1-current" data-id="05">04-05 报价、版本与中单 →</button>；其他旧范围保持。</p>':'';const pCurrent=state.view==='requirements'&&(state.sub==='v1:06'||state.sub==='legacy'||state.sub==='本轮要求核对')&&D.requirementsV1?.pFulfillment?.legacyMappings.some(m=>m.id===id)?'<p>本条P履约相关范围的当前表达：<button class="inline-link" data-kind="requirements-v1-current" data-id="06">04-06 P维修履约 →</button>；未决规则及其他旧范围保留。</p>':'';const mCurrent=state.view==='requirements'&&(state.sub==='v1:07'||state.sub==='legacy'||state.sub==='本轮要求核对')&&D.requirementsV1?.mService?.legacyMappings.some(m=>m.id===id)?'<p>本条M服务相关范围的当前表达：<button class="inline-link" data-kind="requirements-v1-current" data-id="07">04-07 M计划与本次服务 →</button>；整体结束及其他旧范围仍按原记录。</p>':'';const mpCurrent=state.view==='requirements'&&(state.sub==='v1:08'||state.sub==='legacy'||state.sub==='本轮要求核对')&&D.requirementsV1?.mpControl?.legacyMappings.some(m=>m.id===id)?'<p>本条组合控制相关范围的当前表达：<button class="inline-link" data-kind="requirements-v1-current" data-id="08">04-08 M+P组合控制 →</button>；其他旧范围及未决边界保留。</p>':'';const mrCurrent=state.view==='requirements'&&(state.sub==='v1:09'||state.sub==='legacy'||state.sub==='本轮要求核对')&&D.requirementsV1?.materialSupply?.legacyMappings.some(m=>m.id===id)?'<p>本条材料衔接相关范围的当前表达：<button class="inline-link" data-kind="requirements-v1-current" data-id="09">04-09 MR、采购PO与材料衔接 →</button>；原状态及其他范围保留。</p>':'';const finCurrent=state.view==='requirements'&&(state.sub==='v1:10'||state.sub==='legacy'||state.sub==='本轮要求核对')&&D.requirementsV1?.financeHandoff?.legacyMappings.some(m=>m.id===id)?'<p>本条财务接口相关范围的当前表达：<button class="inline-link" data-kind="requirements-v1-current" data-id="10">04-10 财务资料与票款状态 →</button>；原状态及其他范围保留。</p>':'';const partCurrent=state.view==='requirements'&&(state.sub==='v1:11'||state.sub==='legacy'||state.sub==='本轮要求核对')&&D.requirementsV1?.partialScopes?.legacyMappings.some(m=>m.id===id)?'<p>本条PARTIAL范围的当前表达：<button class="inline-link" data-kind="requirements-v1-current" data-id="11">04-11 CM、Tender及其他PARTIAL范围 →</button>；旧来源、状态及冲突保留。</p>':'';const commonCurrent=state.view==='requirements'&&(state.sub==='v1:12'||state.sub==='legacy'||state.sub==='本轮要求核对')&&D.requirementsV1?.commonRules?.legacyMappings.some(m=>m.id===id)?'<p>本条公共规则范围当前表达：<button class="inline-link" data-kind="requirements-v1-current" data-id="12">04-12 编号、附件、通知与验收规则 →</button>；旧编号与原状态保留。</p>':'';return drawer(`<h2>${esc(r.id)} / ${esc(r.legacyId)}</h2>${current}${callCurrent}${quoteCurrent}${pCurrent}${mCurrent}${mpCurrent}${mrCurrent}${finCurrent}${partCurrent}${commonCurrent}${statusBadge(r.status)}<p>${esc(r.title)}</p><dl class="detail-grid">${detailRow('模块',esc(r.module))}${detailRow('原确认栏',esc(r.approvalStatus))}${detailRow('追溯状态',esc(t.flags.join(' · ')))}</dl><h3>直接来源</h3>${fileRefList(r.sourceFileIds)}<h3>当前 Fact → Decision → Flow</h3>${refs('fact',t.factIds)}${refs('decision',t.decisionIds)}${refs('flow',t.flowIds)}<h3>历史规则（仅供反查）</h3>${refs('fact',r.legacyFactIds)}<h3>PRD</h3>${fileRefList(r.prdFileIds)}<h3>Prototype</h3>${refs('page',r.pageIds)}<h3>SDD / TDD / Testing</h3><span class="empty-ref">UNLINKED / MISSING</span><p class="sub">${esc(r.note)}</p>`); }
     if (kind === 'page') { const p=maps.pages.get(id);if(!p)return;const related=p.requirementIds.map(rid=>maps.requirements.get(rid)).filter(Boolean);return drawer(`<h2>${esc(p.id)} · ${esc(p.name)}</h2>${statusBadge(p.status,true)}<p>原型内部页面键：<code>${esc(p.key)}</code></p><h3>当前原型文件</h3>${fileRefList(p.fileId?[p.fileId]:[])}<h3>PRD</h3>${fileRefList([...new Set(related.flatMap(r=>r.prdFileIds))])}<h3>Requirement</h3>${refs('requirement',p.requirementIds)}<h3>Flow</h3>${refs('flow',[...new Set(related.flatMap(r=>r.flowIds))])}<h3>Decision</h3>${refs('decision',[...new Set(related.flatMap(r=>r.decisionIds))])}<h3>Fact</h3>${refs('fact',[...new Set(related.flatMap(r=>r.decisionIds.map(id=>'FACT-'+id.slice(-3))))].filter(id=>maps.facts.has(id)))}<h3>Source</h3>${fileRefList([...new Set(related.flatMap(r=>r.sourceFileIds))])}<p class="sub">${esc(p.evidenceNote)}</p>`); }
     if (kind === 'file') { const f=maps.files.get(id);if(!f)return;return drawer(`<h2>${esc(f.name)}</h2>${statusBadge(f.deliveryStatus,true)}<div class="path">${esc(f.projectPath)}</div><div class="file-actions">${fileAnchor(id,'Open Source')}<button class="btn" data-copy="${esc(f.projectPath)}">Copy Path</button></div><dl class="detail-grid">${detailRow('File ID',esc(f.id))}${detailRow('SOURCE ID',(f.sourceIds||[]).length?esc(f.sourceIds.join('、')):null)}${detailRow('知识层级',f.knowledgeTier?esc(f.knowledgeTier):null)}${detailRow('类别',esc(f.category))}${detailRow('版本',esc(f.version))}${detailRow('类型',esc(f.type))}${detailRow('修改时间',esc(f.lastModified))}</dl><h3>关联事实</h3>${refs('fact',f.relatedFacts)}<h3>关联需求</h3>${refs('requirement',f.relatedRequirements)}<h3>关联流程</h3>${refs('flow',f.relatedFlows)}<h3>关联 Decision</h3>${refs('decision',f.relatedDecisions)}<h3>关联页面</h3>${refs('page',f.relatedPages)}`); }
-    if (kind === 'question') { const q=activeQuestions.find(x=>x.id===id);if(!q)return;return drawer(`<h2>${esc(q.id)} · ${esc(q.title)}</h2>${statusBadge(q.status)}<p>${esc(q.reason || q.provenance || '')}</p>${q.items?`<ul>${q.items.map(s=>`<li>${esc(s)}？</li>`).join('')}</ul><p>本次没有结论；先由Michael核实，无法确定再问客户。${link('question',q.parentId,'查看所属C-13')}</p>`:''}${q.confirmationSource?`<p>${esc(q.basis||'10/26会后明确保留OPEN，不选择方案')}</p>${latestSourceLink()}<p><a class="file-link" href="${encodeURI('../'+U.questionsPath)}" target="_blank" rel="noopener">当前待确认清单 ↗</a></p>`:''}${(q.clarifications||[]).length?`<details class="sync-history"><summary>历史具体问法（按最新已答边界阅读）</summary>${q.clarifications.map(c=>`<h3>原具体问题</h3><p>${esc(c.title)}</p><p>${esc(c.evidence)}</p><p>${esc(c.audience)}</p>`).join('')}</details>`:''}<h3>Decision</h3>${q.decisionId?refs('decision',[q.decisionId]):'<span class="empty-ref">OPEN</span>'}<dl class="detail-grid">${detailRow('对应批次',esc(q.batch||''))}${detailRow('可选方案',esc(q.options||''))}${detailRow('是否阻塞',esc(q.blocking||''))}</dl><h3>原来源追溯</h3>${q.sourceFileIds?.length?fileRefList(q.sourceFileIds):q.confirmationSource?'<p class="sub">原始会议SOURCE-036及Michael复盘SOURCE-038，见上方确认原文中的来源链接。</p>':fileRefList(q.sourceFileIds)}<h3>影响流程</h3>${refs('flow',q.flowIds)}`); }
+    if (kind === 'question') { const q=activeQuestions.find(x=>x.id===id);if(!q)return;
+      const current=decisionFor(id);
+      return drawer(`${current?`<h2>${id} · ${current.title}</h2><strong>${current.status}</strong><p>${current.latest}</p>
+        <h3>历史演进与依据</h3>${q.previousRecord?`<p>原记录 · ${esc(q.previousRecord.title)} ${esc(q.previousRecord.reason)}</p>`:''}
+        <p>此前问题 · ${esc(q.title)}</p>`:`<h2>${esc(q.id)} · ${esc(q.title)}</h2>`}${statusBadge(q.status)}<p>${esc(q.reason || q.provenance || '')}</p>${q.items?`<ul>${q.items.map(s=>`<li>${esc(s)}？</li>`).join('')}</ul><p>本次没有结论；先由Michael核实，无法确定再问客户。${link('question',q.parentId,'查看所属C-13')}</p>`:''}${q.confirmationSource?`<p>${esc(q.basis||'10/26会后明确保留OPEN，不选择方案')}</p>${latestSourceLink()}<p><a class="file-link" href="${encodeURI('../'+U.questionsPath)}" target="_blank" rel="noopener">当前待确认清单 ↗</a></p>`:''}${(q.clarifications||[]).length?`<details class="sync-history"><summary>历史具体问法（按最新已答边界阅读）</summary>${q.clarifications.map(c=>`<h3>原具体问题</h3><p>${esc(c.title)}</p><p>${esc(c.evidence)}</p><p>${esc(c.audience)}</p>`).join('')}</details>`:''}<h3>Decision</h3>${q.decisionId?refs('decision',[q.decisionId]):'<span class="empty-ref">OPEN</span>'}<dl class="detail-grid">${detailRow('对应批次',esc(q.batch||''))}${detailRow('可选方案',esc(q.options||''))}${detailRow('是否阻塞',esc(q.blocking||''))}</dl><h3>原来源追溯</h3>${q.sourceFileIds?.length?fileRefList(q.sourceFileIds):q.confirmationSource?'<p class="sub">原始会议SOURCE-036及Michael复盘SOURCE-038，见上方确认原文中的来源链接。</p>':fileRefList(q.sourceFileIds)}<h3>影响流程</h3>${(q.flowIds||[]).map(fid=>link('flow',fid,maps.flows.get(fid)?.name||'关联流程')).join(' · ')}`); }
     if (kind === 'conflict') { const c=D.conflicts.find(x=>x.id===id);if(!c)return;return drawer(`<h2>${esc(c.id)} · ${esc(c.title)}</h2>${statusBadge(c.status)}<p>${esc(c.kind)}</p><p class="sub">${esc(c.evidenceNote || '')}</p><h3>证据</h3>${fileRefList(c.sourceFileIds)}<h3>Decision</h3>${refs('decision',c.decisionIds)}<h3>Requirement</h3>${refs('requirement',c.requirementIds)}`); }
     if (kind === 'change') { const c=D.changes.find(x=>x.id===id);if(!c)return;return drawer(`<h2>${esc(c.id)} · ${esc(c.title)}</h2>${statusBadge(c.status)}<h3>Decision</h3>${refs('decision',c.decisionIds)}<h3>来源</h3>${fileRefList(c.sourceFileIds)}`); }
     if (kind === 'role') { const r=D.roles.find(x=>x.id===id);if(!r)return;return drawer(`<h2>${esc(r.id)} · ${esc(r.name)}</h2>${statusBadge(r.status)}<dl class="detail-grid">${detailRow('代码',esc(r.code))}${detailRow('职责',esc(r.responsibility))}${detailRow('权限边界',esc(r.boundary))}</dl><h3>来源</h3>${fileRefList(r.sourceFileIds)}<p class="sub">历史角色审计；具体权限仍以客户确认结果为准。</p>`); }

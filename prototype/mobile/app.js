@@ -157,8 +157,10 @@ function collect(){
   const form=document.querySelector('#reportForm');
   const data=new FormData(form);
   const fields=Object.fromEntries(data);
+  const missing=fields.cpType!=='實體完工紙'&&Boolean(fields.signaturePending);
   return {...legacyTransport,...fields,...media,srSystems:data.getAll('srSystems'),srObjectives:data.getAll('srObjectives'),
-    signature:fields.cpType==='實體完工紙'?'':media.signature,
+    signaturePending:missing,missingSignatureReason:missing?fields.missingSignatureReason.trim():'',
+    signedBy:missing?'':fields.signedBy,signature:missing||fields.cpType==='實體完工紙'?'':media.signature,
     quoteLines:fields.instantQuote||fields.needQuote==='yes'?media.quoteLines:[],wizardStep};
 }
 function stash(){
@@ -228,9 +230,9 @@ function refreshSigning(){
   }
   const submit=wizardControl('[data-wizard-submit]');
   const revised=form.dataset.revised==='true';
-  const draftOnly=!revised&&!physical&&pending;
+  form.elements.signedBy.closest('label').hidden=pending;
   submit.textContent=revised?'儲存報告':`提交 ${editorTicket().reportKind}`;
-  submit.hidden=wizardStep!==2||draftOnly;
+  submit.hidden=wizardStep!==2;
 }
 function bindEditor(t,d,revised=false){
   const form=document.querySelector('#reportForm');
@@ -279,13 +281,15 @@ function validateReport(t,d,srNumber,revised){
   if(!d.srObjectives.length)return [0,'請選擇工作目的。'];
   if(!d.completedWork.trim()||!d.faultResult.trim())return [0,'請填妥工作內容及跟進事項。'];
   if(revised)return null;
+  if(cp&&t.warehouseReadiness==='stage')return [0,'本階段已放行，整單仍在進行中。請待倉庫確認全部備齊後提交最終 CP。'];
   if(cp&&!String(d.cpNo||'').trim())return [0,'請填寫 CP 編號。'];
   if(!cp&&linkMode&&!srNumber)return [0,'請填寫 SR 編號。'];
   if(!cp&&srNumber&&srNumber!==t.serviceReportNo&&!/^\d{6,7}$/.test(srNumber.replace(/^SR-/i,'')))return [0,'SR 編號請填寫 6 至 7 位數字。'];
   if(cp&&['Before','After'].some(k=>!d.photos.some(p=>p.kind===k)))return [1,'CP 需附施工前及施工後照片。'];
   if(physical&&!d.photos.some(p=>p.kind==='CP正本'))return [1,'請上傳已簽署或蓋章的實體完工紙正本。'];
   if(!d.needQuote&&!d.instantQuote)return [2,'請選擇是否需要報價。'];
-  if(!physical&&(d.signaturePending||!d.signedBy.trim()||!d.signature))return [2,'請輸入簽署人及請客戶手寫簽名。未能簽署時可先儲存草稿。'];
+  if(d.signaturePending&&!d.missingSignatureReason)return [2,'請填寫缺簽原因說明。'];
+  if(!physical&&!d.signaturePending&&(!d.signedBy.trim()||!d.signature))return [2,'請輸入簽署人及請客戶手寫簽名，或勾選缺簽並填寫原因。'];
   if(d.instantQuote&&!d.fieldPaid)return [2,'請先登記現場收款，方可轉後補報價。'];
   if(d.fieldPaid&&(!Number.isFinite(Number(d.fieldAmount))||Number(d.fieldAmount)<0.01||!/^\d+(\.\d{1,2})?$/.test(d.fieldAmount)||!workflow.paymentMethods.includes(d.fieldMethod)))return [2,'請填寫實收金額（最多兩位小數）及收款方式。'];
   if((d.instantQuote||d.needQuote==='yes')&&(!d.quoteLines.length||d.quoteLines.some(l=>!l.name.trim()||!l.model.trim()||!l.location.trim())))return [2,'需報價時，請填妥每項名稱、型號及位置。'];
@@ -305,7 +309,7 @@ function saveOrdinaryReport(t,d,reportNo,completedAt){
     Object.assign(t,{srSystems:d.srSystems,srObjectives:d.srObjectives,signature:d.signature,srSourceImage:d.photos.find(p=>p.kind==='SR正本')?.url});
   }
   Object.assign(t,{submitted:true,status:'已完成',completedAt,mobileCompletionEvidence:{
-    kind:t.reportKind,submittedAt:completedAt,hasDocument:t.reportKind==='CP'?Boolean(t.cpNo&&(t.cpSourceImage||d.signature)):Boolean(d.signature||t.srSourceImage),
+    kind:t.reportKind,submittedAt:completedAt,missingSignatureReason:d.missingSignatureReason,hasDocument:t.reportKind==='CP'?Boolean(t.cpNo&&(t.cpSourceImage||d.signature)):Boolean(d.signature||t.srSourceImage),
     hasAfterPhoto:t.afterServicePhotos.some(Boolean)
   }});
   if(d.fieldPaid){
@@ -364,7 +368,7 @@ function submitReport(t,revised){
     const previous=root.workBranches[t.branchKey];
     root.__branchChange={key:t.branchKey,previous};
     root.workBranches[t.branchKey]={...previous,status:'已完成',reportNo,completedAt,
-      hasDocument:true,hasAfterPhoto:d.photos.some(photo=>photo.kind==='After')};
+      missingSignatureReason:d.missingSignatureReason,hasDocument:!d.signaturePending,hasAfterPhoto:d.photos.some(photo=>photo.kind==='After')};
     workflow.applyComboStatus(root);
     root.submitted=true;
     (root.branchReports ||= {})[t.branchKey]=structuredClone({...d,completedAt});
@@ -375,7 +379,7 @@ function submitReport(t,revised){
   }
   const followUp=d.instantQuote?'；已登記現場收款並轉後補歸檔':d.fieldPaid?'；已登記現場收款':d.needQuote==='yes'?'；需報價已轉公共待辦':'';
   const reportLabel=t.branchKey?workflow.branches[t.branchKey].name+' '+t.reportKind:t.reportKind;
-  if(!log(root,`${reportLabel} 已提交，本次工作已完成（提交即完工，無須主管再確認）${followUp}`))return reportError(storageProblem);
+  if(!log(root,`${reportLabel} 已提交，本次工作已完成（提交即完工，無須主管再確認）${followUp}${d.signaturePending?'；缺簽原因：'+d.missingSignatureReason:''}`))return reportError(storageProblem);
   if (linkMode) {
     try { globalThis.ecNoticeStore.mobileCompleted(root,{reportKind:t.reportKind,reportNo,branchKey:t.branchKey,completedAt}); }
     catch { toast('工單已完成，通知未能寫入本機儲存'); }
@@ -508,7 +512,7 @@ async function supplement(t,key,file){
   const photo=await readPhoto(file,true);
   photo.kind=report.kind+'正本';
   const source=key?(t.branchReports ||= {})[key]||{}:t.report||{};
-  const next={...source,photos:[...(source.photos||[]).filter(item=>item.kind!==photo.kind),photo]};
+  const next={...source,signaturePending:false,photos:[...(source.photos||[]).filter(item=>item.kind!==photo.kind),photo]};
   if(key){
     const previous=t.workBranches[key];
     t.__branchChange={key,previous};

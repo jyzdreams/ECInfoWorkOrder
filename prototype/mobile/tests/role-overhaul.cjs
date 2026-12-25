@@ -200,7 +200,8 @@ async function verifyKpis(page,labels){
     await button(master,'提交 CP').click();
     assert.match(await master.locator('#formError').innerText(),/手寫簽名/);
     await master.locator('[name=signaturePending]').check();
-    assert(!(await button(master,'提交 CP').isVisible()));
+    await button(master,'提交 CP').click();
+    assert.match(await master.locator('#formError').innerText(),/缺簽原因/);
     await button(master,'儲存草稿').click();
     assert.equal((await local(master)).drafts[electronic].wizardStep,2);
     await go(master,'reports');

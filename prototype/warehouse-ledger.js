@@ -159,6 +159,14 @@
     cost:['WAREHOUSE','PUR','ADMIN','BOSS','QUO'],inventory:['WAREHOUSE','PUR','ADMIN','BOSS'],suppliers:['WAREHOUSE','PUR','ADMIN','BOSS'],orders:['WAREHOUSE','PUR','ADMIN','BOSS']
   })[action]?.includes(state.role) || false;
   const openOrders=(db,id,lineId)=>db.orders.filter(po=>po.mrId===id).flatMap(po=>po.lines.filter(line=>line.mrLineId===lineId));
+  function pendingPo(db,id) {
+    return db.orders.find(po=>po.mrId===id && po.lines.some(line=>line.received<line.qty));
+  }
+  function issueLock(db,id) {
+    const po=pendingPo(db,id);
+    if(!po || allocation(db,id).mode==='stage')return '';
+    return po.id+' 未齊套，已鎖定領料。請待全單到齊，或拆分施工階段並確認本批備齊放行。';
+  }
   function metrics(db,mr) {
     const remainingFree = new Map();
     return mr.lines.map(line=>{
@@ -283,6 +291,8 @@
       if(source==='倉管自主新增'&&state.role==='PUR')fail('請由倉管登記自主申料');
       const t=work(f.ticketId);
       if(f.ticketId&&(!t||t.status==='已取消'))fail('請選擇有效工單');
+      const direct=t && requestBase(db).find(m=>m.sourceTenderId && (m.id===t.sourceMRId || m.ticketId===t.id || (m.quotationId && m.quotationId===t.sourceQuotationId)));
+      if(direct)fail('此工單已由標書申料，請沿用 '+direct.id+' 的領料記錄');
       const site=text(f.site)||t?.address||t?.customer;
       if(!site)fail('請填寫場地或關聯工單');
       const projectDesc=text(f.projectDesc,500);
@@ -365,6 +375,8 @@
       const a=db.alloc[id];
       if(!['stage','full'].includes(mode))fail('請選擇備齊類型');
       const stage=mode==='stage';
+      if(!stage&&pendingPo(db,id))fail('PO 未齊套，不可確認全部備齊');
+      if(stage&&f.release!=='yes')fail('請確認本階段物料已齊套並放行');
       if(stage&&!text(f.remark))fail('請說明本次可安排的施工範圍');
       if(!a||a.mode==='full')fail('請先鎖庫，已確認全部備齊的工單無須再確認');
       const quantities=new Map(rows.map(row=>[row.id,row.qty]));
@@ -388,6 +400,7 @@
       const mr=activeRecord(db,id);
       if(!['issue','return'].includes(mode))fail('請選擇出入庫類型');
       const isIssue=mode==='issue';
+      if(isIssue&&issueLock(db,id))fail(issueLock(db,id));
       const allowed=recipients(db,mr,mode);
       if(!allowed.includes(f.party))fail('請選擇此工單的領料或退料人員');
       const ref=token(f.ref)||makeId(db,isIssue?'OUT':'RET');
@@ -526,7 +539,7 @@
     };
     return navigator.locks?.request ? navigator.locks.request(key,run) : run();
   }
-  window.ecWarehouse={key,get,date,time,categories,types,sources,inventory,requests,metrics,status,inbound,allocation,forTicket,
+  window.ecWarehouse={key,get,date,time,categories,types,sources,inventory,requests,pendingPo,issueLock,metrics,status,inbound,allocation,forTicket,
     can,transact,recipients,returnable,stockProgress,materialStatus,grnSuggestion,catalog:()=>get().items};
 
   // 重新載入舊候選資料時，從倉庫單據補齊狀態投影。

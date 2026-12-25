@@ -32,9 +32,10 @@ export function reportData(t,key=''){
   }
   const signature = d.signature || (kind==='CP'?top.cpSignature||top.signature:top.signature);
   const document = photos.some(item=>item.kind===kind+'正本'&&item.url);
-  const signed = Boolean(signature || document || branch?.hasDocument || (!key && top.mobileCompletionEvidence?.hasDocument));
+  const signed = !d.signaturePending && Boolean(signature || document || branch?.hasDocument || (!key && top.mobileCompletionEvidence?.hasDocument));
   return {
     ...d, id:t.id, kind, key, draft, draftKey, submitted, signed, photos, signature,
+    missingSignatureReason:d.missingSignatureReason || branch?.missingSignatureReason || (!key && top.mobileCompletionEvidence?.missingSignatureReason),
     no:reportNumber(kind,no||(kind==='CP'?draft?.cpNo:draft?.serviceReportNo)),
     status:submitted?(signed?'已提交':'待補件'):'草稿',
     completedAt:d.completedAt || branch?.completedAt || top.completedAt || top.cpSubmittedAt || top.confirmedAt,
@@ -90,7 +91,7 @@ export function reportSection(t,r){
     ${r.faultResult?`<h4>需跟進事項</h4><p>${esc(r.faultResult)}</p>`:''}
     ${r.materialUse?field('材料使用備註',r.materialUse):''}${r.transportFee!=null?field('車資（HKD）',String(r.transportFee)):''}
     ${r.customerSatisfaction?field('客戶滿意度',r.customerSatisfaction):''}
-    ${r.transportMode?field('交通方式',r.transportMode==='Taxi'?'的士（Taxi）':r.transportMode):''}${r.signedBy?field('簽署人',r.signedBy):''}
+    ${r.transportMode?field('交通方式',r.transportMode==='Taxi'?'的士（Taxi）':r.transportMode):''}${r.missingSignatureReason?field('缺簽原因',r.missingSignatureReason):''}${r.signedBy?field('簽署人',r.signedBy):''}
     ${r.receipt?.url&&sourcePath(r.receipt.url)?`<figure class="report-signature"><img src="${esc(r.receipt.url)}" alt="的士收據"><figcaption>的士收據</figcaption></figure>`:''}
     ${r.signature&&sourcePath(r.signature)?`<figure class="report-signature"><img src="${esc(r.signature)}" alt="客戶手寫簽名"><figcaption>客戶手寫簽名</figcaption></figure>`:''}
     ${r.photos.length?`<div class="report-photos">${r.photos.map(attachment).join('')}</div>`:''}
@@ -119,7 +120,7 @@ export function printableReport(t,r){
     <dl>${[['工單編號',t.id],['合約編號',t.contractNo],['客戶',t.customer],['服務地址',t.address],
       ['服務日期',r.serviceDate||displayTime(r.completedAt)],['系統',choicesWithOther(r.srSystems,r.srSystemOther)],
       ['工作目的',choicesWithOther(r.srObjectives,r.srObjectiveOther)],['客戶滿意度',r.customerSatisfaction],
-      ['簽署人',r.signedBy],['簽認',r.signed?'已有簽認':'待補簽名正本']].map(([label,value])=>
+      r.missingSignatureReason?['缺簽原因',r.missingSignatureReason]:['簽署人',r.signedBy],['簽認',r.signed?'已有簽認':'待補簽名正本']].map(([label,value])=>
       `<div><dt>${esc(label)}</dt><dd>${esc(value||'—')}</dd></div>`).join('')}</dl>
     <section><h3>已完成工作</h3><p>${esc(r.completedWork||'—')}</p><h3>需跟進事項</h3><p>${esc(r.faultResult||'—')}</p></section>
     ${r.photos.length?`<div class="report-photos">${r.photos.map(attachment).join('')}</div>`:''}
