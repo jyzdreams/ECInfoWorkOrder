@@ -1617,6 +1617,33 @@
       </section>
     </div>`;
   }
+  function callRoutingDiagram() {
+    const card = (x,y,w,title,note='',fill='#f3f8fc',ink='#193e5a') =>
+      `<g transform="translate(${x} ${y})">
+        <rect width="${w}" height="${note?74:50}" rx="12" fill="${fill}" stroke="${ink}" stroke-opacity=".25"/>
+        <text x="${w/2}" y="${note?29:31}" fill="${ink}" font-size="19" font-weight="700">${title}</text>
+        ${note?`<text x="${w/2}" y="55" fill="${ink}" font-size="16">${note}</text>`:''}
+      </g>`;
+    const arrows = ['M480 82V108','M480 186V212','M480 266V294H160V322',
+      'M480 266V322','M480 266V294H800V322','M160 400V430','M480 400V430','M800 400V430'];
+    return `<div style="overflow-x:auto"><svg viewBox="0 0 960 588" style="display:block;width:100%;min-width:800px" text-anchor="middle" role="img" aria-label="CS 受理 CALL 后可即场解决并关闭、转报价组公共池或转主管／CR 派工。仅后两路转交后保留原 CALL 关联。">
+      <defs><marker id="call-route-tip" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#507891"/></marker></defs>
+      <g fill="none" stroke="#507891" stroke-width="2" stroke-linejoin="round">
+        ${arrows.map(d=>`<path d="${d}" marker-end="url(#call-route-tip)"/>`).join('')}
+        <path d="M480 508V522H800V508M640 522V534"/>
+      </g>
+      ${card(200,8,560,'01　查合同与客户','单框模糊查合同编号＋客户名 · 新客先建档 · 一合同可多 CALL')}
+      ${card(200,112,560,'02　CS 受理 CALL','登记问题与优先级 · 紧急仅提优先级，不自动派工')}
+      ${card(330,216,300,'03　CS 直接三向分流','','#193e5a','#fff')}
+      ${card(12,326,296,'即场解决','无需报价或派工','#e5f6ef','#106656')}
+      ${card(332,326,296,'报价任务','非正式报价')}
+      ${card(652,326,296,'主管 / CR 派工','非 SR','#fff6e7','#854d12')}
+      ${card(12,434,296,'CS 记录并关闭','','#106656','#fff')}
+      ${card(332,434,296,'进入报价组公共池','不预选报价员')}
+      ${card(652,434,296,'模糊选主管','全区可选，不硬锁','#fff6e7','#854d12')}
+      ${card(332,534,616,'CS 转交即结束自身动作 · 后续报价与派工保持与原 CALL 关联','','#e8f4f5','#145966')}
+    </svg></div>`;
+  }
   function callWorkbench() {
     // 03-06 display projection only; retain the original structure entry and all source records below.
     const oldEntry=flowStructureView('call');
@@ -1624,8 +1651,8 @@
       'CALL是客户服务受理与分流入口，不是P／M／M+P之外的第四种核心业务，也不必然派师傅或产生SR。',
       '通过一个文本框模糊查询合同编号＋客户名称，选择对应客户／合同；不先选客户再单独选合同，不把合同编号解释为数据库主键。',
       '一客可多合同，一合同只属于一个客户；客户名称可能重复，一合同可有多个CALL，每个CALL保留合同编号＋客户名称的业务识别。',
-      'CALL选择主管负责，可模糊查询所有区域／项目主管，显示主管名称（区域）；区域不硬锁候选，不据此推定全员跨区数据权限。',
-      '主管有自行解决、需要报价、需要上门三种主要处理方向；自行解决后可结束CALL，不强制派工或报价，关闭细则仍待确认。',
+      '仅转派工时选择主管，可模糊查询所有区域／项目主管，显示主管名称（区域）；区域不硬锁候选，不据此推定全员跨区数据权限。',
+      'CS 直接三向分流。即场解决由 CS 记录并关闭，转报价或派工后 CS 的转交动作完成。',
       'CALL／SR需要报价时均进入报价组公共待办，报价组有权限人员可见，不提前指定具体报价员；谁接手，谁负责报价及后续跟进。',
       '需要上门由主管派师傅；基础工作信息包括合同编号、客户名称、地址、联系人／电话及工作内容，特殊要求可写工作内容。',
       '正常上门检修使用SR；11/30内部口径：师傅提交本次SR即完工（无主管确认门禁），不代表整个合同业务完成。',
@@ -1633,17 +1660,14 @@
       '现场可处理且客户同意直接维修时，可产生P即时维修，引用03-02；其收款、后补及完工规则在对应流程维护。',
     ];
     return `<div class="p-quote-workbench call-workbench">
-      <section class="p-quote-process" aria-label="CALL受理与分流业务流程"><header><h2>CALL受理与分流｜业务流程</h2><p>先受理、再由主管分流；紧急仅为 CALL 优先级，不自动派工。</p></header>
-        ${routeDiagram([
-          ['核对客户','新客先建档'],['受理 CALL','登记问题与优先级'],['主管判断','即场解决则关闭'],
-          ['未解决时分流','按需报价或上门'],['转交任务','报价入池或安排派工'],['CS 转交完成','保留 CALL 关联']
-        ],3,[['需要报价','报价任务进入公共池，由报价员接手跟进。'],['需要上门','主管／CR 派工，师傅上门后提交 SR。紧急只提高优先级，不自动派工。']])}
+      <section class="p-quote-process" aria-label="CALL受理与分流业务流程"><header><h2>CALL受理与分流｜业务流程</h2><p>CS 受理后直接分流，只有转派工时才需要选主管。</p></header>
+        ${callRoutingDiagram()}
       </section>
       <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
-        <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">依据现有业务模型及Michael 10/26人工确认，非客户正式签批；CALL仍PARTIAL，完整关闭、权限及关联细则未定。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
+        <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">2026-12-25 Michael 拍板方案 B（CS 直接三向分流），取代 10/26 旧“所有 CALL 必先交主管判断”口径。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
         <section class="p-quote-fact-group" data-quote-group="b"><h3>B. 当前待确认</h3><ul><li>后续施工恢复原CALL还是建立新CALL，关联／编号怎样体现？${link('question','C-07','C-07 →')}</li><li>SR与CALL／工作任务怎样关联，无CALL独立新增SR及已交修改边界是什么？${link('question','C-11','C-11 →')}</li><li>CALL各分流、投诉及关闭的具体条件和终态仍未完整确认。${link('question','C-02','C-02 →')}</li><li>主管候选可跨区，不等于所有人员均获跨区操作权限；具体授权与名单仍待核实。${link('question','C-03','C-03 →')}</li></ul><p class="p-quote-related-open">只引用现有问题，不新增OPEN、不补关闭或关联方案；CALL与本次工作工单分别看。</p></section>
-        <section class="p-quote-fact-group" data-quote-group="c"><h3>C. 关联信息</h3><dl class="p-quote-related"><dt>参与角色</dt><dd>CS／客服 · 主管 · 师傅 · 报价组／报价员 · 客户</dd><dt>主要业务对象</dt><dd>CALL · 工作工单 · SR · 报价需求</dd><dt>关联流程</dt><dd>${link('flow','FLOW-P','03-01 普通报价维修 →')}${link('flow','FLOW-INSTANT','03-02 即时维修 →')}</dd></dl><small>CALL查询保养或分流涉及M时，按具体业务关联；本页不强制所有CALL转P或M。</small></section>
-        <details class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>引用SOURCE-033及10/26现有确认；原CALL结构入口完整保留。本页未新增完整CALL FLOW、Fact、REQ或PAGE，也不以主题相关冒充已验证映射。</p>${confirmationRef([1,2,4,5,6,7,9,10,13,14,16])}<p>${latestSourceLink()}</p><h4>原结构入口与依据</h4>${oldEntry}<h4>已有主流程的Fact／Decision／REQ／PAGE追溯</h4><p>后续报价及即时维修的既有追溯保留在${link('flow','FLOW-P','03-01证据区')}与${link('flow','FLOW-INSTANT','03-02证据区')}；CALL目前没有独立完整FLOW，不创建虚假编号。</p></details>
+        <section class="p-quote-fact-group" data-quote-group="c"><h3>C. 关联信息</h3><dl class="p-quote-related"><dt>参与角色</dt><dd>CS／客服 · 主管／CR · 师傅 · 报价组／报价员 · 客户</dd><dt>主要业务对象</dt><dd>CALL · 工作工单 · SR · 报价需求</dd><dt>关联流程</dt><dd>${link('flow','FLOW-P','03-01 普通报价维修 →')}${link('flow','FLOW-INSTANT','03-02 即时维修 →')}</dd></dl><small>CALL查询保养或分流涉及M时，按具体业务关联；本页不强制所有CALL转P或M。</small></section>
+        <details class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>历史依据：SOURCE-033及10/26确认，分流以 A 节方案 B 为准；原CALL结构入口完整保留。本页未新增完整CALL FLOW、Fact、REQ或PAGE，也不以主题相关冒充已验证映射。</p>${confirmationRef([1,2,4,5,6,7,9,10,13,14,16])}<p>${latestSourceLink()}</p><h4>原结构入口与依据</h4>${oldEntry}<h4>已有主流程的Fact／Decision／REQ／PAGE追溯</h4><p>后续报价及即时维修的既有追溯保留在${link('flow','FLOW-P','03-01证据区')}与${link('flow','FLOW-INSTANT','03-02证据区')}；CALL目前没有独立完整FLOW，不创建虚假编号。</p></details>
       </section>
     </div>`;
   }
@@ -1845,7 +1869,7 @@
     let body;
     if (structure) body = structure === 'call' ? callWorkbench() : structure === 'mp' ? combinationWorkbench() : structure === 'exceptions' ? exceptionsWorkbench() : flowStructureView(structure);
     else if (f) { state.flow = f.id; body = f.id === 'FLOW-P' ? ordinaryQuoteWorkbench(f) : f.id === 'FLOW-INSTANT' ? instantRepairWorkbench(f) : f.id === 'FLOW-CM' ? emergencyRepairWorkbench(f) : f.id === 'FLOW-M' ? maintenanceWorkbench(f) : f.id === 'FLOW-MR' ? materialSupplyWorkbench(f) : f.id === 'FLOW-TENDER' ? tenderWorkbench(f) : f.id === 'FLOW-FINANCE' ? financeWorkbench(f) : flowRelationNotice(f) + flowRecordBody(f); }
-    const status = ({CONFIRMED:'已确认',PARTIAL:'部分确认',OPEN:'待确认'})[f?.factStatus] || '待确认';
+    const status = structure === 'call' ? '已内部定版 · 4项待客户签批' : ({CONFIRMED:'已确认',PARTIAL:'部分确认',OPEN:'待确认'})[f?.factStatus] || '待确认';
     return `<div class="view flows-workspace"><div class="flows-layout">${flowSideDirectory(selected)}<div class="flows-detail">${versionedDiagram(selected, `<span class="review-chip" data-result="${status}">${status}</span>` + body)}</div></div></div>`;
   }
   function flowRecordBody(f) {
