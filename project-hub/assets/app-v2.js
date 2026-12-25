@@ -1181,10 +1181,7 @@
     };
     const teal = '#106761', blue = '#214e79', purple = '#59427b';
     const columns = [180,540,900];
-    box('customer',180,32,316,'客户（新客先建档）');
-    box('contract',540,32,316,'合同编号 + 客户名称');
-    box('identify',900,32,316,'业务识别','','',teal);
-    line('M338 32H380'); line('M698 32H740');
+    nodes.push(label(540,43,'业务识别基础：客户（新客先建档） → 合同编号 + 客户名称 → 业务识别',18,teal,650));
     ['客户服务入口（CALL）','商务取得','既有业务触发'].forEach((title,i) => {
       const x = columns[i];
       paths.push(`<rect x="${x-172}" y="80" width="344" height="324" rx="14" fill="#f2f7f7"/>`);
@@ -1204,12 +1201,14 @@
     box('plan',900,156,300,'合同  /  保养计划  /  周期');
     box('existing-m',900,234,300,'直达 M 保养履约','','FLOW-M',teal);
     line('M900 179V209');
-    box('existing-p',900,325,300,'已有中单','直接进入 P 维修履约','FLOW-P');
+    nodes.push(label(900,289,'含 M+P 中的 M 部分'));
     box('dispatch',540,453,300,'业务识别 / 分流','','','#23474e');
-    line('M199 391V453H388');
-    line('M390 156H375V421H455V428');
+    paths.push('<path d="M330 368H344" stroke="#68858b" stroke-width="1.7"/>');
+    line('M330 304H344V414H190V453H388');
+    nodes.push(label(286,443,'有实际业务需求'));
     paths.push('<path d="M390 231H375" stroke="#68858b" stroke-width="1.7"/>');
-    nodes.push(label(295,443,'现场维修需求'),label(305,420,'报价获批 / 中标'));
+    line('M390 156H375V414H540V428');
+    nodes.push(label(617,420,'报价获批 / 中标'));
     const trunks = [['p','P  |  维修',blue,'FLOW-P'],['m','M  |  保养',teal,'FLOW-M'],['mp','M+P  |  维修+保养',purple,'mp']];
     trunks.forEach(([id,title,color,action],i) => {
       const x = columns[i];
@@ -1222,8 +1221,10 @@
       line(`M32 553V${y}H52`);
     });
     box('discovery',540,599,324,'保养中发现维修需求');
-    box('instant',540,688,324,'现场可处理 + 客户同意','转 P 即时维修，否则另行报价','FLOW-INSTANT');
-    line('M540 553V574'); line('M540 622V653');
+    line('M540 553V574');
+    line('M540 622V663H344');
+    line('M652 622V727H344');
+    nodes.push(label(441,651,'需要报价'),label(497,715,'现场可处理 + 客户同意'));
     box('mp-m',918,609,288,'M 部分','引用保养履约','FLOW-M');
     box('mp-p',918,703,288,'P 部分','引用维修履约','FLOW-P');
     line('M752 553V609H772'); line('M752 609V703H772');
