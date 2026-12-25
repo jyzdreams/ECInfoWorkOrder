@@ -1458,27 +1458,27 @@
     const units = [ ['资料核对／补件',['FIN-01','FIN-02']], ['开票',['FIN-03']], ['收款',['FIN-04']] ];
     return `<p class="flows-boundary">三个确认单元分别记录，不等于固定顺序或全部业务必经。以下均引用原FIN节点，未新增FLOW。</p><div class="flows-finance-units">${units.map(([title,ids]) => `<section><h3>${esc(title)}</h3>${ids.map(id => { const node = f.nodes.find(n => n.id === id); return node ? flowNodes({nodes:[node]}, f.nodes.findIndex(n => n.id === id)) : ''; }).join('')}</section>`).join('')}</div>`;
   }
+  // Fixed-size SVG text stays readable when the detail pane narrows.
+  function routeDiagram(steps, columns, notes) {
+    const cards = steps.map(([title, detail], i) => {
+      const reverse = Math.floor(i / columns) % 2;
+      const column = reverse ? columns - i % columns : i % columns + 1;
+      const direction = column === (reverse ? 1 : columns) ? 'down' : reverse ? 'left' : 'right';
+      const end = i === steps.length - 1;
+      return `<div class="route-stop ${end ? 'finish' : direction}" style="grid-column:${column};grid-row:${1 + Math.floor(i / columns)}">
+        <svg width="100%" height="80" role="img" aria-label="${esc(title+'，'+detail)}">
+          <rect width="100%" height="80" rx="11" />
+          <text x="50%" y="33">${String(i+1).padStart(2,'0')}　${esc(title)}</text>
+          <text x="50%" y="58">${esc(detail)}</text>
+        </svg>
+        ${end ? '' : '<svg class="route-link" width="28" height="28" aria-hidden="true"><path d="M0 14H25 M19 8L25 14L19 20"/></svg>'}
+      </div>`;
+    }).join('');
+    return `<div class="route-grid" style="--columns:${columns}">${cards}</div>
+      <div class="route-notes">${notes.map(([key,value])=>`<div><strong>${esc(key)}</strong>${esc(value)}</div>`).join('')}</div>`;
+  }
   function ordinaryQuoteWorkbench(f) {
-    // 03-01 presentation only. The original FLOW and full evidence body remain below.
-    const steps = [
-      ['报价需求'], ['进入报价公共池'], ['报价员接手'], ['报价版本沟通','V1 → V2 → V3…'],
-      ['客户是否接受','最终版本？'], ['报价员确认中单'], ['按最终成交报价','生成1张MR'], ['MR可产生多个','采购PO'],
-      ['备料与派工可并行','开工前核对放行条件'], ['师傅现场施工'], ['师傅提交最终','完工单（CP）'], ['P业务完成','（提交即完工）'],
-    ];
-    const processDiagram = narrow => {
-      const prefix = 'p-quote-' + (narrow ? 'narrow' : 'wide');
-      const positions = steps.map((_,i) => narrow ? {x:165,y:42+i*96} : {x:[130,375,620,865][Math.floor(i/4)===1?3-i%4:i%4],y:[65,190,360][Math.floor(i/4)]});
-      const width=narrow?260:205, height=narrow?58:64;
-      const arrows=positions.slice(0,-1).map((p,i)=>{
-        const next=positions[i+1],dx=Math.sign(next.x-p.x);
-        const d=p.y===next.y?`M${p.x+dx*width/2} ${p.y} H${next.x-dx*width/2}`:`M${p.x} ${p.y+height/2} V${next.y-height/2}`;
-        return `<path class="p-quote-arrow" d="${d}" marker-end="url(#${prefix}-arrow)"/>`;
-      }).join('');
-      const nodes=steps.map((lines,i)=>{const p=positions[i];return `<g class="p-quote-step${i===11?' is-result':''}${i===4?' p-instant-decision':''}" data-quote-step="${i+1}"><rect x="${p.x-width/2}" y="${p.y-height/2}" width="${width}" height="${height}" rx="7"/><text class="p-quote-step-number" x="${p.x-width/2+10}" y="${p.y-height/2+15}">${String(i+1).padStart(2,'0')}</text><text class="p-quote-step-label" x="${p.x}" y="${p.y}" text-anchor="middle">${lines.map((line,j)=>`<tspan x="${p.x}" dy="${j?23:lines.length>1?-4:6}">${esc(line)}</tspan>`).join('')}</text></g>`;}).join('');
-      const lost=narrow?`<path class="p-quote-arrow" d="M295 426 H308" marker-end="url(#${prefix}-arrow)"/><g class="p-instant-declined"><rect x="310" y="397" width="96" height="58" rx="7"/><text x="358" y="421" text-anchor="middle">否：丢单<tspan x="358" dy="19">归档关闭</tspan></text></g>`:`<path class="p-quote-arrow" d="M865 222 V248" marker-end="url(#${prefix}-arrow)"/><g class="p-instant-declined"><rect x="765" y="248" width="200" height="34" rx="5"/><text x="865" y="270" text-anchor="middle">否：客户拒绝 → 丢单关闭</text></g>`;
-      const open=narrow?`<path class="p-quote-open-line" d="M295 618 H304"/><a href="#p-quote-open" class="p-quote-open-marker" aria-label="查看下方中单后材料变更OPEN／P0"><rect x="304" y="593" width="100" height="50" rx="5"/><text x="354" y="614" text-anchor="middle">OPEN／P0<tspan x="354" dy="18">材料变更</tspan></text></a>`:`<path class="p-quote-open-line" d="M375 222 V248"/><a href="#p-quote-open" class="p-quote-open-marker" aria-label="查看下方中单后材料变更OPEN／P0"><rect x="225" y="248" width="300" height="34" rx="5"/><text x="375" y="270" text-anchor="middle">OPEN／P0 · 中单后材料变更 ↘</text></a>`;
-      return `<svg class="p-quote-diagram p-quote-diagram-${narrow?'narrow':'wide'}" viewBox="0 0 ${narrow?'414 1130':'1000 416'}" role="group" aria-label="普通报价维修业务流程${narrow?'，纵向版':''}"><defs><marker id="${prefix}-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8095a4"/></marker></defs>${narrow?'':'<g class="p-quote-phase"><text x="28" y="14">报价准备</text><text x="28" y="134">中单、丢单退出与材料申请</text><text x="28" y="308">分批到货、施工与提交即完工</text></g>'}${arrows}${nodes}${lost}${open}</svg>`;
-    };
+
     const conclusions = [
       'CALL／SR报价需求进入报价组公共待办，不提前指定具体报价人。',
       '谁接手报价，谁负责该报价及后续跟进；非接手人不可代点中单。',
@@ -1489,11 +1489,14 @@
       'P业务完成、开票、收款分别记录，不以收款阻止业务完成。',
     ];
     return `<div class="p-quote-workbench">
-      <section class="p-quote-process" aria-label="普通报价维修业务流程"><header><h2>普通报价维修｜业务流程</h2><p>主管可提前派工。正式开工需核对派工与备料确认。</p><p>本流程属于第一批部门测试整链　<button class="inline-link" data-kind="p-quote-test-chain">查看完整测试链 →</button></p></header>${processDiagram(false)}${processDiagram(true)}
-        <ol class="quote-timeline" aria-label="普通报价维修十二步">${steps.map((lines,i)=>`<li><strong>${lines.map(esc).join(' ')}</strong>
-          ${i===4?'<span>否 → 丢单关闭。接受则继续。</span>':''}
-          ${i===6?'<a href="#p-quote-open">中单后材料变更 · 待确认 ↘</a>':''}</li>`).join('')}</ol>
-        <div class="map-support"><section><strong>本次未完成</strong> → 记录原因，安排再次上门，保留未完状态。</section><section><strong>返修</strong> → 可选关联原单，重新安排处理。缺签时须说明原因。</section></div><p class="p-quote-completion">P业务完成不等于已开票／已收款，票款状态独立。</p></section>
+      <section class="p-quote-process"><header><h2>普通报价维修</h2><p>派工可与采购并行，开工前须核对派工和备料放行条件。　<button class="inline-link" data-kind="p-quote-test-chain">查看完整测试链 →</button></p></header>
+        ${routeDiagram([
+          ['提出报价需求','来自 CALL 或 SR'], ['进入报价公共池','报价组待办'], ['报价员接手','负责后续跟进'],
+          ['沟通报价','保留各版记录'], ['客户接受报价','拒绝则丢单关闭'], ['确认中单','由接手报价员操作'],
+          ['生成一张 MR','依据最终成交版'], ['按需采购','可拆多张 PO'], ['主管安排派工','可与采购并行'],
+          ['师傅现场施工','开工前核对放行'], ['提交最终 CP','缺签须说明原因'], ['提交即完工','无需主管审批'],
+        ],3,[['本次未完成','无法进入、无人或料具有问题时，记录原因，不取消，由主管再排。'],['完工后返修','另建维修，可选关联原单。开票和收款独立跟踪。']])}
+      </section>
       <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">Michael 10/26会后人工确认，非客户正式签批；流程整体仍PARTIAL，维修整链未通过。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
         <section class="p-quote-fact-group" data-quote-group="b" id="p-quote-open" tabindex="-1"><h3>B. 当前待确认</h3><div class="p-quote-open-heading"><strong>中单后材料发生变化，报价／MR／PO如何修改和同步？</strong><span>OPEN／P0</span></div><small>OPEN-10-26-01 · 原C-13下的具体子问题</small><ul class="p-quote-open-items">${(U?.open.items||[]).map(t=>`<li>${esc(t)}？</li>`).join('')}</ul><p>当前没有结论，未选择任何处理方案。${link('question','OPEN-10-26-01','查看问题原记录 →')}</p><p class="p-quote-related-open">阶段材料可供施工由谁、在哪张单据确认及如何回EC，仍待明确。${link('question','C-04','查看C-04 →')}</p></section>
@@ -1563,31 +1566,13 @@
       ['与普通报价／即时维修是什么关系？','PARTIAL','同属P已明确；是否互斥、能否衔接及何时引用仍待确认，不能画成三条互斥完整路径。','SOURCE-033 CONFIRM-08；现有CM关系边界','C-02'],
       ['还有哪些规则没有依据？','OPEN','与原PM／其他任务冲突时谁协调、可否拒绝、怎样重排仍未定；不采用自动释放或重排政策。','PENDING-002；C-05；原SOP仅作历史','C-05'],
     ];
-    const cmDiagram = () => {
-      const steps = [
-        ['发起紧急维修','独立 CM 类型'], ['自动置顶优先级','默认「紧急」'], ['分派中心选师傅','显示 CM 徽章'], ['是否与已有排程','时间撞期？'],
-        ['师傅接单上门','现场紧急处理'], ['提交现场记录','SR / CP（提交即完工）'], ['回写 PC 状态','CM 任务完成'],
-      ];
-      const pos = [
-        {x:130,y:65},{x:375,y:65},{x:620,y:65},{x:865,y:65},
-        {x:865,y:215},{x:620,y:215},{x:375,y:215},
-      ];
-      const w=205, h=64;
-      const arrows = pos.slice(0,-1).map((p,i)=>{
-        const next=pos[i+1], dx=Math.sign(next.x-p.x);
-        const d = p.y===next.y ? `M${p.x+dx*w/2} ${p.y} H${next.x-dx*w/2}` : `M${p.x} ${p.y+h/2} V${next.y-h/2}`;
-        return `<path class="p-quote-arrow" d="${d}" marker-end="url(#cm-svg-arrow)"/>`;
-      }).join('');
-      const nodes = steps.map((lines,i)=>{
-        const p=pos[i];
-        return `<g class="p-quote-step${i===6?' is-result':''}${i===3?' p-instant-decision':''}"><rect x="${p.x-w/2}" y="${p.y-h/2}" width="${w}" height="${h}" rx="7"/><text class="p-quote-step-number" x="${p.x-w/2+10}" y="${p.y-h/2+15}">${String(i+1).padStart(2,'0')}</text><text class="p-quote-step-label" x="${p.x}" y="${p.y}" text-anchor="middle">${lines.map((line,j)=>`<tspan x="${p.x}" dy="${j?22:lines.length>1?-4:6}">${esc(line)}</tspan>`).join('')}</text></g>`;
-      }).join('');
-      const pending = `<path class="p-quote-open-line" d="M865 97 V126"/><a href="#cm-open" class="p-quote-open-marker"><rect x="742" y="126" width="246" height="34" rx="5"/><text x="865" y="148" text-anchor="middle">是：弹撞期提醒〔强抢规则待C-05〕</text></a><path class="p-quote-open-line" d="M272 215 H232"/><a href="#cm-open" class="p-quote-open-marker"><rect x="24" y="185" width="208" height="60" rx="5"/><text x="128" y="211" text-anchor="middle">报价／收费／单据细则<tspan x="128" dy="20">待客户确认（C-02/08）</tspan></text></a>`;
-      return `<svg class="p-quote-diagram single-diagram" viewBox="0 0 1000 280" role="group" aria-label="CM紧急维修业务流程"><defs><marker id="cm-svg-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8095a4"/></marker></defs><g class="p-quote-phase"><text x="28" y="16">建单与加急分派</text><text x="28" y="166">现场处理与提交即完工</text></g>${arrows}${nodes}${pending}</svg>`;
-    };
+
     return `<div class="p-quote-workbench cm-workbench">
-      <section class="p-quote-process" aria-label="CM紧急维修业务流程"><header><h2>CM紧急维修｜业务流程</h2><p>正式原型已打通独立 CM 建单 → 撞期提醒 → 现场完工闭环；强抢与收费细则仍标示待客户确认。</p></header>
-        ${cmDiagram()}<p class="cm-fragment-boundary">注：CM 属于 P 维修中的紧急分支；撞期强抢规则（C-05）与报价/收费细则（C-02）待香港客户最终拍板。</p>
+      <section class="p-quote-process"><header><h2>CM 紧急维修</h2><p>直接指派 · 不走 CALL／报价前置流程</p></header>
+        ${routeDiagram([
+          ['新建 CM','独立紧急维修单'], ['直接指派','主管选择师傅'], ['核对排程','提示原 PM 撞期'],
+          ['接单上门','师傅现场服务'], ['提交现场记录','SR 或 CP'], ['提交即完工','回写任务状态'],
+        ],3,[['排程冲突 · C-05','与原 PM 撞期时，能否抢占、如何重排待客户确认。'],['报价与收费 · C-02','后续收费细则待客户确认。']])}
       </section>
       <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">区分原始沟通、已确认Decision与用户后续说明；本次审查不新增客户批准或完整流程结论。</p><ul>
@@ -1740,7 +1725,7 @@
   }
   function materialSupplyWorkbench(f) {
     // FLOW-MR display only: confirmed supply relationships, not warehouse integration or new FLOW nodes.
-    const down = '<span class="mr-down" aria-hidden="true">↓</span>';
+
     const conclusions = [
       '普通报价维修中，报价员确认中单后，按最终成交报价中的材料需求生成1张MR。',
       '一张MR可以对应多张采购PO，不是MR与采购PO一对一。',
@@ -1752,16 +1737,12 @@
       '当前不假设仓库通与工单系统已经自动打通；库存、出入库及状态回写的实现方式不在本页确定。',
     ];
     return `<div class="p-quote-workbench mr-workbench">
-      <section class="p-quote-process" aria-label="MR材料供给业务流程"><header><h2>内部一体化仓库 · MR／材料供给｜业务流程</h2><p>中单后的材料供给关系：1张MR可对应多个采购PO，按阶段采购、到货和施工。</p></header>
-        <div class="mr-map" role="group" aria-label="最终成交报价中单后生成1张MR，可多采购PO并分阶段供料施工">
-          <div class="mr-upstream">${link('flow','FLOW-P','上游：03-01 普通报价维修 ↗')}</div>${down}
-          <div class="mr-node mr-origin"><strong>最终成交报价／中单</strong><small>报价员确认中单，承接成交材料需求</small></div>${down}
-          <div class="mr-mr-row"><div class="mr-node mr-origin mr-primary"><strong>生成1张MR</strong></div><a class="mr-open-link" href="#mr-material-open"><strong>中单后材料变更</strong><span>OPEN／P0</span></a></div>${down}
-          <div class="mr-supply"><h3>材料供给</h3><small>按实际需要产生多个采购PO</small><div class="mr-po-split" aria-hidden="true"></div><div class="mr-po-list"><div class="mr-node">采购PO-01</div><div class="mr-node">采购PO-02</div><div class="mr-node">采购PO-03…</div></div></div>${down}
-          <div class="mr-node mr-origin"><strong>分阶段采购／到货</strong><small>采购确认分批到货并通知主管（11/30内部口径）</small></div>${down}
-          <div class="mr-stage"><div class="mr-node">主管评估本阶段材料就绪</div><span aria-hidden="true">→</span><div class="mr-node">主管决定第一阶段派工</div></div>${down}
-          <div class="mr-continuing">剩余材料继续采购／到货（标书无报价 MR 入口见 03-07，细则待 C-02）</div>
-        </div><p class="p-quote-completion">11/30内部定口由采购确认分批到货并通知主管分阶段派工（最终仍待客户签批 C-04）；MR 本身关闭条件未定。</p>
+      <section class="p-quote-process"><header><h2>内部一体化仓库 · MR 材料供给</h2><p>一张 MR 可对应多张采购 PO。按本阶段需求核对齐套情况。</p></header>
+        ${routeDiagram([
+          ['申请 MR','成交报价或中标申料'], ['预留现货','优先使用旧货'], ['不足直接采购','按缺口下 PO'],
+          ['核对到货','采购分批确认'], ['齐套放行','分阶段须显式放行'], ['领料出库','余料退回仓库'],
+        ],3,[['未齐锁定','单张 PO 只到 3/5 时锁定，不可领料。'],['分阶段齐套','本阶段齐套并显式放行后才可领用，剩余材料继续跟进。']])}
+        <p class="p-quote-completion">${link('flow','FLOW-P','普通报价维修')} · ${link('flow','FLOW-TENDER','标书中标申料')}　材料交接细则待客户确认（C-04）。</p>
       </section>
       <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">依据10/26会议及Michael会后人工确认，非客户正式签批；材料供给流程仍PARTIAL。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
@@ -1803,31 +1784,17 @@
       ['ECA/ECB','NO EVIDENCE','客户／工单代码存在政府前缀；本次未发现Tender专属绑定时点或合同编号映射闭环。'],
     ];
     const src=(path,label)=>`<a class="file-link" href="${encodeURI('../'+path)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
-    const tenderSvg = `<svg class="p-quote-diagram single-diagram" viewBox="0 0 1000 300" role="group" aria-label="标书办理全链流程图">
-      <defs><marker id="td-svg-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8095a4"/></marker></defs>
-      <g class="p-quote-phase"><text x="24" y="18">标书登记与正式回标（不限政府项目）</text><text x="260" y="166">中标下游衔接与未中标退出</text></g>
-      <path class="p-quote-arrow" d="M224 72 H265" marker-end="url(#td-svg-arrow)"/>
-      <path class="p-quote-arrow" d="M465 72 H505" marker-end="url(#td-svg-arrow)"/>
-      <path class="p-quote-arrow" d="M705 72 H745" marker-end="url(#td-svg-arrow)"/>
-      <path class="p-quote-arrow" d="M845 104 V136 H140 V182" marker-end="url(#td-svg-arrow)"/>
-      <path class="p-quote-arrow" d="M845 104 V136 H470 V182" marker-end="url(#td-svg-arrow)"/>
-      <path class="p-quote-arrow" d="M845 104 V136 H775 V182" marker-end="url(#td-svg-arrow)"/>
-      <g class="p-quote-step"><rect x="24" y="40" width="200" height="64" rx="7"/><text class="p-quote-step-number" x="34" y="55">01</text><text class="p-quote-step-label" x="124" y="72" text-anchor="middle">登记标书机会<tspan x="124" dy="22">政府／私人项目均可</tspan></text></g>
-      <g class="p-quote-step"><rect x="265" y="40" width="200" height="64" rx="7"/><text class="p-quote-step-number" x="275" y="55">02</text><text class="p-quote-step-label" x="365" y="72" text-anchor="middle">评估与报价准备<tspan x="365" dy="22">可关联邀请报价</tspan></text></g>
-      <g class="p-quote-step"><rect x="505" y="40" width="200" height="64" rx="7"/><text class="p-quote-step-number" x="515" y="55">03</text><text class="p-quote-step-label" x="605" y="72" text-anchor="middle">正式回标<tspan x="605" dy="22">录回标金额与回执</tspan></text></g>
-      <g class="p-quote-step p-instant-decision"><rect x="745" y="40" width="200" height="64" rx="7"/><text class="p-quote-step-number" x="755" y="55">04</text><text class="p-quote-step-label" x="845" y="72" text-anchor="middle">结果判定（防误点）<tspan x="845" dy="22">二次确认逾期/报价</tspan></text></g>
-      <g class="p-instant-declined"><rect x="40" y="182" width="200" height="64" rx="7"/><text x="140" y="210" text-anchor="middle">未中标／取消／不投标<tspan x="140" dy="22">归档退出</tspan></text></g>
-      <g class="p-quote-step is-result"><rect x="350" y="182" width="240" height="64" rx="7"/><text class="p-quote-step-number" x="360" y="197">中标A</text><text class="p-quote-step-label" x="470" y="214" text-anchor="middle">一键生成／查看关联报价<tspan x="470" dy="22">进入 P / M / M+P 履约</tspan></text></g>
-      <g class="p-quote-step is-result"><rect x="655" y="182" width="240" height="64" rx="7"/><text class="p-quote-step-number" x="665" y="197">中标B</text><text class="p-quote-step-label" x="775" y="214" text-anchor="middle">无报价申料（MR）<tspan x="775" dy="22">细则待客户 C-02 确认</tspan></text></g>
-      <a href="#tender-open" class="p-quote-open-marker"><rect x="320" y="260" width="420" height="30" rx="5"/><text x="530" y="280" text-anchor="middle">待客户拍板 C-15 / C-02：回标细则、中标交接与无报价申料授权 ↘</text></a>
-    </svg>`;
+
     return `<div class="p-quote-workbench tender-workbench">
       <section class="p-quote-process" aria-label="标书办理业务流程"><header><h2>标书办理（Tender，不限政府）｜业务流程</h2><p>中标后可关联报价，也可无报价直接申料（MR）。先查关联 MR，已有申请直接查看，避免重复生成。具体授权细则待客户 C-02/15 确认。</p></header>
-        ${tenderSvg}<div class="tender-refs">${link('flow','FLOW-P','中标转 P 维修 → 03-01')}${link('flow','FLOW-M','中标转 M 保养 → 03-04')}<button class="inline-link" data-view="flows" data-sub="structure:mp">中标转 M+P 组合 → 03-05</button></div><p class="tender-boundary">标书属于商务取得方式，不限政府项目；中标后按内容进入对应 P / M / M+P 履约。<a href="#tender-open">查看未决边界 ↓</a></p>
+        ${routeDiagram([
+          ['登记标书','不限政府项目'], ['递交投标','记录递交情况'], ['确认中标','未中标则停止'],
+          ['可直接申料','不等合同或 PO'], ['后续关联报价','查找并复用原 MR'], ['衔接履约','避免重复领料或派工'],
+        ],3,[['中标后','可先申料，也可先关联报价。'],['授权范围','登记与跟进权限待客户确认（C-02／15）。']])}<div class="tender-refs">${link('flow','FLOW-P','中标转 P 维修 → 03-01')}${link('flow','FLOW-M','中标转 M 保养 → 03-04')}<button class="inline-link" data-view="flows" data-sub="structure:mp">中标转 M+P 组合 → 03-05</button></div><p class="tender-boundary">标书属于商务取得方式，不限政府项目；中标后按内容进入对应 P / M / M+P 履约。<a href="#tender-open">查看未决边界 ↓</a></p>
       </section>
       <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">来源身份分开：已确认Decision、用户说明、客户沟通工作副本诉求；均不等于本次客户正式签批。</p><ul><li>Tender属于业务取得方式；核心业务仍为P／M／M+P。〔SOURCE-033〕</li><li>Tender主要用于政府项目；中标后按业务内容进入M、P或M+P。〔CONFIRMED-016〕</li><li>Tender是报价来源之一；标书组可以制作标书报价。〔CONFIRMED-009；SOURCE-029第06项用户说明〕</li><li>0928工作副本要求负责人非必填、具体截止时间默认17:00、六种投标状态；状态转换与完整字段映射未定。〔SOURCE-014 P4／6／7〕</li><li>邀请报价有关联／生成标书及中标标记诉求；两者不作为同义词。〔SOURCE-014 P21／24〕</li><li>政府ECA／ECB等编号或分类另列；不能取代合同编号＋客户名称的业务识别基础。〔10/26人工确认〕</li></ul></section>
-        <section class="p-quote-fact-group" data-quote-group="b" id="tender-open" tabindex="-1"><h3>B. 当前待确认</h3><p>正式回标、日期字段映射、邀请报价／标书同步与中标后交接：${link('question','C-15','C-15 →')} ${link('question','C-03','岗位授权 →')}；政府编号及合同绑定：${link('question','C-09','C-09 →')}；入口／终态与无报价中标关联：${link('question','C-02','C-02 →')}。一期范围仍见${link('question','C-01','C-01 →')}，未新建或关闭问题。</p><p>历史1/30原文有“5万以上工程”及“中标后新单号”描述；现行适用范围／编号尚未核定，保留追溯，不转成统一准入算法。标书组履约责任是用户候选，待客户核实。</p><details class="tender-audit"><summary>18项事实审查：已知、未决与差异</summary>${audits.map(([q,status,a,source],i)=>`<section data-tender-check="${i+1}"><h4>${String(i+1).padStart(2,'0')} ${esc(q)} ${statusBadge(status)}</h4><p>${esc(a)}</p><small>${esc(source)}</small></section>`).join('')}</details></section>
+        <section class="p-quote-fact-group" data-quote-group="b" id="tender-open" tabindex="-1"><h3>B. 历史核对记录（现行规则见上图）</h3><p>正式回标、日期字段映射、邀请报价／标书同步与中标后交接：${link('question','C-15','C-15 →')} ${link('question','C-03','岗位授权 →')}；政府编号及合同绑定：${link('question','C-09','C-09 →')}；入口／终态与无报价中标关联：${link('question','C-02','C-02 →')}。一期范围仍见${link('question','C-01','C-01 →')}，未新建或关闭问题。</p><p>历史1/30原文有“5万以上工程”及“中标后新单号”描述；现行适用范围／编号尚未核定，保留追溯，不转成统一准入算法。标书组履约责任是用户候选，待客户核实。</p><details class="tender-audit"><summary>18项事实审查：已知、未决与差异</summary>${audits.map(([q,status,a,source],i)=>`<section data-tender-check="${i+1}"><h4>${String(i+1).padStart(2,'0')} ${esc(q)} ${statusBadge(status)}</h4><p>${esc(a)}</p><small>${esc(source)}</small></section>`).join('')}</details></section>
         <section class="p-quote-fact-group" data-quote-group="c"><h3>C. 关联信息</h3><dl class="p-quote-related"><dt>角色边界</dt><dd>标书组（可报价，跨部门兼本职）；登记授权、中标后责任及履约交接待确认。</dd><dt>关联页面</dt><dd><button class="inline-link" data-view="overview">02业务全景 →</button>${link('flow','FLOW-P','03-01 普通报价维修（参考）→')}${link('flow','FLOW-M','03-04 合同周期保养 →')}<button class="inline-link" data-view="flows" data-sub="structure:mp">03-05 M+P →</button><button class="inline-link" data-view="flows" data-sub="structure:sources">其他商务取得方式 →</button></dd></dl><details class="tender-audit"><summary>Prototype映射差异〔只读代码核对，非业务确认〕</summary><div class="table-wrap"><table><thead><tr><th>能力</th><th>状态</th><th>当前实现／边界</th></tr></thead><tbody>${proto.map(([a,b,c])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join('')}</tbody></table></div></details></section>
         <details class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>原FLOW-TENDER、节点、Fact、Decision、REQ、PAGE及历史记录原样保留；旧“Government”名称和节点不代表仅限政府或当前整链已确认。</p><p>${src('materials/溝通筆記/ec+cs+報價組+會計0928.docx','SOURCE-014／P4、6、7、10、21、24原文')}　${src('materials/听记纪要/纪要_ECInfo-dingtalk項目溝通和demo演示20260130.pdf','SOURCE-004／P3历史标书、门槛及编号描述')}　${src('docs/knowledge/03-business/BUSINESS-CLARIFICATIONS-20261016.md','SOURCE-029／第06、07、17项用户说明')}　${src('docs/knowledge/decisions/DEC-20261025-业务模型确认.md','SOURCE-033／取得方式')}</p>${confirmationRef([1,2,3])}<p>${latestSourceLink()}　${src('prototype/index.html','Prototype源码（仅设计参照）')}</p><p>原型核对位置：openTenderModal、autoAssignTender、updateTenderStatus、createQuotationFromTender；未将实现选择升级为业务结论。</p>${flowRecordBody(f)}</details>
       </section></div>`;
@@ -1868,36 +1835,17 @@
       ['车资／收据','PARTIAL','SR／CP有transportFee，部分文案供HR报销；未证明Taxi收据与财务交接、后补明细闭环。'],
     ];
     const src=(path,label)=>`<a class="file-link" href="${encodeURI('../'+path)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
-    const finSvg = `<svg class="p-quote-diagram single-diagram" viewBox="0 0 1000 310" role="group" aria-label="财务处理全链流程图">
-      <defs><marker id="fin-svg-arrow" markerWidth="7" markerHeight="7" refX="6.5" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7 Z" fill="#8095a4"/></marker></defs>
-      <g class="p-quote-phase"><text x="24" y="18">正常票款主链（业务完工 ≠ 已开票 ≠ 已收款）</text><text x="24" y="212">现场即时维修对账支线（免重复收款）</text></g>
-      <path class="p-quote-arrow" d="M214 70 H255" marker-end="url(#fin-svg-arrow)"/>
-      <path class="p-quote-arrow" d="M455 70 H495" marker-end="url(#fin-svg-arrow)"/>
-      <path class="p-quote-arrow" d="M715 70 H755" marker-end="url(#fin-svg-arrow)"/>
-      <path class="p-quote-arrow" d="M355 102 V128" marker-end="url(#fin-svg-arrow)"/>
-      <path class="p-quote-arrow" d="M475 152 H495" marker-end="url(#fin-svg-arrow)"/>
-      <path class="p-quote-arrow" d="M274 260 H335" marker-end="url(#fin-svg-arrow)"/>
-      <path class="p-quote-arrow" d="M605 260 H665" marker-end="url(#fin-svg-arrow)"/>
-      <g class="p-quote-step"><rect x="24" y="38" width="190" height="64" rx="7"/><text class="p-quote-step-number" x="34" y="53">01</text><text class="p-quote-step-label" x="119" y="70" text-anchor="middle">进入待开票清单<tspan x="119" dy="22">读成交版金额</tspan></text></g>
-      <g class="p-quote-step p-instant-decision"><rect x="255" y="38" width="200" height="64" rx="7"/><text class="p-quote-step-number" x="265" y="53">02</text><text class="p-quote-step-label" x="355" y="70" text-anchor="middle">完工文件核对<tspan x="355" dy="22">CP/SR/完工相自动消缺</tspan></text></g>
-      <g class="p-quote-step"><rect x="495" y="38" width="220" height="64" rx="7"/><text class="p-quote-step-number" x="505" y="53">03</text><text class="p-quote-step-label" x="605" y="70" text-anchor="middle">开具发票（独立状态）<tspan x="605" dy="22">支持12期分拆＋尾差</tspan></text></g>
-      <g class="p-quote-step is-result"><rect x="755" y="38" width="220" height="64" rx="7"/><text class="p-quote-step-number" x="765" y="53">04</text><text class="p-quote-step-label" x="865" y="70" text-anchor="middle">收款登记与对账<tspan x="865" dy="22">支持部分／全额收款</tspan></text></g>
-      <g class="p-quote-step"><rect x="235" y="128" width="240" height="48" rx="7"/><text class="p-quote-step-label" x="355" y="157" text-anchor="middle">缺件例外：填理由独立开票</text></g>
-      <g class="p-quote-step"><rect x="24" y="230" width="250" height="58" rx="7"/><text class="p-quote-step-number" x="34" y="245">即时</text><text class="p-quote-step-label" x="149" y="260" text-anchor="middle">03-02 师傅现场已收款<tspan x="149" dy="20">登记金额与收款方式</tspan></text></g>
-      <g class="p-quote-step"><rect x="335" y="230" width="270" height="58" rx="7"/><text class="p-quote-step-number" x="345" y="245">后补</text><text class="p-quote-step-label" x="470" y="260" text-anchor="middle">报价组确认后补归档<tspan x="470" dy="20">不重走中单／不重复收款</tspan></text></g>
-      <g class="p-quote-step is-result"><rect x="665" y="230" width="310" height="58" rx="7"/><text class="p-quote-step-number" x="675" y="245">对账</text><text class="p-quote-step-label" x="820" y="260" text-anchor="middle">财务收款对账标示<tspan x="820" dy="20">「现场已收款 · 免重复收款」</tspan></text></g>
-    </svg>`;
+
     return `<div class="p-quote-workbench finance-workbench">
-      <section class="p-quote-process" aria-label="财务处理业务关系"><header><h2>财务处理｜业务流程与票款关系</h2><p>正式原型已打通成交版金额同步、12期分拆发票、缺件填理由开票、部分/全额收款及现场已收款对账。</p></header>
-        ${finSvg}
-        <div class="finance-map" role="group" aria-label="业务资料交接与业务、开票、收款三套独立状态">
-          <h3>三套状态分别记录</h3><div class="finance-states"><section><h4>业务状态</h4><p>11/30口径：师傅提交 CP/SR 即完工（无主管门禁）。</p><small>M／M+P整体结束规则仍待客户确认</small></section><section><h4>开票状态</h4><p>独立记录（含分拆与缺件填理由开票）。</p><small>特殊开票授权待客户确认</small></section><section><h4>收款状态</h4><p>独立记录（含部分收款与现场款对账）。</p><small>退款／冲销与分账规则待客户确认</small></section></div>
-          <strong class="finance-principle">业务完成 ≠ 已开票 ≠ 已收款</strong><p class="finance-map-note">不是固定顺序，不规定必须先整项完工才能开票，也不以票款反向阻止业务完成。</p>
-        </div><p class="finance-instant">${link('flow','FLOW-INSTANT','03-02即时维修 →')} 已现场收款 → 报价组补报价记录；不再次收款。登记／交款／对账细则仍${link('question','C-06','待C-06确认 →')}。</p>
+      <section class="p-quote-process"><header><h2>财务处理</h2><p>业务完工前后均可开票。业务、发票和收款状态分别记录。</p></header>
+        ${routeDiagram([
+          ['核对业务资料','缺件开票须说明原因'], ['开具发票','一单多票'], ['登记收款','一票多收款'],
+        ],3,[['共用转账','按对应发票分摊收款金额。'],['更正账目','人工红字冲销，保留操作记录，不删原账。']])}
+        <p class="finance-instant">${link('flow','FLOW-INSTANT','03-02即时维修 →')} 已现场收款 → 报价组补报价记录；不再次收款。登记／交款／对账细则仍${link('question','C-06','待C-06确认 →')}。</p>
       </section>
       <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">已确认Decision、Michael人工确认与客户沟通工作副本分开标识；不提升为客户正式签批。</p><ul><li>业务完成与开票、收款独立，票款状态分别跟踪，不用收款阻止工单或业务完成。〔CONFIRMED-017；10/26-20〕</li><li>正常发票和收款主要关联报价业务；这不是全业务唯一关联模型。〔CONFIRMED-017〕</li><li>0928提出CP、照片、客户确认PO齐备才待开票，否则欠文件；特殊开票、低额开票需要原因。各业务适用及授权仍待确认。〔SOURCE-014 P33／34／39〕</li><li>即时维修后补报价前已完成现场收款；报价组补记录不再接受、中单或收款，已收款不等于已开票。〔SOURCE-039〕</li><li>车资关联工作工单，可在SR／CP填写并后补明细；Taxi必须收据，不扩为所有交通方式。〔CONFIRM-10-26-19〕</li><li>M+P分别引用M／P履约，整体结束仍OPEN；不从票款推导整单业务完成。〔SOURCE-033；现有03-05边界〕</li></ul></section>
-        <section class="p-quote-fact-group" data-quote-group="b" id="finance-open" tabindex="-1"><h3>B. 当前待确认</h3><ul><li>现场款登记、交款、对账和权限：${link('question','C-06','C-06 →')} ${link('decision','PENDING-001','原Pending →')}</li><li>各业务资料清单、补件与交付：${link('question','C-08','C-08 →')}；特殊开票授权：${link('question','C-03','C-03 →')}。</li><li>M+P金额、折扣、部分／分次款及冲销：${link('question','C-14','C-14 →')}；重开／变更对票款影响：${link('question','C-13','C-13 →')}。</li></ul><p>1/30原记录由采购部专人整理报价／员工纸／员工相交会计；现行资料交接责任和0928客户PO等适用清单尚未统一。保留两处依据，不擅自选择统一责任人或必备资料包。</p><details class="finance-audit"><summary>20项事实审查：已知与未决</summary>${audit.map(([q,status,a,source],i)=>`<section data-finance-check="${i+1}"><h4>${String(i+1).padStart(2,'0')} ${esc(q)} ${statusBadge(status)}</h4><p>${esc(a)}</p><small>${esc(source)}</small></section>`).join('')}</details></section>
+        <section class="p-quote-fact-group" data-quote-group="b" id="finance-open" tabindex="-1"><h3>B. 历史核对记录（现行规则见上图）</h3><ul><li>现场款登记、交款、对账和权限：${link('question','C-06','C-06 →')} ${link('decision','PENDING-001','原Pending →')}</li><li>各业务资料清单、补件与交付：${link('question','C-08','C-08 →')}；特殊开票授权：${link('question','C-03','C-03 →')}。</li><li>M+P金额、折扣、部分／分次款及冲销：${link('question','C-14','C-14 →')}；重开／变更对票款影响：${link('question','C-13','C-13 →')}。</li></ul><p>1/30原记录由采购部专人整理报价／员工纸／员工相交会计；现行资料交接责任和0928客户PO等适用清单尚未统一。保留两处依据，不擅自选择统一责任人或必备资料包。</p><details class="finance-audit"><summary>20项事实审查：已知与未决</summary>${audit.map(([q,status,a,source],i)=>`<section data-finance-check="${i+1}"><h4>${String(i+1).padStart(2,'0')} ${esc(q)} ${statusBadge(status)}</h4><p>${esc(a)}</p><small>${esc(source)}</small></section>`).join('')}</details></section>
         <section class="p-quote-fact-group" data-quote-group="c"><h3>C. 关联信息</h3><dl class="p-quote-related"><dt>角色边界</dt><dd>主管确认业务结果；财务独立跟踪票款；师傅涉及现场资料／款项，报价组涉及即时维修后补记录。交款接收、资料交接及例外批准岗位未定。</dd><dt>资料边界</dt><dd>CP／照片／客户确认PO、历史报价及员工纸相片有依据；合同／客户识别、SR、现场款和费用资料按业务关联，完整财务清单待核。</dd><dt>关联流程</dt><dd>${link('flow','FLOW-P','03-01 普通报价维修 →')}${link('flow','FLOW-INSTANT','03-02 即时维修 →')}${link('flow','FLOW-M','03-04 合同周期保养 →')}<button class="inline-link" data-view="flows" data-sub="structure:mp">03-05 M+P →</button></dd></dl><details class="finance-audit"><summary>Prototype差异〔只读代码审查〕</summary><div class="table-wrap"><table><thead><tr><th>能力</th><th>状态</th><th>当前实现及边界</th></tr></thead><tbody>${proto.map(([a,b,c])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join('')}</tbody></table></div></details></section>
         <details class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>保留原FLOW-FINANCE、FIN节点、Fact、Decision、REQ、PAGE与历史记录；原四节点顺序不代表所有业务必须同序或主管完工后自动开票收款。</p>${confirmationRef([15,16,19,20])}<p>${latestSourceLink()}　${src('docs/knowledge/decisions/DEC-20261026-客户业务确认补充.md#instant-followup-20261027','SOURCE-039／即时维修已答与未答边界')}　${src('materials/溝通筆記/ec+cs+報價組+會計0928.docx','SOURCE-014／P33～39会计原文')}　${src('materials/溝通筆記/ec原型+倉庫+cr0930.docx','SOURCE-015／P2折扣诉求')}　${src('materials/听记纪要/纪要_ECInfo-dingtalk項目溝通和demo演示20260130.pdf','SOURCE-004／P4历史资料交接')}　${src('prototype/index.html','Prototype源码（仅设计参照）')}</p><p>原型核对：requiresCompletionPaper、getFinancePendingQuotations、getQuotationMissingDocs、generateContractBillingItems、createInvoice、markAsPaid。未操作原型、未验证实际账务或外部同步。</p>${flowRecordBody(f)}</details>
       </section></div>`;

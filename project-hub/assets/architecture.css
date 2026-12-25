@@ -970,3 +970,32 @@ button.business-node{cursor:pointer}.business-node:hover{border-color:var(--acce
 @media(max-width:760px) {
   .prd-revisions > summary span {display:block;margin-top:4px}
 }
+
+/* Current business routes */
+.flows-workspace .flows-local-nav :is(.flows-nav-heading,.flows-entry,.flows-directory-home) {font-size:13px;line-height:1.55}
+.flows-workspace .flows-local-nav .flows-entry.is-selected {background:#ddf3ef;color:#095f59;box-shadow:inset 3px 0 #11796f}
+.flows-workspace .p-quote-process:has(.route-grid) {container-type:inline-size;padding:22px}
+.flows-workspace .p-quote-process:has(.route-grid) header p {font-size:14px;color:#46647a}
+.route-grid {display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:28px;margin:22px 0}
+.route-stop {position:relative;min-width:0}
+.route-stop svg {display:block}
+.route-stop rect {fill:#eff5fa;stroke:#abc5d8;stroke-width:2}
+.route-stop text {text-anchor:middle;fill:#163e5d;font-size:16px;font-weight:650}
+.route-stop text+text {font-size:14px;font-weight:400;fill:#42617a}
+.route-stop:first-child rect {fill:#173f61;stroke:#173f61}
+.route-stop.finish rect {fill:#096d65;stroke:#096d65}
+.route-stop:is(:first-child,.finish) text {fill:white}
+.route-link {position:absolute;top:26px;left:100%;fill:none;stroke:#287e7b;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.left>.route-link {left:-28px;transform:rotate(180deg)}
+.down>.route-link {left:calc(50% - 14px);top:100%;transform:rotate(90deg)}
+.route-notes {display:grid;grid-template-columns:1fr 1fr;gap:14px;font-size:14px;line-height:1.7;color:#39566b}
+.route-notes>div {padding:12px 16px;border-radius:9px;background:#edf8f6}
+.route-notes strong {display:block;color:#08645e}
+.route-notes>div:first-child {background:#fff6e7}
+.route-notes>div:first-child strong {color:#885012}
+@container (max-width:560px) {
+  .route-grid,.route-notes {grid-template-columns:1fr}
+  .route-stop {grid-area:auto!important}
+  .route-stop .route-link {left:calc(50% - 14px);top:100%;transform:rotate(90deg)}
+}
+.flows-workspace .flows-local-nav .flows-entry > span {font-size:13px;color:inherit}
