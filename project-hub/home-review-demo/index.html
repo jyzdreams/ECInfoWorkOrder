@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EC Hub · 首页候选</title>
+<style>
+:root{font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:#162236;background:#fff;line-height:1.6;--muted:#556579;--line:#e2e7ed;--accent:#1453a2;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0}
+.shell{width:min(100% - 40px,820px);margin-inline:auto}
+header{border-bottom:1px solid var(--line)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:63px;flex-wrap:wrap;padding-block:10px}
+.top a{font-size:.95rem;text-decoration:none;color:var(--accent);padding:.25rem 0}
+.top .brand{font-weight:760;color:#162236;font-size:1.15rem}
+nav{display:flex;gap:18px}
+.top a:hover,.top a[aria-current=page]{text-decoration:underline;text-underline-offset:5px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+main{padding-block:30px 56px;overflow-wrap:anywhere}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(1.65rem,4vw,2.3rem);line-height:1.25;letter-spacing:-.01em}
+h2{font-size:1.22rem}
+h3{font-size:1rem}
+.note,.goal,.legend{color:var(--muted)}
+.note,.legend{font-size:.8rem}
+.goal{margin-top:.5rem}
+.eyebrow{font-size:.82rem;color:var(--accent);font-weight:650;margin-bottom:.38rem}
+section{border-top:1px solid var(--line);margin-top:27px;padding-top:18px}
+section ol{padding:0;list-style:none;margin:.5rem 0}
+.tasks li{padding:.3rem 0;display:flex;align-items:baseline;gap:10px}
+.sign{width:1.3em;flex:none;color:var(--muted);font-weight:720}
+.done .sign{color:#24704b}
+.current{color:var(--accent);font-size:.85rem;font-weight:690;white-space:nowrap}
+.detail{margin:9px 0 0}
+.detail div{border-bottom:1px solid var(--line);padding:.52rem 0;display:grid;grid-template-columns:minmax(92px,23%) minmax(0,1fr);gap:.35rem 1rem}
+dt{font-weight:700}
+dd{margin:0}
+dd ul{padding:0 0 0 1.1rem;margin:0}
+details{border-bottom:1px solid var(--line);padding:.55em 0}
+summary{cursor:pointer}
+summary .sign{display:inline-block}
+.history{list-style:none;padding:0;margin:0}
+.history li{padding:.7rem 0;border-bottom:1px solid var(--line)}
+.history p{margin-top:.2rem}
+.error{padding:14px;border-left:3px solid var(--accent)}
+footer{color:var(--muted);font-size:.8rem;margin-top:26px}
+@media(max-width:450px){.shell{width:calc(100% - 28px)}nav{gap:12px}.detail div{grid-template-columns:1fr}.top a{font-size:.88rem}main{padding-top:22px}}
+</style>
+</head>
+<body>
+<header><div class="shell top">
+  <a href="#home" class="brand" aria-label="EC Hub 首页">EC Hub</a>
+  <nav aria-label="项目导航">
+    <a href="#tasks">任务管理</a>
+    <a href="#history">历史记录</a>
+  </nav>
+</div></header>
+<main class="shell" id="content" aria-live="polite"><p>正在读项目进展…</p></main>
+<script>
+"use strict";
+const fields = ["已完成", "还没完成", "下一步"];
+function parseProgress(source) {
+  const m={title:"",goal:"",tasks:[],byTitle:new Map(),history:[]};
+  let section="", row=null, field="";
+  for(const raw of source.split(/\r?\n/)){
+    const line=raw.trim();
+    if(!line || line==="---") continue;
+    if(line.startsWith("# ")){m.title=line.slice(2).trim();continue;}
+    if(line.startsWith("## ")){section=line.slice(3);row=null;field="";continue;}
+    if(!section && line.startsWith("目标：")){m.goal=line.slice(3).trim();continue;}
+    if(section==="子任务"){
+      const match=line.match(/^-\s*\[([ xX])\]\s*(\[当前\]\s*)?(.+)$/);
+      if(!match) throw Error("子任务请使用 Markdown 勾选列表。");
+      m.tasks.push({done:match[1]!==" ",current:!!match[2],title:match[3].trim()});
+      continue;
+    }
+    if(section==="任务详情"){
+      if(line.startsWith("### ")){
+        row={title:line.slice(4).trim(),fields:new Map(fields.map(f=>[f,[]]))};
+        if(m.byTitle.has(row.title)) throw Error("任务详情标题重复。");
+        m.byTitle.set(row.title,row);field="";
+      } else if(line.startsWith("#### ")){field=line.slice(5).trim();}
+      else if(row && fields.includes(field) && line!=="无"){
+        row.fields.get(field).push(line.replace(/^[-*]\s+/,""));
+      }
+      continue;
+    }
+    if(section==="历史记录"){
+      if(line.startsWith("### ")){
+        const [date,...version]=line.slice(4).split("|");
+        row={date:date.trim(),version:version.join("|").trim(),change:"",why:""};
+        m.history.push(row);
+      } else if(row) {
+        const sub=line.replace(/^[-*]\s+/,"");
+        if(sub.startsWith("变更：")) row.change=sub.slice(3);
+        if(sub.startsWith("原因：")) row.why=sub.slice(3);
+      }
+    }
+  }
+  const tasks=new Set(m.tasks.map(t=>t.title));
+  if(!m.title || tasks.size!==m.tasks.length || m.tasks.filter(t=>t.current).length>1 || m.tasks.some(t=>t.done&&t.current)) throw Error("请检查任务名称、勾选状态与唯一的「当前」标记。");
+  return m;
+}
+const root=document.querySelector("#content");
+function node(tag, txt, cls){
+  const v=document.createElement(tag);
+  if(txt!==undefined) v.textContent=txt;
+  if(cls) v.className=cls;
+  return v;
+}
+function intro(title, eyebrow, summary){
+  const el=node("div");
+  el.append(node("p",eyebrow,"eyebrow"),node("h1",title));
+  if(summary) el.append(node("p",summary,"goal"));
+  return el;
+}
+function pageSection(title){
+  const s=node("section");
+  s.append(node("h2",title));
+  return s;
+}
+function mark(t) {
+  const icon=node("span",t.done?"✓":"✗","sign");
+  icon.setAttribute("aria-label",t.done?"已完成":"未完成");
+  return icon;
+}
+function currentBadge(t){
+  return t.current?node("span","当前","current"):node("span");
+}
+function detailsPanel(m,t) {
+  const group=node("dl",undefined,"detail");
+  const data=m.byTitle.get(t.title)?.fields;
+  for(const f of fields){
+    const wrap=node("div"), dd=node("dd"), vals=data?.get(f) || [];
+    if(vals.length>1){const list=node("ul");for(const v of vals) list.append(node("li",v));dd.append(list);}
+    else dd.textContent=vals[0]??"暂无记录";
+    wrap.append(node("dt",f),dd); group.append(wrap);
+  }
+  return group;
+}
+function render(m){
+  const view=location.hash.slice(1);
+  root.replaceChildren();
+  document.querySelectorAll("header a").forEach(a=>a.getAttribute("href")===(["tasks","history"].includes(view)?"#"+view:"#home")?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
+  if(view==="tasks"){
+    root.append(intro("任务管理","项目计划",m.title));
+    const s=pageSection("全部子任务");
+    for(const t of m.tasks){
+      const d=node("details",undefined,t.done?"done":"");
+      const title=node("summary");
+      title.append(mark(t),document.createTextNode(t.title+" "),currentBadge(t));
+      d.open=t.current;
+      d.append(title,detailsPanel(m,t));s.append(d);
+    }
+    if(!m.tasks.length) s.append(node("p","暂无子任务。","note"));
+    root.append(s);
+  } else if(view==="history") {
+    root.append(intro("历史记录","项目变更",m.title));
+    const s=pageSection("按日期与版本回看"), items=node("ol",undefined,"history");
+    for(const h of [...m.history].sort((a,b)=>b.date.localeCompare(a.date))){
+      const li=node("li");
+      li.append(node("h3",[h.date,h.version].filter(Boolean).join(" · ")),node("p","改了什么："+(h.change||"暂无记录")),node("p","为什么改："+(h.why||"暂无记录"),"note"));
+      items.append(li);
+    }
+    if(!m.history.length) s.append(node("p","暂无历史记录。","note"));
+    s.append(items); root.append(s);
+  } else {
+    root.append(intro(m.title,"当前大任务",m.goal));
+    const s=pageSection("子任务"), list=node("ol",undefined,"tasks");
+    for(const t of m.tasks){
+      const li=node("li",undefined,t.done?"done":"");
+      li.append(mark(t),node("span",t.title),currentBadge(t));list.append(li);
+    }
+    s.append(list,node("p",m.tasks.length?"✓ 已完成　✗ 未完成":"暂无子任务。","legend"));root.append(s);
+    const now=m.tasks.find(t=>t.current);
+    if(now){
+      const current=pageSection("当前子任务："+now.title);
+      current.append(detailsPanel(m,now)); root.append(current);
+    }
+  }
+  root.append(node("footer","交互候选 · 示例资料，不代表真实项目进展"));
+}
+(async ()=>{
+  try{
+    const res=await fetch("./project-progress.md",{cache:"no-cache"});
+    if(!res.ok) throw Error("无法读取项目进展文件。");
+    const model=parseProgress(await res.text());
+    addEventListener("hashchange",()=>render(model));
+    render(model);
+  } catch(e){
+    root.replaceChildren(node("h1","暂时无法显示进展"),node("p",location.protocol==="file:"?"请用 HTTP 或 HTTPS 打开页面，不要直接打开本地 HTML 文件。":e.message,"error"));
+  }
+})();
+</script>
+</body>
+</html>
