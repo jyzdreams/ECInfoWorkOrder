@@ -1620,31 +1620,51 @@
         <details open class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>当前多次上门、单次关闭、M→P、车资与票款边界见人工确认；原FLOW节点、Fact、Decision、Source、REQ、PAGE及全部历史记录继续保留。M整体完成操作未因本次展示而定案。</p>${confirmationRef([7,9,10,14,16,17,18,19,20])}<p>${latestSourceLink('SOURCE-038／10月26日人工确认')}　<a class="file-link" href="${encodeURI('../'+U.sourcePath)}#instant-followup-20261027" target="_blank" rel="noopener">SOURCE-039／即时维修收款与后补报价 ↗</a></p>${flowRelationNotice(f)}${flowRecordBody(f)}</details>`)}
     </div>`;
   }
-  function callRoutingDiagram() {
-    const card = (x,y,w,title,note='',fill='#f3f8fc',ink='#193e5a') =>
-      `<g transform="translate(${x} ${y})">
-        <rect width="${w}" height="${note?74:50}" rx="12" fill="${fill}" stroke="${ink}" stroke-opacity=".25"/>
-        <text x="${w/2}" y="${note?29:31}" fill="${ink}" font-size="19" font-weight="700">${title}</text>
-        ${note?`<text x="${w/2}" y="55" fill="${ink}" font-size="16">${note}</text>`:''}
-      </g>`;
-    const arrows = ['M480 82V108','M480 186V212','M480 266V294H160V322',
-      'M480 266V322','M480 266V294H800V322','M160 400V430','M480 400V430','M800 400V430'];
-    return `<div style="overflow-x:auto"><svg viewBox="0 0 960 588" style="display:block;width:100%;min-width:800px" text-anchor="middle" role="img" aria-label="CS 受理 CALL 后可即场解决并关闭、转报价组公共池或转主管／CR 派工。仅后两路转交后保留原 CALL 关联。">
-      <defs><marker id="call-route-tip" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#507891"/></marker></defs>
-      <g fill="none" stroke="#507891" stroke-width="2" stroke-linejoin="round">
-        ${arrows.map(d=>`<path d="${d}" marker-end="url(#call-route-tip)"/>`).join('')}
-        <path d="M480 508V522H800V508M640 522V534"/>
-      </g>
-      ${card(200,8,560,'01　查合同与客户','单框模糊查合同编号＋客户名 · 新客先建档 · 一合同可多 CALL')}
-      ${card(200,112,560,'02　CS 受理 CALL','登记问题与优先级 · 紧急仅提优先级，不自动派工')}
-      ${card(330,216,300,'03　CS 直接三向分流','','#193e5a','#fff')}
-      ${card(12,326,296,'即场解决','无需报价或派工','#e5f6ef','#106656')}
-      ${card(332,326,296,'报价任务','非正式报价')}
-      ${card(652,326,296,'主管 / CR 派工','非 SR','#fff6e7','#854d12')}
-      ${card(12,434,296,'CS 记录并关闭','','#106656','#fff')}
-      ${card(332,434,296,'进入报价组公共池','不预选报价员')}
-      ${card(652,434,296,'模糊选主管','全区可选，不硬锁','#fff6e7','#854d12')}
-      ${card(332,534,616,'CS 转交即结束自身动作 · 后续报价与派工保持与原 CALL 关联','','#e8f4f5','#145966')}
+  function branchDiagram(kind) {
+    const tender = kind === 'tender';
+    const nodes = tender ? [
+      ['1. 登记标书','不限政府 · 默认 17:00','负责人可先不填'],
+      ['2. 递交投标','待投标 → 已投标','记录递交时间'],
+      ['3. 投标结果','6种状态分两路','中标 / 终止'],
+      ['直接归档结束','未中标 / 已取消 / 不投标','不产生 MR，也不建工单'],
+      ['关联或新建报价','标书组可直接报','不强制走 CALL 池','路径 A · 常规走法'],
+      ['无报价先申料（MR）','不等合同 / PO','后补报价复用原 MR 防重','路径 B · 急需备料（D-05）'],
+      ['人工选定类型 → 进入 P 维修 / M 保养 / M+P 组合履约','直申 MR 仅备料，不自动放行施工'],
+    ] : [
+      ['1. 查合同建 CALL','合同编号＋客户名称','新客先建档'],
+      ['2. 登记问题与级别','紧急仅提优先级','不自动派工'],
+      ['3. CS 直接分流','三向分流','不强制先交主管'],
+      ['即场解决并关闭','CS 现场答复关闭','不派工也不转报价'],
+      ['进报价组公共池','生成报价任务','不预选报价员，谁接手谁跟进','路径 A · 报价需求'],
+      ['转主管 / CR 派工','全区模糊查主管不硬锁','派师傅上门出 SR','路径 B · 需上门检修'],
+      ['CS 转交后结束自身动作 · 后续任务保持与原 CALL 关联'],
+    ];
+    const card = (i,x,y,w,h,tone) => {
+      const [title,a,b,tag] = nodes[i];
+      const baseline = tag ? 47 : b ? 26 : a ? 25 : 35;
+      return `<g class="branch-card ${tone}" transform="translate(${x} ${y})">
+        <rect width="${w}" height="${h}" rx="10"/>
+        <g transform="translate(${w/2} 0)">
+          ${tag ? `<text class="branch-tag" y="21">${tag}</text>` : ''}
+          <text class="branch-title" y="${baseline}">${title}</text>
+          ${a ? `<text y="${baseline+21}">${a}</text>` : ''}
+          ${b ? `<text y="${baseline+38}">${b}</text>` : ''}
+        </g></g>`;
+    };
+    const arrow = (d,tone='main') => `<path class="branch-line ${tone}" d="${d}" marker-end="url(#${kind}-${tone})"/>`;
+    return `<div class="branch-scroll" tabindex="0"><svg class="branch-map" viewBox="0 0 820 370" role="img" aria-label="${nodes.flat().join('，')}">
+      <defs>${['main','exit','return'].map(t => `<marker id="${kind}-${t}" orient="auto" markerWidth="6" markerHeight="6" refX="6" refY="3"><path class="${t}" d="M0 0L6 3L0 6Z"/></marker>`).join('')}</defs>
+      ${card(0,4,6,160,82,'primary')}${card(1,196,6,160,82,'primary')}
+      ${card(2,388,6,160,82,'decision')}${card(3,634,6,182,82,'exit')}
+      ${arrow('M164 47H195')}${arrow('M356 47H387')}${arrow('M548 47H633','exit')}
+      <text x="591" y="36">${tender?'未中标等':'现场解决'}</text>
+      <path class="branch-line main" d="M468 88V127"/>
+      <text class="branch-tag main" x="501" y="112">${tender?'已中标':'需跟进'}</text>
+      ${arrow('M468 127H216V155')}${arrow('M468 127H604V155')}
+      ${card(4,68,156,296,104,'main')}${card(5,456,156,296,104,'special')}
+      ${tender ? arrow('M456 212H365','return')+'<text x="410" y="201">后续补报价</text>' : ''}
+      ${tender ? arrow('M216 260V303') : '<path class="branch-line main" d="M216 260V282H604V260"/>'+arrow('M410 282V303')}
+      ${card(6,68,304,684,60,'primary')}
     </svg></div>`;
   }
   function callWorkbench() {
@@ -1664,7 +1684,7 @@
     ];
     return `<div class="p-quote-workbench call-workbench">
       <section class="p-quote-process" aria-label="CALL受理与分流业务流程"><header><h2>CALL受理与分流｜业务流程</h2><p>CS 受理后直接分流，只有转派工时才需要选主管。</p></header>
-        ${callRoutingDiagram()}
+        ${branchDiagram('call')}
       </section>
       ${flowKnowledge('2026-12-25 内部定版（方案 B）：CS 直接三向分流，转交即结束自身动作。', ['C-07', 'C-11', 'C-02', 'C-03'], `
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">2026-12-25 Michael 拍板方案 B（CS 直接三向分流），取代 10/26 旧“所有 CALL 必先交主管判断”口径。</p><p class="p-quote-authority">历史 10/26 旧口径，已由 12/25 方案 B 取代：主管有自行解决／需要报价／需要上门三种方向。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
@@ -1762,10 +1782,7 @@
 
     return `<div class="p-quote-workbench tender-workbench">
       <section class="p-quote-process" aria-label="标书办理业务流程"><header><h2>标书办理（Tender，不限政府）｜业务流程</h2><p>中标后可关联报价，也可无报价直接申料（MR）。先查关联 MR，已有申请直接查看，避免重复生成。具体授权细则待客户 C-02/15 确认。</p></header>
-        ${routeDiagram([
-          ['登记标书','不限政府项目'], ['递交投标','记录递交情况'], ['确认中标','未中标则停止'],
-          ['可直接申料','不等合同或 PO'], ['后续关联报价','查找并复用原 MR'], ['衔接履约','避免重复领料或派工'],
-        ],3,[['中标后','可先申料，也可先关联报价。'],['授权范围','登记与跟进权限待客户确认（C-02／15）。']])}<div class="tender-refs">${link('flow','FLOW-P','中标转 P 维修 → 03-01')}${link('flow','FLOW-M','中标转 M 保养 → 03-04')}<button class="inline-link" data-view="flows" data-sub="structure:mp">中标转 M+P 组合 → 03-05</button></div><p class="tender-boundary">标书属于商务取得方式，不限政府项目；中标后按内容进入对应 P / M / M+P 履约。<a href="#tender-open">查看未决边界 ↓</a></p>
+        ${branchDiagram('tender')}<div class="tender-refs">${link('flow','FLOW-P','中标转 P 维修 → 03-01')}${link('flow','FLOW-M','中标转 M 保养 → 03-04')}<button class="inline-link" data-view="flows" data-sub="structure:mp">中标转 M+P 组合 → 03-05</button></div><p class="tender-boundary">标书属于商务取得方式，不限政府项目；中标后按内容进入对应 P / M / M+P 履约。<a href="#tender-open">查看未决边界 ↓</a></p>
       </section>
       ${flowKnowledge('中标后可关联报价或直接申料，先查已有 MR，避免重复申请。', ['C-02', 'C-15', 'C-03', 'C-09', 'C-01'], `
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">来源身份分开：已确认Decision、用户说明、客户沟通工作副本诉求；均不等于本次客户正式签批。</p><ul><li>Tender属于业务取得方式；核心业务仍为P／M／M+P。〔SOURCE-033〕</li><li>Tender主要用于政府项目；中标后按业务内容进入M、P或M+P。〔CONFIRMED-016〕</li><li>Tender是报价来源之一；标书组可以制作标书报价。〔CONFIRMED-009；SOURCE-029第06项用户说明〕</li><li>0928工作副本要求负责人非必填、具体截止时间默认17:00、六种投标状态；状态转换与完整字段映射未定。〔SOURCE-014 P4／6／7〕</li><li>邀请报价有关联／生成标书及中标标记诉求；两者不作为同义词。〔SOURCE-014 P21／24〕</li><li>政府ECA／ECB等编号或分类另列；不能取代合同编号＋客户名称的业务识别基础。〔10/26人工确认〕</li></ul></section>
@@ -1865,7 +1882,7 @@
     let body;
     if (structure) body = structure === 'call' ? callWorkbench() : structure === 'mp' ? combinationWorkbench() : structure === 'exceptions' ? exceptionsWorkbench() : flowStructureView(structure);
     else if (f) { state.flow = f.id; body = f.id === 'FLOW-P' ? ordinaryQuoteWorkbench(f) : f.id === 'FLOW-INSTANT' ? instantRepairWorkbench(f) : f.id === 'FLOW-CM' ? emergencyRepairWorkbench(f) : f.id === 'FLOW-M' ? maintenanceWorkbench(f) : f.id === 'FLOW-MR' ? materialSupplyWorkbench(f) : f.id === 'FLOW-TENDER' ? tenderWorkbench(f) : f.id === 'FLOW-FINANCE' ? financeWorkbench(f) : flowRelationNotice(f) + flowRecordBody(f); }
-    const status = structure === 'call' ? '已内部定版 · 4项待客户签批' : ({CONFIRMED:'已确认',PARTIAL:'部分确认',OPEN:'待确认'})[f?.factStatus] || '待确认';
+    const status = structure === 'call' || f?.id === 'FLOW-TENDER' ? '已内部定版 · 4项待客户签批' : ({CONFIRMED:'已确认',PARTIAL:'部分确认',OPEN:'待确认'})[f?.factStatus] || '待确认';
     return `<div class="view flows-workspace"><div class="flows-layout">${flowSideDirectory(selected)}<div class="flows-detail">${versionedDiagram(selected, `<span class="review-chip" data-result="${status}">${status}</span>` + body)}</div></div></div>`;
   }
   function flowRecordBody(f) {
