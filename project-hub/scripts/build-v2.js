@@ -10,6 +10,20 @@ if (process.argv.includes('--hub-only') && !process.argv.includes('--check-paths
   require('./build-home.js');
   process.exit(0);
 }
+const prdDir = 'docs/knowledge/04-requirements/prd-v2';
+const prdV2Paths = fs.readdirSync(path.join(root, prdDir)).filter(name => /^0[1-7]-.*\.md$/.test(name))
+  .sort().map(name => prdDir + '/' + name);
+if (prdV2Paths.length !== 7) throw new Error('Expected seven PRD chapters');
+const prdV2 = prdV2Paths.map((sourcePath, index) => {
+  const id = String(index + 1).padStart(2, '0');
+  const markdown = fs.readFileSync(path.join(root, sourcePath), 'utf8');
+  const heading = markdown.match(/^# (\d+)\. (.+)$/m);
+  if (!sourcePath.startsWith(prdDir + '/' + id + '-') || Number(heading?.[1]) !== index + 1)
+    throw new Error('Invalid PRD chapter: ' + sourcePath);
+  const sections = Array.from(markdown.matchAll(/^## (.+)$/gm), ([, title], i) =>
+    ({ title, anchor: 'prd-' + id + '-' + (i + 1) }));
+  return { id, title: heading[2], sections, sourcePath, markdown };
+});
 const workRegister = loadWorkRegister(root);
 const hub = path.join(root, 'project-hub');
 const dataDir = path.join(hub, 'data');
@@ -134,7 +148,7 @@ function readInstantFollowup() {
     sourcePath:businessUpdatePath,anchor:'instant-followup-20261027',sourceHash:crypto.createHash('sha256').update(body).digest('hex'),rules,pending};
 }
 if (process.argv.includes('--check-paths')) {
-  const required = [...Object.values(knowledgePaths), registerPath, decisionPath, regressionPath, internalReviewPath, remediationPath, materialCandidatePath, quotationReviewPath, materialReviewPath, srFinanceReviewPath,
+  const required = [...prdV2Paths, ...Object.values(knowledgePaths), registerPath, decisionPath, regressionPath, internalReviewPath, remediationPath, materialCandidatePath, quotationReviewPath, materialReviewPath, srFinanceReviewPath,
     'docs/governance/FILE-WRITING-RULES.md', 'docs/governance/KNOWLEDGE-SYNC-PROTOCOL.md', userReviewPath];
   if (fs.existsSync(path.join(root, businessModelPath))) { required.push(businessModelPath); readBusinessModel(); }
   if (fs.existsSync(path.join(root, businessUpdatePath))) { required.push(businessUpdatePath); readBusinessUpdate(); }
@@ -162,6 +176,18 @@ if (process.argv.includes('--work-register-only')) {
   console.log(JSON.stringify({mode:'work-register-only', focus:workRegister.taskTree.focus.taskId,
     writes:['project-hub/data/project-status.json','project-hub/index.html'],
     preserves:'all other embedded fields, business facts, requirement wording, FLOWs, page shell and historical snapshots'}));
+  process.exit(0);
+}
+if (process.argv.includes('--prd-v2-only')) {
+  const file = path.join(hub, 'index.html');
+  const html = fs.readFileSync(file, 'utf8');
+  const match = html.match(/window\.HUB_DATA=(.*?);<\/script>/s);
+  if (!match) throw new Error('Missing embedded Hub data');
+  const model = { ...JSON.parse(match[1]), prdV2 };
+  json('prd-v2.json', prdV2);
+  json('hub-data.json', model);
+  const payload = JSON.stringify(model).replace(/</g, '\\u003c');
+  fs.writeFileSync(file, html.replace(match[0], () => 'window.HUB_DATA=' + payload + ';</script>'));
   process.exit(0);
 }
 if (process.argv.includes('--requirements-v1-only')) {
@@ -333,7 +359,10 @@ function sourceFileIds(sourceIds) { return [...new Set((sourceIds || []).map(id 
 function parseSourceMappings(markdown) {
   return markdown.split('\n').filter(line => /^\|\s*SOURCE-\d{3}\s*\|/.test(line)).map(line => {
     const [sourceId, name, rawPath, typeStatus, associations] = markdownCells(line);
-    const projectPath = rawPath.replace(/`/g, '').trim();
+    const link = name.match(/\]\((\.\.\/[^#)]+)/);
+    const projectPath = link && !typeStatus
+      ? path.posix.join(path.posix.dirname(knowledgePaths.sourceIndex), link[1])
+      : rawPath.replace(/`/g, '').trim();
     const file = fileByPath.get(projectPath);
     if (!file) throw new Error(`SOURCE mapping target missing: ${sourceId} -> ${projectPath}`);
     return { sourceId, fileId: file.id, projectPath, name, typeStatus, associations };
@@ -632,7 +661,7 @@ function parseOpenQuestions(markdown) {
   ]);
   const indexFile = fileByPath.get(knowledgePaths.openQuestions);
   const current = markdown.split('## 历史问题定位')[0].split('## 本轮业务核对补充')[0];
-  if (/^\|\s*C-\d{2}\s*\|/m.test(current)) return current.split('\n').filter(line=>/^\|\s*C-\d{2}\s*\|/.test(line)).map(line=>{
+  if (/^\|\s*C-\d{2}\s*\|/m.test(current)) return current.split('\n').filter(line=>/^\|\s*C-\d{2}\s*\|/.test(line) && markdownCells(line).length >= 10).map(line=>{
     const [id,priority,status,title,impact,reason,evidence,batch,options,blocking]=markdownCells(line);
     const decisionId=id==='C-05'?'PENDING-002':id==='C-06'?'PENDING-001':null;
     const sourceAliases=[...new Set([...(evidence.match(/\bSOURCE-\d{3}\b/g)||[]),...(evidence.includes('S05')?['SOURCE-014']:[]),...(evidence.includes('S06')?['SOURCE-015']:[]),...(decisionId?['SOURCE-001']:[]),'SOURCE-016'])];
@@ -791,6 +820,7 @@ const ia = [
 ];
 
 const model = { generatedAt, ia, workRegister, files, facts, decisions, flows, requirements, pages,
+  prdV2,
   ...(fs.existsSync(path.join(root, requirementsV1Path)) ? {requirementsV1:readRequirementsV1(root, workRegister)} : {}),
   ...(fs.existsSync(path.join(root, businessModelPath)) ? { currentBusinessModel: readBusinessModel() } : {}),
   ...(fs.existsSync(path.join(root, businessUpdatePath)) ? { businessUpdate1026: readBusinessUpdate() } : {}),
@@ -824,6 +854,8 @@ const model = { generatedAt, ia, workRegister, files, facts, decisions, flows, r
     prototypeCurrentVerified:false,scopeApproval:'本期范围待客户确认'},
 };
 function json(name, value) { fs.writeFileSync(path.join(dataDir, name), JSON.stringify(value, null, 2) + '\n', 'utf8'); }
+json('prd-v2.json', prdV2);
+json('hub-data.json', model);
 json('file-index.json', { generatedAt, total: files.length, scanBoundary: originalStatus.scanBoundary, sourceMappings, currentKnowledge, files });
 json('facts.json', { generatedAt, total: facts.length, facts,latestRules });
 json('requirements.json', { generatedAt, total: requirements.length, requirements, pages,preparation:model.preparation });
