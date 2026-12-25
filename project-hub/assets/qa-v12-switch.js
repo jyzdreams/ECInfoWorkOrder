@@ -1,219 +1,105 @@
 (() => {
-  const V12 = window.QA_V12_DATA;
-  if (!V12) return;
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const root = document.getElementById('v12-root');
-  const v11Root = document.getElementById('v11-root');
-  const btn12 = document.getElementById('btn-mode-v12');
-  const btn11 = document.getElementById('btn-mode-v11');
-  const note = document.getElementById('qa-mode-note');
-  const currentNote = note.textContent;
-
-  let state = { env: '全部', status: '全部', q: '', pageId: V12.pages[0]?.id || 'PAGE-001' };
-
-  const narrow = window.matchMedia('(max-width: 600px)');
-  function adaptCaseLayout() {
-    // Move existing nodes so filters, evidence and links keep their handlers.
-    if (!narrow.matches) {
-      root.querySelectorAll('details[data-mobile-qa]').forEach(d => d.replaceWith(...Array.from(d.children).slice(1)));
-      return;
+  const data=window.QA_V12_DATA;
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const round='2026-12-02 自动实测';
+  const result=c=>c.pilot?.[round]?.split('（')[0] || '待测';
+  const tone=value=>({'PASS':'confirmed','FAIL':'conflict','BLOCKED':'conflict','待客户确认':'archive','一期暂缓':'archive'})[value]||'pending';
+  const all=data.pages.flatMap(p=>p.cases);
+  const metrics=['PASS','FAIL','待人工抽查','待客户确认'];
+  const defaults=()=>({env:'',status:'',review:'',query:'',page:'',offset:0,collapsed:false});
+  class Cases extends HTMLElement {
+    connectedCallback(){
+      this.state=defaults();
+      this.route=()=>{
+        const hash=location.hash.slice(1);
+        const archive=document.getElementById('qa-archive');
+        if(archive && /^(overview|pages|issues|case|issue)(\/|$)/.test(hash)){
+          archive.open=true;
+          requestAnimationFrame(()=>archive.scrollIntoView());
+        }
+        if(/^v12-PAGE-\d+$/.test(hash))this.state={...defaults(),page:hash.slice(4)};
+        this.render();
+      };
+      this.onclick=e=>{
+        const b=e.target.closest('button');
+        if(!b)return;
+        const s=this.state;
+        if(b.id==='qa-reset')this.state=defaults();
+        else if(b.dataset.metric)Object.assign(s,defaults(),{status:s.status===b.dataset.metric?'':b.dataset.metric});
+        else if(b.dataset.pid)Object.assign(s,{page:b.dataset.pid,offset:0});
+        else if(b.dataset.delta)s.offset+=Number(b.dataset.delta);
+        else if(b.id==='v12-toggle-pages')s.collapsed=!s.collapsed;
+        else return;
+        this.render();
+        if(b.dataset.pid||b.dataset.delta)this.querySelector('.case-results').scrollIntoView({block:'start'});
+      };
+      this.onchange=e=>{
+        if(!e.target.dataset.filter)return;
+        Object.assign(this.state,{[e.target.dataset.filter]:e.target.value,offset:0});
+        this.render();
+      };
+      this.oninput=e=>{
+        if(e.target.id!=='v12-q'||e.isComposing)return;
+        const caret=e.target.selectionStart;
+        Object.assign(this.state,{query:e.target.value,offset:0});
+        this.render();
+        const input=this.querySelector('#v12-q');
+        input.focus({preventScroll:true});input.setSelectionRange(caret,caret);
+      };
+      window.addEventListener('hashchange',this.route);
+      this.route();
     }
-    function fold(container, label) {
-      if (!container || container.querySelector('details[data-mobile-qa]')) return;
-      const details = document.createElement('details');
-      details.dataset.mobileQa = '';
-      const summary = document.createElement('summary');
-      summary.textContent = label;
-      details.append(summary, ...container.children);
-      container.replaceChildren(details);
-    }
-    fold(root.querySelector('.panel-head'), '基线说明、历史统计与 Excel');
-    root.querySelectorAll('.v12-table tbody tr').forEach(row => {
-      if (row.cells.length === 3) fold(row.cells[1], '前置条件、操作步骤与预期结果');
-    });
-  }
-  narrow.addEventListener('change', adaptCaseLayout);
-
-  function parseHash() {
-    const h = location.hash || '';
-    const m = h.match(/^#v12-(PAGE-\d{3})$/);
-    if (m && V12.pages.some(p => p.id === m[1])) {
-      state.pageId = m[1];
-      setMode('v12');
-      renderV12();
-    } else if (['#overview', '#pages', '#issues'].includes(h)) {
-      setMode('v11');
-    }
-  }
-
-  function setMode(mode) {
-    const is12 = mode === 'v12';
-    btn12.classList.toggle('active', is12);
-    btn11.classList.toggle('active', !is12);
-    btn12.setAttribute('aria-selected', String(is12));
-    btn11.setAttribute('aria-selected', String(!is12));
-    root.classList.toggle('v12-hidden', !is12);
-    v11Root.classList.toggle('v12-hidden', is12);
-    note.textContent = is12
-      ? currentNote
-      : '当前展示：11/06 v1.1 历史执行快照（供对比追溯）';
-  }
-
-  function badgeClass(st) {
-    if (st === '保留' || st === '新增') return 'confirmed';
-    if (st === '修訂' || st === '待確認') return 'pending';
-    return 'archive';
-  }
-
-  function pilotTag(pilot) {
-    const entries = Object.entries(pilot || {});
-    if (!entries.length) return '<span class="badge archive">未在本批试跑</span>';
-    return entries.map(([k, v]) => {
-      const cls = /PASS|通过/i.test(v) ? 'confirmed' : /FAIL|失败/i.test(v) ? 'conflict' : 'pending';
-      return `<span class="badge ${cls}" title="${esc(k)}">${esc(k)}：${esc(v)}</span>`;
-    }).join(' ');
-  }
-
-  function renderV12() {
-    const pages = V12.pages.filter(p => state.env === '全部' || p.env === state.env);
-    if (!pages.some(p => p.id === state.pageId) && pages.length) state.pageId = pages[0].id;
-    const active = pages.find(p => p.id === state.pageId) || pages[0];
-    const qLow = state.q.trim().toLowerCase();
-    const cases = (active?.cases || []).filter(c => {
-      const rs = c.reviewStatus || '';
-      if (state.status !== '全部') {
-        const match = rs === state.status || (state.status === '新增' && rs.startsWith('新增')) || ((state.status === '保留' && rs.startsWith('保留')) || (state.status === '修訂' && rs.startsWith('修訂')));
-        if (!match) return false;
-      }
-      if (qLow && !(c.id + ' ' + c.title + ' ' + (c.category || '') + ' ' + (active?.name || '') + ' ' + c.steps + ' ' + c.expected).toLowerCase().includes(qLow)) return false;
-      return true;
-    });
-    const sc = V12.reviewStatusCounts || {};
-    const pcPageCount = V12.pages.filter(p => p.env !== '独立 Mobile').length;
-    const mobilePageCount = V12.pages.filter(p => p.env === '独立 Mobile').length;
-    const totalNewCount = Object.entries(sc).filter(([k]) => k.startsWith('新增')).reduce((a, [, v]) => a + v, 0);
-    root.innerHTML = `
-      <section class="stats">
-        <div class="stat base"><strong>${V12.pageCount}</strong><span>页面分组（PC ${pcPageCount} + 独立 Mobile ${mobilePageCount}）</span></div>
-        <div class="stat ok"><strong>${V12.caseCount}</strong><span>v1.3 活跃用例总条数</span></div>
-        <div class="stat pending"><strong>${(sc['修訂'] || 0) + totalNewCount}</strong><span>修订 (${sc['修訂'] || 0}) ＋ 新增 (${totalNewCount})</span></div>
-        <div class="stat conflict"><strong>${sc['待確認'] || 0}</strong><span>待确认规则用例</span></div>
-      </section>
-      <section class="panel">
-        <div class="panel-head">
-          <div>
-            <h2>${esc(V12.version)}</h2>
-            <p class="sub">${esc(V12.pilotSummary)}</p>
-          </div>
-          <a class="btn" href="${encodeURI('../' + V12.source)}" target="_blank" rel="noopener">打开 Excel 复核版 ↗</a>
-        </div>
+    disconnectedCallback(){window.removeEventListener('hashchange',this.route)}
+    render(){
+      const s=this.state;
+      const query=s.query.trim().toLowerCase();
+      const pages=data.pages.filter(p=>!s.env||s.env===p.env).map(p=>({...p,cases:p.cases.filter(c=>
+        (!s.status||result(c)===s.status)&&(!s.review||c.reviewStatus.startsWith(s.review))&&
+        [p.name,c.id,c.title,c.category,c.steps,c.expected,c.precondition].join(' ').toLowerCase().includes(query)
+      )})).filter(p=>p.cases.length);
+      const active=pages.find(p=>p.id===s.page)||pages[0];
+      s.page=active?.id||'';
+      const cases=active?.cases||[], count=Math.max(1,Math.ceil(cases.length/10));
+      const select=(id,key,label,options)=>`<select id="${id}" data-filter="${key}" aria-label="${label}"><option value="">全部${label}</option>${options.map(o=>`<option ${s[key]===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
+      this.innerHTML=`<div class="case-baseline"><strong>v1.3 · 用例基线 ${esc(data.baselineSha)}</strong> ${data.pageCount} 页 · ${all.length} 条
+        <a class="file-link" href="${encodeURI('../'+data.source)}">Excel 复核版 ↗</a></div>
+        <p>${esc(data.pilotSummary)}</p>
+        <div class="case-metrics">${metrics.map(m=>`<button class="${tone(m)}" data-metric="${m}" aria-pressed="${s.status===m}"><strong>${all.filter(c=>result(c)===m).length}</strong>${m}</button>`).join('')}</div>
         <div class="toolbar">
-          <button type="button" class="qa-collapse-btn ${state.pagesCollapsed ? 'active' : ''}" id="v12-toggle-pages">${state.pagesCollapsed ? '▶ 展开页面列表 (' + pages.length + ')' : '◀ 收起页面列表'}</button>
-          <select id="v12-env">
-            ${['全部', 'PC 端', '独立 Mobile'].map(e => `<option value="${e}" ${state.env === e ? 'selected' : ''}>端：${e}</option>`).join('')}
-          </select>
-          <select id="v12-st">
-            ${['全部', '新增（v1.3全量对齐）', '新增（12/02 PC+移动对齐）', '新增（12/01流程对齐）', '新增', '修訂（v1.3對齊）', '修訂', '保留', '待確認'].map(s => `<option value="${s}" ${state.status === s ? 'selected' : ''}>评审状态：${s}</option>`).join('')}
-          </select>
-          <input id="v12-q" type="search" value="${esc(state.q)}" placeholder="搜索当前页用例编号、标题或步骤…">
+          <button class="btn" id="v12-toggle-pages">${s.collapsed?'展开':'收起'}目录（${pages.length}）</button>
+          ${select('v12-env','env','端',[...new Set(data.pages.map(p=>p.env))])}
+          ${select('v12-st','review','修订状态',['新增','修訂','保留','待確認'])}
+          ${select('qa-result','status','实测结果',metrics)}
+          <input type="search" id="v12-q" placeholder="搜索全部用例" value="${esc(s.query)}">
+          <button class="btn" id="qa-reset">一键重置</button>
         </div>
-        <div class="v12-layout ${state.pagesCollapsed ? 'pages-collapsed' : ''}">
-          <div class="v12-pages" aria-label="测试页面列表">
-            ${pages.map(p => `<button type="button" class="v12-page-btn ${p.id === active?.id ? 'active' : ''}" data-pid="${esc(p.id)}">
-              <span>${esc(p.id.replace('PAGE-', ''))} · ${esc(p.name)}</span>
-              <small>${p.cases.length} 条</small>
-            </button>`).join('')}
-          </div>
-          <div style="min-width:0">
-            ${active ? `<p class="sub" style="margin-bottom:8px"><strong>${esc(active.id)} · ${esc(active.name)}</strong>（${esc(active.env)}）— ${esc(active.entryNote || '')}</p>` : ''}
-            <div class="table-wrap">
-              <table class="v12-table" style="min-width:760px;width:100%">
-                <thead>
-                  <tr>
-                    <th style="width:220px">用例编号与测试项</th>
-                    <th>前置入口 · 操作步骤（左）與预期结果（右）</th>
-                    <th style="width:185px">实测记录</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${cases.length ? cases.map(c => `<tr>
-                    <td>
-                      <strong>${esc(c.id)}</strong>
-                      <div style="font-weight:600;color:#101828;margin-top:2px;line-height:1.35">${esc(c.title)}</div>
-                      <div class="v12-case-meta">
-                        <span class="badge ${badgeClass(c.reviewStatus)}">${esc(c.reviewStatus || '—')}</span>
-                        ${c.priority ? `<span class="mx-sub">${esc(c.priority)}</span>` : ''}
-                        ${c.category ? `<span class="mx-sub">· ${esc(c.category)}</span>` : ''}
-                      </div>
-                      ${c.reqRef && c.reqRef !== '—' ? `<div class="mx-sub" style="margin-top:3px">${esc(c.reqRef)}</div>` : ''}
-                    </td>
-                    <td>
-                      ${c.precondition ? `<div class="v12-pre"><strong>入口／前置：</strong>${esc(String(c.precondition).replace(/\n+/g, ' ｜ '))}</div>` : ''}
-                      <div class="v12-split">
-                        <div class="v12-col-box"><strong>操作步骤</strong>${esc(c.steps)}</div>
-                        <div class="v12-col-box"><strong>预期结果</strong>${esc(c.expected)}</div>
-                      </div>
-                    </td>
-                    <td>${pilotTag(c.pilot)}</td>
-                  </tr>`).join('') : '<tr><td colspan="3" class="empty-state">当前筛选下无匹配用例</td></tr>'}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </section>
-    `;
-
-    adaptCaseLayout();
-    root.querySelector('#v12-toggle-pages').addEventListener('click', () => {
-      state.pagesCollapsed = !state.pagesCollapsed;
-      try { localStorage.setItem('ec_qa_pages_collapsed', state.pagesCollapsed ? '1' : '0'); } catch {}
-      renderV12();
-    });
-    root.querySelector('#v12-env').addEventListener('change', e => { state.env = e.target.value; renderV12(); });
-    root.querySelector('#v12-st').addEventListener('change', e => { state.status = e.target.value; renderV12(); });
-    root.querySelector('#v12-q').addEventListener('input', e => {
-      if (narrow.matches && e.isComposing) return;
-      const caret = e.target.selectionStart;
-      state.q = e.target.value;
-      renderV12();
-      if (narrow.matches) {
-        const search = root.querySelector('#v12-q');
-        search.focus({ preventScroll: true });
-        search.setSelectionRange(caret, caret);
-      }
-    });
-    root.querySelectorAll('.v12-page-btn').forEach(b => b.addEventListener('click', () => {
-      state.pageId = b.dataset.pid;
-      renderV12();
-    }));
-  }
-
-  // Restore & wire left main sidebar collapse toggle
-  const sidebarBtn = document.getElementById('btn-toggle-sidebar');
-  function applySidebar(collapsed) {
-    document.body.classList.toggle('sidebar-collapsed', collapsed);
-    if (sidebarBtn) {
-      sidebarBtn.classList.toggle('active', collapsed);
-      sidebarBtn.textContent = collapsed ? '▶ 展开导航栏' : '◀ 收起导航栏';
+        <label class="case-picker">测试页面<select id="case-picker" data-filter="page" ${pages.length?'':'disabled'}>
+          ${pages.map(p=>`<option value="${p.id}" ${p===active?'selected':''}>${p.id.slice(5)} · ${esc(p.name)}（${p.cases.length}）</option>`).join('')}
+        </select></label>
+        <div class="case-layout ${s.collapsed?'collapsed':''}">
+          <nav class="case-nav" aria-label="测试页面列表">${pages.map(p=>`<button class="v12-page-btn" data-pid="${p.id}" aria-current="${p===active?'page':'false'}">${p.id.slice(5)} · ${esc(p.name)}（${p.cases.length}）</button>`).join('')}</nav>
+          <section class="case-results"><h2>${active?esc(active.name)+' · '+esc(active.env):'没有匹配的用例'}</h2>
+          ${active?`<p>${esc(active.entryNote)}</p>`:''}
+          ${count>1?`<div class="log-pages"><button class="btn" data-delta="-1" ${s.offset?'':'disabled'}>上一页</button>${s.offset+1} / ${count}<button class="btn" data-delta="1" ${s.offset+1===count?'disabled':''}>下一页</button></div>`:''}
+          ${cases.slice(s.offset*10,s.offset*10+10).map(c=>this.card(c)).join('')}</section>
+        </div>`;
+    }
+    card(c){
+      const label=result(c);
+      const history=Object.entries(c.pilot||{}).filter(([key])=>key!==round);
+      return `<article class="case-card"><header><strong>${esc(c.id)} · ${esc(c.title)}</strong>
+        <span class="badge ${tone(label)}" title="${esc(c.pilot?.[round])}">${esc(label)}</span></header>
+        <small>${[c.reviewStatus,c.priority,c.category,c.reqRef].filter(Boolean).map(esc).join(' · ')}</small>
+        ${c.precondition?`<p>前置条件 · ${esc(c.precondition)}</p>`:''}
+        <div class="case-pair"><div><b>操作步骤</b>${esc(c.steps)}</div><div><b>预期结果</b>${esc(c.expected)}</div></div>
+        ${label==='PASS'||label==='FAIL'?`<p>${esc(c.pilot[round])}</p>`:''}
+        ${history.length?`<details><summary>历史实测</summary>${history.map(([k,v])=>`<p>${esc(k)} · ${esc(v)}</p>`).join('')}</details>`:''}</article>`;
     }
   }
-  try {
-    state.pagesCollapsed = localStorage.getItem('ec_qa_pages_collapsed') === '1';
-    applySidebar(localStorage.getItem('ec_qa_sidebar_collapsed') === '1');
-  } catch {}
-  if (sidebarBtn) {
-    sidebarBtn.addEventListener('click', () => {
-      const next = !document.body.classList.contains('sidebar-collapsed');
-      applySidebar(next);
-      try { localStorage.setItem('ec_qa_sidebar_collapsed', next ? '1' : '0'); } catch {}
-    });
-  }
-
-  btn12.addEventListener('click', () => setMode('v12'));
-  btn11.addEventListener('click', () => setMode('v11'));
-  window.addEventListener('hashchange', parseHash);
-
-  renderV12();
-  parseHash();
+  customElements.define('ec-cases',Cases);
+  const sidebar=document.getElementById('btn-toggle-sidebar');
+  if(sidebar)sidebar.onclick=()=>{
+    const collapsed=document.body.classList.toggle('sidebar-collapsed');
+    sidebar.textContent=collapsed?'展开导航栏':'收起导航栏';
+  };
 })();
