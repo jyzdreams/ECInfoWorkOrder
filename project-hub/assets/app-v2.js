@@ -1459,24 +1459,6 @@
     return `<p class="flows-boundary">三个确认单元分别记录，不等于固定顺序或全部业务必经。以下均引用原FIN节点，未新增FLOW。</p><div class="flows-finance-units">${units.map(([title,ids]) => `<section><h3>${esc(title)}</h3>${ids.map(id => { const node = f.nodes.find(n => n.id === id); return node ? flowNodes({nodes:[node]}, f.nodes.findIndex(n => n.id === id)) : ''; }).join('')}</section>`).join('')}</div>`;
   }
   // Fixed-size SVG text stays readable when the detail pane narrows.
-  function routeDiagram(steps, columns, notes) {
-    const cards = steps.map(([title, detail], i) => {
-      const reverse = Math.floor(i / columns) % 2;
-      const column = reverse ? columns - i % columns : i % columns + 1;
-      const direction = column === (reverse ? 1 : columns) ? 'down' : reverse ? 'left' : 'right';
-      const end = i === steps.length - 1;
-      return `<div class="route-stop ${end ? 'finish' : direction}" style="grid-column:${column};grid-row:${1 + Math.floor(i / columns)}">
-        <svg width="100%" height="80" role="img" aria-label="${esc(title+'，'+detail)}">
-          <rect width="100%" height="80" rx="11" />
-          <text x="50%" y="33">${String(i+1).padStart(2,'0')}　${esc(title)}</text>
-          <text x="50%" y="58">${esc(detail)}</text>
-        </svg>
-        ${end ? '' : '<svg class="route-link" width="28" height="28" aria-hidden="true"><path d="M0 14H25 M19 8L25 14L19 20"/></svg>'}
-      </div>`;
-    }).join('');
-    return `<div class="route-grid" style="--columns:${columns}">${cards}</div>
-      <div class="route-notes">${notes.map(([key,value])=>`<div><strong>${esc(key)}</strong>${esc(value)}</div>`).join('')}</div>`;
-  }
   function flowKnowledge(conclusion, questions, facts, title = '相关事实与结论') {
     return `<section class="p-quote-knowledge" aria-label="${esc(title)}">
       <div class="flow-conclusion"><h2>${esc(title)}</h2><span>${esc(conclusion)}</span></div>
@@ -1759,7 +1741,7 @@
     };
     const arrow = (d,tone='main') => `<path class="branch-line ${tone}" d="${d}" marker-end="url(#${kind}-${tone})"/>`;
     return `<div class="branch-scroll" tabindex="0"><svg class="branch-map" viewBox="0 0 820 ${height}" role="img" aria-label="${nodes.flat().join('，')}">
-      <defs>${['main','exit','return'].map(t => `<marker id="${kind}-${t}" orient="auto" markerWidth="6" markerHeight="6" refX="6" refY="3"><path class="${t}" d="M0 0L6 3L0 6Z"/></marker>`).join('')}</defs>
+      <defs>${['main','exit','return','special'].map(t => `<marker id="${kind}-${t}" orient="auto" markerWidth="6" markerHeight="6" refX="6" refY="3"><path class="${t}" d="M0 0L6 3L0 6Z"/></marker>`).join('')}</defs>
       ${draw(card,arrow)}
     </svg></div>`;
   }
@@ -1805,13 +1787,79 @@
       <section class="p-quote-process" aria-label="M+P组合控制业务流程"><header><h2>M+P组合控制｜业务流程</h2><p>正式原型已打通 M（SR）与 P（完工纸）双支线独立提交互不覆盖；整单结案与分账规则待客户 C-14 确认。</p></header>
         ${combinationDiagram()}
       </section>
-      ${flowKnowledge('M 与 P 分别提交 SR 和 CP，整单结案与款项分配仍待确认。', ['C-14', 'C-02'], `
+      ${flowKnowledge('M 与 P 分别提交 SR 和完工纸，整单结案与款项分配仍待确认。', ['C-14', 'C-02'], `
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">9/27 Decision、SOURCE-033用户模型及Michael 10/26人工确认；非客户正式签批。下列未决边界不是已确认的完成规则。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
         <section class="p-quote-fact-group" data-quote-group="b" id="mp-open" tabindex="-1"><h3>B. 当前待确认</h3><h4>M+P整体完成</h4><p>谁触发、自动还是人工、是否需主管再次确认？M和P完成是否足以结束整单、是否有额外审核动作，均未定。</p><p>${link('question','C-02','C-02：对象状态与终态 →')}</p><h4>金额与财务关系</h4><p>M／P金额、折扣、部分收款和冲销怎样分配，单据／票款怎样关联，仍保持OPEN；没有采用比例或计算方案。</p><p>${link('question','C-14','C-14：组合金额与票款分配 →')}</p><small>沿用SOURCE-033中C-02／C-14的组合未决边界，不新增OPEN，不自动关闭任何主题。</small></section>
         <section class="p-quote-fact-group" data-quote-group="c"><h3>C. 关联信息</h3><dl class="p-quote-related"><dt>参与角色</dt><dd>按M／P引用流程参与：CR、主管、师傅、报价组／报价员；组合整体确认责任待明确。</dd><dt>关联流程</dt><dd>${link('flow','FLOW-M','03-04 合同周期保养 →')}${link('flow','FLOW-P','03-01 普通报价维修 →')}${link('flow','FLOW-INSTANT','03-02 即时维修 →')}${link('flow','FLOW-FINANCE','财务处理（独立关联）→')}</dd></dl></section>
         <details open class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>保留原结构入口及真实依据；M+P没有独立完整FLOW，不新造FLOW／FACT／REQ／PAGE，也不把引用当作已完成的系统映射。</p>${basisPath?`<p><a class="file-link" href="${encodeURI('../'+basisPath)}" target="_blank" rel="noopener">SOURCE-033／核心分类与组合关系 ↗</a></p>`:''}<h4>本页结论对应依据</h4><ul><li>核心分类与分别引用M／P：SOURCE-033 CONFIRM-01、CONFIRMED-011。</li><li>不固定先后：CONFIRMED-013；不规定所有业务统一并行或串行。</li><li>M上门SR及单次关闭边界：CONFIRM-10-26-14／16，引用03-04，不复制其履约节点。</li><li>M新增P不自动变M+P、开始时可定义M+P、整体结束仍未决：CONFIRM-10-26-17／18。</li><li>业务与财务状态独立：CONFIRM-10-26-20；组合金额及票款关系仍见C-14。</li></ul>${confirmationRef([14,16,17,18,20])}<p>${latestSourceLink('SOURCE-038／人工确认原文与适用边界')}</p><p>10/27即时维修确认仅适用于03-02：后补报价前已现场收款、报价组只补记录；不能扩展为M+P整单收款或统一完成条件。<a class="file-link" href="${encodeURI('../'+U.sourcePath)}#instant-followup-20261027" target="_blank" rel="noopener">SOURCE-039／即时维修适用边界 ↗</a></p><h4>既有Fact与Decision</h4>${refs('fact',['FACT-011','FACT-012','FACT-013'].filter(id=>maps.facts.has(id)))}${refs('decision',['CONFIRMED-011','CONFIRMED-012','CONFIRMED-013','CONFIRMED-017'].filter(id=>maps.decisions.has(id)))}<h4>原结构入口〔保留〕</h4>${flowStructureView('mp')}<p>既有REQ／PAGE及其历史对应，按所引用${link('flow','FLOW-M','M流程证据区')}、${link('flow','FLOW-P','普通报价维修证据区')}、${link('flow','FLOW-INSTANT','即时维修证据区')}追溯；本页未建立新的专属映射。</p></details>`)}
     </div>`;
   }
+
+  function materialSupplyDiagram() {
+    const nodes = [
+      ['1. 生成 / 申请 MR','普通报价中单自动生成 1 张','标书中标无报价可直接申请'],
+      ['2. 核对库存 · 优先旧货','有现货直接预留','不足部分转采购下 PO'],
+      ['3. 拆多张采购 PO · 分批到货','1 张 MR 可拆 N 张采购 PO','采购与仓库分批核对到货数量'],
+      ['4. 齐套 / 分阶段显式放行（D-04）','确认本批备齐 → 通知主管放行施工','无需全项目 100% 齐套，余料继续采购跟进'],
+      ['未齐锁定（D-04 硬门禁）','单张 PO 未到齐（如 3/5）锁定','不可放行、不可领料，等待余货到齐'],
+      ['5. 领料出库（严禁超额领料）','按本阶段放行数量领用','各阶段全部完成才可交最终完工纸'],
+      ['6. 完工余料退仓（可选）','剩余可用物料退回仓库入库','供后续工单优先复用'],
+      ['一期直接内建内部一体化仓库（废弃宜搭仓库通） ｜ 采购 PO 与客户 PO 分开追溯'],
+    ];
+    return branchSvg('mr',nodes,416,(card,arrow) => `
+      ${card(0,4,6,216,82,'primary')}${arrow('M220 47H263')}
+      ${card(1,264,6,218,82,'main')}${arrow('M482 47H565','special')}<text x="524" y="38">缺口采购</text>
+      ${card(2,566,6,250,82,'special')}
+      ${arrow('M373 88V116H505V139')}<text x="441" y="109">现货已齐</text>
+      ${arrow('M691 88V139','special')}<text x="731" y="117">核对到货</text>
+      ${card(3,426,140,390,82,'main')}${arrow('M426 181H315','exit')}<text x="370" y="171">单 PO 未到齐</text>
+      ${card(4,4,140,310,82,'exit')}
+      ${arrow('M621 222V267')}<text x="679" y="248">放行后开放领料</text>
+      ${card(5,426,268,390,82,'main')}${arrow('M426 309H315','exit')}
+      ${card(6,4,268,310,82,'primary')}${card(7,4,364,812,48,'primary')}
+    `);
+  }
+
+  function financeDiagram() {
+    const nodes = [
+      ['1. 核对业务资料','完工纸 / 照片 / 客户 PO 等','缺件可填原因特批或补件，不改完工'],
+      ['2. 开具发票（一单多票）','完工前后均可开票','一期暂不自动对接 Peachtree'],
+      ['3. 登记收款（一票多收）','支持分次收款与共用转账分摊','按对应发票分摊，不重复计收'],
+      ['账目更正 · 人工红字冲销（D-06）','对发票或收款人工红字冲销，自动重算余额','保留原账与操作留痕，严禁直接删除历史账目'],
+      ['03-02 即时维修衔接','现场已收款 · 报价补单后标示免二次收款','现场收款不等于已开票，后续交款对账独立跟踪'],
+      ['业务完工 · 开票 · 收款三态完全独立（未收款不卡完工 · 欠件不反改业务状态）'],
+    ];
+    return branchSvg('finance',nodes,306,(card,arrow) => `
+      ${card(0,4,6,248,82,'primary')}${arrow('M252 47H291')}
+      ${card(1,292,6,236,82,'main')}${arrow('M528 47H567')}
+      ${card(2,568,6,248,82,'main')}
+      ${arrow('M350 88V147','return')}<text x="300" y="121">错账/需更正</text>
+      ${arrow('M692 88V147','exit')}<text x="641" y="121">即时维修特例</text>
+      ${card(3,4,148,394,82,'special')}${card(4,422,148,394,82,'decision')}
+      ${card(5,4,246,812,56,'primary')}
+    `);
+  }
+
+  function exceptionsDiagram() {
+    const nodes = [
+      ['1. 识别异常 · 核对原单状态','先判断「未中单」还是「已中单后」','区分四类异常路径'],
+      ['① 丢单 / 未中标（已闭环 · 直接归档）','报价被拒（03-01）或标书未中标 / 取消 / 不投标（03-07）','直接关闭归档，不生 MR、不派工、不进财务'],
+      ['② 中单后撤单（C-13）','核查已派工与采购进度，终止并保留原单','审批与已购料细则待客户确认'],
+      ['③ 中单后改料 / 错型号','须客户确认，严禁覆写原报价与已发 PO','OPEN-10-26-01 待客户确认'],
+      ['④ 退款 / 红字冲销（D-06）','人工红字冲销，不删原账','关联原发票与贷项通知单 · C-14 待客户'],
+      ['统一底线：关联原单留痕归档，严禁静默覆盖历史报价、已发采购 PO 或历史财务账目'],
+    ];
+    return branchSvg('exceptions',nodes,350,(card,arrow) => `
+      ${card(0,4,6,300,82,'primary')}${arrow('M304 47H397','exit')}<text x="351" y="38">未中单</text>
+      ${card(1,398,6,418,82,'exit')}
+      <path class="branch-line special" d="M154 88V130H692"/><text x="235" y="120">已中单后异常（三类）</text>
+      ${arrow('M154 130H128V163','special')}${arrow('M410 130V163','special')}${arrow('M692 130V163','special')}
+      ${card(2,4,164,248,82,'special')}${card(3,286,164,248,82,'special')}${card(4,568,164,248,82,'special')}
+      <path class="branch-line special" d="M128 246V268H692V246M410 246V268"/>
+      ${arrow('M410 268V289','special')}${card(5,4,290,812,56,'primary')}
+    `);
+  }
+
   function materialSupplyWorkbench(f) {
     // FLOW-MR display only: confirmed supply relationships, not warehouse integration or new FLOW nodes.
 
@@ -1826,12 +1874,8 @@
       '当前不假设仓库通与工单系统已经自动打通；库存、出入库及状态回写的实现方式不在本页确定。',
     ];
     return `<div class="p-quote-workbench mr-workbench">
-      <section class="p-quote-process"><header><h2>内部一体化仓库 · MR 材料供给</h2><p>一张 MR 可对应多张采购 PO。按本阶段需求核对齐套情况。</p></header>
-        ${routeDiagram([
-          ['申请 MR','成交报价或中标申料'], ['预留现货','优先使用旧货'], ['不足直接采购','按缺口下 PO'],
-          ['核对到货','采购分批确认'], ['齐套放行','分阶段须显式放行'], ['领料出库','余料退回仓库'],
-        ],3,[['未齐锁定','单张 PO 只到 3/5 时锁定，不可领料。'],['分阶段齐套','本阶段齐套并显式放行后才可领用，剩余材料继续跟进。']])}
-        <p class="p-quote-completion">${link('flow','FLOW-P','普通报价维修')} · ${link('flow','FLOW-TENDER','标书中标申料')}　材料交接细则待客户确认（C-04）。</p>
+      <section class="p-quote-process"><header><h2>内部一体化仓库 · MR 材料供给</h2><p>单张采购 PO 未到齐时锁定，本阶段备齐并显式放行后才可领料。</p></header>
+        ${materialSupplyDiagram()}
       </section>
       ${flowKnowledge('普通报价中单自动生成 MR，标书中标无报价时可手工申料。', ['C-13', 'C-04', 'C-02'], `
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">依据10/26会议及Michael会后人工确认，非客户正式签批；材料供给流程仍PARTIAL。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
@@ -1921,11 +1965,8 @@
     const src=(path,label)=>`<a class="file-link" href="${encodeURI('../'+path)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
 
     return `<div class="p-quote-workbench finance-workbench">
-      <section class="p-quote-process"><header><h2>财务处理</h2><p>业务完工前后均可开票。业务、发票和收款状态分别记录。</p></header>
-        ${routeDiagram([
-          ['核对业务资料','缺件开票须说明原因'], ['开具发票','一单多票'], ['登记收款','一票多收款'],
-        ],3,[['共用转账','按对应发票分摊收款金额。'],['更正账目','人工红字冲销，保留操作记录，不删原账。']])}
-        <p class="finance-instant">${link('flow','FLOW-INSTANT','03-02即时维修 →')} 已现场收款 → 报价组补报价记录；不再次收款。登记／交款／对账细则仍${link('question','C-06','待C-06确认 →')}。</p>
+      <section class="p-quote-process"><header><h2>财务处理</h2><p>业务完工、开票与收款分别跟踪，缺件可补交或填写原因申请特批。</p></header>
+        ${financeDiagram()}
       </section>
       ${flowKnowledge('业务完成、开票与收款分别跟踪，未收款不阻止业务完成。', ['C-06', 'C-14', 'C-03', 'C-08', 'C-13'], `
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">已确认Decision、Michael人工确认与客户沟通工作副本分开标识；不提升为客户正式签批。</p><ul><li>业务完成与开票、收款独立，票款状态分别跟踪，不用收款阻止工单或业务完成。〔CONFIRMED-017；10/26-20〕</li><li>正常发票和收款主要关联报价业务；这不是全业务唯一关联模型。〔CONFIRMED-017〕</li><li>0928提出CP、照片、客户确认PO齐备才待开票，否则欠文件；特殊开票、低额开票需要原因。各业务适用及授权仍待确认。〔SOURCE-014 P33／34／39〕</li><li>即时维修后补报价前已完成现场收款；报价组补记录不再接受、中单或收款，已收款不等于已开票。〔SOURCE-039〕</li><li>车资关联工作工单，可在SR／CP填写并后补明细；Taxi必须收据，不扩为所有交通方式。〔CONFIRM-10-26-19〕</li><li>M+P分别引用M／P履约，整体结束仍OPEN；不从票款推导整单业务完成。〔SOURCE-033；现有03-05边界〕</li></ul></section>
@@ -1936,11 +1977,8 @@
   function exceptionsWorkbench() {
     return `<div class="p-quote-workbench exc-workbench">
       <section class="p-quote-process" aria-label="四类异常闭环业务流程">
-        <header><h2>异常闭环（丢单／撤单／改料／退款）｜业务流程</h2><p>集中展示全部非正常结束与变更路径：丢单/未中标已闭环；撤单、改料、退款的审批与冲销规则需香港客户拍板后定案。</p></header>
-        ${routeDiagram([
-          ['识别异常','核对原单与状态'],['判断是否中单','丢单或未中标则关闭'],['中单后核查','区分撤单与改料'],
-          ['记录处理依据','改料须客户确认'],['核对票款','涉及退款则登记冲销'],['关联原单归档','保留变更与财务记录']
-        ],3,[['撤单／错型号','撤单核查已派工及采购进度。错型号换料须客户确认，保留原报价与采购 PO。'],['退款／红字冲销','财务关联原发票、贷项通知单与收款记录，红字冲销留痕。审批与分摊细则待确认。']])}
+        <header><h2>异常闭环（丢单／撤单／改料／退款）｜业务流程</h2><p>未中单直接归档。中单后撤单、改料或退款须关联原单留痕。</p></header>
+        ${exceptionsDiagram()}
       </section>
       ${flowKnowledge('丢单或未中标直接归档，撤单、改料与退款须保留原始记录。', ['C-13', 'OPEN-10-26-01', 'C-14'], `
         <section class="p-quote-fact-group" data-quote-group="a">
@@ -1975,7 +2013,7 @@
     let body;
     if (structure) body = structure === 'call' ? callWorkbench() : structure === 'mp' ? combinationWorkbench() : structure === 'exceptions' ? exceptionsWorkbench() : flowStructureView(structure);
     else if (f) { state.flow = f.id; body = f.id === 'FLOW-P' ? ordinaryQuoteWorkbench(f) : f.id === 'FLOW-INSTANT' ? instantRepairWorkbench(f) : f.id === 'FLOW-CM' ? emergencyRepairWorkbench(f) : f.id === 'FLOW-M' ? maintenanceWorkbench(f) : f.id === 'FLOW-MR' ? materialSupplyWorkbench(f) : f.id === 'FLOW-TENDER' ? tenderWorkbench(f) : f.id === 'FLOW-FINANCE' ? financeWorkbench(f) : flowRelationNotice(f) + flowRecordBody(f); }
-    const pendingCount = ({'structure:call':4,'FLOW-TENDER':5,'FLOW-P':2,'FLOW-INSTANT':2,'FLOW-CM':4,'FLOW-M':2,'structure:mp':2})[selected];
+    const pendingCount = ({'structure:call':4,'FLOW-TENDER':5,'FLOW-P':2,'FLOW-INSTANT':2,'FLOW-CM':4,'FLOW-M':2,'structure:mp':2,'FLOW-MR':3,'FLOW-FINANCE':5,'structure:exceptions':3})[selected];
     const status = pendingCount ? `已内部定版 · ${pendingCount}项待客户签批` : ({CONFIRMED:'已确认',PARTIAL:'部分确认',OPEN:'待确认'})[f?.factStatus] || '待确认';
     return `<div class="view flows-workspace"><div class="flows-layout">${flowSideDirectory(selected)}<div class="flows-detail">${versionedDiagram(selected, `<span class="review-chip" data-result="${status}">${status}</span>` + body)}</div></div></div>`;
   }
