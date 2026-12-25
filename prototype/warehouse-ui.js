@@ -186,8 +186,8 @@
   function moveButtons(db,mr,showBoth=false) {
     if (!W.can('move') || W.status(db,mr)==='已取消')return '';
     const lines=W.metrics(db,mr);
-    const issue=lines.some(l=>l.reserved && l.released>l.issued);
-    const blocked=Boolean(mr.ticketId && !W.recipients(db,mr,'issue').length);
+    const issue=!W.issueLock(db,mr.id)&&lines.some(l=>l.reserved && l.released>l.issued);
+    const blocked=Boolean(W.issueLock(db,mr.id) || mr.ticketId && !W.recipients(db,mr,'issue').length);
     const canReturn=lines.some(l=>l.issued>l.returned) && W.recipients(db,mr,'return').length;
     return (issue || blocked || showBoth ? button('領料出庫','issue',mr.id,false,issue&&!blocked?'':'disabled') : '') +
       (canReturn || showBoth ? button('餘料退庫','return',mr.id,false,canReturn?'':'disabled') : '');
@@ -203,7 +203,7 @@
       rows.map(mr => {
         const m = W.metrics(db,mr), s = W.status(db,mr);
         return [[mr.ticketId,mr.id].filter(Boolean).map(digits).join('<br>'),value(mr.site),numeric(quantity(sum(m,'reserved'))),
-          numeric(quantity(sum(m,'received'))),numeric(quantity(sum(m,'issued'))+' / '+quantity(sum(m,'returned'))),badge(s,tone(s)),
+          numeric(quantity(sum(m,'received'))),numeric(quantity(sum(m,'issued'))+' / '+quantity(sum(m,'returned'))),badge(s,tone(s)) + (W.issueLock(db,mr.id)?instructions(W.issueLock(db,mr.id)):''),
           `<div class="wh-row-actions">${button('查看備料','mr',mr.id)}${moveButtons(db,mr,true)}</div>${dispatchNotice(db,mr)}`];
       }));
   }
@@ -316,11 +316,11 @@
     const linked = tickets.find(t=>t.id===mr.ticketId);
     const stock = stockPreparations.find(sp=>sp.id===mr.spId);
     const st = W.status(db, mr);
-    const guideText = st === '待配對物料' ? '尚有自訂品名未配對貨品編號，請先點「配對物料」。'
+    const guideText = W.issueLock(db,mr.id) || (st === '待配對物料' ? '尚有自訂品名未配對貨品編號，請先點「配對物料」。'
       : st === '有缺料' ? '現有可用庫存不足，可先「鎖庫備料」或「建立採購單」補貨。'
-      : st === '已確認階段備齊' ? '已確認階段備齊，可為已派師傅登記領料，或待其餘採購單入庫後再補鎖。'
+      : st === '已確認階段備齊' ? '本階段已放行，只可領取已確認數量。整單進行中，待全部備齊後提交最終 CP。'
       : st === '已確認全部備齊' ? '全部物料已備齊，主管派工後即可登記「領料出庫」。'
-      : st === '全部出庫' ? '本單物料已全部領用，完工如有餘料可登記「餘料退庫」。' : '';
+      : st === '全部出庫' ? '本單物料已全部領用，完工如有餘料可登記「餘料退庫」。' : '');
     const guide = guideText ? instructions(guideText) : '';
     return summary + guide + dispatchNotice(db,mr) + (linked ? card('關聯工單及備貨',info([['工單內容',linked.desc],['工單狀態',linked.status],['負責主管',linked.tl],
       ['已分派師傅',linked.master],['備貨記錄',stock ? W.stockProgress(stock,db)?.status || stock.status : '待建立備貨記錄']])) : '') + card('需求與備料明細',table(['貨品／規格','品牌','銷售備註','供應商','採購單號（PO）',['需求'],['可用'],['鎖庫'],['在途'],['缺料'],['已領／退']],
@@ -365,6 +365,7 @@
     const stage = mode === 'stage';
     return form('confirm',instructions('更新備料狀態並通知主管，由主管決定是否安排施工。')
       + grid([field('施工範圍','remark',{required:stage,type:'textarea',span:true})])
+      + (stage ? field('階段放行','release',{required:true,entries:[['','請選擇'],['yes','本階段物料已齊套，確認放行（整單進行中至最終 CP）']]}) : '')
       + (stage ? rowEditor('本階段可用物料',['貨品','可確認量','本次確認數量'],W.metrics(db,mr).filter(l=>l.reserved+l.issued>l.released).map(l=>{
         const max = Math.round((l.reserved+l.issued-l.released)*1000)/1000;
         return [l.id,value(l.name),quantity(max),qtyField('qty',l.name+'本階段數量',{max})];
@@ -391,7 +392,7 @@
     if (W.can('allocate') && m.some(l=>l.code && l.needed>0 && l.available>0)) options.push(['鎖庫備料','allocate']);
     if (W.can('po') && mapped && m.some(l=>l.shortage>0)) options.push(['生成採購單','order']);
     if (W.can('confirm') && W.allocation(db,mr.id).mode !== 'full' && mapped) {
-      if (m.every(l=>l.needed===0)) options.push(['確認全部備齊','full']);
+      if (!W.pendingPo(db,mr.id) && m.every(l=>l.needed===0)) options.push(['確認全部備齊','full']);
       else if (m.some(l=>l.reserved+l.issued>l.released)) options.push(['確認階段備齊','stage']);
     }
     return options.map(([label,action],i)=>button(label,action,mr.id,i===0)).join('') + moveButtons(db,mr);

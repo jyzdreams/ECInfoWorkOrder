@@ -85,9 +85,9 @@ export function editor(t,d=db.drafts[t.draftKey||t.id]||t.report||{},revised=fal
         <section class="panel" ${revised?'hidden':''}>${heading('客戶簽認')}
           <p data-physical-sign hidden>已採用實體完工紙簽署存檔。</p>
           <div data-electronic-sign><label>客戶簽署人姓名 ${star}<input name="signedBy" maxlength="80" value="${esc(d.signedBy||'')}"></label>
-            <label class="instant-check"><input type="checkbox" name="signaturePending" ${d.signaturePending?'checked':''}> 客戶未能簽署（存草稿）</label>
+            <label class="instant-check"><input type="checkbox" name="signaturePending" ${d.signaturePending?'checked':''}> 客戶暫無法簽署（缺簽）</label>
             <div data-sign-pad><p class="muted">請客戶在下方簽名。</p><canvas id="signature" width="640" height="280" aria-label="客戶手寫簽名"></canvas>${button('清除簽名','clear-sign','secondary')}</div>
-            <p class="muted" data-sign-pending hidden>可先儲存草稿，待客戶簽署後再提交。</p></div>
+            <label data-sign-pending hidden>缺簽原因說明 ${star}<textarea name="missingSignatureReason" maxlength="500" aria-required="true">${esc(d.missingSignatureReason||'')}</textarea></label></div>
         </section>
         ${revised?'':'<p class="muted wizard-transport-hint">提交後可於「車資報銷」獨立填報本次車資。</p>'}
       </section>
