@@ -1166,25 +1166,78 @@
     return `<div class="view overview-view overview-flowchart" data-ia-version="flowchart-v1" data-model-version="${esc(D.currentBusinessModel?.version || '')}">${versionedDiagram('overview', currentMap())}</div>`;
   }
   function currentMap() {
+    const nodes = [], paths = [];
+    const line = d => paths.push(`<path d="${d}" fill="none" stroke="#68858b" stroke-width="1.7" marker-end="url(#route-tip)"/>`);
+    const label = (x,y,value,size=15,color='#48616a',weight=500) =>
+      `<text x="${x}" y="${y}" text-anchor="middle" fill="${color}" font-size="${size}" font-weight="${weight}">${esc(value)}</text>`;
+    const box = (id,x,y,w,title,note='',action='',color='') => {
+      const attrs = !action ? '' : action.startsWith('FLOW-') ? `data-kind="flow" data-id="${action}"` : `data-view="flows" data-sub="structure:${action}"`;
+      const h = note ? 66 : 46;
+      nodes.push(`<g data-node="${id}" ${attrs ? `${attrs} class="fc-action" role="button" tabindex="0"` : ''}>
+        <rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="9" fill="${color || 'white'}" stroke="${color || '#b9cdd0'}"/>
+        ${label(x,y+(note?-4:6),title,color?20:17,color?'white':'#173940',650)}
+        ${note ? label(x,y+20,note) : ''}
+        ${attrs ? label(x+w/2-15,y-h/2+18,'↗',14,color?'white':'#13766e') : ''}</g>`);
+    };
+    const teal = '#106761', blue = '#214e79', purple = '#59427b';
+    const columns = [180,540,900];
+    box('customer',180,32,316,'客户（新客先建档）');
+    box('contract',540,32,316,'合同编号 + 客户名称');
+    box('identify',900,32,316,'业务识别','','',teal);
+    line('M338 32H380'); line('M698 32H740');
+    ['客户服务入口（CALL）','商务取得','既有业务触发'].forEach((title,i) => {
+      const x = columns[i];
+      paths.push(`<rect x="${x-172}" y="80" width="344" height="324" rx="14" fill="#f2f7f7"/>`);
+      nodes.push(label(x,113,title,19,teal,700));
+    });
+    box('call',180,166,300,'CALL 受理','紧急为 CALL 优先级，不自动派工','call');
+    ['即场解决 · 记录并关闭','报价任务 · 进入报价公共池','主管／CR 派工 · 上门服务'].forEach((title,i) => {
+      const y = 240+i*64;
+      box('call-'+i,199,y,262,title);
+      line(`M43 199V${y}H66`);
+    });
+    box('quote',540,156,300,'直接报价  /  邀请报价');
+    box('tender',540,231,300,'Tender','中标可直接申料，关联报价防重复','FLOW-TENDER');
+    box('acquisition-result',540,325,300,'商务取得结果','未中标／取消／不投标 → 结束');
+    line('M540 264V290');
+    nodes.push(label(540,388,'PO直接下单（一期暂缓）'));
+    box('plan',900,156,300,'合同  /  保养计划  /  周期');
+    box('existing-m',900,234,300,'直达 M 保养履约','','FLOW-M',teal);
+    line('M900 179V209');
+    box('existing-p',900,325,300,'已有中单','直接进入 P 维修履约','FLOW-P');
+    box('dispatch',540,453,300,'业务识别 / 分流','','','#23474e');
+    line('M199 391V453H388');
+    line('M390 156H375V421H455V428');
+    paths.push('<path d="M390 231H375" stroke="#68858b" stroke-width="1.7"/>');
+    nodes.push(label(295,443,'现场维修需求'),label(305,420,'报价获批 / 中标'));
+    const trunks = [['p','P  |  维修',blue,'FLOW-P'],['m','M  |  保养',teal,'FLOW-M'],['mp','M+P  |  维修+保养',purple,'mp']];
+    trunks.forEach(([id,title,color,action],i) => {
+      const x = columns[i];
+      box(id,x,530,324,title,'',action,color);
+      line(`M540 476V491H${x}V505`);
+    });
+    [['FLOW-CM','CM 紧急维修'],['FLOW-P','普通报价维修'],['FLOW-INSTANT','即时维修']].forEach(([flow,title],i) => {
+      const y = 599+i*64;
+      box(flow,198,y,288,title,'',flow);
+      line(`M32 553V${y}H52`);
+    });
+    box('discovery',540,599,324,'保养中发现维修需求');
+    box('instant',540,688,324,'现场可处理 + 客户同意','转 P 即时维修，否则另行报价','FLOW-INSTANT');
+    line('M540 553V574'); line('M540 622V653');
+    box('mp-m',918,609,288,'M 部分','引用保养履约','FLOW-M');
+    box('mp-p',918,703,288,'P 部分','引用维修履约','FLOW-P');
+    line('M752 553V609H772'); line('M752 609V703H772');
+    nodes.push(label(540,751,'保养转维修不自动成为组合业务'));
+    box('mr',180,815,330,'MR / 内部仓库','申料 → 库存核对或采购 → 领料','FLOW-MR');
+    box('done',540,815,330,'完工提交（CP/SR即完工）','师傅提交最终单据');
+    box('finance',900,815,330,'财务独立开票 / 收款','业务完工 ≠ 已开票 ≠ 已收款','FLOW-FINANCE');
     return `<section class="business-map">
-      <h2>核对客户与合同 · 新客先建档</h2>
-      <div class="map-lanes">
-        <section><h3><button class="inline-link" data-view="flows" data-sub="structure:call">客户服务 · CALL ↗</button></h3>
-          <p>紧急是 CALL 优先级，不自动派工。主管判断后分流。</p>
-          <ol><li>自行解决 → 记录处理结果</li><li>需要报价 → 报价公共池</li><li>需要上门 → 主管派工 → SR，现场可转即时维修或另行报价</li></ol></section>
-        <section><h3>商务取得</h3><p>直接报价 · 邀请报价 · ${link('flow','FLOW-TENDER','Tender ↗')}</p>
-          <p>中标 → 关联报价或无报价直申料。先查已有 MR，避免重复申请。</p>
-          <div class="map-exit" data-node="acquisition-result">商务取得结果<br>未中标／取消／不投标 → 结束</div></section>
-        <section><h3>既有业务触发</h3><p>合同周期保养 → 按计划上门</p><p>已有中单 → 进入维修履约</p><p class="map-exit">PO 直接下单 · 一期暂缓</p></section>
-      </div>
-      <h2>↓ 按业务内容进入履约</h2>
-      <div class="map-lanes">
-        <section><h3>P 维修</h3>${link('flow','FLOW-P','普通报价维修')} · ${link('flow','FLOW-INSTANT','即时维修')} · ${link('flow','FLOW-CM','CM 紧急维修')}<p>师傅提交最终 CP → 业务完成</p></section>
-        <section><h3>${link('flow','FLOW-M','M 周期保养 ↗')}</h3>每次上门一份 SR，发现维修需求可转 P。</section>
-        <section><h3><button class="inline-link" data-view="flows" data-sub="structure:mp">M+P 组合 ↗</button></h3>按约定分别跟进保养与维修。M 转 P 不自动成为组合业务。</section>
-      </div>
-      <div class="map-support"><section><h3>${link('flow','FLOW-MR','内部仓库 ↗')}</h3>材料申请 MR → 库存核对／采购 → 分批到货与领料</section>
-      <section><h3>${link('flow','FLOW-FINANCE','财务独立开票／收款 ↗')}</h3>业务完成、开票、收款分别记录，互不替代。</section></div>
+      <svg viewBox="0 0 1080 862" role="group" aria-label="EC业务全景流程图">
+        <defs><marker id="route-tip" markerWidth="6" markerHeight="6" refX="5.5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#68858b"/></marker></defs>
+        <rect y="768" width="1080" height="94" rx="12" fill="#e1efec"/>
+        ${paths.join('')}${nodes.join('')}
+      </svg>
+      <button class="inline-link" data-view="questions">查看待确认事项 ↗</button>
     </section>`;
   }
   function overviewBody(historical) {
