@@ -1477,6 +1477,13 @@
     return `<div class="route-grid" style="--columns:${columns}">${cards}</div>
       <div class="route-notes">${notes.map(([key,value])=>`<div><strong>${esc(key)}</strong>${esc(value)}</div>`).join('')}</div>`;
   }
+  function flowKnowledge(conclusion, questions, facts, title = '相关事实与结论') {
+    return `<section class="p-quote-knowledge" aria-label="${esc(title)}">
+      <div class="flow-conclusion"><h2>${esc(title)}</h2><span>${esc(conclusion)}</span></div>
+      <div class="flow-pending">待客户确认 ${questions.map(id => link('question', id)).join('')}</div>
+      <details class="flow-facts"><summary>查看完整事实依据、参与角色与历史出处（A/B/C/D 全部留底）</summary>${facts}</details>
+    </section>`;
+  }
   function ordinaryQuoteWorkbench(f) {
 
     const conclusions = [
@@ -1497,12 +1504,11 @@
           ['师傅现场施工','开工前核对放行'], ['提交最终 CP','缺签须说明原因'], ['提交即完工','无需主管审批'],
         ],3,[['本次未完成','无法进入、无人或料具有问题时，记录原因，不取消，由主管再排。'],['完工后返修','另建维修，可选关联原单。开票和收款独立跟踪。']])}
       </section>
-      <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
+      ${flowKnowledge('普通报价中单后自动生成 MR，丢单则归档，不派工。', ['C-13', 'C-04'], `
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">Michael 10/26会后人工确认，非客户正式签批；流程整体仍PARTIAL，维修整链未通过。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
         <section class="p-quote-fact-group" data-quote-group="b" id="p-quote-open" tabindex="-1"><h3>B. 当前待确认</h3><div class="p-quote-open-heading"><strong>中单后材料发生变化，报价／MR／PO如何修改和同步？</strong><span>OPEN／P0</span></div><small>OPEN-10-26-01 · 原C-13下的具体子问题</small><ul class="p-quote-open-items">${(U?.open.items||[]).map(t=>`<li>${esc(t)}？</li>`).join('')}</ul><p>当前没有结论，未选择任何处理方案。${link('question','OPEN-10-26-01','查看问题原记录 →')}</p><p class="p-quote-related-open">阶段材料可供施工由谁、在哪张单据确认及如何回EC，仍待明确。${link('question','C-04','查看C-04 →')}</p></section>
         <section class="p-quote-fact-group" data-quote-group="c"><h3>C. 关联信息</h3><dl class="p-quote-related"><dt>参与角色</dt><dd>报价组 · 报价员 · 仓库／采购 · 师傅 · 主管</dd><dt>主要业务单据</dt><dd>报价及版本 · MR · 采购PO · 完工单</dd><dt>关联流程</dt><dd><button class="inline-link" data-view="flows" data-sub="structure:call">03-06 CALL受理与分流 →</button>${link('flow','FLOW-MR','MR／材料供给 →')}${link('flow','FLOW-FINANCE','财务处理（独立关联）→')}</dd></dl></section>
-        <details class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>保留原节点、Fact、Decision、Source、REQ、PAGE及全部历史入口；按需展开，不以旧记录覆盖10/26确认。</p>${flowRecordBody(f)}</details>
-      </section>
+        <details open class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>保留原节点、Fact、Decision、Source、REQ、PAGE及全部历史入口；按需展开，不以旧记录覆盖10/26确认。</p>${flowRecordBody(f)}</details>`)}
     </div>`;
   }
   function instantRepairWorkbench(f) {
@@ -1523,12 +1529,11 @@
           ['同一 SR 完工','记录本次维修'],['现场收款','保留收款记录'],['报价组补报价','先修后补，只补记录']
         ],3,[['不能即修或客户未同意','停止即时维修，转正式报价流程。'],['已现场收款','后补报价无需再次接受、中单或收款。已收款不代表已开票。']])}
       </section>
-      <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
+      ${flowKnowledge('即时维修现场收款后由报价组补录报价，不重复收款。', ['C-06', 'C-08'], `
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">依据Michael 10/27最新人工确认及10/26确认，非客户正式签批；流程整体仍PARTIAL，维修整链未通过。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
         <section class="p-quote-fact-group" data-quote-group="b" id="p-instant-open" tabindex="-1"><h3>B. 当前待确认</h3><div class="p-quote-open-heading"><strong>现场款登记、权限、交款、对账及后补记录具体操作</strong><span>PENDING／P0</span></div><p>已明确报价组补记录、补录前已现场收款；这些已答子项不再提问。</p><ul>${(followup?.pending||[]).slice(0,2).map(t=>`<li>${esc(t)}</li>`).join('')}</ul><p>${link('instant-followup','C-06','查看C-06最新已答／未答边界 →')}</p><p class="p-quote-related-open">本页按P最终完工单展示；单据打印／交付、缺签及补件等公共细则仍待确认。${link('question','C-08','查看C-08原记录 →')}</p></section>
         <section class="p-quote-fact-group" data-quote-group="c"><h3>C. 关联信息</h3><dl class="p-quote-related"><dt>参与角色</dt><dd>师傅 · 客户 · 主管 · 报价组／报价员（组内操作人与权限待确认）</dd><dt>主要业务单据</dt><dd>完工单 · 后补报价记录</dd><dt>SR边界</dt><dd>可属于上游保养／上门检修记录，不作为即时维修必备完成单据。</dd><dt>关联流程</dt><dd>${link('flow','FLOW-P','03-01 普通报价维修（仅报价参考，不重新进入）→')}${link('flow','FLOW-M','03-04 合同周期保养（M现场触发时）→')}${link('flow','FLOW-FINANCE','财务处理（独立关联）→')}</dd></dl></section>
-        <details class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>最新收款／后补范围以本轮人工确认为准；下方原流程投影、Fact、Decision、Source、REQ、PAGE及旧未决全文保留历史身份，不覆盖本页最新结论。</p><p>${followupSource}　${link('instant-followup','CONFIRM-10-27-01','CONFIRM-10-27-01／最新规则与边界 →')}</p>${confirmationRef([9,14,15,16,17,19,20])}<p>${latestSourceLink('SOURCE-038／10月26日确认原文与边界')}</p>${flowRecordBody(f)}</details>
-      </section>
+        <details open class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>最新收款／后补范围以本轮人工确认为准；下方原流程投影、Fact、Decision、Source、REQ、PAGE及旧未决全文保留历史身份，不覆盖本页最新结论。</p><p>${followupSource}　${link('instant-followup','CONFIRM-10-27-01','CONFIRM-10-27-01／最新规则与边界 →')}</p>${confirmationRef([9,14,15,16,17,19,20])}<p>${latestSourceLink('SOURCE-038／10月26日确认原文与边界')}</p>${flowRecordBody(f)}</details>`)}
     </div>`;
   }
   function emergencyRepairWorkbench(f) {
@@ -1561,7 +1566,7 @@
           ['接单上门','师傅现场服务'], ['提交现场记录','SR 或 CP'], ['提交即完工','回写任务状态'],
         ],3,[['排程冲突 · C-05','与原 PM 撞期时，能否抢占、如何重排待客户确认。'],['报价与收费 · C-02','后续收费细则待客户确认。']])}
       </section>
-      <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
+      ${flowKnowledge('CM 属于 P 紧急维修，触发条件、派工和排程冲突处理仍待确认。', ['C-02', 'C-03', 'C-05', 'C-08'], `
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">区分原始沟通、已确认Decision与用户后续说明；本次审查不新增客户批准或完整流程结论。</p><ul>
           <li>CM业务真实存在。〔9/27已确认Decision：CONFIRMED-014〕</li>
           <li>CM是P中的紧急维修独立环节，不与P／M／M+P平级；完整规则仍待确认。〔SOURCE-033／用户明确确认〕</li>
@@ -1577,15 +1582,14 @@
           <dt>相关流程</dt><dd>${link('flow','FLOW-P','03-01 普通报价维修（仅对照，非自动衔接）→')}${link('flow','FLOW-INSTANT','03-02 即时维修（仅对照，非自动衔接）→')}</dd>
           <dt>相关未决</dt><dd>${link('question','C-02','入口、对象与完成关系 →')}${link('question','C-05','CM／原任务冲突 →')}${link('decision','PENDING-002','冲突原记录 →')}</dd>
         </dl></section>
-        <details class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary>
+        <details open class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary>
           <h4>当前归属与未决边界</h4><p>${modelSource}　${laterSource}　${latestSourceLink('SOURCE-038／10月26日确认及保留边界')}</p>${confirmationRef([20])}<p>${link('decision','CONFIRMED-014','CM存在的原Decision →')}　${link('decision','CONFIRMED-015','通常派工及SR的原Decision →')}　${link('decision','PENDING-002','冲突政策仍待确认 →')}</p>
           <h4>原始沟通与历史差异</h4><p>${marchSource}</p><p>3月沟通提CS／CR或CS指定；9月Decision描述“通常由CR／主管直接指定，现场后提交SR并确认完工”。两者适用范围待核；不把“通常”升级为唯一派工或整链完成规则。</p>
           <p>${sourceLink('docs/knowledge/03-business/EC-REAL-BUSINESS-BASELINE.md','业务基线（含CM旧链与当前适用边界）')}　${sourceLink('docs/knowledge/05-pending/OPEN-QUESTIONS.md','既有待确认原文')}</p>
           <p>${sourceLink('outputs/019fb6ef-a630-7810-adc9-c8fd4cb24432/02-SOP流程图/纯SOP版/SOP-01-来电与CM调度流程图.svg','历史SOP调度图（非当前批准政策）')}</p>
           <h4>Prototype现状〔仅设计参照，不是业务依据〕</h4><p>原型存在“糾正維修”类型、一般接收动作及冲突待确认说明，演示CM工单无报价。不能据此认定CM无需报价、可拒单或自动重排PM。</p><p>${sourceLink('prototype/index.html','当前原型源码（只读核对）')}　${sourceLink('prototype/remediation.js','演示CM记录（只读核对）')}</p>
           <h4>原FLOW-CM、节点及全部追溯〔原样保留〕</h4><p>下方保留原节点、Fact、Decision、SOURCE、REQ、PAGE及历史标签。旧记录中的CONFIRMED标签只表示对应记录，不等于当前CM完整流程已确认。</p>${flowRecordBody(f)}
-        </details>
-      </section>
+        </details>`)}
     </div>`;
   }
   function maintenanceWorkbench(f) {
@@ -1609,12 +1613,11 @@
           ['提交 SR','本次即完工'],['通知主管','无需主管审批'],['更新履约进度','同步计划与财务记录']
         ],3,[['到期仅完成 3/4','显示「合约过期／服务未全完成」，保留未完成的 1 次服务。'],['过期补做','由主管另派任务。提交 SR 只完成本次服务，整份合同按累计进度核对。']])}
       </section>
-      <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
+      ${flowKnowledge('师傅提交 SR 即完成本次保养，合同整体完成条件仍待确认。', ['C-02', 'C-10'], `
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">依据已有人工确认及本轮明确说明，非客户正式签批；整体仍PARTIAL，M整体完成的操作规则未确认。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
         <section class="p-quote-fact-group" data-quote-group="b" id="m-contract-open" tabindex="-1"><h3>B. 当前待确认</h3><div class="p-quote-open-heading"><strong>M整体完成怎样触发、判定和确认？</strong><span>PENDING／P0</span></div><ul><li>谁触发M整体完成，系统自动还是人工确认？</li><li>是否需要主管再次确认？</li><li>保养计划次数发生变化怎样处理？</li></ul><p>沿用既有C-02对象终态、C-10合同周期／次数及整体完成未答范围，不新建OPEN、不选处理方案。${link('question','C-02','对象终态未决 →')} ${link('question','C-10','合同周期与次数未决 →')}</p><p class="p-quote-related-open">首期／尾期、到期补做等原未决仍保留；M+P整体完成不由M主链代答，见<button class="inline-link" data-view="flows" data-sub="structure:mp">03-05组合控制 →</button>。</p></section>
         <section class="p-quote-fact-group" data-quote-group="c"><h3>C. 关联信息</h3><dl class="p-quote-related"><dt>参与角色</dt><dd>师傅 · 主管 · 客户 · CR（既有排程说明）· 报价组／报价员（产生P时）</dd><dt>主要业务单据</dt><dd>本次SR · 报价需求（需要维修报价时）</dd><dt>关联流程</dt><dd>${link('flow','FLOW-INSTANT','03-02 即时维修 →')}${link('flow','FLOW-P','03-01 普通报价维修 →')}<button class="inline-link" data-view="flows" data-sub="structure:mp">03-05 M+P组合控制（关系参考）→</button>${link('flow','FLOW-FINANCE','财务处理（独立关联）→')}</dd></dl></section>
-        <details class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>当前多次上门、单次关闭、M→P、车资与票款边界见人工确认；原FLOW节点、Fact、Decision、Source、REQ、PAGE及全部历史记录继续保留。M整体完成操作未因本次展示而定案。</p>${confirmationRef([7,9,10,14,16,17,18,19,20])}<p>${latestSourceLink('SOURCE-038／10月26日人工确认')}　<a class="file-link" href="${encodeURI('../'+U.sourcePath)}#instant-followup-20261027" target="_blank" rel="noopener">SOURCE-039／即时维修收款与后补报价 ↗</a></p>${flowRelationNotice(f)}${flowRecordBody(f)}</details>
-      </section>
+        <details open class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>当前多次上门、单次关闭、M→P、车资与票款边界见人工确认；原FLOW节点、Fact、Decision、Source、REQ、PAGE及全部历史记录继续保留。M整体完成操作未因本次展示而定案。</p>${confirmationRef([7,9,10,14,16,17,18,19,20])}<p>${latestSourceLink('SOURCE-038／10月26日人工确认')}　<a class="file-link" href="${encodeURI('../'+U.sourcePath)}#instant-followup-20261027" target="_blank" rel="noopener">SOURCE-039／即时维修收款与后补报价 ↗</a></p>${flowRelationNotice(f)}${flowRecordBody(f)}</details>`)}
     </div>`;
   }
   function callRoutingDiagram() {
@@ -1663,12 +1666,11 @@
       <section class="p-quote-process" aria-label="CALL受理与分流业务流程"><header><h2>CALL受理与分流｜业务流程</h2><p>CS 受理后直接分流，只有转派工时才需要选主管。</p></header>
         ${callRoutingDiagram()}
       </section>
-      <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
-        <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">2026-12-25 Michael 拍板方案 B（CS 直接三向分流），取代 10/26 旧“所有 CALL 必先交主管判断”口径。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
+      ${flowKnowledge('2026-12-25 内部定版（方案 B）：CS 直接三向分流，转交即结束自身动作。', ['C-07', 'C-11', 'C-02', 'C-03'], `
+        <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">2026-12-25 Michael 拍板方案 B（CS 直接三向分流），取代 10/26 旧“所有 CALL 必先交主管判断”口径。</p><p class="p-quote-authority">历史 10/26 旧口径，已由 12/25 方案 B 取代：主管有自行解决／需要报价／需要上门三种方向。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
         <section class="p-quote-fact-group" data-quote-group="b"><h3>B. 当前待确认</h3><ul><li>后续施工恢复原CALL还是建立新CALL，关联／编号怎样体现？${link('question','C-07','C-07 →')}</li><li>SR与CALL／工作任务怎样关联，无CALL独立新增SR及已交修改边界是什么？${link('question','C-11','C-11 →')}</li><li>CALL各分流、投诉及关闭的具体条件和终态仍未完整确认。${link('question','C-02','C-02 →')}</li><li>主管候选可跨区，不等于所有人员均获跨区操作权限；具体授权与名单仍待核实。${link('question','C-03','C-03 →')}</li></ul><p class="p-quote-related-open">只引用现有问题，不新增OPEN、不补关闭或关联方案；CALL与本次工作工单分别看。</p></section>
         <section class="p-quote-fact-group" data-quote-group="c"><h3>C. 关联信息</h3><dl class="p-quote-related"><dt>参与角色</dt><dd>CS／客服 · 主管／CR · 师傅 · 报价组／报价员 · 客户</dd><dt>主要业务对象</dt><dd>CALL · 工作工单 · SR · 报价需求</dd><dt>关联流程</dt><dd>${link('flow','FLOW-P','03-01 普通报价维修 →')}${link('flow','FLOW-INSTANT','03-02 即时维修 →')}</dd></dl><small>CALL查询保养或分流涉及M时，按具体业务关联；本页不强制所有CALL转P或M。</small></section>
-        <details class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>历史依据：SOURCE-033及10/26确认，分流以 A 节方案 B 为准；原CALL结构入口完整保留。本页未新增完整CALL FLOW、Fact、REQ或PAGE，也不以主题相关冒充已验证映射。</p>${confirmationRef([1,2,4,5,6,7,9,10,13,14,16])}<p>${latestSourceLink()}</p><h4>原结构入口与依据</h4>${oldEntry}<h4>已有主流程的Fact／Decision／REQ／PAGE追溯</h4><p>后续报价及即时维修的既有追溯保留在${link('flow','FLOW-P','03-01证据区')}与${link('flow','FLOW-INSTANT','03-02证据区')}；CALL目前没有独立完整FLOW，不创建虚假编号。</p></details>
-      </section>
+        <details open class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>历史依据：SOURCE-033及10/26确认，分流以 A 节方案 B 为准；原CALL结构入口完整保留。本页未新增完整CALL FLOW、Fact、REQ或PAGE，也不以主题相关冒充已验证映射。</p>${confirmationRef([1,2,4,5,6,7,9,10,13,14,16])}<p>${latestSourceLink()}</p><h4>原结构入口与依据</h4>${oldEntry}<h4>已有主流程的Fact／Decision／REQ／PAGE追溯</h4><p>后续报价及即时维修的既有追溯保留在${link('flow','FLOW-P','03-01证据区')}与${link('flow','FLOW-INSTANT','03-02证据区')}；CALL目前没有独立完整FLOW，不创建虚假编号。</p></details>`)}
     </div>`;
   }
   function combinationWorkbench() {
@@ -1690,12 +1692,11 @@
           ['独立更新进度','双支线互不覆盖'],['核对维修款','维修款可先开票'],['保留保养计划','M 继续按期履约']
         ],3,[['保养中新增维修','原 M 继续，新 P 单独推进，不自动变成 M+P。'],['整单结案','维修开票不关闭保养。整单结案与分账规则待客户 C-14 确认。']])}
       </section>
-      <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
+      ${flowKnowledge('M 与 P 分别提交 SR 和 CP，整单结案与款项分配仍待确认。', ['C-14', 'C-02'], `
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">9/27 Decision、SOURCE-033用户模型及Michael 10/26人工确认；非客户正式签批。下列未决边界不是已确认的完成规则。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
         <section class="p-quote-fact-group" data-quote-group="b" id="mp-open" tabindex="-1"><h3>B. 当前待确认</h3><h4>M+P整体完成</h4><p>谁触发、自动还是人工、是否需主管再次确认？M和P完成是否足以结束整单、是否有额外审核动作，均未定。</p><p>${link('question','C-02','C-02：对象状态与终态 →')}</p><h4>金额与财务关系</h4><p>M／P金额、折扣、部分收款和冲销怎样分配，单据／票款怎样关联，仍保持OPEN；没有采用比例或计算方案。</p><p>${link('question','C-14','C-14：组合金额与票款分配 →')}</p><small>沿用SOURCE-033中C-02／C-14的组合未决边界，不新增OPEN，不自动关闭任何主题。</small></section>
         <section class="p-quote-fact-group" data-quote-group="c"><h3>C. 关联信息</h3><dl class="p-quote-related"><dt>参与角色</dt><dd>按M／P引用流程参与：CR、主管、师傅、报价组／报价员；组合整体确认责任待明确。</dd><dt>关联流程</dt><dd>${link('flow','FLOW-M','03-04 合同周期保养 →')}${link('flow','FLOW-P','03-01 普通报价维修 →')}${link('flow','FLOW-INSTANT','03-02 即时维修 →')}${link('flow','FLOW-FINANCE','财务处理（独立关联）→')}</dd></dl></section>
-        <details class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>保留原结构入口及真实依据；M+P没有独立完整FLOW，不新造FLOW／FACT／REQ／PAGE，也不把引用当作已完成的系统映射。</p>${basisPath?`<p><a class="file-link" href="${encodeURI('../'+basisPath)}" target="_blank" rel="noopener">SOURCE-033／核心分类与组合关系 ↗</a></p>`:''}<h4>本页结论对应依据</h4><ul><li>核心分类与分别引用M／P：SOURCE-033 CONFIRM-01、CONFIRMED-011。</li><li>不固定先后：CONFIRMED-013；不规定所有业务统一并行或串行。</li><li>M上门SR及单次关闭边界：CONFIRM-10-26-14／16，引用03-04，不复制其履约节点。</li><li>M新增P不自动变M+P、开始时可定义M+P、整体结束仍未决：CONFIRM-10-26-17／18。</li><li>业务与财务状态独立：CONFIRM-10-26-20；组合金额及票款关系仍见C-14。</li></ul>${confirmationRef([14,16,17,18,20])}<p>${latestSourceLink('SOURCE-038／人工确认原文与适用边界')}</p><p>10/27即时维修确认仅适用于03-02：后补报价前已现场收款、报价组只补记录；不能扩展为M+P整单收款或统一完成条件。<a class="file-link" href="${encodeURI('../'+U.sourcePath)}#instant-followup-20261027" target="_blank" rel="noopener">SOURCE-039／即时维修适用边界 ↗</a></p><h4>既有Fact与Decision</h4>${refs('fact',['FACT-011','FACT-012','FACT-013'].filter(id=>maps.facts.has(id)))}${refs('decision',['CONFIRMED-011','CONFIRMED-012','CONFIRMED-013','CONFIRMED-017'].filter(id=>maps.decisions.has(id)))}<h4>原结构入口〔保留〕</h4>${flowStructureView('mp')}<p>既有REQ／PAGE及其历史对应，按所引用${link('flow','FLOW-M','M流程证据区')}、${link('flow','FLOW-P','普通报价维修证据区')}、${link('flow','FLOW-INSTANT','即时维修证据区')}追溯；本页未建立新的专属映射。</p></details>
-      </section>
+        <details open class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>保留原结构入口及真实依据；M+P没有独立完整FLOW，不新造FLOW／FACT／REQ／PAGE，也不把引用当作已完成的系统映射。</p>${basisPath?`<p><a class="file-link" href="${encodeURI('../'+basisPath)}" target="_blank" rel="noopener">SOURCE-033／核心分类与组合关系 ↗</a></p>`:''}<h4>本页结论对应依据</h4><ul><li>核心分类与分别引用M／P：SOURCE-033 CONFIRM-01、CONFIRMED-011。</li><li>不固定先后：CONFIRMED-013；不规定所有业务统一并行或串行。</li><li>M上门SR及单次关闭边界：CONFIRM-10-26-14／16，引用03-04，不复制其履约节点。</li><li>M新增P不自动变M+P、开始时可定义M+P、整体结束仍未决：CONFIRM-10-26-17／18。</li><li>业务与财务状态独立：CONFIRM-10-26-20；组合金额及票款关系仍见C-14。</li></ul>${confirmationRef([14,16,17,18,20])}<p>${latestSourceLink('SOURCE-038／人工确认原文与适用边界')}</p><p>10/27即时维修确认仅适用于03-02：后补报价前已现场收款、报价组只补记录；不能扩展为M+P整单收款或统一完成条件。<a class="file-link" href="${encodeURI('../'+U.sourcePath)}#instant-followup-20261027" target="_blank" rel="noopener">SOURCE-039／即时维修适用边界 ↗</a></p><h4>既有Fact与Decision</h4>${refs('fact',['FACT-011','FACT-012','FACT-013'].filter(id=>maps.facts.has(id)))}${refs('decision',['CONFIRMED-011','CONFIRMED-012','CONFIRMED-013','CONFIRMED-017'].filter(id=>maps.decisions.has(id)))}<h4>原结构入口〔保留〕</h4>${flowStructureView('mp')}<p>既有REQ／PAGE及其历史对应，按所引用${link('flow','FLOW-M','M流程证据区')}、${link('flow','FLOW-P','普通报价维修证据区')}、${link('flow','FLOW-INSTANT','即时维修证据区')}追溯；本页未建立新的专属映射。</p></details>`)}
     </div>`;
   }
   function materialSupplyWorkbench(f) {
@@ -1719,12 +1720,11 @@
         ],3,[['未齐锁定','单张 PO 只到 3/5 时锁定，不可领料。'],['分阶段齐套','本阶段齐套并显式放行后才可领用，剩余材料继续跟进。']])}
         <p class="p-quote-completion">${link('flow','FLOW-P','普通报价维修')} · ${link('flow','FLOW-TENDER','标书中标申料')}　材料交接细则待客户确认（C-04）。</p>
       </section>
-      <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
+      ${flowKnowledge('普通报价中单自动生成 MR，标书中标无报价时可手工申料。', ['C-13', 'C-04', 'C-02'], `
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">依据10/26会议及Michael会后人工确认，非客户正式签批；材料供给流程仍PARTIAL。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
         <section class="p-quote-fact-group" data-quote-group="b" id="mr-material-open" tabindex="-1"><h3>B. 当前待确认</h3><div class="p-quote-open-heading"><strong>中单后材料变更怎么办？</strong><span>OPEN／P0</span></div><small>OPEN-10-26-01 · 既有C-13下的具体子问题</small><ul>${(U?.open.items||[]).map(t=>`<li>${esc(t)}？</li>`).join('')}</ul><p>未采购、已采购材料及变更审批责任同样尚未明确；没有选择改原单、重建MR或处理既有PO的方案。${link('question','OPEN-10-26-01','查看既有OPEN原记录 →')}</p><p class="p-quote-related-open">本次／本阶段材料由谁、在哪张单据确认可供施工，怎样将进度交给EC？${link('question','C-04','查看C-04 →')} MR关闭条件及系统衔接方式不由本页补齐。</p></section>
         <section class="p-quote-fact-group" data-quote-group="c"><h3>C. 关联信息</h3><dl class="p-quote-related"><dt>上游流程</dt><dd>${link('flow','FLOW-P','03-01 普通报价维修 →')}</dd><dt>下游／关联</dt><dd>采购 · 仓库／材料供给 · 现场施工（只表达业务关系）</dd><dt>主要角色</dt><dd>报价员 · 采购 · 仓库 · 施工／师傅；阶段确认及变更审批职责待明确。</dd><dt>主要业务单据</dt><dd>最终成交报价 · MR · 采购PO</dd></dl></section>
-        <details class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>保留原FLOW-MR、节点、Fact、Decision、Source、REQ、PAGE及历史记录。原系统方案或旧齐料说法不作为已实现集成或全项目开工门槛；本页未修改任何底层业务记录。</p>${confirmationRef([11,12])}<p>${latestSourceLink('SOURCE-038／Michael会后确认')}　<a class="file-link" href="${encodeURI('../materials/听记纪要/會議錄製_ECInfo工单定版推进会议2026102603.md')}" target="_blank" rel="noopener">SOURCE-036／会议全文3 ↗</a></p><h4>原流程记录与全部追溯〔保留〕</h4>${flowRecordBody(f)}</details>
-      </section>
+        <details open class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>保留原FLOW-MR、节点、Fact、Decision、Source、REQ、PAGE及历史记录。原系统方案或旧齐料说法不作为已实现集成或全项目开工门槛；本页未修改任何底层业务记录。</p>${confirmationRef([11,12])}<p>${latestSourceLink('SOURCE-038／Michael会后确认')}　<a class="file-link" href="${encodeURI('../materials/听记纪要/會議錄製_ECInfo工单定版推进会议2026102603.md')}" target="_blank" rel="noopener">SOURCE-036／会议全文3 ↗</a></p><h4>原流程记录与全部追溯〔保留〕</h4>${flowRecordBody(f)}</details>`)}
     </div>`;
   }
   function tenderWorkbench(f) {
@@ -1767,12 +1767,11 @@
           ['可直接申料','不等合同或 PO'], ['后续关联报价','查找并复用原 MR'], ['衔接履约','避免重复领料或派工'],
         ],3,[['中标后','可先申料，也可先关联报价。'],['授权范围','登记与跟进权限待客户确认（C-02／15）。']])}<div class="tender-refs">${link('flow','FLOW-P','中标转 P 维修 → 03-01')}${link('flow','FLOW-M','中标转 M 保养 → 03-04')}<button class="inline-link" data-view="flows" data-sub="structure:mp">中标转 M+P 组合 → 03-05</button></div><p class="tender-boundary">标书属于商务取得方式，不限政府项目；中标后按内容进入对应 P / M / M+P 履约。<a href="#tender-open">查看未决边界 ↓</a></p>
       </section>
-      <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
+      ${flowKnowledge('中标后可关联报价或直接申料，先查已有 MR，避免重复申请。', ['C-02', 'C-15', 'C-03', 'C-09', 'C-01'], `
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">来源身份分开：已确认Decision、用户说明、客户沟通工作副本诉求；均不等于本次客户正式签批。</p><ul><li>Tender属于业务取得方式；核心业务仍为P／M／M+P。〔SOURCE-033〕</li><li>Tender主要用于政府项目；中标后按业务内容进入M、P或M+P。〔CONFIRMED-016〕</li><li>Tender是报价来源之一；标书组可以制作标书报价。〔CONFIRMED-009；SOURCE-029第06项用户说明〕</li><li>0928工作副本要求负责人非必填、具体截止时间默认17:00、六种投标状态；状态转换与完整字段映射未定。〔SOURCE-014 P4／6／7〕</li><li>邀请报价有关联／生成标书及中标标记诉求；两者不作为同义词。〔SOURCE-014 P21／24〕</li><li>政府ECA／ECB等编号或分类另列；不能取代合同编号＋客户名称的业务识别基础。〔10/26人工确认〕</li></ul></section>
         <section class="p-quote-fact-group" data-quote-group="b" id="tender-open" tabindex="-1"><h3>B. 历史核对记录（现行规则见上图）</h3><p>正式回标、日期字段映射、邀请报价／标书同步与中标后交接：${link('question','C-15','C-15 →')} ${link('question','C-03','岗位授权 →')}；政府编号及合同绑定：${link('question','C-09','C-09 →')}；入口／终态与无报价中标关联：${link('question','C-02','C-02 →')}。一期范围仍见${link('question','C-01','C-01 →')}，未新建或关闭问题。</p><p>历史1/30原文有“5万以上工程”及“中标后新单号”描述；现行适用范围／编号尚未核定，保留追溯，不转成统一准入算法。标书组履约责任是用户候选，待客户核实。</p><details class="tender-audit"><summary>18项事实审查：已知、未决与差异</summary>${audits.map(([q,status,a,source],i)=>`<section data-tender-check="${i+1}"><h4>${String(i+1).padStart(2,'0')} ${esc(q)} ${statusBadge(status)}</h4><p>${esc(a)}</p><small>${esc(source)}</small></section>`).join('')}</details></section>
         <section class="p-quote-fact-group" data-quote-group="c"><h3>C. 关联信息</h3><dl class="p-quote-related"><dt>角色边界</dt><dd>标书组（可报价，跨部门兼本职）；登记授权、中标后责任及履约交接待确认。</dd><dt>关联页面</dt><dd><button class="inline-link" data-view="overview">02业务全景 →</button>${link('flow','FLOW-P','03-01 普通报价维修（参考）→')}${link('flow','FLOW-M','03-04 合同周期保养 →')}<button class="inline-link" data-view="flows" data-sub="structure:mp">03-05 M+P →</button><button class="inline-link" data-view="flows" data-sub="structure:sources">其他商务取得方式 →</button></dd></dl><details class="tender-audit"><summary>Prototype映射差异〔只读代码核对，非业务确认〕</summary><div class="table-wrap"><table><thead><tr><th>能力</th><th>状态</th><th>当前实现／边界</th></tr></thead><tbody>${proto.map(([a,b,c])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join('')}</tbody></table></div></details></section>
-        <details class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>原FLOW-TENDER、节点、Fact、Decision、REQ、PAGE及历史记录原样保留；旧“Government”名称和节点不代表仅限政府或当前整链已确认。</p><p>${src('materials/溝通筆記/ec+cs+報價組+會計0928.docx','SOURCE-014／P4、6、7、10、21、24原文')}　${src('materials/听记纪要/纪要_ECInfo-dingtalk項目溝通和demo演示20260130.pdf','SOURCE-004／P3历史标书、门槛及编号描述')}　${src('docs/knowledge/03-business/BUSINESS-CLARIFICATIONS-20261016.md','SOURCE-029／第06、07、17项用户说明')}　${src('docs/knowledge/decisions/DEC-20261025-业务模型确认.md','SOURCE-033／取得方式')}</p>${confirmationRef([1,2,3])}<p>${latestSourceLink()}　${src('prototype/index.html','Prototype源码（仅设计参照）')}</p><p>原型核对位置：openTenderModal、autoAssignTender、updateTenderStatus、createQuotationFromTender；未将实现选择升级为业务结论。</p>${flowRecordBody(f)}</details>
-      </section></div>`;
+        <details open class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>原FLOW-TENDER、节点、Fact、Decision、REQ、PAGE及历史记录原样保留；旧“Government”名称和节点不代表仅限政府或当前整链已确认。</p><p>${src('materials/溝通筆記/ec+cs+報價組+會計0928.docx','SOURCE-014／P4、6、7、10、21、24原文')}　${src('materials/听记纪要/纪要_ECInfo-dingtalk項目溝通和demo演示20260130.pdf','SOURCE-004／P3历史标书、门槛及编号描述')}　${src('docs/knowledge/03-business/BUSINESS-CLARIFICATIONS-20261016.md','SOURCE-029／第06、07、17项用户说明')}　${src('docs/knowledge/decisions/DEC-20261025-业务模型确认.md','SOURCE-033／取得方式')}</p>${confirmationRef([1,2,3])}<p>${latestSourceLink()}　${src('prototype/index.html','Prototype源码（仅设计参照）')}</p><p>原型核对位置：openTenderModal、autoAssignTender、updateTenderStatus、createQuotationFromTender；未将实现选择升级为业务结论。</p>${flowRecordBody(f)}</details>`)}</div>`;
   }
   function financeWorkbench(f) {
     // FLOW-FINANCE projection only. No invoice/payment operations or new business policy.
@@ -1818,12 +1817,11 @@
         ],3,[['共用转账','按对应发票分摊收款金额。'],['更正账目','人工红字冲销，保留操作记录，不删原账。']])}
         <p class="finance-instant">${link('flow','FLOW-INSTANT','03-02即时维修 →')} 已现场收款 → 报价组补报价记录；不再次收款。登记／交款／对账细则仍${link('question','C-06','待C-06确认 →')}。</p>
       </section>
-      <section class="p-quote-knowledge" aria-label="相关事实与结论"><h2>相关事实与结论</h2>
+      ${flowKnowledge('业务完成、开票与收款分别跟踪，未收款不阻止业务完成。', ['C-06', 'C-14', 'C-03', 'C-08', 'C-13'], `
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">已确认Decision、Michael人工确认与客户沟通工作副本分开标识；不提升为客户正式签批。</p><ul><li>业务完成与开票、收款独立，票款状态分别跟踪，不用收款阻止工单或业务完成。〔CONFIRMED-017；10/26-20〕</li><li>正常发票和收款主要关联报价业务；这不是全业务唯一关联模型。〔CONFIRMED-017〕</li><li>0928提出CP、照片、客户确认PO齐备才待开票，否则欠文件；特殊开票、低额开票需要原因。各业务适用及授权仍待确认。〔SOURCE-014 P33／34／39〕</li><li>即时维修后补报价前已完成现场收款；报价组补记录不再接受、中单或收款，已收款不等于已开票。〔SOURCE-039〕</li><li>车资关联工作工单，可在SR／CP填写并后补明细；Taxi必须收据，不扩为所有交通方式。〔CONFIRM-10-26-19〕</li><li>M+P分别引用M／P履约，整体结束仍OPEN；不从票款推导整单业务完成。〔SOURCE-033；现有03-05边界〕</li></ul></section>
         <section class="p-quote-fact-group" data-quote-group="b" id="finance-open" tabindex="-1"><h3>B. 历史核对记录（现行规则见上图）</h3><ul><li>现场款登记、交款、对账和权限：${link('question','C-06','C-06 →')} ${link('decision','PENDING-001','原Pending →')}</li><li>各业务资料清单、补件与交付：${link('question','C-08','C-08 →')}；特殊开票授权：${link('question','C-03','C-03 →')}。</li><li>M+P金额、折扣、部分／分次款及冲销：${link('question','C-14','C-14 →')}；重开／变更对票款影响：${link('question','C-13','C-13 →')}。</li></ul><p>1/30原记录由采购部专人整理报价／员工纸／员工相交会计；现行资料交接责任和0928客户PO等适用清单尚未统一。保留两处依据，不擅自选择统一责任人或必备资料包。</p><details class="finance-audit"><summary>20项事实审查：已知与未决</summary>${audit.map(([q,status,a,source],i)=>`<section data-finance-check="${i+1}"><h4>${String(i+1).padStart(2,'0')} ${esc(q)} ${statusBadge(status)}</h4><p>${esc(a)}</p><small>${esc(source)}</small></section>`).join('')}</details></section>
         <section class="p-quote-fact-group" data-quote-group="c"><h3>C. 关联信息</h3><dl class="p-quote-related"><dt>角色边界</dt><dd>主管确认业务结果；财务独立跟踪票款；师傅涉及现场资料／款项，报价组涉及即时维修后补记录。交款接收、资料交接及例外批准岗位未定。</dd><dt>资料边界</dt><dd>CP／照片／客户确认PO、历史报价及员工纸相片有依据；合同／客户识别、SR、现场款和费用资料按业务关联，完整财务清单待核。</dd><dt>关联流程</dt><dd>${link('flow','FLOW-P','03-01 普通报价维修 →')}${link('flow','FLOW-INSTANT','03-02 即时维修 →')}${link('flow','FLOW-M','03-04 合同周期保养 →')}<button class="inline-link" data-view="flows" data-sub="structure:mp">03-05 M+P →</button></dd></dl><details class="finance-audit"><summary>Prototype差异〔只读代码审查〕</summary><div class="table-wrap"><table><thead><tr><th>能力</th><th>状态</th><th>当前实现及边界</th></tr></thead><tbody>${proto.map(([a,b,c])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join('')}</tbody></table></div></details></section>
-        <details class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>保留原FLOW-FINANCE、FIN节点、Fact、Decision、REQ、PAGE与历史记录；原四节点顺序不代表所有业务必须同序或主管完工后自动开票收款。</p>${confirmationRef([15,16,19,20])}<p>${latestSourceLink()}　${src('docs/knowledge/decisions/DEC-20261026-客户业务确认补充.md#instant-followup-20261027','SOURCE-039／即时维修已答与未答边界')}　${src('materials/溝通筆記/ec+cs+報價組+會計0928.docx','SOURCE-014／P33～39会计原文')}　${src('materials/溝通筆記/ec原型+倉庫+cr0930.docx','SOURCE-015／P2折扣诉求')}　${src('materials/听记纪要/纪要_ECInfo-dingtalk項目溝通和demo演示20260130.pdf','SOURCE-004／P4历史资料交接')}　${src('prototype/index.html','Prototype源码（仅设计参照）')}</p><p>原型核对：requiresCompletionPaper、getFinancePendingQuotations、getQuotationMissingDocs、generateContractBillingItems、createInvoice、markAsPaid。未操作原型、未验证实际账务或外部同步。</p>${flowRecordBody(f)}</details>
-      </section></div>`;
+        <details open class="p-quote-fact-group p-quote-evidence" data-quote-group="d"><summary>D. 证据与追溯</summary><p>保留原FLOW-FINANCE、FIN节点、Fact、Decision、REQ、PAGE与历史记录；原四节点顺序不代表所有业务必须同序或主管完工后自动开票收款。</p>${confirmationRef([15,16,19,20])}<p>${latestSourceLink()}　${src('docs/knowledge/decisions/DEC-20261026-客户业务确认补充.md#instant-followup-20261027','SOURCE-039／即时维修已答与未答边界')}　${src('materials/溝通筆記/ec+cs+報價組+會計0928.docx','SOURCE-014／P33～39会计原文')}　${src('materials/溝通筆記/ec原型+倉庫+cr0930.docx','SOURCE-015／P2折扣诉求')}　${src('materials/听记纪要/纪要_ECInfo-dingtalk項目溝通和demo演示20260130.pdf','SOURCE-004／P4历史资料交接')}　${src('prototype/index.html','Prototype源码（仅设计参照）')}</p><p>原型核对：requiresCompletionPaper、getFinancePendingQuotations、getQuotationMissingDocs、generateContractBillingItems、createInvoice、markAsPaid。未操作原型、未验证实际账务或外部同步。</p>${flowRecordBody(f)}</details>`)}</div>`;
   }
   function exceptionsWorkbench() {
     return `<div class="p-quote-workbench exc-workbench">
@@ -1834,8 +1832,7 @@
           ['记录处理依据','改料须客户确认'],['核对票款','涉及退款则登记冲销'],['关联原单归档','保留变更与财务记录']
         ],3,[['撤单／错型号','撤单核查已派工及采购进度。错型号换料须客户确认，保留原报价与采购 PO。'],['退款／红字冲销','财务关联原发票、贷项通知单与收款记录，红字冲销留痕。审批与分摊细则待确认。']])}
       </section>
-      <section class="p-quote-knowledge" aria-label="异常闭环规则与待确认">
-        <h2>相关规则与待确认</h2>
+      ${flowKnowledge('丢单或未中标直接归档，撤单、改料与退款须保留原始记录。', ['C-13', 'OPEN-10-26-01', 'C-14'], `
         <section class="p-quote-fact-group" data-quote-group="a">
           <h3>A. 已明确的处理边界</h3>
           <ul>
@@ -1858,8 +1855,7 @@
             <dt>关联主流程</dt>
             <dd>${link('flow','FLOW-P','03-01 普通报价维修 →')}${link('flow','FLOW-TENDER','03-07 标书办理 →')}${link('flow','FLOW-MR','MR／材料供给 →')}${link('flow','FLOW-FINANCE','财务处理 →')}</dd>
           </dl>
-        </section>
-      </section>
+        </section>`, '相关规则与待确认')}
     </div>`;
   }
   function flowsView() {

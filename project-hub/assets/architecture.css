@@ -999,3 +999,12 @@ button.business-node{cursor:pointer}.business-node:hover{border-color:var(--acce
   .route-stop .route-link {left:calc(50% - 14px);top:100%;transform:rotate(90deg)}
 }
 .flows-workspace .flows-local-nav .flows-entry > span {font-size:13px;color:inherit}
+
+.p-quote-workbench .p-quote-knowledge{padding-block:12px}
+.flow-conclusion,.flow-pending{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;line-height:1.5}
+.flow-conclusion span{flex:1 1 320px}
+.flow-conclusion h2{margin:0}
+.flow-pending{margin:7px 0;color:var(--muted);gap:6px}
+.flow-pending .inline-link{border:1px solid var(--line);border-radius:20px;padding:2px 10px;margin:0}
+.flow-facts>summary{cursor:pointer;color:var(--muted);border-top:1px solid var(--line);padding-top:7px}
+.flow-facts>summary:hover{color:inherit}
