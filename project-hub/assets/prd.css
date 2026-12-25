@@ -483,3 +483,29 @@ pre {
     break-after: avoid;
   }
 }
+.search {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.search input {
+  min-width: 0;
+}
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+#matches:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  padding-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+#matches button {
+  padding: 4px 7px;
+}
+mark.current {
+  background: #ffb347;
+  outline: 2px solid #b45309;
+}

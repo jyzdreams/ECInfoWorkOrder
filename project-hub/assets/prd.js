@@ -104,7 +104,7 @@ function book(chapters) {
   const { hero, summary } = overview(chapters);
   header.insertAdjacentHTML(
     "beforeend",
-    '<button id="menu">目录</button><div class="search"><input type="search" aria-label="全文搜索" placeholder="搜索全文　 /"><div id="results" hidden></div></div><button id="theme">深色</button><button id="print">列印</button>' +
+    '<button id="menu">目录</button><div class="search"><input type="search" aria-label="全文搜索" placeholder="搜索全文　 /"><div id="matches" hidden><output></output><button aria-label="上一条">↑</button><button aria-label="下一条">↓</button><button aria-label="清空搜索">×</button></div><div id="results" hidden></div></div><button id="theme">深色</button><button id="print">列印</button>' +
       link("./index.html", "返回 Project Hub ↗"),
   );
   header.insertAdjacentHTML(
@@ -144,14 +144,33 @@ function book(chapters) {
   all("h2").forEach(
     (h) => (h.onclick = () => expand(h, h.nextElementSibling.hidden)),
   );
+  const chaptersNav = all("nav details");
+  function selectChapter(target) {
+    chaptersNav.forEach((d) => (d.open = d === target));
+  }
+  let jumpTimer;
+  function finishJump() {
+    clearTimeout(jumpTimer);
+    jumpTimer = undefined;
+    current = undefined;
+    spy();
+  }
   function jump(el) {
     if (!el) return;
     const h = el.closest("section")?.querySelector("h2");
-    if (h) expand(h, true);
+    if (h) {
+      expand(h, true);
+      selectChapter($(`nav a[href="#${h.id}"]`).closest("details"));
+    }
     const detail = el.closest("details");
     if (detail) detail.open = true;
     $("aside").classList.remove("show");
-    el.scrollIntoView({ behavior: "smooth" });
+    clearTimeout(jumpTimer);
+    jumpTimer = setTimeout(finishJump, 150);
+    el.scrollIntoView({
+      behavior: "smooth",
+      block: el.matches("mark") ? "center" : "start",
+    });
   }
   document.addEventListener("click", (e) => {
     const a = e.target.closest('a[href^="#"]');
@@ -174,7 +193,7 @@ function book(chapters) {
     current = h;
     const a = links.find((a) => a.hash === "#" + h.id);
     links.forEach((l) => l.classList.toggle("active", l === a));
-    a.closest("details").open = true;
+    selectChapter(a.closest("details"));
     const nav = $("nav"),
       rect = a.getBoundingClientRect();
     if (
@@ -183,7 +202,12 @@ function book(chapters) {
     )
       nav.scrollTop += rect.top - nav.getBoundingClientRect().top - 60;
   }
-  addEventListener("scroll", spy);
+  addEventListener("scroll", () => {
+    if (!jumpTimer) return spy();
+    // Keep the destination open while smooth scrolling passes other chapters.
+    clearTimeout(jumpTimer);
+    jumpTimer = setTimeout(finishJump, 150);
+  });
   spy();
   const follow = () => jump(document.getElementById(location.hash.slice(1)));
   addEventListener("hashchange", follow);
@@ -198,7 +222,30 @@ function book(chapters) {
 }
 function search(jump) {
   const input = $("input"),
-    results = $("#results");
+    results = $("#results"),
+    controls = $("#matches"),
+    count = controls.querySelector("output");
+  const [prev, next, clear] = all("#matches button");
+  let marks = [], index = -1;
+  function updateCount() {
+    count.textContent = (index + 1) + " / " + marks.length;
+  }
+  function go(i) {
+    if (!marks.length) return;
+    marks[index]?.classList.remove("current");
+    index = (i + marks.length) % marks.length;
+    marks[index].classList.add("current");
+    updateCount();
+    results.hidden = true;
+    jump(marks[index]);
+  }
+  prev.onclick = () => go(index < 0 ? -1 : index - 1);
+  next.onclick = () => go(index + 1);
+  clear.onclick = () => {
+    input.value = "";
+    input.oninput();
+    input.focus();
+  };
   document.addEventListener("keydown", (e) => {
     if (e.key === "/" && e.target !== input) {
       e.preventDefault();
@@ -206,11 +253,13 @@ function search(jump) {
       input.select();
     }
     if (e.key === "Escape") {
-      results.hidden = true;
+      clear.click();
       input.blur();
     }
-    if (e.key === "Enter" && e.target === input)
-      results.querySelector("button")?.click();
+    if (e.key === "Enter" && e.target === input && !e.isComposing) {
+      e.preventDefault();
+      (e.shiftKey ? prev : next).click();
+    }
   });
   document.addEventListener("click", (e) => {
     if (!e.target.closest(".search")) results.hidden = true;
@@ -221,7 +270,9 @@ function search(jump) {
     main.normalize();
     const q = input.value.trim().toLowerCase();
     results.replaceChildren();
-    results.hidden = !q;
+    results.hidden = controls.hidden = !q;
+    index = -1;
+    marks = [];
     if (!q) return;
     const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
     const nodes = [];
@@ -248,16 +299,18 @@ function search(jump) {
         i = text.indexOf(q, start);
       }
     }
-    results.textContent = hits.size + " 处匹配";
+    marks = all("main mark");
+    prev.disabled = next.disabled = !marks.length;
+    updateCount();
+    results.textContent = marks.length + " 处匹配";
     hits.forEach((el) => {
       const b = document.createElement("button");
       const text = el.textContent.trim(),
         start = Math.max(0, text.toLowerCase().indexOf(q) - 15);
       b.textContent = (start ? "…" : "") + text.slice(start, start + 75);
       b.onclick = () => {
-        results.hidden = true;
-        input.blur();
-        jump(el.querySelector("mark") || el);
+        input.focus();
+        go(marks.indexOf(el.querySelector("mark")));
       };
       results.append(b);
     });
