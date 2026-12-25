@@ -22,7 +22,31 @@
   const findQuote = id => quotations.find(q => q.id === id);
   const findMr = id => materialRequests.find(m => m.id === id);
   const findPlan = id => maintenancePlans.find(p => p.id === id);
-  const quoteMr = q => materialRequests.find(m => m.quotationId === q.id);
+  // D-05 同一標書沿用原 MR 的鎖庫、出庫和派工記錄。
+  function linkTenderMr(q) {
+    const id = q.sourceTenderId || q.tenderNo || tenders.find(t => t.relatedQuotationId === q.id)?.id;
+    if (!id) return;
+    const mr = materialRequests.find(m => m.sourceTenderId === id);
+    if (!mr) return;
+    mr.quotationId = q.id;
+    q.mrId = mr.id;
+    const sp = stockPreparations.find(s => s.mrId === mr.id || s.warehouseMrId === mr.id || s.id === mr.spId || s.quotationId === q.id);
+    const ticket = tickets.find(t => t.id === mr.ticketId || t.sourceMRId === mr.id)
+      || tickets.find(t => t.id === sp?.generatedTicketId || t.id === q.generatedTicketId || t.sourceQuotationId === q.id)
+      || tickets.find(t => t.sourceTenderId === id && !t.sourceMRId && t.status !== "已取消");
+    if (ticket) {
+      mr.ticketId = ticket.id;
+      ticket.sourceMRId = mr.id;
+      Object.assign(q, { ticketId:ticket.id, generatedTicketId:ticket.id, workOrderStatus:ticket.status });
+    }
+    if (sp) {
+      mr.spId = sp.id;
+      Object.assign(sp, { quotationId:q.id, mrId:mr.id, warehouseMrId:mr.id });
+      if (ticket) Object.assign(sp, { ticketId:ticket.id, generatedTicketId:ticket.id });
+    }
+    return mr;
+  }
+  const quoteMr = q => linkTenderMr(q) || materialRequests.find(m => m.quotationId === q.id);
   const quotePlan = q => maintenancePlans.find(p => p.quotationId === q.id);
   const quoteForTicket = t => {
     if (!t) return null;
@@ -83,7 +107,13 @@
 
   function createMr(q) {
     const existing = quoteMr(q);
-    if (existing) return existing;
+    if (existing) {
+      if (existing.sourceTenderId && !existing.spId) {
+        createSpFromQuotation(q.id);
+        linkTenderMr(q);
+      }
+      return existing;
+    }
     const lines = materialLines(q);
     if (!lines.length) return null;
     const mr = {
@@ -296,7 +326,8 @@
     }
     if (q.sourceTenderId || q.tenderNo) q.bidStatus = "已中標";
     q.status = "已中單";
-    const independentTicket = ensureIndependentWonTicket(q);
+    const directMr = linkTenderMr(q);
+    const independentTicket = directMr ? null : ensureIndependentWonTicket(q);
     const mr = createMr(q);
     if (mr) linkWonMaterials(q, independentTicket, mr);
     else q.materialReadiness = "無需物料";
@@ -314,7 +345,7 @@
       console.error("保養合約分拆待開票失敗", error);
     }
     saveDataToLocalStorage();
-    const syncText = mr ? "，材料需求單已送倉庫管理" : "";
+    const syncText = directMr ? "，沿用原申料及派工記錄" : mr ? "，材料需求單已送倉庫管理" : "";
     const splitText = maintenanceSplitCount ? `，已分拆 ${maintenanceSplitCount} 張待開票到會計部` : "";
     toast(`已確認 R${q.acceptedRevision} 中單${q.mrId ? `，MR ${q.mrId}` : ""}${syncText}${splitText}`, "success");
     render();
@@ -526,7 +557,8 @@
   }
 
   function openTenderMaterialRequest(tender) {
-    const existing = materialRequests.find(mr => mr.sourceTenderId === tender.id && mr.source === TENDER_MR_SOURCE);
+    const linked = tenderLinkedQuotation(tender);
+    const existing = materialRequests.find(mr => mr.sourceTenderId === tender.id || (linked && mr.quotationId === linked.id));
     if (existing) { showTenderMaterialRequest(existing); return; }
     const modal = document.createElement("div");
     modal.className = "um-modal-overlay";
@@ -571,7 +603,8 @@
         return;
       }
       const latest = read("ecinfo_material_requests", materialRequests);
-      const duplicate = latest.find(mr => mr.sourceTenderId === tender.id && mr.source === TENDER_MR_SOURCE);
+      const currentQuote = tenderLinkedQuotation(tender);
+      const duplicate = latest.find(mr => mr.sourceTenderId === tender.id || (currentQuote && mr.quotationId === currentQuote.id));
       if (duplicate) { modal.remove(); showTenderMaterialRequest(duplicate); return; }
       const mr = {
         id: `MR-TENDER-${tender.id}`, source: TENDER_MR_SOURCE, sourceTenderId: tender.id,
@@ -581,6 +614,7 @@
       };
       materialRequests = [mr, ...latest];
       tender.materialRequestId = mr.id;
+      if (currentQuote) linkTenderMr(currentQuote);
       saveDataToLocalStorage();
       modal.remove();
       toast(`已建立物料申請 ${mr.id}`, "success");
@@ -623,7 +657,7 @@
     }
   });
 
-  window.ecRemediation = { get materialRequests() { return materialRequests; }, get maintenancePlans() { return maintenancePlans; },
+  window.ecRemediation = { linkTenderMr, get materialRequests() { return materialRequests; }, get maintenancePlans() { return maintenancePlans; },
     maintenanceContractProgress, refreshMaintenancePlanVisits, renderTenderMaterialRequests,
     get warehouseSyncLogs() { return warehouseSyncLogs; },
     createMr, createMaintenancePlan, recordMaintenanceSchedule, findMr, findPlan };
@@ -661,12 +695,13 @@
 
   const originalQuoteDrawer = renderQuotationDrawer;
   renderQuotationDrawer = function (q) {
+    const mr = q && quoteMr(q);
     const html = originalQuoteDrawer(q);
     if (!q || q.isInstantRepair || quotationState.editMode) return html;
-    const mr = quoteMr(q);
     const materialStatus = mr && (window.ecWarehouse?.materialStatus(mr.id) || mr.status);
     const materialPanel = mr ? `<div class="wo-detail-section"><div class="wo-detail-card">
-      <h4>材料申請與備齊</h4><div class="wo-detail-grid">
+      <h4>材料申請與備齊</h4>
+      <div class="wo-detail-grid">
         <div class="wo-detail-item"><span class="wo-detail-label">材料申請單</span><span class="wo-detail-value">${safe(mr.id)}</span></div>
         <div class="wo-detail-item"><span class="wo-detail-label">MR 申請狀態</span><span class="wo-detail-value">${safe(mr.requestStatus || "未記錄審批結果")}${mr.requestStatusMode === "DEMO" ? "（演示）" : ""}</span></div>
         <div class="wo-detail-item"><span class="wo-detail-label">材料狀態</span><span class="wo-detail-value" data-wh-quote-material="${safe(mr.id)}">${safe(materialStatus || "未記錄")}</span></div>
@@ -678,6 +713,7 @@
     </div></div></div>`;
     const warehousePanel = mr ? `<div class="wo-detail-section"><div class="wo-detail-card">
       <div class="wo-detail-card-heading"><h4>倉庫管理</h4><span class="tag success">已建立 MR</span></div>
+      ${mr.sourceTenderId ? `<p>沿用標書直申 MR，不重複申料或領料。工單：${safe(mr.ticketId || "待建立")} · ${safe(q.workOrderStatus || "待派工")}</p>` : ""}
       <div class="rem-grid"><div><span class="rem-label">材料需求單</span><strong>${safe(mr.id)}</strong></div>
       ${mr.warehouseSync?.externalRecordId && mr.warehouseSync.mode !== "DEMO" && !String(mr.warehouseSync.externalRecordId).startsWith("CKT-") ? `<div><span class="rem-label">歷史宜搭記錄</span><strong>${safe(mr.warehouseSync.externalRecordId)}</strong></div>` : ""}</div>
       ${hasPagePermission(state.role,"warehouse") ? `<div class="rem-actions"><button type="button" class="secondary-btn" data-rem-mr="${safe(mr.id)}">查看材料需求單</button></div>` : ""}

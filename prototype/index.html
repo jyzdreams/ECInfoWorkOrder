@@ -17841,7 +17841,7 @@
     function syncInvoicesFromQuotation(quotation, previous = {}) {
       if (!quotation) return 0;
       const id = String(quotation.id || "");
-      const linked = invoices.filter(inv => inv && inv.status !== "已作廢" && !inv.voidDate
+      const linked = invoices.filter(inv => inv && !hasRedEntry(inv) && inv.status !== "已作廢" && !inv.voidDate
         && (String(inv.quotationId || "") === id || String(inv.quoteId || "") === id));
       if (!linked.length) return 0;
       const prev = previous || {};
@@ -21036,6 +21036,7 @@
     function createSpFromQuotationAndNotify(quotationId) {
       const quotation = quotations.find(q => q.id === quotationId);
       if (!quotation) return;
+      window.ecRemediation?.linkTenderMr(quotation);
       const existing = stockPreparations.find(sp => sp.quotationId === quotationId);
       if (existing) {
         toast(`報價 ${quotationId} 已有關聯備貨單 ${existing.id}，未重複建立`);
@@ -22026,6 +22027,8 @@
       }
       // 首次驗收時確認是否建立工單；已有生成工單則不重複詢問
       let verifyDecision = "";
+      const quotation = quotations.find(q => q.id === sp.quotationId);
+      if (quotation) window.ecRemediation?.linkTenderMr(quotation);
       if (newStatus === "已驗收" && !sp.generatedTicketId) {
         const decision = await showTicketTypeDialog();
         if (!decision) { refreshSpDrawer(spId); refreshSpList(spId); return false; }
@@ -22033,7 +22036,6 @@
       }
 
       sp.status = newStatus;
-      const quotation = quotations.find(q => q.id === sp.quotationId);
       if (quotation) quotation.procurementStatus = newStatus;
       const baseTicket = tickets.find(t => t.id === sp.ticketId)
         || (quotation ? tickets.find(t => t.id === quotation.ticketId || t.id === quotation.sourceTicketId) : null);
@@ -22104,6 +22106,11 @@
     // 備貨單驗收後建立待分派工單：有關聯工單時以原工單號加 (N) 後綴，否則依報價客戶新建
     function createDispatchTicketFromSpVerification(sp, quotation, baseTicket) {
       if (!quotation) return null;
+      const directMr = window.ecRemediation?.linkTenderMr(quotation);
+      if (directMr?.ticketId) {
+        sp.generatedTicketId = directMr.ticketId;
+        return null;
+      }
       const creatorName = currentRole().name;
       const now = new Date();
       const dateStr = `${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
@@ -22234,6 +22241,7 @@
     function createSpFromQuotation(quotationId) {
       const quotation = quotations.find(q => q.id === quotationId);
       if (!quotation) return null;
+      window.ecRemediation?.linkTenderMr(quotation);
       const existing = stockPreparations.find(sp => sp.quotationId === quotationId);
       if (existing) return existing;
       const sp = {
@@ -22463,7 +22471,7 @@
                   <p style="margin:0 0 6px;font-size:13px;">已由 <strong>${escapeHtml(sp.batchArrivalBy || "採購")}</strong> 於 ${escapeHtml(sp.batchArrivalAt || "")} 確認本批到貨並通知主管；主管可自行決定是否先安排第一階段施工。</p>
                   ${sp.batchArrivalNote ? `<p class="muted" style="margin:0;">到貨備註：${escapeHtml(sp.batchArrivalNote)}</p>` : ""}
                 ` : `
-                  <p class="muted" style="margin:0 0 10px;">採購確認本批材料到貨後通知主管，由主管自行決定是否先派第一階段施工（不要求全套一次齊套）。</p>
+                  <p class="muted" style="margin:0 0 10px;">到貨通知不等於放行。內部倉庫須確認全部備齊，或確認本階段齊套並放行後，才可領料施工。</p>
                   ${["PUR", "ADMIN"].includes(state.role) ? `
                     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                       <input type="text" data-sp-arrival-note="${sp.id}" placeholder="選填：例如第一批攝像頭 10 件已到倉" style="flex:1;min-width:180px;height:36px;padding:0 10px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:13px;">
@@ -24887,7 +24895,7 @@
         return true;
       });
       const invCustomerOptions = [...new Set(invoices.map(inv => inv.customerName).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-      const invStatusOptions = ["已開具", "已收款", "已作廢"];
+      const invStatusOptions = ["已開具", "已收款", "已作廢", "已沖銷"];
       const invPager = finTabPagination("invoices", invList.length);
       const invPage = invList.slice(invPager.start, invPager.start + invPager.pageSize);
       window.ecCsv?.setRows("invoices",invList);
@@ -24943,7 +24951,7 @@
                   <td><strong>${inv.invoiceNo}</strong>${inv.reprintCount ? `<span class="tag warning" style="margin-left:4px;font-size:11px;">重印×${inv.reprintCount}</span>` : ""}</td>
                   <td>${getJobId(inv.quotationId, inv.jobCode)}</td>
                   <td>${inv.customerName}</td>
-                  <td>HKD ${inv.amount.toLocaleString()}${inv.amountChanged ? '<span style="color:var(--danger);font-size:11px;">（已變更）</span>' : ''}${inv.dateChanged ? '<span style="color:var(--danger);font-size:11px;">（日期已變更）</span>' : ''}
+                  <td>HKD ${inv.amount.toLocaleString()}${hasRedEntry(inv)?`<div class="muted">待收 HKD ${(dueCents(inv)/100).toFixed(2)}</div>`:""}${inv.amountChanged ? '<span style="color:var(--danger);font-size:11px;">（已變更）</span>' : ''}${inv.dateChanged ? '<span style="color:var(--danger);font-size:11px;">（日期已變更）</span>' : ''}
                     ${(inv.paymentTiming || inv.warranty) ? `<div class="muted" style="font-size:11px;">${inv.paymentTiming ? escapeHtml(inv.paymentTiming) : ""}${inv.warranty ? ` · 保修 ${escapeHtml(inv.warranty)}` : ""}</div>` : ""}</td>
                   <td>${inv.invoiceDate}</td>
                   <td>${inv.dueDate}</td>
@@ -25156,13 +25164,68 @@
     }
 
     // 發票詳情：列表只保留詳情，編輯／複製／變更／重印／列印／收款／作廢／刪除集中在此
+    // D-06 原單保留票面金額，紅字逐筆以分結算。
+    function netCents(row) {
+      return Math.round(Number(row.amount)*100) + (row.reversals || []).reduce((sum,r)=>sum+r.cents,0);
+    }
+    function invoicePayments(inv) {
+      return payments.filter(p=>p.invoiceId===inv.id || (inv.invoiceNo && (p.invoiceId===inv.invoiceNo || p.invoiceNo===inv.invoiceNo)));
+    }
+    function dueCents(inv) {
+      return netCents(inv)-invoicePayments(inv).reduce((sum,p)=>sum+netCents(p),0);
+    }
+    function hasRedEntry(inv) {
+      return inv.reversals?.length || invoicePayments(inv).some(p=>p.reversals?.length);
+    }
+    function redHistory(row) {
+      return (row.reversals || []).map(r=>`<p class="muted">紅字 HKD ${(r.cents/100).toFixed(2)} · ${escapeHtml(r.reason)} · ${escapeHtml(r.actor)} · ${escapeHtml(r.at)}</p>`).join("");
+    }
+    function reversalActions(inv,pay) {
+      const row=pay || inv;
+      const remaining=()=>pay?netCents(pay):dueCents(inv);
+      const allowed=()=>["FIN","ADMIN"].includes(state.role) && inv && inv.status!=="已作廢" && remaining()>0;
+      if(!allowed())return [];
+      return [{label:"人工沖銷／紅字",run(){
+        if(!allowed())return;
+        const modal=document.createElement("div");
+        modal.className="um-modal-overlay";
+        modal.innerHTML=`<section class="um-modal" role="dialog" aria-label="人工沖銷">
+          <div class="um-modal-head"><h2>人工沖銷／紅字</h2><button class="um-modal-close" type="button">×</button></div>
+          <form class="um-form-grid">
+            <p>${escapeHtml(pay?.receiptNo || row.id)} · 可沖銷 HKD ${(remaining()/100).toFixed(2)}</p>
+            <label class="field">沖銷金額 (HKD)<input name="amount" type="number" min="0.01" step="0.01" max="${remaining()/100}" required></label>
+            <label class="field">沖銷原因<textarea name="reason" maxlength="500" required></textarea></label>
+            <button class="primary-btn" type="submit">確認沖銷</button>
+          </form></section>`;
+        document.body.appendChild(modal);
+        modal.querySelector(".um-modal-close").onclick=()=>modal.remove();
+        modal.querySelector("form").onsubmit=e=>{
+          e.preventDefault();
+          const data=new FormData(e.target);
+          const reason=data.get("reason").trim();
+          const cents=Math.round(Number(data.get("amount"))*100);
+          if(!allowed() || !reason || !Number.isSafeInteger(cents) || cents<=0 || cents>remaining())
+            return toast("請填寫原因及有效金額，不能超過可沖銷餘額","error");
+          (row.reversals ||= []).push({cents:-cents,reason,actor:currentRole().name,at:new Date().toLocaleString("zh-HK")});
+          inv.status=dueCents(inv)>0?"已開具":netCents(inv)===0?"已沖銷":"已收款";
+          const q=quotations.find(q=>q.id===inv.quotationId);
+          if(q)q.paymentStatus=dueCents(inv)>0?"未收款":inv.status;
+          saveDataToLocalStorage();
+          modal.remove();
+          render();
+          if(pay)openPaymentDetailModal(pay.id);
+          else openInvoiceDetailModal(inv.id);
+        };
+      }}];
+    }
+
     function openInvoiceDetailModal(invoiceId, options = {}) {
       const inv = invoices.find(item => item.id === invoiceId || item.invoiceNo === invoiceId);
       if (!inv) { toast("找不到發票", "error"); return; }
       const acctCustomers = JSON.parse(localStorage.getItem("ecinfo_acct_customers")) || DEFAULT_ACCT_CUSTOMERS;
       const terms = inv.paymentTerms || acctCustomers.find(item => item.name === inv.customerName)?.paymentTerms || "30 天";
       const jobId = quotations.find(item => item.id === inv.quotationId)?.id || inv.jobCode || inv.quotationId || "—";
-      const linkedPayments = payments.filter(p => p.invoiceId === inv.id || p.invoiceNo === inv.invoiceNo);
+      const linkedPayments = invoicePayments(inv);
       const printData = buildInvoicePrintData(inv);
       const field = (label, content, className = "") => callDetailValue(label, content == null || content === "" ? "—" : escapeHtml(String(content)), className);
       const statusTag = `<span class="tag ${inv.status === "已收款" ? "success" : inv.status === "已作廢" ? "danger" : "warning"}">${escapeHtml(inv.status || "—")}</span>`;
@@ -25170,6 +25233,7 @@
         <div class="wo-detail-section">
           <div class="wo-detail-card">
             <div class="wo-detail-card-heading"><h4>發票資料</h4></div>
+            ${inv.status==="已作廢"?"":field("待收餘額", (dueCents(inv)/100).toFixed(2))}${redHistory(inv)}
             <div class="wo-detail-grid">
               ${field("發票號", inv.invoiceNo)}
               ${field("工作編號", jobId)}
@@ -25223,10 +25287,10 @@
         <div class="wo-detail-section">
           <div class="wo-detail-card">
             <div class="wo-detail-card-heading"><h4>收款記錄（${linkedPayments.length}）</h4></div>
-            ${linkedPayments.length ? `<div class="pc-table-wrapper"><table class="pc-table"><thead><tr><th>收據編號</th><th>金額</th><th>收款日期</th><th>收款方式</th></tr></thead><tbody>${linkedPayments.map(p => `<tr><td>${escapeHtml(p.receiptNo || "—")}</td><td>HKD ${Number(p.amount || 0).toLocaleString()}</td><td>${escapeHtml(p.paymentDate || "—")}</td><td>${escapeHtml(p.paymentMethod || "—")}</td></tr>`).join("")}</tbody></table></div>` : '<div class="wo-detail-empty">尚未登記收款</div>'}
+            ${linkedPayments.length ? `<div class="pc-table-wrapper"><table class="pc-table"><thead><tr><th>收據編號</th><th>金額</th><th>收款日期</th><th>收款方式</th></tr></thead><tbody>${linkedPayments.map(p => `<tr><td>${escapeHtml(p.receiptNo || "—")}</td><td>HKD ${Number(p.amount || 0).toLocaleString()}${redHistory(p)}</td><td>${escapeHtml(p.paymentDate || "—")}</td><td>${escapeHtml(p.paymentMethod || "—")}</td></tr>`).join("")}</tbody></table></div>` : '<div class="wo-detail-empty">尚未登記收款</div>'}
           </div>
         </div>`;
-      if (options.edit) {
+      if (options.edit && !hasRedEntry(inv)) {
         openFinDetailDrawer({
           label: "編輯發票",
           title: inv.invoiceNo || "編輯發票",
@@ -25249,16 +25313,17 @@
           { key: "payments", label: "收款記錄", html: paymentPanel }
         ],
         actions: [
+          ...reversalActions(inv),
           { label: "更多操作", menu: [
             { label: "複製", run: () => copyInvoice(inv.id) },
-            { label: "變更金額", run: () => openChangeAmountModal(inv.id) },
+            ...(!hasRedEntry(inv) ? [{ label: "變更金額", run: () => openChangeAmountModal(inv.id) }] : []),
             { label: "變更日期", run: () => openChangeDateModal(inv.id) },
             { label: "變更數期", run: () => openChangeTermsModal(inv.id) },
             { label: "重印", run: () => openReprintModal(inv.id) },
-            ...(inv.status === "已開具" ? [{ label: "作廢", run: () => voidInvoice(inv.id) }] : []),
-            { label: "刪除", run: () => deleteInvoice(inv.id) }
+            ...(!hasRedEntry(inv) && inv.status === "已開具" ? [{ label: "作廢", run: () => voidInvoice(inv.id) }] : []),
+            ...(!hasRedEntry(inv) ? [{ label: "刪除", run: () => deleteInvoice(inv.id) }] : [])
           ] },
-          { label: "編輯", run: () => openInvoiceDetailModal(inv.id, { edit: true }) },
+          ...(!hasRedEntry(inv) ? [{ label: "編輯", run: () => openInvoiceDetailModal(inv.id, { edit: true }) }] : []),
           ...(inv.status === "已開具" ? [{ label: "標記收款", run: () => markAsPaid(inv.id) }] : []),
           { label: "列印", primary: true, run: () => openPrintInvoiceModal([inv.id]) }
         ]
@@ -25277,6 +25342,7 @@
       clone.amountChanged = false;
       clone.dateChanged = false;
       clone.lowAmountReason = "";
+      delete clone.reversals;
       delete clone.voidDate;
       delete clone.markedPaidAt;
       clone.copiedFrom = inv.invoiceNo;
@@ -25290,6 +25356,7 @@
     async function deleteInvoice(invoiceId) {
       const inv = invoices.find(item => item.id === invoiceId || item.invoiceNo === invoiceId);
       if (!inv) return;
+      if (hasRedEntry(inv)) return toast("已沖銷單據須保留原賬","error");
       if (!await confirmIrreversible(`確定刪除發票 ${inv.invoiceNo}？此操作不保留記錄。`)) return;
       invoices.splice(invoices.indexOf(inv), 1);
       for (let index = payments.length - 1; index >= 0; index -= 1) {
@@ -25304,6 +25371,7 @@
     async function voidInvoice(invoiceId) {
       const inv = invoices.find(item => item.id === invoiceId || item.invoiceNo === invoiceId);
       if (!inv) return;
+      if (hasRedEntry(inv)) return toast("已沖銷單據須保留原賬","error");
       if (inv.status !== "已開具") { toast("只有已開具的發票可以作廢", "error"); return; }
       if (!await confirmIrreversible(`確定作廢發票 ${inv.invoiceNo}？記錄會保留。`)) return;
       inv.status = "已作廢";
@@ -25418,7 +25486,7 @@
                   <td>${escapeHtml(displayedPaymentInvoiceNo(pay))}</td>
                   <td>${getJobId(pay.invoiceId)}</td>
                   <td>${pay.customerName}</td>
-                  <td>HKD ${pay.amount.toLocaleString()}</td>
+                  <td>HKD ${pay.amount.toLocaleString()}${pay.reversals?.length?`<div class="muted">淨收 HKD ${(netCents(pay)/100).toFixed(2)}</div>`:""}</td>
                   <td>${pay.paymentDate}</td>
                   <td><span class="chip">${pay.paymentMethod}</span></td>
                   <td><button class="fin-pending-detail-btn" type="button" data-fin-payment-detail="${pay.id}">詳情</button></td>
@@ -25435,7 +25503,7 @@
     function openPaymentDetailModal(paymentId) {
       const pay = payments.find(item => item.id === paymentId);
       if (!pay) { toast("找不到收款記錄", "error"); return; }
-      const inv = invoices.find(item => item.id === pay.invoiceId || item.invoiceNo === pay.invoiceId);
+      const inv = invoices.find(item => item.id === pay.invoiceId || item.invoiceNo === pay.invoiceId || (pay.invoiceNo && item.invoiceNo === pay.invoiceNo));
       const jobId = quotations.find(item => item.id === inv?.quotationId)?.id || inv?.quotationId || inv?.jobCode || "—";
       const receiptNo = /^EC\d{8}$/.test(String(pay.receiptNo || ""))
         ? pay.receiptNo
@@ -25445,6 +25513,7 @@
         <div class="wo-detail-section">
           <div class="wo-detail-card">
             <div class="wo-detail-card-heading"><h4>收款資料</h4></div>
+            ${field("淨收餘額",(netCents(pay)/100).toFixed(2))}${redHistory(pay)}
             <div class="wo-detail-grid">
               ${field("收據編號", receiptNo)}
               ${field("發票編號", displayedPaymentInvoiceNo(pay))}
@@ -25463,7 +25532,7 @@
         subtitle: `${escapeHtml(pay.customerName || "—")} · 發票 ${escapeHtml(displayedPaymentInvoiceNo(pay))}`,
         badge: `<span class="tag">${escapeHtml(pay.paymentMethod || "收款")}</span>`,
         tabs: [{ key: "basic", label: "收款資料", html: panel }],
-        actions: [{ label: "列印收據", primary: true, run: () => openPrintReceiptModal(pay.id) }]
+        actions: [...reversalActions(inv,pay), { label: "列印收據", primary: true, run: () => openPrintReceiptModal(pay.id) }]
       });
     }
 
@@ -26277,6 +26346,7 @@
         const newAmount = parseFloat(modal.querySelector("#newAmount").value);
         const reason = modal.querySelector("#changeReason").value.trim();
         if (!reason) { toast("請輸入變更原因", "error"); return; }
+        if (hasRedEntry(inv)) return toast("已沖銷單據須保留原賬","error");
         inv.amount = newAmount;
         inv.amountChanged = true;
         inv.changeReason = reason;
@@ -27082,7 +27152,7 @@
               ${linkedQuotation
                 ? `<button class="secondary-btn" data-tender-linked-quotation="${escapeHtml(linkedQuotation.id)}">查看關聯報價</button>`
                 : `<button class="primary-btn" data-tender-create-quote="${escapeHtml(t.id)}">生成報價</button>`}
-              <button class="secondary-btn" data-tender-material-request="${escapeHtml(t.id)}">無報價申料（MR）</button>
+              <button class="secondary-btn" data-tender-material-request="${escapeHtml(t.id)}">${t.materialRequestId ? "查看原申料（MR）" : "無報價申料（MR）"}</button>
             ` : ""}
             ${t.status === "已中標" ? `<button class="secondary-btn" data-tender-schedule="${t.id}">${schedules.some(schedule => schedule.sourceType === "tender" && schedule.sourceId === t.id) ? "查看／變更排程" : "安排排程"}</button>` : ""}
             ${t.status !== "已中標" && t.status !== "未中標" && t.status !== "不投標" ? `<button class="${canSubmitTender(t) ? "secondary-btn" : "primary-btn"}" data-tender-mark-won="${t.id}">標記中標</button>` : ""}
@@ -27240,6 +27310,10 @@
 
     // 轉換排程為工單（首次備貨驗收時 mr 非空；週期後續自動生成時 mr 為 null，skipRefresh 供自動觸發時避免重渲染）
     function convertMrToTicket(mr, schedule, runDate, skipRefresh) {
+      if (mr && tickets.some(t => t.sourceMRId && t.sourceMRId === (mr.mrId || mr.id))) {
+        toast("此 MR 已有工單，無須重複派工");
+        return;
+      }
       const t = tenders.find(x => x.id === (schedule ? schedule.sourceId : (mr ? mr.sourceId : "")));
       const targetRunDate = runDate || (schedule && schedule.scheduleDate) || "";
       const isRecurringRun = !mr; // 週期後續期（非首次備貨轉換）
@@ -27286,7 +27360,7 @@
         tags: [],
         urgent: false,
         sourceTenderId: t ? t.id : "",
-        sourceMRId: (mr && mr.mrId) || (schedule && schedule.mrId) || "",
+        sourceMRId: (mr && (mr.mrId || mr.id)) || (schedule && schedule.mrId) || "",
         sourceScheduleId: schedule ? schedule.scheduleId : "",
         scheduledDate: targetRunDate
       };
@@ -28545,6 +28619,7 @@
       quotations.unshift(newQuotation);
       // 關聯報價 ID 到標書
       tender.relatedQuotationId = newQuotationId;
+      window.ecRemediation?.linkTenderMr(newQuotation);
       saveDataToLocalStorage();
       toast(`已自動創建報價 ${newQuotationId}`);
 
@@ -30163,7 +30238,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
                 </div>
                 <div class="field">
                   <label>收款金額 (HKD)</label>
-                  <input value="${(invoice.amount || 0).toFixed(2)}" readonly style="background:var(--bg);text-align:right;">
+                  <input value="${(dueCents(invoice)/100).toFixed(2)}" readonly style="background:var(--bg);text-align:right;">
                 </div>
                 <div class="field">
                   <label class="required">收款日期</label>
@@ -30203,12 +30278,13 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       form.addEventListener("submit", (e) => {
         e.preventDefault();
         const formData = new FormData(form);
+        if (invoice.status !== "已開具" || dueCents(invoice)<=0) return toast("沒有待收餘額","error");
         const payment = {
           id: `PAY-${Date.now()}`,
           invoiceId: invoice.id,
           quotationId: invoice.quotationId,
           customerName: invoice.customerName,
-          amount: invoice.amount,
+          amount: dueCents(invoice)/100,
           paymentDate: formData.get("paymentDate"),
           paymentMethod: formData.get("paymentMethod"),
           status: '已收款',
@@ -33770,7 +33846,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
                   <label class="required">選擇發票</label>
                   <select name="invoiceId" required>
                     <option value="">請選擇發票</option>
-                    ${unpaidInvoices.map(i => `<option value="${i.id}">${i.invoiceNo} - ${i.customerName} (HKD ${i.amount.toFixed(2)})</option>`).join("")}
+                    ${unpaidInvoices.map(i => `<option value="${i.id}">${i.invoiceNo} - ${i.customerName} (HKD ${(dueCents(i)/100).toFixed(2)})</option>`).join("")}
                   </select>
                 </div>
               </div>
@@ -34623,6 +34699,7 @@ https://ecinfo.com/sr/${escapeHtml(t.serviceReportNo)}
       document.querySelectorAll("[data-cp-submit]").forEach(btn => btn.addEventListener("click", () => {
         const t = ticketById(state.selectedTicketId);
         if (state.role !== "MASTER" || t.master !== currentRole().name || t.status !== "處理中" || !requiresCompletionPaper(t)) return;
+        if (t.warehouseReadiness==="stage") return toast("整單仍在進行中，請待全部備齊後提交最終 CP","error");
         if (!t.tl) { toast("未指定收件主管，請先補充交接負責人", "error"); return; }
         // 驗證必填字段
         const remarkEl = document.getElementById("cpRemark");
