@@ -3160,5 +3160,11 @@
   });
   $('#global-search').addEventListener('input', event => {closeDrawer();state.search=event.target.value.trim();render()});
   function toast(message){const t=$('#toast');t.textContent=message;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)}
-  if (["#flows","#qa","#requirements"].includes(location.hash)) navigate(location.hash.slice(1)); else render();
+  function followHash() {
+    if (['#flows', '#qa', '#requirements', '#progress'].includes(location.hash)) {
+      navigate(location.hash.slice(1));
+    } else render();
+  }
+  window.addEventListener('hashchange', followHash);
+  followHash();
 })();
