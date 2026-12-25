@@ -1553,10 +1553,7 @@
 
     return `<div class="p-quote-workbench cm-workbench">
       <section class="p-quote-process"><header><h2>CM 紧急维修</h2><p>直接指派 · 不走 CALL／报价前置流程</p></header>
-        ${routeDiagram([
-          ['新建 CM','独立紧急维修单'], ['直接指派','主管选择师傅'], ['核对排程','提示原 PM 撞期'],
-          ['接单上门','师傅现场服务'], ['提交现场记录','SR 或 CP'], ['提交即完工','回写任务状态'],
-        ],3,[['排程冲突 · C-05','与原 PM 撞期时，能否抢占、如何重排待客户确认。'],['报价与收费 · C-02','后续收费细则待客户确认。']])}
+        ${emergencyDiagram()}
       </section>
       ${flowKnowledge('CM 属于 P 紧急维修，触发条件、派工和排程冲突处理仍待确认。', ['C-02', 'C-03', 'C-05', 'C-08'], `
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">区分原始沟通、已确认Decision与用户后续说明；本次审查不新增客户批准或完整流程结论。</p><ul>
@@ -1600,10 +1597,7 @@
     ];
     return `<div class="p-quote-workbench m-contract-workbench">
       <section class="p-quote-process" aria-label="合同周期保养业务流程"><header><h2>合同周期保养｜业务流程</h2><p>同一M可多次上门，一次上门一份SR；本次工作完成与整个M完成分别看。</p></header>
-        ${routeDiagram([
-          ['合同计划','按保养周期排期'],['主管派工','安排本次上门'],['现场保养','每次上门一份 SR'],
-          ['提交 SR','本次即完工'],['通知主管','无需主管审批'],['更新履约进度','同步计划与财务记录']
-        ],3,[['到期仅完成 3/4','显示「合约过期／服务未全完成」，保留未完成的 1 次服务。'],['过期补做','由主管另派任务。提交 SR 只完成本次服务，整份合同按累计进度核对。']])}
+        ${maintenanceDiagram()}
       </section>
       ${flowKnowledge('师傅提交 SR 即完成本次保养，合同整体完成条件仍待确认。', ['C-02', 'C-10'], `
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">依据已有人工确认及本轮明确说明，非客户正式签批；整体仍PARTIAL，M整体完成的操作规则未确认。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
@@ -1693,6 +1687,63 @@
       ${card(9,4,492,812,66,'primary')}
     `);
   }
+  function emergencyDiagram() {
+    const nodes = [
+      ['1. 直派新建 CM 紧急维修','不走 CALL / 报价前置流程','老板或授权主管发起'],
+      ['2. 直接指派师傅 &amp; 查排程','核对当日原 PM 排程','无撞期直接下发'],
+      ['人工协调排程（C-05）','系统仅提示，不自动重排原 PM','改派他人或人工调整后下发'],
+      ['3. 师傅接单上门紧急处理','按合同/客户上下文现场处置','同步记录照片与车资'],
+      ['4. 提交现场单据即完工（D-02 / D-03）','提交服务单（SR）或完工纸 → 直接完工','无主管审批门禁 · 缺客签须填原因 · 回写任务状态'],
+      ['CM 归属 P 维修（独立直派入口） ｜ 财务开票与收款独立跟踪，不卡完工']
+    ];
+    return branchSvg('cm',nodes,340,(card,arrow) => `
+      ${card(0,4,6,220,82,'primary')}${card(1,264,6,240,82,'decision')}${card(2,584,6,232,82,'special')}
+      ${arrow('M224 47H263')}${arrow('M504 47H583','return')}<text class="branch-tag return" x="544" y="36">撞期提醒</text>
+      ${arrow('M320 88V117H112V174')}<text class="branch-tag main" x="216" y="109">确认派单下发</text>
+      ${arrow('M700 88V146H280V174','return')}<text class="branch-tag return" x="490" y="138">协调后下发</text>
+      ${card(3,4,175,360,82,'primary')}${arrow('M364 216H419')}${card(4,420,175,396,82,'main')}
+      ${card(5,4,276,812,58,'primary')}
+    `);
+  }
+
+  function maintenanceDiagram() {
+    const nodes = [
+      ['1. 合同保养计划','按合同周期生成期次','同一 M 可多次上门'],
+      ['2. 安排本次上门','主管 / CR 排期派师傅','各次时间可自定义'],
+      ['3. 师傅上门保养','一次上门一份 SR','记录照片与车资'],
+      ['4A. 提交本次服务单（SR）即完工（D-02）','无主管审批 · 自动刷新期次与财务合约进度','缺客签须填原因；本次完工 ≠ 整个 M 合同结束'],
+      ['4B. 独立触发新 P（原 M 不变 M+P）','① 能即修且同意 → 走 03-02 即时维修','② 需报价 → SR 勾「需要报价」进 03-01 池'],
+      ['到期未全完成例外（例如仅完成 3/4 次）：标记「合约过期 / 服务未全完成」· 保留剩余次数 · 主管另派补做'],
+      ['M 业务进度与财务开票/收款独立跟踪 ｜ 整份合同关闭判定待香港客户确认（C-02 / C-10）']
+    ];
+    return branchSvg('maintenance',nodes,420,(card,arrow) => `
+      ${card(0,4,6,236,82,'primary')}${arrow('M240 47H291')}${card(1,292,6,236,82,'decision')}
+      ${arrow('M528 47H579')}${card(2,580,6,236,82,'primary')}
+      ${arrow('M646 88V124H200V159')}<text class="branch-tag main" x="410" y="115">本次保养完成</text>
+      ${arrow('M674 88V159','return')}<text class="branch-tag return" x="745" y="115">现场发现故障（M→P）</text>
+      ${card(3,4,160,392,82,'main')}${card(4,424,160,392,82,'special')}
+      ${arrow('M200 242V291','exit')}<text x="263" y="270">合约到期仍未做满</text>
+      ${card(5,4,292,812,52,'exit')}${card(6,4,356,812,58,'primary')}
+    `);
+  }
+
+  function combinationDiagram() {
+    const nodes = [
+      ['1. 业务开始即定义为 M+P（同时含保养与维修）','区别：原 M 现场新发现的维修单独建 P，不自动变成 M+P'],
+      ['M 保养支线（引用 03-04）','按合同周期多次上门 · 提交服务单（SR）','单次提交即本次完工，继续按期履约 / 维修开票不关闭保养计划'],
+      ['P 维修支线（引用 03-01 / 03-02）','按维修路径施工 · 提交最终完工纸','备料、派工、施工复用原 P 流程 / 维修款可先独立开票，不卡保养'],
+      ['2. 组合视图并列汇看 M 与 P 真实进度（互不覆盖 · 不合成虚假百分比）']
+    ];
+    return branchSvg('mp',nodes,346,(card,arrow) => `
+      ${card(0,140,6,540,66,'primary')}
+      <path class="branch-line main" d="M410 72V114"/><text x="505" y="98">双支线独立推进 · 不固定先后</text>
+      ${arrow('M410 114H200V145')}${arrow('M410 114H620V145')}
+      ${card(1,4,146,392,82,'main')}${card(2,424,146,392,82,'special')}
+      <path class="branch-line main" d="M200 228V254H620V228"/>${arrow('M410 254V281')}
+      ${card(3,4,282,812,58,'primary')}
+    `);
+  }
+
   function branchSvg(kind,nodes,height,draw) {
     const card = (i,x,y,w,h,tone) => {
       const [title,a,b,tag] = nodes[i];
@@ -1751,11 +1802,8 @@
     ];
     const basisPath=D.currentBusinessModel?.sourcePath;
     return `<div class="p-quote-workbench mp-workbench">
-      <section class="p-quote-process" aria-label="M+P组合控制业务流程"><header><h2>M+P组合控制｜业务流程</h2><p>正式原型已打通 M（SR）与 P（CP）双支线独立提交互不覆盖；整单结案与分账规则待客户 C-14 确认。</p></header>
-        ${routeDiagram([
-          ['确认 M+P','区分保养与维修'],['拆分履约支线','M、P 并行推进'],['分别提交','M 提交 SR，P 提交 CP'],
-          ['独立更新进度','双支线互不覆盖'],['核对维修款','维修款可先开票'],['保留保养计划','M 继续按期履约']
-        ],3,[['保养中新增维修','原 M 继续，新 P 单独推进，不自动变成 M+P。'],['整单结案','维修开票不关闭保养。整单结案与分账规则待客户 C-14 确认。']])}
+      <section class="p-quote-process" aria-label="M+P组合控制业务流程"><header><h2>M+P组合控制｜业务流程</h2><p>正式原型已打通 M（SR）与 P（完工纸）双支线独立提交互不覆盖；整单结案与分账规则待客户 C-14 确认。</p></header>
+        ${combinationDiagram()}
       </section>
       ${flowKnowledge('M 与 P 分别提交 SR 和 CP，整单结案与款项分配仍待确认。', ['C-14', 'C-02'], `
         <section class="p-quote-fact-group" data-quote-group="a"><h3>A. 已确认业务结论</h3><p class="p-quote-authority">9/27 Decision、SOURCE-033用户模型及Michael 10/26人工确认；非客户正式签批。下列未决边界不是已确认的完成规则。</p><ul>${conclusions.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>
@@ -1927,7 +1975,7 @@
     let body;
     if (structure) body = structure === 'call' ? callWorkbench() : structure === 'mp' ? combinationWorkbench() : structure === 'exceptions' ? exceptionsWorkbench() : flowStructureView(structure);
     else if (f) { state.flow = f.id; body = f.id === 'FLOW-P' ? ordinaryQuoteWorkbench(f) : f.id === 'FLOW-INSTANT' ? instantRepairWorkbench(f) : f.id === 'FLOW-CM' ? emergencyRepairWorkbench(f) : f.id === 'FLOW-M' ? maintenanceWorkbench(f) : f.id === 'FLOW-MR' ? materialSupplyWorkbench(f) : f.id === 'FLOW-TENDER' ? tenderWorkbench(f) : f.id === 'FLOW-FINANCE' ? financeWorkbench(f) : flowRelationNotice(f) + flowRecordBody(f); }
-    const pendingCount = ({'structure:call':4,'FLOW-TENDER':5,'FLOW-P':2,'FLOW-INSTANT':2})[selected];
+    const pendingCount = ({'structure:call':4,'FLOW-TENDER':5,'FLOW-P':2,'FLOW-INSTANT':2,'FLOW-CM':4,'FLOW-M':2,'structure:mp':2})[selected];
     const status = pendingCount ? `已内部定版 · ${pendingCount}项待客户签批` : ({CONFIRMED:'已确认',PARTIAL:'部分确认',OPEN:'待确认'})[f?.factStatus] || '待确认';
     return `<div class="view flows-workspace"><div class="flows-layout">${flowSideDirectory(selected)}<div class="flows-detail">${versionedDiagram(selected, `<span class="review-chip" data-result="${status}">${status}</span>` + body)}</div></div></div>`;
   }
