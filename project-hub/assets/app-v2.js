@@ -1215,9 +1215,9 @@
       box(id,x,530,324,title,'',action,color);
       line(`M540 476V491H${x}V505`);
     });
-    [['FLOW-CM','CM 紧急维修'],['FLOW-P','普通报价维修'],['FLOW-INSTANT','即时维修']].forEach(([flow,title],i) => {
+    [['FLOW-CM','CM 紧急维修','直接指派 · 不走前置流程'],['FLOW-P','普通报价维修',''],['FLOW-INSTANT','即时维修','']].forEach(([flow,title,sub],i) => {
       const y = 599+i*64;
-      box(flow,198,y,288,title,'',flow);
+      box(flow,198,y,288,title,sub,flow);
       line(`M32 553V${y}H52`);
     });
     box('discovery',540,599,324,'保养中发现维修需求');
