@@ -2434,6 +2434,85 @@
     }
   }
   function requirementsView() {
+    const pilot = !state.sub || state.sub.startsWith('v2:');
+    return `<div class="prd-switch" role="group" aria-label="版本对照">
+      <button data-view="requirements" data-sub="v2:04" aria-pressed="${pilot}">新版 V2 样板（研发级 · 对照）</button>
+      <button data-view="requirements" data-sub="v1:04" aria-pressed="${!pilot}">旧版 V1（原稿留底）</button>
+    </div>` + (pilot ? requirementsPilot() : requirementsOriginal());
+  }
+
+  function requirementsPilot() {
+    const chapters = [
+      "01 项目总览与一期范围",
+      "02 核心对象与全局规则",
+      "03 客户与合同管理",
+      "04 CALL 客服受理与分流",
+      "05 标书办理（Tender）",
+      "06 报价、版本与中单",
+      "07 内部一体化仓库",
+      "08 维修履约（普通 / 即时 / CM）",
+      "09 合同保养与 M+P 组合",
+      "10 财务开票、收款与冲销",
+      "11 师傅移动单据端（Mobile）",
+      "12 角色权限与统计报表"
+    ];
+    const groups = { '01':'一、总览与公共地基', '03':'二、PC 端核心业务', '11':'三、移动端与支撑能力' };
+    const current = state.sub.slice(3) || '04';
+    const menu = chapters.map(title => {
+      const id = title.slice(0,2);
+      return `${groups[id] ? '<h3>'+groups[id]+'</h3>' : ''}
+        <button data-view="requirements" data-sub="v2:${id}" ${id===current?'class="selected" aria-current="page"':''}>
+          ${title}${id==='04'?' <small class="prd-tag">样板</small>':''}</button>`;
+    }).join('');
+    const options = chapters.map(title => `<option value="v2:${title.slice(0,2)}" ${title.startsWith(current)?'selected':''}>${title}</option>`).join('');
+    return `<div class="view req-v1 prd-pilot" data-requirements-version="v2">
+      <label class="req-v1-mobile-nav">系统需求目录<select id="requirements-v1-page">${options}</select></label>
+      <div class="req-v1-layout"><nav class="req-v1-local-nav" aria-label="V2 章节">${menu}</nav>
+      <div class="pilot-body">${current==='04' ? callPilot() : '<section>本章待按 V2 模子逐章过审后写入，可点顶部『旧版 V1』查看原稿留底</section>'}</div></div></div>`;
+  }
+
+  function callPilot() {
+    const fields = [
+      ["合同 / 客户","必填","单框模糊搜（合同号+客户名）","新客先建档；允许客户重名；政府 ECA/ECB 另列；一合同允许建多个 CALL"],
+      ["问题与现场信息","必填","文本 + 自动带出合同默认地址/电话","可按本次来电补充修改现场联系人，特殊要求写入工作内容"],
+      ["优先级","必填","默认「普通」，可选「紧急」","红线：紧急仅提高待办排序与提醒，绝不跳过主管自动派工"],
+      ["CS 分流方向","必填","三选一（方案 B）","即场解决关闭 / 分流报价任务 / 转主管 CR 派工"],
+      ["即场处理结果","条件必填","仅选「即场解决」显示","保存后直接关闭 CALL，禁止生成任何报价任务或工单"],
+      ["负责主管","条件必填","仅选「转派工」显示，全区模糊搜","候选显示「主管名称（区域）」，不按合同区域硬锁，不默认选中某人"],
+      ["处理留痕","系统自动","只读时间轴","自动记录创建人/时间、分流方向、转交人/时间与结果"]
+    ];
+    const checks = [
+      "未选合同点保存 → 拦截提示，禁以客户名代替合同",
+      "同合同已有未关 CALL 再新建 → 允许创建、各自留痕",
+      "即场解决不填结果拦截；提交关闭后下游 0 衍生单",
+      "转报价无报价员必填项；公共池可认领且带原 CALL 号",
+      "转派工可跨区搜主管；勾「紧急」绝不自动派师傅",
+      "转交后 CS 待办完结；下游报价/派工可一键反查原 CALL"
+    ];
+    const questions = [
+      ['C-02','投诉及特殊关闭终态'], ['C-03','全员跨区数据权限名单'],
+      ['C-07','后续施工恢复原 CALL 还是新建关联'], ['C-11','无 CALL 独立建 SR 及修改边界']
+    ];
+    return `<section>
+      <div class="prd-row"><h2>04 CALL 客服受理与分流</h2><span class="prd-tag">方案 B 已定版 · 4项待客户签批</span>
+      <button class="inline-link" data-view="flows" data-sub="structure:call">查看 03-06 业务流程图 →</button></div>
+      <p>CS 绑定合同建 CALL 后，直接执行「即场关闭 / 转报价公共池 / 转主管派工」三向分流，转交即结束自身动作，下游全程关联原 CALL。</p>
+      <div class="prd-row">${['单框模糊查合同','一合同多 CALL','CS 直接三向分流','跨区模糊搜主管'].map(t=>`<span class="prd-tag">✓ ${t}</span>`).join('')}
+      <s>自动发邮件/短信</s><s>紧急自动派师傅</s><s>预选报价员</s></div></section>
+      <section><h3>① 页面字段与校验规则（PC 端）</h3>
+      <table><thead><tr><th>字段</th><th>必填性</th><th>输入方式</th><th>校验与业务规则</th></tr></thead>
+      <tbody>${fields.map(row=>`<tr>${row.map(cell=>`<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></section>
+      <section><h3>② 核心操作与三向出口</h3><div class="prd-exits">
+      <div><b>出口 1 · 即场解决关闭</b>CS 填处理结果直接关单，不产生报价任务，不派师傅。</div>
+      <div><b>出口 2 · 转报价公共池</b>生成关联报价任务进公共池，不预选报价员。CS 动作结束。</div>
+      <div><b>出口 3 · 转主管 / CR 派工</b>跨区选主管生成派工待办（非 SR）。CS 动作结束，主管派师傅上门出 SR。</div></div></section>
+      <section><h3>③ 防呆红线与验收标准</h3><div class="prd-checks">${checks.map((t,i)=>`<div><b>AC-0${i+1}</b> ${t}</div>`).join('')}</div></section>
+      <section><h3>④ 待香港客户签批</h3><div class="prd-row">${questions.map(([id,title])=>`<button data-kind="question" data-id="${id}">${id} · ${title}</button>`).join('')}</div>
+      <details><summary>查看历史变更与 V1 原稿追溯</summary>12/25 方案 B 取代 10/26 旧口径。
+      <button class="inline-link" data-view="requirements" data-sub="v1:04">查看旧版 V1 04-04 →</button></details></section>`;
+  }
+
+  function requirementsOriginal() {
     if (!D.requirementsV1) return legacyRequirementsView();
     const R={...D.requirementsV1,pages:D.requirementsV1.pages.map(p=>({...p,title:pageTitles[p.id]||p.title,
       group:p.id==='11'?'二、业务域需求':p.id==='12'?'三、公共要求':p.group}))};
