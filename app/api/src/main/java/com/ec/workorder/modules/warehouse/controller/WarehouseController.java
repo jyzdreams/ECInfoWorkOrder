@@ -79,4 +79,52 @@ public class WarehouseController {
       @RequestAttribute long actor, @PathVariable long id, @Valid @RequestBody Receive form) {
     return Result.ok(service.receive(actor, id, form));
   }
+
+  private final com.ec.workorder.modules.warehouse.service.ReleaseService releases;
+
+  // [F12] 主管只读通知。
+  @GetMapping("/releases/notices")
+  @Permission("warehouse.read")
+  public Result<List<Notice>> notices() {
+    return Result.ok(releases.notices());
+  }
+
+  // [F13] 仓管登记领料人。
+  @GetMapping("/releases/recipients")
+  @Permission("warehouse.issue")
+  public Result<List<Recipient>> recipients() {
+    return Result.ok(releases.recipients());
+  }
+
+  // [F12/门禁5] 显式按阶段放行。
+  @PostMapping("/stages/{stageId}/releases")
+  @Permission("warehouse.release")
+  public Result<Long> release(
+      @RequestAttribute long actor,
+      @PathVariable long stageId,
+      @Valid @RequestBody ReleaseForm form,
+      @RequestHeader(value = "X-Idempotency-Key", required = false) String key) {
+    return Result.ok(releases.release(actor, stageId, form, key));
+  }
+
+  // [F13/门禁6] 按批次登记领料。
+  @PostMapping("/releases/{releaseId}/issues")
+  @Permission("warehouse.issue")
+  public Result<Long[]> issue(
+      @RequestAttribute long actor,
+      @PathVariable long releaseId,
+      @Valid @RequestBody IssueForm form,
+      @RequestHeader(value = "X-Idempotency-Key", required = false) String key) {
+    return Result.ok(releases.issue(actor, releaseId, form, key));
+  }
+
+  // [F13] 余料退仓。
+  @PostMapping("/issues/{issueId}/returns")
+  @Permission("warehouse.issue")
+  public Result<Long> refund(
+      @RequestAttribute long actor,
+      @PathVariable long issueId,
+      @Valid @RequestBody ReturnForm form) {
+    return Result.ok(releases.refund(actor, issueId, form));
+  }
 }

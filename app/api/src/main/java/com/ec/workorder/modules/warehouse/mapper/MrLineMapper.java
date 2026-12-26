@@ -22,7 +22,8 @@ public interface MrLineMapper extends BaseMapper<MrLine> {
           + " AND mr_no LIKE #{q} ESCAPE '!' ORDER BY id DESC LIMIT 50")
   List<Mr> search(String status, String q, long before);
 
-  @Update("UPDATE material_requests SET status='PREPARING' WHERE id=#{id}")
+  @Update(
+      "UPDATE material_requests SET status='PREPARING' WHERE id=#{id} AND status='PENDING_CHECK'")
   void prepare(long id);
 
   @Select("SELECT * FROM work_stages WHERE mr_id=#{id} ORDER BY seq")

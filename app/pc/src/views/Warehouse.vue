@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
 import {
+  ElCheckbox,
+  ElCheckboxGroup,
   ElButton,
   ElInput,
   ElInputNumber,
@@ -18,7 +20,15 @@ import {
 } from "element-plus";
 import { api } from "../../../shared/api";
 import { t } from "../language";
-import type { Balance, Mr, Demand, Detail, PoLine } from "../types/warehouse";
+import type {
+  Notice,
+  Issue,
+  Balance,
+  Mr,
+  Demand,
+  Detail,
+  PoLine,
+} from "../types/warehouse";
 const props = defineProps<{ write: boolean }>();
 const stock = ref<Balance[]>([]),
   mrs = ref<Mr[]>([]),
@@ -53,6 +63,9 @@ const titles = computed<Record<string, string>>(() => ({
   receipts: t("登记到货", "登記到貨"),
 }));
 function state(s: string) {
+  if (s === "PARTIAL_RELEASED") return "部分放行";
+  if (s === "ALL_RELEASED") return "全部放行";
+  if (s === "FULLY_ISSUED") return t("已领完", "已領完");
   return s === "PREPARING"
     ? t("备料中", "備料中")
     : s === "PENDING_CHECK"
@@ -66,6 +79,17 @@ async function run(fn: () => Promise<void>) {
     await fn();
   } catch (e) {
     const messages: Record<string, string> = {
+      PO_INCOMPLETE: t(
+        "采购单未到齐，整单禁止放行",
+        "採購單未到齊，整單禁止放行",
+      ),
+      ISSUE_LIMIT: t(
+        "超过剩余可领量，请等待下一批放行",
+        "超過剩餘可領量，請等待下一批放行",
+      ),
+      RETURN_LIMIT: t("超过可退数量", "超過可退數量"),
+      RELEASE_LIMIT: t("来源余量不足，请刷新", "來源餘量不足，請重新整理"),
+      INVALID_RECIPIENT: t("请选择有效领料人", "請選擇有效領料人"),
       STOCK_INSUFFICIENT: t(
         "库存不足或实存低于预留量",
         "庫存不足或實存低於預留量",
@@ -109,6 +133,9 @@ async function open(id: number) {
     api<Detail>("mrs/" + id),
     loadStock(),
   ]);
+  selected.value = [];
+  quantities.value = {};
+  recipient.value = undefined;
   mr.value = detail;
   stock.value = items;
 }
@@ -116,6 +143,8 @@ onMounted(() =>
   run(async () => {
     stock.value = await loadStock();
     await list();
+    await refreshNotices();
+    if (props.write) recipients.value = await api("releases/recipients");
   }),
 );
 function round(n: number) {
@@ -253,6 +282,90 @@ function save() {
     } else stock.value = await loadStock();
   });
 }
+const notices = ref<Notice[]>([]),
+  recipients = ref<{ id: number; name: string }[]>([]);
+const selected = ref<string[]>([]),
+  quantities = ref<Record<string, number>>({}),
+  recipient = ref<number>();
+const mayPrepare = computed(
+  () =>
+    canEdit.value || (props.write && mr.value?.status === "PARTIAL_RELEASED"),
+);
+async function refreshNotices() {
+  notices.value = await api<Notice[]>("releases/notices");
+}
+function sources(stageId: number) {
+  const d = mr.value!;
+  const all = [
+    ...d.reservations.map((r) => ({
+      mrLineId: r.mrLineId,
+      sourceId: r.id,
+      sourceType: "STOCK",
+      label: t("旧货预留", "舊貨預留") + " #" + r.id,
+      qty: r.qty,
+      locked: false,
+    })),
+    ...d.pos.flatMap((p) =>
+      p.lines.map((l) => ({
+        mrLineId: l.mrLineId,
+        sourceId: p.id,
+        sourceType: "PO",
+        label: p.poNo + " · " + p.progress,
+        qty: l.orderedQty,
+        locked: p.status !== "COMPLETED",
+      })),
+    ),
+  ];
+  return all
+    .filter((s) =>
+      d.mrLines.some((l) => l.id === s.mrLineId && l.stageId === stageId),
+    )
+    .map((s) => {
+      const used = d.releases
+        .flatMap((b) => b.lines)
+        .filter(
+          (l) =>
+            l.sourceType === s.sourceType &&
+            l.sourceId === s.sourceId &&
+            l.mrLineId === s.mrLineId,
+        )
+        .reduce((n, l) => n + l.releasedQty, 0);
+      return {
+        ...s,
+        key: [s.sourceType, s.sourceId, s.mrLineId].join("-"),
+        qty: round(s.qty - used),
+      };
+    })
+    .filter((s) => s.qty > 0);
+}
+function postLedger(path: string, body: unknown) {
+  run(async () => {
+    const id = mr.value!.id;
+    await api(path, "POST", body, crypto.randomUUID());
+    selected.value = [];
+    quantities.value = {};
+    recipient.value = undefined;
+    ElMessage.success(t("已保存", "已儲存"));
+    await open(id);
+    const row = mrs.value.find((m) => m.id === id);
+    if (row) row.status = mr.value!.status;
+    await refreshNotices();
+  });
+}
+function release(id: number) {
+  const items = sources(id)
+    .filter((s) => !s.locked && selected.value.includes(s.key))
+    .map(({ mrLineId, sourceType, sourceId, qty }) => ({
+      mrLineId,
+      sourceType,
+      sourceId,
+      qty,
+    }));
+  if (items.length) postLedger("stages/" + id + "/releases", { items });
+}
+function refundable(i: Issue) {
+  return round(i.issuedQty - i.returns.reduce((n, r) => n + r.returnedQty, 0));
+}
 </script>
 <template>
   <section>
@@ -334,10 +447,12 @@ function save() {
               t("返回列表", "返回清單")
             }}</el-button><strong>{{ mr.mrNo }}</strong
             ><el-tag>{{ state(mr.status) }}</el-tag>
-            <template v-if="canEdit"
-              ><el-button :disabled="busy" @click="start('lines')">{{
-                titles.lines
-              }}</el-button
+            <template v-if="mayPrepare"
+              ><el-button
+                :disabled="busy"
+                v-if="canEdit"
+                @click="start('lines')"
+                >{{ titles.lines }}</el-button
               ><el-button
                 type="primary"
                 :disabled="busy || !pending.length"
@@ -378,7 +493,7 @@ function save() {
                 gap(row as Demand)
               }}</template></el-table-column
             >
-            <el-table-column v-if="canEdit"
+            <el-table-column v-if="mayPrepare"
               ><template #default="{ row }"
                 ><el-button
                   link
@@ -410,7 +525,7 @@ function save() {
                 "
                 >{{
                   p.status === "COMPLETED"
-                    ? t("已到齐（待放行）", "已到齊（待放行）")
+                    ? t("已到齐", "已到齊")
                     : p.status === "PARTIAL_LOCKED"
                       ? t("部分到货（锁定 ", "部分到貨（鎖定 ") +
                         p.progress +
@@ -451,9 +566,143 @@ function save() {
               ></el-table
             >
           </section>
-        </template>
-      </el-tab-pane>
-    </el-tabs>
+          <section v-if="write">
+            <h3>{{ t("按阶段放行", "按階段放行") }}</h3>
+            <template v-for="s in mr.stages" :key="s.id">
+              <article v-if="sources(s.id).length">
+                <strong>{{ s.name }}</strong>
+                <el-checkbox-group v-model="selected">
+                  <el-checkbox
+                    v-for="a in sources(s.id)"
+                    :key="a.key"
+                    :value="a.key"
+                    :disabled="busy || a.locked"
+                  >
+                    {{ a.label }} · {{ material(a.mrLineId) }} × {{ a.qty }}
+                    <el-tag v-if="a.locked" type="danger">{{
+                      t("未到齐，整单锁定", "未到齊，整單鎖定")
+                    }}</el-tag>
+                  </el-checkbox>
+                </el-checkbox-group>
+                <el-button
+                  type="primary"
+                  :loading="busy"
+                  :disabled="
+                    !sources(s.id).some(
+                      (a) => selected.includes(a.key) && !a.locked,
+                    )
+                  "
+                  @click="release(s.id)"
+                  >{{ t("确认放行", "確認放行") }}</el-button
+                >
+              </article>
+            </template>
+          </section>
+          <section v-if="mr.releases.length">
+            <h3>{{ t("放行与领退明细", "放行與領退明細") }}</h3>
+            <el-select
+              v-if="write"
+              v-model="recipient"
+              filterable
+              :placeholder="t('选择领料人', '選擇領料人')"
+              style="width: 240px"
+            >
+              <el-option
+                v-for="r in recipients"
+                :key="r.id"
+                :value="r.id"
+                :label="r.name + ' #' + r.id"
+              />
+            </el-select>
+            <section v-for="b in mr.releases" :key="b.id">
+              <strong
+                >{{ phase(b.stageId) }} · {{ t("放行批次", "放行批次") }} #{{
+                  b.batchNo
+                }}</strong
+              >
+              · {{ b.releasedAt.replace("T", " ") }}
+              <div v-for="l in b.lines" :key="l.id">
+                <article>
+                  {{ material(l.mrLineId) }} · {{ t("已放行", "已放行") }}
+                  {{ l.releasedQty }} · {{ t("已领", "已領") }}
+                  {{ l.issuedQty }} · {{ t("可领", "可領") }}
+                  {{ l.remainingQty }}
+                  <template v-if="write && l.remainingQty > 0">
+                    <el-input-number
+                      v-model="quantities['i' + l.id]"
+                      :min="0.001"
+                      :precision="3"
+                    />
+                    <el-button
+                      :loading="busy"
+                      :disabled="!recipient || !quantities['i' + l.id]"
+                      @click="
+                        postLedger('releases/' + b.id + '/issues', {
+                          issuedTo: recipient,
+                          items: [
+                            {
+                              releaseLineId: l.id,
+                              qty: quantities['i' + l.id],
+                            },
+                          ],
+                        })
+                      "
+                      >{{ t("领料出库", "領料出庫") }}</el-button
+                    >
+                  </template>
+                </article>
+                <div v-for="i in l.issues" :key="i.id">
+                  <article>
+                    {{ i.issuedAt.replace("T", " ") }} ·
+                    {{ t("领料人", "領料人") }}
+                    {{ recipients.find((r) => r.id === i.issuedTo)?.name }} #{{
+                      i.issuedTo
+                    }}
+                    × {{ i.issuedQty }} · 可退 {{ refundable(i) }}
+                    <template v-if="write && refundable(i) > 0">
+                      <el-input-number
+                        v-model="quantities['r' + i.id]"
+                        :min="0.001"
+                        :precision="3"
+                      />
+                      <el-button
+                        :loading="busy"
+                        :disabled="!quantities['r' + i.id]"
+                        @click="
+                          postLedger('issues/' + i.id + '/returns', {
+                            qty: quantities['r' + i.id],
+                          })
+                        "
+                        >{{ t("余料退仓", "餘料退倉") }}</el-button
+                      >
+                    </template>
+                  </article>
+                  <p v-for="r in i.returns" :key="r.id">
+                    {{ r.returnedAt.replace("T", " ") }} ·
+                    {{ t("已退仓", "已退倉") }} {{ r.returnedQty }}
+                  </p>
+                </div>
+              </div>
+            </section>
+          </section>
+        </template></el-tab-pane
+      >
+      <el-tab-pane :label="t('已放行通知', '已放行通知')">
+        <el-button :loading="busy" @click="run(refreshNotices)">{{
+          t("刷新", "重新整理")
+        }}</el-button>
+        <el-table :data="notices"
+          ><el-table-column
+            prop="mrNo"
+            :label="t('需求单号', '需求單號')" /><el-table-column
+            prop="stageName"
+            :label="t('已放行阶段', '已放行階段')" /><el-table-column
+            prop="batchNo"
+            label="批次" /><el-table-column
+            prop="releasedAt"
+            :label="t('放行时间', '放行時間')"
+        /></el-table> </el-tab-pane
+    ></el-tabs>
     <el-dialog
       :model-value="!!mode"
       :title="titles[mode]"

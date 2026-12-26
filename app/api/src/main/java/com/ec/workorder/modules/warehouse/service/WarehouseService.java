@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 @RequiredArgsConstructor
 public class WarehouseService {
+  private final ReleaseService releases;
   private final BalanceMapper balances;
   private final MrLineMapper demands;
   private final ReservationMapper reservations;
@@ -69,8 +70,8 @@ public class WarehouseService {
   // [F09] 锁父单并复核备料状态。
   private Mr lock(long id) {
     var mr = required(demands.lockMr(id));
-    // [F09] 已放行单不允许继续核库。
-    if (!Set.of("PENDING_CHECK", "PREPARING").contains(mr.status()))
+    // [F09] 部分放行后仍允许按剩余缺口备料。
+    if (!Set.of("PENDING_CHECK", "PREPARING", "PARTIAL_RELEASED").contains(mr.status()))
       throw new BizException(CONFLICT, "MR_STATE");
     return mr;
   }
@@ -99,12 +100,12 @@ public class WarehouseService {
                                 .eq(PoLine::getPoId, p.getId())
                                 .orderByAsc(PoLine::getId))))
             .toList(),
-        demands.releases(id));
+        demands.releases(id).stream().map(releases::view).toList());
   }
 
   // [F09] 阶段必须属于本张申请。
   public long add(long actor, long id, Demand input) {
-    lock(id);
+    if ("PARTIAL_RELEASED".equals(lock(id).status())) throw new BizException(CONFLICT, "MR_STATE");
     if (demands.stages(id).stream().noneMatch(s -> s.id() == input.stageId()))
       throw new BizException(BAD_REQUEST, "INVALID_STAGE");
     var line = new MrLine();

@@ -70,5 +70,44 @@ public class Forms {
       List<MrLine> mrLines,
       List<Reservation> reservations,
       List<PoView> pos,
-      List<Release> releases) {}
+      List<BatchView> releases) {}
+
+  public record Source(
+      @Positive long mrLineId,
+      @NotNull @Pattern(regexp = "PO|STOCK") String sourceType,
+      @Positive long sourceId,
+      @Positive @NotNull @Digits(integer = 15, fraction = 3) BigDecimal qty) {}
+
+  public record ReleaseForm(@NotEmpty @Size(max = 200) List<@NotNull @Valid Source> items) {}
+
+  public record Pick(
+      @Positive long releaseLineId,
+      @Positive @NotNull @Digits(integer = 15, fraction = 3) BigDecimal qty) {}
+
+  public record IssueForm(
+      @Positive long issuedTo, @NotEmpty @Size(max = 200) List<@NotNull @Valid Pick> items) {}
+
+  public record ReturnForm(
+      @Positive @NotNull @Digits(integer = 15, fraction = 3) BigDecimal qty,
+      @Size(max = 500) String remark) {}
+
+  public record BatchView(@JsonUnwrapped Release batch, List<LineView> lines) {}
+
+  public record LineView(
+      @JsonUnwrapped ReleaseLine line,
+      BigDecimal issuedQty,
+      BigDecimal remainingQty,
+      List<IssueView> issues) {}
+
+  public record IssueView(@JsonUnwrapped Issue issue, List<MaterialReturn> returns) {}
+
+  public record Recipient(long id, String name) {}
+
+  public record Notice(
+      long releaseId,
+      long mrId,
+      String mrNo,
+      String stageName,
+      String batchNo,
+      LocalDateTime releasedAt) {}
 }

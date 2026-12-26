@@ -29,7 +29,13 @@ export interface PoLine {
 export interface Detail extends Mr {
   stages: { id: number; name: string }[];
   mrLines: Demand[];
-  reservations: { mrLineId: number; balanceId: number; qty: number }[];
+  releases: Batch[];
+  reservations: {
+    id: number;
+    mrLineId: number;
+    balanceId: number;
+    qty: number;
+  }[];
   pos: {
     id: number;
     poNo: string;
@@ -39,4 +45,34 @@ export interface Detail extends Mr {
     progress: string;
     lines: PoLine[];
   }[];
+}
+export interface Batch {
+  id: number;
+  stageId: number;
+  batchNo: string;
+  releasedAt: string;
+  lines: {
+    id: number;
+    mrLineId: number;
+    sourceType: string;
+    sourceId: number;
+    releasedQty: number;
+    issuedQty: number;
+    remainingQty: number;
+    issues: Issue[];
+  }[];
+}
+export interface Issue {
+  id: number;
+  issuedTo: number;
+  issuedQty: number;
+  issuedAt: string;
+  returns: { id: number; returnedQty: number; returnedAt: string }[];
+}
+export interface Notice {
+  releaseId: number;
+  mrNo: string;
+  stageName: string;
+  batchNo: string;
+  releasedAt: string;
 }

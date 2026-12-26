@@ -1,0 +1,223 @@
+package com.ec.workorder.modules.warehouse.service;
+
+import static com.baomidou.mybatisplus.core.toolkit.Wrappers.lambdaQuery;
+import static org.springframework.http.HttpStatus.*;
+
+import com.ec.workorder.common.*;
+import com.ec.workorder.modules.call.service.ReplayService;
+import com.ec.workorder.modules.warehouse.dto.Forms.*;
+import com.ec.workorder.modules.warehouse.entity.*;
+import com.ec.workorder.modules.warehouse.mapper.*;
+import java.math.BigDecimal;
+import java.util.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+@RequiredArgsConstructor
+public class ReleaseService {
+  private final BatchMapper batches;
+  private final ReleaseLineMapper lines;
+  private final IssueMapper issues;
+  private final MaterialReturnMapper returns;
+  private final BalanceMapper balances;
+  private final MrLineMapper demands;
+  private final PurchaseOrderMapper orders;
+  private final PoLineMapper purchases;
+  private final ReplayService replay;
+  private final AuditService audit;
+
+  // [F12~F13/门禁5/门禁6] 拒绝不存在或归属不符的来源。
+  private <T> T require(T value) {
+    if (value == null) throw new BizException(NOT_FOUND, "WAREHOUSE_NOT_FOUND");
+    return value;
+  }
+
+  // [F12] 只读通知直接取自已提交的放行批。
+  public List<Notice> notices() {
+    return batches.notices();
+  }
+
+  // [F13] 仅返回领料人编号和显示名。
+  public List<Recipient> recipients() {
+    return batches.recipients();
+  }
+
+  // [F12~F13] 按批次汇总，退仓流水不冲减历史领用。
+  public BatchView view(Release batch) {
+    var rows =
+        lines.selectList(
+            lambdaQuery(ReleaseLine.class)
+                .eq(ReleaseLine::getReleaseId, batch.id())
+                .orderByAsc(ReleaseLine::getId));
+    return new BatchView(
+        batch,
+        rows.stream()
+            .map(
+                l -> {
+                  var picks =
+                      issues.selectList(
+                          lambdaQuery(Issue.class)
+                              .eq(Issue::getReleaseLineId, l.getId())
+                              .orderByAsc(Issue::getId));
+                  var total =
+                      picks.stream()
+                          .map(Issue::getIssuedQty)
+                          .reduce(BigDecimal.ZERO, BigDecimal::add);
+                  return new LineView(
+                      l,
+                      total,
+                      l.getReleasedQty().subtract(total),
+                      picks.stream()
+                          .map(
+                              i ->
+                                  new IssueView(
+                                      i,
+                                      returns.selectList(
+                                          lambdaQuery(MaterialReturn.class)
+                                              .eq(MaterialReturn::getIssueId, i.getId())
+                                              .orderByAsc(MaterialReturn::getId))))
+                          .toList());
+                })
+            .toList());
+  }
+
+  // [F12] 同人同键只生成一批。
+  public long release(long actor, long stage, ReleaseForm form, String key) {
+    return replay.once(
+        actor, "RELEASE", key, List.of(stage, form), Long.class, () -> create(actor, stage, form));
+  }
+
+  // [门禁5] 来源编号为预留记录或整张采购单，采购行由需求行唯一确定。
+  private BigDecimal capacity(Source item, long mr) {
+    if (item.sourceType().equals("STOCK")) {
+      var r = require(batches.reservation(item.sourceId()));
+      if (r.getMrLineId() != item.mrLineId()) throw new BizException(BAD_REQUEST, "INVALID_LINE");
+      return r.getQty();
+    }
+    var po = require(orders.lock(item.sourceId()));
+    if (po.getMrId() != mr) throw new BizException(BAD_REQUEST, "INVALID_LINE");
+    var rows = purchases.lockLines(po.getId());
+    // [门禁5] 任一行欠收，整单锁定。
+    if (!"COMPLETED".equals(po.getStatus())
+        || rows.stream().anyMatch(l -> l.getReceivedQty().compareTo(l.getOrderedQty()) < 0))
+      throw new BizException(CONFLICT, "PO_INCOMPLETE");
+    return rows.stream()
+        .filter(l -> l.getMrLineId() == item.mrLineId())
+        .findFirst()
+        .orElseThrow(() -> new BizException(BAD_REQUEST, "INVALID_LINE"))
+        .getOrderedQty();
+  }
+
+  // [F12] 父单、阶段、来源依次加锁，逐笔计入本批已占用量。
+  private long create(long actor, long stage, ReleaseForm form) {
+    var mr = require(demands.lockMr(require(batches.parent(stage))));
+    var phase = require(batches.lockStage(stage));
+    if (!Set.of("PLANNED", "RELEASED").contains(phase.status())
+        || !Set.of("PREPARING", "PARTIAL_RELEASED").contains(mr.status()))
+      throw new BizException(CONFLICT, "MR_STATE");
+    var batch = new Batch();
+    batch.setStageId(stage);
+    batch.setBatchNo(Long.toString(batches.next(stage)));
+    batch.setReleasedBy(actor);
+    batches.insert(batch);
+    for (var item : form.items()) {
+      var demand = require(demands.lock(item.mrLineId(), mr.id()));
+      if (demand.getStageId() != stage) throw new BizException(BAD_REQUEST, "INVALID_STAGE");
+      // [F12] 同一来源不可跨批重复占用。
+      if (capacity(item, mr.id()).subtract(batches.used(item)).compareTo(item.qty()) < 0)
+        throw new BizException(CONFLICT, "RELEASE_LIMIT");
+      var line = new ReleaseLine();
+      line.setReleaseId(batch.getId());
+      line.setMrLineId(item.mrLineId());
+      line.setSourceType(item.sourceType());
+      line.setSourceId(item.sourceId());
+      line.setReleasedQty(item.qty());
+      lines.insert(line);
+    }
+    batches.release(stage);
+    batches.status(
+        mr.id(), batches.missing(mr.id(), false) == 0 ? "ALL_RELEASED" : "PARTIAL_RELEASED");
+    audit.append(actor, "RELEASE", "material_releases", batch.getId(), mr, form);
+    return batch.getId();
+  }
+
+  // [F13] 重试返回原领料流水编号。
+  public Long[] issue(long actor, long batch, IssueForm form, String key) {
+    return replay.once(
+        actor, "ISSUE", key, List.of(batch, form), Long[].class, () -> pick(actor, batch, form));
+  }
+
+  // [门禁6] 父单串行化覆盖度更新，锁行后重算累计领量。
+  private Long[] pick(long actor, long batch, IssueForm form) {
+    long stage = require(batches.stage(batch));
+    var mr = require(demands.lockMr(require(batches.parent(stage))));
+    require(batches.lockStage(stage));
+    if (batches.recipient(form.issuedTo()) == 0)
+      throw new BizException(BAD_REQUEST, "INVALID_RECIPIENT");
+    var ids = new ArrayList<Long>();
+    var deductions = new TreeMap<Long, BigDecimal>();
+    for (var item : form.items()) {
+      var l = require(batches.lockLine(item.releaseLineId(), batch));
+      // [门禁6] 包含同一请求内前面已写入的领料。
+      if (batches.issued(l.getId()).add(item.qty()).compareTo(l.getReleasedQty()) > 0)
+        throw new BizException(CONFLICT, "ISSUE_LIMIT");
+      if (l.getSourceType().equals("STOCK"))
+        deductions.merge(
+            require(batches.reservation(l.getSourceId())).getBalanceId(),
+            item.qty(),
+            BigDecimal::add);
+      var i = new Issue();
+      i.setReleaseLineId(l.getId());
+      i.setIssuedQty(item.qty());
+      i.setIssuedTo(form.issuedTo());
+      i.setIssuedBy(actor);
+      issues.insert(i);
+      ids.add(i.getId());
+      audit.append(actor, "ISSUE", "material_issues", i.getId(), null, i);
+    }
+    // [F13] 多库位按编号升序同步扣实存和预留。
+    deductions.forEach(
+        (id, qty) -> {
+          var b = require(balances.lock(id));
+          if (b.getReservedQty().compareTo(qty) < 0)
+            throw new BizException(CONFLICT, "STOCK_INSUFFICIENT");
+          b.setReservedQty(b.getReservedQty().subtract(qty));
+          b.setOnHandQty(b.getOnHandQty().subtract(qty));
+          balances.updateById(b);
+        });
+    if (batches.missing(mr.id(), true) == 0) batches.status(mr.id(), "FULLY_ISSUED");
+    return ids.toArray(Long[]::new);
+  }
+
+  // [F13] 旧货回原库位，采购余料按 SKU 入退料库位。
+  public long refund(long actor, long id, ReturnForm form) {
+    var original = require(issues.selectById(id));
+    var l = require(lines.selectById(original.getReleaseLineId()));
+    long stage = require(batches.stage(l.getReleaseId()));
+    require(demands.lockMr(require(batches.parent(stage))));
+    var i = require(batches.lockIssue(id));
+    // [F13] 退仓不恢复可领额度。
+    if (batches.returned(id).add(form.qty()).compareTo(i.getIssuedQty()) > 0)
+      throw new BizException(CONFLICT, "RETURN_LIMIT");
+    Balance b;
+    if (l.getSourceType().equals("STOCK"))
+      b = require(balances.lock(require(batches.reservation(l.getSourceId())).getBalanceId()));
+    else {
+      var m = require(demands.selectById(l.getMrLineId()));
+      balances.ensure(new Stock("RETURN", m.getSkuCode(), m.getItemName(), BigDecimal.ZERO));
+      b = balances.byKey("RETURN", m.getSkuCode());
+    }
+    b.setOnHandQty(b.getOnHandQty().add(form.qty()));
+    balances.updateById(b);
+    var r = new MaterialReturn();
+    r.setIssueId(id);
+    r.setReturnedQty(form.qty());
+    r.setReturnedBy(actor);
+    returns.insert(r);
+    audit.append(actor, "RETURN", "material_returns", r.getId(), i, form);
+    return r.getId();
+  }
+}
