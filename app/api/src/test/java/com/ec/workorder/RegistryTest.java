@@ -73,12 +73,15 @@ class RegistryTest {
     mvc.perform(write("/customers", Map.of("name", " ")))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("HTTP_400"));
+    // 并发分摊测试使用真实提交，按本用例新增量校验，避免依赖测试类执行顺序。
+    int existingCustomers = db.queryForObject("SELECT COUNT(*) FROM customers", Integer.class);
+    int existingLogs = db.queryForObject("SELECT COUNT(*) FROM audit_logs", Integer.class);
     var customer = Map.of("name", "九龍中心", "address", "旺角", "contact", "测试");
     long a = create("/customers", customer);
     long b = create("/customers", customer);
     assertNotEquals(a, b);
     mvc.perform(get(API + "/customers").session(session))
-        .andExpect(jsonPath("$.data.length()").value(2));
+        .andExpect(jsonPath("$.data.length()").value(existingCustomers + 2));
     long id =
         create(
             "/contracts",
@@ -108,7 +111,8 @@ class RegistryTest {
     mvc.perform(delete(API + "/customers/" + a).session(session)).andExpect(status().isForbidden());
     mvc.perform(delete(API + "/customers/" + a).session(session).header("X-EC-Request", "1"))
         .andExpect(status().isConflict());
-    assertEquals(4, db.queryForObject("SELECT COUNT(*) FROM audit_logs", Integer.class));
+    assertEquals(
+        existingLogs + 4, db.queryForObject("SELECT COUNT(*) FROM audit_logs", Integer.class));
     assertEquals(
         "001234",
         db.queryForObject(

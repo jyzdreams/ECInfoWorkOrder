@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, type Component } from "vue";
 import { ElButton, ElIcon, ElEmpty } from "element-plus";
 import { ArrowRight, Refresh } from "@element-plus/icons-vue";
+import { type Ledger, money, cents } from "../types/finance";
 import Metrics from "../components/Metrics.vue";
 import { api } from "../../../shared/api";
 import { today } from "../../../shared/field";
@@ -17,6 +18,12 @@ defineEmits<{ navigate: [key: string] }>();
 const jobs = computed(() => {
   const a = props.access;
   const permitted = [
+    {
+      code: "finance",
+      path: "finance/ledger",
+      title: t("应收余额 (HK$)", "應收餘額 (HK$)"),
+      write: a.financeWrite,
+    },
     {
       code: "maintenance",
       path: "maintenance-plans",
@@ -78,6 +85,7 @@ const jobs = computed(() => {
 type Row = {
   id: number;
   status: string;
+  invoiceNo?: string;
   planNo?: string;
   orderNo?: string;
   quoteNo?: string;
@@ -88,6 +96,7 @@ type Row = {
   contractNo?: string;
   customerNameSnap?: string;
 };
+const due = ref("—");
 const results = ref<Record<string, Row[] | null>>({}),
   busy = ref(false);
 async function load() {
@@ -96,6 +105,20 @@ async function load() {
     await Promise.all(
       jobs.value.map(async (j) => {
         try {
+          if (j.code === "finance") {
+            due.value = "—";
+            const data = await api<Ledger>(j.path);
+            due.value = money(data.outstanding);
+            results.value.finance = data.invoices
+              .filter((i) => cents(i.totals.balance) > 0n)
+              .map((i) => ({
+                id: i.original.id,
+                status: i.totals.status,
+                invoiceNo: i.original.invoiceNo,
+                title: "HK$ " + money(i.totals.balance),
+              }));
+            return;
+          }
           let rows = await api<Row[]>(j.path);
           if (j.code === "maintenance")
             rows = rows.filter((r) => r.status === "EXPIRED_INCOMPLETE");
@@ -121,7 +144,8 @@ onMounted(load);
 const cards = computed(() =>
   jobs.value.map((j) => ({
     ...j,
-    count: results.value[j.code]?.length ?? "—",
+    count:
+      j.code === "finance" ? due.value : (results.value[j.code]?.length ?? "—"),
   })),
 );
 const todo = computed(() =>
@@ -146,7 +170,7 @@ const role = computed(() =>
             : props.access.dispatchWrite
               ? t("派工主管", "派工主管")
               : props.access.completion
-                ? t("财务查阅", "財務查閱")
+                ? t("财务管理", "財務管理")
                 : t("业务查看", "業務查看"),
 );
 </script>
@@ -195,6 +219,7 @@ const role = computed(() =>
         @click="$emit('navigate', code.split(':')[0])"
         ><em>{{ title }}</em
         ><b>{{
+          row.invoiceNo ||
           row.planNo ||
           row.callNo ||
           row.quoteNo ||

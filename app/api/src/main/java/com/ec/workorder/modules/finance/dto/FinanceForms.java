@@ -1,0 +1,71 @@
+package com.ec.workorder.modules.finance.dto;
+
+import com.ec.workorder.modules.finance.entity.*;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.List;
+
+public final class FinanceForms {
+  public record Issue(
+      @NotBlank @Size(max = 128) String invoiceNo,
+      @Positive long contractId,
+      @Positive Long quotationId,
+      @Positive Long orderId,
+      @NotNull @Positive @Digits(integer = 16, fraction = 2) BigDecimal amount,
+      @NotNull LocalDate dueDate,
+      boolean missingDocs,
+      @Size(max = 500) String missingDescription,
+      @Size(max = 500) String waiverReason) {}
+
+  public record Receipt(
+      @NotBlank @Size(max = 64) String channel,
+      @NotBlank @Size(max = 128) String referenceNo,
+      @NotNull @Positive @Digits(integer = 16, fraction = 2) BigDecimal amount,
+      @NotNull LocalDateTime receivedAt,
+      @NotNull @Pattern(regexp = "BANK|FIELD|CASH|CHEQUE") String sourceType,
+      @NotBlank @Size(max = 32) String handoverStatus,
+      @Size(max = 500) String remark) {}
+
+  public record Line(
+      @Positive long invoiceId,
+      @NotNull @Positive @Digits(integer = 16, fraction = 2) BigDecimal amount) {}
+
+  public record Split(
+      @Positive long paymentId,
+      @NotEmpty @Size(max = 500) List<@NotNull @Valid Line> allocations) {}
+
+  public record Red(
+      @NotNull @Pattern(regexp = "INVOICE|PAYMENT|ALLOCATION") String targetType,
+      @Positive long targetId,
+      @NotNull @Positive @Digits(integer = 16, fraction = 2) BigDecimal amount,
+      @Size(max = 500) String reason) {}
+
+  public record Option(long id, String number) {}
+
+  public record Docs(
+      List<Long> papers,
+      List<Long> reports,
+      List<Long> photos,
+      List<String> clientPos,
+      boolean fieldPaidExempt) {}
+
+  public record Balance(
+      @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal net,
+      @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal allocated,
+      @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal balance,
+      String status) {}
+
+  public record Entry<T>(T original, Balance totals) {}
+
+  public record Ledger(
+      List<Entry<Invoice>> invoices,
+      List<Entry<Payment>> payments,
+      List<Entry<Allocation>> allocations,
+      List<Reversal> reversals,
+      String invoiced,
+      String received,
+      String outstanding) {}
+}

@@ -53,6 +53,8 @@ public final class Forms {
       boolean warehouseWrite,
       boolean dispatch,
       boolean dispatchWrite,
+      boolean finance,
+      boolean financeWrite,
       boolean maintenance,
       boolean maintenanceWrite,
       boolean completion) {}

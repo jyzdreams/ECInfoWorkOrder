@@ -50,6 +50,8 @@ public class QuotationService {
         auth.granted(a, "warehouse.write"),
         auth.granted(a, "dispatch.read"),
         auth.granted(a, "dispatch.write"),
+        auth.granted(a, "finance.read"),
+        auth.granted(a, "finance.write"),
         auth.granted(a, "maintenance.read"),
         auth.granted(a, "maintenance.write"),
         auth.granted(a, "dispatch.write") || jobs.role(a, "FINANCE"));

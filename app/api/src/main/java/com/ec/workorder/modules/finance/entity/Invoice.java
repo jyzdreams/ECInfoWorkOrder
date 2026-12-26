@@ -1,0 +1,30 @@
+package com.ec.workorder.modules.finance.entity;
+
+import com.baomidou.mybatisplus.annotation.*;
+import java.math.BigDecimal;
+import java.time.*;
+
+@lombok.Data
+@TableName("invoices")
+public class Invoice {
+  @TableId(type = IdType.AUTO)
+  private Long id;
+
+  private String invoiceNo;
+  private Long contractId;
+  private Long quotationId;
+  private Long orderId;
+
+  @com.fasterxml.jackson.annotation.JsonFormat(
+      shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING)
+  private BigDecimal amount;
+
+  private LocalDate dueDate;
+  private Boolean missingDocs;
+  private String missingDescription;
+  private String waiverReason;
+  private Boolean fieldPaidExempt;
+  private String status;
+  private Long createdBy;
+  private LocalDateTime createdAt;
+}
