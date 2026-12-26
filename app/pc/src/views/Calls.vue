@@ -58,9 +58,19 @@ let seq = 0,
   lookup = 0,
   key = "",
   last = "";
+const attempted = ref(false);
+const contractRequired = computed(() =>
+  t(
+    "请按合同编号＋客户名称选定合同，新客请先建档",
+    "請按合同編號＋客戶名稱選定合同，新客請先建檔",
+  ),
+);
+const descriptionRequired = computed(() =>
+  t("请填写问题描述", "請填寫問題描述"),
+);
 function report(e: unknown) {
   const messages: Record<string, string> = {
-    CONTRACT_REQUIRED: t("请选择有效合同", "請選擇有效合同"),
+    CONTRACT_REQUIRED: contractRequired.value,
     RESULT_REQUIRED: t("请填写处理结果", "請填寫處理結果"),
     CALL_CLOSED: t("该单已分流，请刷新列表", "該單已分流，請重新整理列表"),
     SUPERVISOR_REQUIRED: t("请选择有效主管", "請選擇有效主管"),
@@ -114,6 +124,7 @@ function findContracts(q: string) {
   }
 }
 function open(row?: CallRow) {
+  attempted.value = false;
   target.value = row;
   contract.value = supervisor.value = undefined;
   description.value = result.value = "";
@@ -127,9 +138,12 @@ function open(row?: CallRow) {
 async function submit() {
   if (busy.value) return;
   const row = target.value;
-  if (!row && !contract.value) return report({ code: "CONTRACT_REQUIRED" });
-  if (!row && !description.value.trim())
-    return ElMessage.warning(t("请填写问题描述", "請填寫問題描述"));
+  if (!row) {
+    attempted.value = true;
+    if (!contract.value) return ElMessage.warning(contractRequired.value);
+    if (!description.value.trim())
+      return ElMessage.warning(descriptionRequired.value);
+  }
   if (row && route.value === "CLOSED_ON_SPOT" && !result.value.trim())
     return report({ code: "RESULT_REQUIRED" });
   if (row && route.value === "DISPATCH" && !supervisor.value)
@@ -271,7 +285,11 @@ async function submit() {
   >
     <el-form label-position="top" :disabled="busy" @submit.prevent="submit">
       <template v-if="!target">
-        <el-form-item label="合同" required>
+        <el-form-item
+          label="合同"
+          required
+          :error="attempted && !contract ? contractRequired : ''"
+        >
           <el-select
             v-model="contract"
             filterable
@@ -302,7 +320,10 @@ async function submit() {
             t("查询失败，请重试", "查詢失敗，請重試")
           }}</span>
         </el-form-item>
-        <el-form-item required :label="t('问题描述', '問題描述')"
+        <el-form-item
+          required
+          :error="attempted && !description.trim() ? descriptionRequired : ''"
+          :label="t('问题描述', '問題描述')"
           ><el-input
             type="textarea"
             :rows="4"
