@@ -9,6 +9,8 @@ public class ServiceReport {
   @TableId(type = IdType.AUTO)
   private Long id;
 
+  private Long visitId;
+
   private Long dispatchId;
   private String reportType;
   private Boolean needQuote;

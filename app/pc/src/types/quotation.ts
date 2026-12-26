@@ -8,6 +8,8 @@ export interface Access {
   tenderWrite: boolean;
   warehouse: boolean;
   warehouseWrite: boolean;
+  maintenance: boolean;
+  maintenanceWrite: boolean;
   dispatch: boolean;
   dispatchWrite: boolean;
   completion: boolean;

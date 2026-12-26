@@ -121,6 +121,7 @@ function inspect(o: Order) {
   tech.value = undefined;
   pane.value =
     props.write &&
+    !o.planId &&
     o.orderType !== "CM" &&
     !["COMPLETED", "BLOCKED_REQUEUE"].includes(o.status)
       ? "schedule"
@@ -344,10 +345,19 @@ onMounted(() => refresh());
   >
     <p v-if="error" role="alert">{{ label(error, simple) }}</p>
     <p v-if="notice === 'schedule'">{{ t("派工已保存", "派工已儲存") }}</p>
+    <p v-if="phases[0]?.planId">
+      {{
+        t(
+          "请到「保养与 M+P」按期次派工或回排。",
+          "請到「保養與 M+P」按期次派工或回排。",
+        )
+      }}
+    </p>
     <el-tabs v-model="pane">
       <el-tab-pane
         v-if="
           write &&
+          !phases[0]?.planId &&
           phases[0]?.orderType !== 'CM' &&
           phases[0]?.status !== 'COMPLETED'
         "
@@ -460,6 +470,7 @@ onMounted(() => refresh());
           <el-button
             v-if="
               write &&
+              !r.visitId &&
               r.status === 'BLOCKED_REQUEUE' &&
               phases[0]?.status === 'BLOCKED_REQUEUE'
             "

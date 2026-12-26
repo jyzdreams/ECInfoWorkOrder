@@ -1,6 +1,7 @@
 package com.ec.workorder.modules.field.dto;
 
 import jakarta.validation.constraints.*;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 public class FieldForms {
@@ -28,7 +29,8 @@ public class FieldForms {
       Long stageId,
       String stageName,
       String stageStatus,
-      String orderType) {}
+      String orderType,
+      Long planId) {}
 
   public record Phase(long mrId, String status) {}
 
@@ -55,5 +57,11 @@ public class FieldForms {
       String problem,
       String priority,
       boolean paidOnSite,
-      Long parentOrderId) {}
+      Long parentOrderId,
+      Long visitId,
+      Integer visitNo,
+      Integer totalVisits,
+      Integer completedVisits,
+      String planNo,
+      LocalDate scheduledDate) {}
 }

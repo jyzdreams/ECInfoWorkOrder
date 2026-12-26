@@ -174,6 +174,18 @@ const captions = computed(() => [
         }}</StatusTag>
       </div>
       <h3>{{ r.customerName }}</h3>
+      <div v-if="r.visitId">
+        <strong
+          >{{ t("保养", "保養") }} · 第 {{ r.visitNo }}/{{
+            r.totalVisits
+          }}
+          期</strong
+        >
+        · 已完成 {{ r.completedVisits }}/{{ r.totalVisits }}<br />{{
+          t("计划日期", "計劃日期")
+        }}
+        {{ r.scheduledDate }}
+      </div>
       <div>{{ r.contractNo }} · {{ r.orderNo }}</div>
       <p v-if="r.problem" style="overflow-wrap: anywhere">{{ r.problem }}</p>
       <p v-if="r.paidOnSite">

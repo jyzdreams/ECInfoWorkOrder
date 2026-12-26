@@ -53,6 +53,8 @@ public final class Forms {
       boolean warehouseWrite,
       boolean dispatch,
       boolean dispatchWrite,
+      boolean maintenance,
+      boolean maintenanceWrite,
       boolean completion) {}
 
   public record Version(

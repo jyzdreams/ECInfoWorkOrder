@@ -121,6 +121,9 @@ public class FieldService {
           jobs.lockTechnician(f.technicianId());
           var p = phase(f.stageId());
           var o = lock(id, p);
+          // [F25] 保养必须按期次派工，保留历史无计划 M 工单。
+          if ("M".equals(o.getOrderType()) && orders.planned(id))
+            throw new BizException(CONFLICT, "VISIT_REQUIRED");
           if ("CM".equals(o.getOrderType())) throw new BizException(CONFLICT, "CM_DIRECT_REQUIRED");
           if (p != null && "DONE".equals(p.status()))
             throw new BizException(CONFLICT, "INVALID_STAGE");
@@ -179,8 +182,9 @@ public class FieldService {
       d.setStatus("BLOCKED_REQUEUE");
       o.setStatus("BLOCKED_REQUEUE");
     }
-    orders.updateById(o);
     jobs.updateById(d);
+    if (d.getVisitId() != null) o.setStatus(jobs.maintenanceStatus(o.getId()));
+    orders.updateById(o);
     var after = jobs.tasks(id, null, null, null).getFirst();
     audit.append(actor, start ? "START" : "BLOCK", "dispatches", id, before, after);
     return after;

@@ -18,6 +18,7 @@ import Registry from "./views/Registry.vue";
 import { simple, t } from "./language";
 import { useSession } from "../../shared/useSession";
 import Warehouse from "./views/Warehouse.vue";
+import Maintenance from "./views/Maintenance.vue";
 import Dispatch from "./views/Dispatch.vue";
 import Quotes from "./views/Quotes.vue";
 import type { Access } from "./types/quotation";
@@ -66,6 +67,11 @@ const modules = computed(() =>
       title: t("内部仓库", "內部倉庫"),
       show: access.value?.warehouse,
     },
+    {
+      key: "maintenance",
+      title: t("保养与 M+P", "保養與 M+P"),
+      show: access.value?.maintenance,
+    },
     { key: "dispatch", title: "排期派工", show: access.value?.dispatch },
   ].filter((m) => m.show),
 );
@@ -79,6 +85,7 @@ import {
   DocumentChecked,
   Tickets,
   Box,
+  Tools,
   Calendar,
   Fold,
   Expand,
@@ -96,6 +103,7 @@ const icons: Record<string, typeof Box> = {
   tenders: DocumentChecked,
   quotes: Tickets,
   warehouse: Box,
+  maintenance: Tools,
   dispatch: Calendar,
 };
 const small = ref(localStorage.getItem("ec-mini") === "1"),
@@ -242,6 +250,10 @@ const features = computed(() => [
         :modules="modules.slice(1)"
         :icons="icons"
         @navigate="page = $event"
+      />
+      <Maintenance
+        v-else-if="ready && page === 'maintenance' && access?.maintenance"
+        :write="access.maintenanceWrite"
       />
       <Dispatch
         v-else-if="ready && page === 'dispatch' && access?.dispatch"

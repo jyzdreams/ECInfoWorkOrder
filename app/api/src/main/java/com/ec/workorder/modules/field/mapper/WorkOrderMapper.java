@@ -8,6 +8,9 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface WorkOrderMapper extends BaseMapper<WorkOrder> {
+  @Select("select exists(select 1 from maintenance_plans where work_order_id=#{id})")
+  boolean planned(long id);
+
   @Select(
       """
 SELECT c.id call_id,NULL mr_id,c.call_no source_no,k.contract_no FROM calls c JOIN contracts k ON k.id=c.contract_id
@@ -35,7 +38,7 @@ WHERE m.id=#{id} AND (t.contract_id IS NOT NULL OR q.status='WON') FOR UPDATE OF
 
   @Select(
       """
-SELECT o.id,o.order_no,k.contract_no,o.status,s.id stage_id,s.name stage_name,s.status stage_status,o.order_type
+SELECT o.id,o.order_no,k.contract_no,o.status,s.id stage_id,s.name stage_name,s.status stage_status,o.order_type,(select mp.id from maintenance_plans mp where mp.work_order_id=o.id) plan_id
 FROM work_orders o JOIN contracts k ON k.id=o.contract_id LEFT JOIN work_stages s ON s.mr_id=o.mr_id
 ORDER BY o.id DESC,s.seq
 """)

@@ -14,6 +14,7 @@ public class WorkOrder {
   private Long mrId;
   private Long createdBy;
   private String orderNo;
+  private String groupId;
   private String orderType;
   private String status;
   private String regionCode;

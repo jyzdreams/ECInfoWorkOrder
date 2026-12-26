@@ -9,6 +9,15 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface DispatchMapper extends BaseMapper<Dispatch> {
+  // [F26] 只汇总当前期次有效派工，旧受阻记录不覆盖补派。
+  @Select(
+      """
+select case when sum(d.status='BLOCKED_REQUEUE')>0 then 'BLOCKED_REQUEUE'
+when sum(d.status='STARTED')>0 then 'IN_PROGRESS' else 'SCHEDULED' end
+from plan_visits v join dispatches d on d.id=v.dispatch_id where v.work_order_id=#{id}
+""")
+  String maintenanceStatus(long id);
+
   @Select("select region_code from users where id=#{id} for update")
   String lockTechnician(long id);
 
@@ -30,9 +39,11 @@ WHERE r.code='TECHNICIAN' AND u.display_name LIKE CONCAT('%',#{q},'%') ORDER BY 
   @Select(
       """
 SELECT d.id,d.order_id,d.stage_id,d.technician_id,u.display_name technician_name,k.contract_no,c.name customer_name,c.contact,c.phone,c.address,
-o.order_no,s.name stage_name,s.status stage_status,d.start_at,d.end_at,d.status,d.blocked_reason,o.order_type,o.status order_status,o.problem,if(o.urgent,'URGENT','NORMAL') priority,coalesce(sr.paid_on_site,0) paid_on_site,o.parent_order_id
+o.order_no,s.name stage_name,s.status stage_status,d.start_at,d.end_at,d.status,d.blocked_reason,o.order_type,o.status order_status,o.problem,if(o.urgent,'URGENT','NORMAL') priority,coalesce(sr.paid_on_site,0) paid_on_site,o.parent_order_id,d.visit_id,v.visit_no,p.total_visits,
+(select count(*) from plan_visits pv where pv.plan_id=p.id and pv.service_report_id is not null) completed_visits,p.plan_no,v.scheduled_date
 FROM dispatches d JOIN work_orders o ON o.id=d.order_id JOIN contracts k ON k.id=o.contract_id JOIN customers c ON c.id=k.customer_id
 JOIN users u ON u.id=d.technician_id LEFT JOIN work_stages s ON s.id=d.stage_id
+LEFT JOIN plan_visits v ON v.id=d.visit_id LEFT JOIN maintenance_plans p ON p.id=v.plan_id
 LEFT JOIN service_reports sr ON sr.dispatch_id=d.id
 WHERE (#{id} IS NULL OR d.id=#{id}) AND (#{tech} IS NULL OR d.technician_id=#{tech})
 AND (#{dateFrom} IS NULL OR d.start_at>=#{dateFrom}) AND (#{dateTo} IS NULL OR d.start_at<DATE_ADD(#{dateTo},INTERVAL 1 DAY))

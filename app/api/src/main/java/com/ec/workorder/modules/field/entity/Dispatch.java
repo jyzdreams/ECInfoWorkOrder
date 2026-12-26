@@ -8,6 +8,8 @@ public class Dispatch {
   @TableId(type = IdType.AUTO)
   private Long id;
 
+  private Long visitId;
+
   private Long orderId;
   private Long stageId;
   private Long technicianId;

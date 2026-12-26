@@ -1,4 +1,5 @@
 export interface Order {
+  planId?: number;
   id: number;
   orderNo: string;
   orderType: string;
@@ -9,6 +10,12 @@ export interface Order {
   status: string;
 }
 export interface Task extends Order {
+  visitId?: number;
+  visitNo?: number;
+  scheduledDate?: string;
+  planNo?: string;
+  completedVisits?: number;
+  totalVisits?: number;
   priority?: string;
   orderId: number;
   problem?: string;
@@ -57,6 +64,11 @@ export function label(code: string | null, simple: boolean) {
     SR_EXISTS: ["服务单已提交", "服務單已提交"],
     CP_EXISTS: ["完工纸已提交", "完工紙已提交"],
     INVALID_REVISION: ["车资已修订，请重新选择", "車資已修訂，請重新選擇"],
+    PREPARING: ["备料中", "備料中"],
+    PENDING_CHECK: ["待核库", "待核庫"],
+    PARTIAL_RELEASED: ["部分放行", "部分放行"],
+    ALL_RELEASED: ["全部放行", "全部放行"],
+    PENDING_ARRIVAL: ["待到货", "待到貨"],
     PLANNED: ["待放行预排", "待放行預排"],
     RELEASED: ["已放行", "已放行"],
     IN_PROGRESS: ["施工中", "施工中"],

@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.*;
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class CompletionService {
   private final WorkOrderMapper orders;
+  private final com.ec.workorder.modules.maintenance.service.MaintenanceService maintenance;
   private final DispatchMapper jobs;
   private final ServiceReportMapper reports;
   private final CompletionPaperMapper papers;
@@ -130,6 +131,8 @@ public class CompletionService {
         () -> {
           var ref = jobs.selectById(id);
           if (ref == null) throw new BizException(NOT_FOUND, "DISPATCH_NOT_FOUND");
+          // [F26] 从派工取期次，不接受前端伪造期号。
+          var plan = ref.getVisitId() == null ? null : maintenance.lockVisit(ref);
           if (ref.getStageId() != null) orders.phase(ref.getStageId());
           var o = order(ref.getOrderId(), true);
           var d = jobs.lock(id);
@@ -146,6 +149,7 @@ public class CompletionService {
           verify(actor, f.signatureFileId(), true);
           r.setSignatureFileId(f.signatureFileId());
           r.setDispatchId(id);
+          r.setVisitId(d.getVisitId());
           // [F23] 工单锁下复核，完工纸和服务单只接受首份。
           if ("COMPLETED".equals(o.getStatus()))
             throw new BizException(CONFLICT, "DOCUMENT_EXISTS");
@@ -169,7 +173,10 @@ public class CompletionService {
           d.setStatus("SUBMITTED");
           jobs.updateById(d);
           if (d.getStageId() != null) detail.done(d.getStageId());
-          if (immediate || "CM".equals(o.getOrderType()) || "INSPECTION".equals(o.getOrderType())) {
+          if (plan != null) maintenance.finish(actor, plan, r, o);
+          else if (immediate
+              || "CM".equals(o.getOrderType())
+              || "INSPECTION".equals(o.getOrderType())) {
             o.setStatus("COMPLETED");
             orders.updateById(o);
           }
@@ -191,6 +198,8 @@ public class CompletionService {
           var stages = mr == null ? List.<Stage>of() : detail.lockStages(mr);
           var o = order(id, true);
           check(actor, id);
+          // [F26] 周期保养只认按次服务单。
+          if ("M".equals(o.getOrderType())) throw new BizException(CONFLICT, "SR_REQUIRED");
           if (papers.selectCount(
                   lambdaQuery(CompletionPaper.class).eq(CompletionPaper::getOrderId, id))
               > 0) throw new BizException(CONFLICT, "CP_EXISTS");

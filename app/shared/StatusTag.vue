@@ -13,6 +13,8 @@ const groups = {
     "ASSIGNED",
   ],
   run: [
+    "ACTIVE",
+    "DISPATCHED",
     "ROUTED_QUOTE",
     "ROUTED_DISPATCH",
     "IN_PROGRESS",
@@ -20,6 +22,7 @@ const groups = {
     "STARTED",
   ],
   danger: [
+    "EXPIRED_INCOMPLETE",
     "URGENT",
     "PARTIAL_LOCKED",
     "LOCKED",

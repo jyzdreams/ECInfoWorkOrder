@@ -295,6 +295,7 @@ async function submit() {
     <van-button
       type="primary"
       v-if="
+        task.orderType !== 'M' &&
         task.orderType !== 'INSPECTION' &&
         (task.orderType !== 'P_INSTANT' || task.parentOrderId) &&
         task.orderStatus !== 'COMPLETED'
@@ -323,7 +324,11 @@ async function submit() {
           native-type="button"
           :icon="expanded ? 'arrow-up' : 'arrow-down'"
           @click="expanded = !expanded"
-          >{{ task.customerName }} · {{ task.orderNo }}</van-button
+          >{{
+            task.visitId
+              ? "第 " + task.visitNo + "/" + task.totalVisits + " 期 · "
+              : ""
+          }}{{ task.customerName }} · {{ task.orderNo }}</van-button
         >
         <p v-if="expanded">{{ task.contractNo }} · {{ task.address }}</p>
         <van-steps :active="step" active-color="var(--ec-brand)"

@@ -18,6 +18,12 @@ const jobs = computed(() => {
   const a = props.access;
   const permitted = [
     {
+      code: "maintenance",
+      path: "maintenance-plans",
+      title: t("到期未满", "到期未滿"),
+      write: a.maintenanceWrite,
+    },
+    {
       code: "calls",
       title: t("待分流 CALL", "待分流 CALL"),
       path: "calls?status=PENDING_ROUTE",
@@ -72,6 +78,7 @@ const jobs = computed(() => {
 type Row = {
   id: number;
   status: string;
+  planNo?: string;
   orderNo?: string;
   quoteNo?: string;
   callNo?: string;
@@ -90,6 +97,8 @@ async function load() {
       jobs.value.map(async (j) => {
         try {
           let rows = await api<Row[]>(j.path);
+          if (j.code === "maintenance")
+            rows = rows.filter((r) => r.status === "EXPIRED_INCOMPLETE");
           if (j.code === "dispatch")
             rows = Array.from(
               new Map(
@@ -186,7 +195,12 @@ const role = computed(() =>
         @click="$emit('navigate', code.split(':')[0])"
         ><em>{{ title }}</em
         ><b>{{
-          row.callNo || row.quoteNo || row.tenderNo || row.mrNo || row.orderNo
+          row.planNo ||
+          row.callNo ||
+          row.quoteNo ||
+          row.tenderNo ||
+          row.mrNo ||
+          row.orderNo
         }}</b
         ><span>{{ row.title || row.customerNameSnap || row.contractNo }}</span
         ><el-icon><ArrowRight /></el-icon
