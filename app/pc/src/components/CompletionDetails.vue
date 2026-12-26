@@ -22,6 +22,10 @@ type Document = {
   missingReason: string | null;
   submittedAt: string;
   quoteItemsJson?: string;
+  paidOnSite?: boolean;
+  paymentMethod?: string;
+  paymentAmount?: number;
+  paymentNote?: string;
 };
 interface Summary {
   order: Order & { parentOrderId: number | null };
@@ -66,6 +70,9 @@ const documents = computed(() =>
     : [],
 );
 const modes = computed<Record<string, string>>(() => ({
+  CASH: t("现金", "現金"),
+  TRANSFER: t("转账", "轉帳"),
+  CHEQUE: "支票",
   MTR: t("地铁", "地鐵"),
   TAXI: t("出租车", "計程車"),
   VAN: t("客货车", "客貨車"),
@@ -183,6 +190,13 @@ async function rework() {
         >
         · {{ doc.submittedAt.replace("T", " ") }}
         <p>{{ body(doc.contentJson) }}</p>
+        <p v-if="doc.paidOnSite">
+          <StatusTag status="COMPLETED">{{
+            t("已现场收款 · 免二次收款", "已現場收款 · 免二次收款")
+          }}</StatusTag>
+          HKD {{ doc.paymentAmount }} · {{ modes[doc.paymentMethod || ""] }}
+          {{ doc.paymentNote }}
+        </p>
         <p v-if="doc.missingReason">
           {{ t("缺签原因", "缺簽原因") }} · {{ doc.missingReason }}
         </p>
@@ -199,11 +213,18 @@ async function rework() {
           :key="f.fileId"
           :href="'/api/v1/files/' + f.fileId"
           ><img
+            v-if="f.category !== 'PAYMENT'"
             loading="lazy"
             :src="'/api/v1/files/' + f.fileId"
             :alt="f.originalName"
-          />{{ f.category === "PHOTO" ? "照片" : t("签字", "簽字") }} ·
-          {{ f.originalName }}</a
+          />{{
+            f.category === "PAYMENT"
+              ? t("收款凭证", "收款憑證")
+              : f.category === "PHOTO"
+                ? "照片"
+                : t("签字", "簽字")
+          }}
+          · {{ f.originalName }}</a
         >
       </section>
       <h3>{{ t("车资与修订", "車資與修訂") }}</h3>

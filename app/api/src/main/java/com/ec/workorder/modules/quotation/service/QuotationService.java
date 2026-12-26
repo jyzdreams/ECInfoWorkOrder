@@ -120,6 +120,10 @@ public class QuotationService {
               || source.equals("SR") != (input.sourceSrId() != null)
               || source.equals("TENDER") != (input.sourceTenderId() != null))
             throw new BizException(BAD_REQUEST, "INVALID_SOURCE");
+          // [F22] 禁止通过普通报价入口将即时单重新入池。
+          if (input.sourceSrId() != null
+              && !quotes.quotable(input.sourceSrId(), input.contractId()))
+            throw new BizException(BAD_REQUEST, "INVALID_SOURCE");
           if (input.sourceCallId() != null
               && !input.contractId().equals(quotes.routed(input.sourceCallId())))
             throw new BizException(BAD_REQUEST, "INVALID_SOURCE");

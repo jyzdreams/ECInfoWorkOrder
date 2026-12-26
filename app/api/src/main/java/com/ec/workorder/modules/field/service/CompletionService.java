@@ -89,6 +89,36 @@ public class CompletionService {
       }
   }
 
+  // [F21] 即时维修限无材料阶段的检修或即时单，返修保留原签交流程。
+  private boolean instant(long actor, WorkOrder o, Document f, ServiceReport r) {
+    boolean eligible =
+        o.getParentOrderId() == null
+            && o.getMrId() == null
+            && Set.of("INSPECTION", "P_INSTANT").contains(o.getOrderType());
+    boolean instant = eligible && (f.instantRepair() || "P_INSTANT".equals(o.getOrderType()));
+    if (f.instantRepair() && !eligible || instant && f.needQuote() || f.paidOnSite() && !instant)
+      throw new BizException(BAD_REQUEST, "INVALID_INSTANT");
+    if (f.paidOnSite()) {
+      if (f.paymentAmount() == null || f.paymentMethod() == null)
+        throw new BizException(BAD_REQUEST, "PAYMENT_REQUIRED");
+      verify(actor, f.paymentFileId(), false);
+      if (f.paymentFileId() != null
+          && (f.paymentFileId().equals(f.signatureFileId())
+              || f.photoFileIds() != null && f.photoFileIds().contains(f.paymentFileId())))
+        throw new BizException(BAD_REQUEST, "INVALID_FILE");
+      r.setPaymentAmount(f.paymentAmount());
+      r.setPaymentMethod(f.paymentMethod());
+      r.setPaymentNote(f.paymentNote());
+      r.setPaymentFileId(f.paymentFileId());
+    } else if (f.paymentAmount() != null
+        || f.paymentMethod() != null
+        || f.paymentNote() != null
+        || f.paymentFileId() != null) throw new BizException(BAD_REQUEST, "INVALID_INSTANT");
+    r.setPaidOnSite(f.paidOnSite());
+    if (instant) o.setOrderType("P_INSTANT");
+    return instant;
+  }
+
   // [F16] 服务单、报价和阶段推进同事务提交
   public Long report(long actor, long id, Document f, String key) {
     return replay.once(
@@ -116,6 +146,10 @@ public class CompletionService {
           verify(actor, f.signatureFileId(), true);
           r.setSignatureFileId(f.signatureFileId());
           r.setDispatchId(id);
+          // [F23] 工单锁下复核，完工纸和服务单只接受首份。
+          if ("COMPLETED".equals(o.getStatus()))
+            throw new BizException(CONFLICT, "DOCUMENT_EXISTS");
+          boolean immediate = instant(actor, o, f, r);
           r.setReportType(o.getOrderType());
           r.setContentJson(f.content().toString());
           r.setSubmittedBy(actor);
@@ -127,6 +161,7 @@ public class CompletionService {
             r.setQuoteItemsJson(json.valueToTree(f.quoteItems()).toString());
           }
           reports.insert(r);
+          link("service_reports", r.getId(), "PAYMENT", r.getPaymentFileId());
           bind(actor, "service_reports", r.getId(), f);
           if (f.needQuote())
             quotes.create(
@@ -134,7 +169,7 @@ public class CompletionService {
           d.setStatus("SUBMITTED");
           jobs.updateById(d);
           if (d.getStageId() != null) detail.done(d.getStageId());
-          if ("INSPECTION".equals(o.getOrderType())) {
+          if (immediate || "CM".equals(o.getOrderType()) || "INSPECTION".equals(o.getOrderType())) {
             o.setStatus("COMPLETED");
             orders.updateById(o);
           }
@@ -159,6 +194,25 @@ public class CompletionService {
           if (papers.selectCount(
                   lambdaQuery(CompletionPaper.class).eq(CompletionPaper::getOrderId, id))
               > 0) throw new BizException(CONFLICT, "CP_EXISTS");
+          // [F23] 锁工单后只允许已开工 CM 交一张单据。
+          if ("CM".equals(o.getOrderType())) {
+            if ("COMPLETED".equals(o.getStatus()))
+              throw new BizException(CONFLICT, "DOCUMENT_EXISTS");
+            var current =
+                jobs.selectOne(
+                    lambdaQuery(Dispatch.class)
+                        .eq(Dispatch::getOrderId, id)
+                        .eq(Dispatch::getStatus, "STARTED")
+                        .last("FOR UPDATE"));
+            if (current == null || actor != current.getTechnicianId() && !jobs.role(actor, "ADMIN"))
+              throw new BizException(CONFLICT, "INVALID_STATUS");
+            current.setStatus("SUBMITTED");
+            jobs.updateById(current);
+          }
+          if (f.instantRepair()
+              || f.paidOnSite()
+              || "P_INSTANT".equals(o.getOrderType()) && o.getParentOrderId() == null)
+            throw new BizException(BAD_REQUEST, "INVALID_INSTANT");
           if ("P_NORMAL".equals(o.getOrderType())
               && (stages.isEmpty() || stages.stream().anyMatch(s -> !"DONE".equals(s.status()))))
             throw new BizException(CONFLICT, "STAGES_OPEN");

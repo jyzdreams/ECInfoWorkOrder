@@ -27,7 +27,8 @@ public class FieldForms {
       String status,
       Long stageId,
       String stageName,
-      String stageStatus) {}
+      String stageStatus,
+      String orderType) {}
 
   public record Phase(long mrId, String status) {}
 
@@ -50,5 +51,9 @@ public class FieldForms {
       String status,
       String blockedReason,
       String orderType,
-      String orderStatus) {}
+      String orderStatus,
+      String problem,
+      String priority,
+      boolean paidOnSite,
+      Long parentOrderId) {}
 }

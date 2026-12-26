@@ -39,6 +39,7 @@ export async function api(
     const error = await response.json().catch(() => null);
     throw Object.assign(new Error(String(response.status)), {
       code: error?.code,
+      data: error?.data,
     });
   }
   const text = await response.text();

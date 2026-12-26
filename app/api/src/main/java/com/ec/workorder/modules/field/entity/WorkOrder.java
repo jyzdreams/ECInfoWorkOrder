@@ -17,4 +17,6 @@ public class WorkOrder {
   private String orderType;
   private String status;
   private String regionCode;
+  private String problem;
+  private Boolean urgent;
 }

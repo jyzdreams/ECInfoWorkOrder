@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CmDirect from "../components/CmDirect.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 import {
   ElForm,
@@ -21,6 +22,7 @@ type Source = {
 };
 type Tech = { id: number; displayName: string; regionCode: string };
 const props = defineProps<{ write: boolean; completion: boolean }>();
+const cm = ref<InstanceType<typeof CmDirect>>();
 const sources = ref<Source[]>([]),
   orders = ref<Order[]>([]),
   techs = ref<Tech[]>([]),
@@ -102,6 +104,10 @@ async function refresh(action?: "create" | "schedule") {
 }
 // [F14~F15/门禁5] 带入原派工信息，主管确认新时段后另建记录。
 function requeue(r: Task) {
+  if (r.orderType === "CM") {
+    cm.value?.open(r);
+    return;
+  }
   choice.value = key(r.orderId, r.stageId);
   tech.value = r.technicianId;
   start.value = today() + "T" + r.startAt.slice(11, 16);
@@ -116,6 +122,18 @@ onMounted(() => refresh());
 </script>
 <template>
   <h2>排期派工</h2>
+  <CmDirect
+    v-if="write"
+    ref="cm"
+    :techs="techs"
+    @saved="
+      (day: string) => {
+        date = day;
+        blocked = false;
+        refresh();
+      }
+    "
+  />
   <template v-if="write">
     <el-form class="ec-card" @submit.prevent="refresh('create')">
       <label
@@ -149,13 +167,17 @@ onMounted(() => refresh());
             v-for="o in orders"
             :key="key(o.id, o.stageId)"
             :value="key(o.id, o.stageId)"
-            :disabled="o.status === 'COMPLETED' || o.stageStatus === 'DONE'"
+            :disabled="
+              o.orderType === 'CM' ||
+              o.status === 'COMPLETED' ||
+              o.stageStatus === 'DONE'
+            "
             :label="
               [
                 o.orderNo,
                 o.contractNo,
                 o.stageName,
-                label(o.stageStatus, simple),
+                label(o.stageStatus || o.orderType, simple),
               ].join(' · ')
             "
           /> </el-select
@@ -230,9 +252,13 @@ onMounted(() => refresh());
       >
       <div>{{ r.orderNo }} · {{ r.contractNo }} · {{ r.customerName }}</div>
       <div>
+        <StatusTag v-if="r.priority === 'URGENT'" status="URGENT">{{
+          t("紧急", "緊急")
+        }}</StatusTag>
+        {{ r.problem }}
         {{ r.stageName }}
         <StatusTag :status="r.stageStatus">{{
-          label(r.stageStatus, simple)
+          label(r.stageStatus || r.orderType, simple)
         }}</StatusTag>
         ·
         <StatusTag :status="r.status">{{ label(r.status, simple) }}</StatusTag>

@@ -1,6 +1,7 @@
 export interface Order {
   id: number;
   orderNo: string;
+  orderType: string;
   contractNo: string;
   stageId: number | null;
   stageName: string | null;
@@ -10,7 +11,9 @@ export interface Order {
 export interface Task extends Order {
   priority?: string;
   orderId: number;
-  orderType: string;
+  problem?: string;
+  paidOnSite: boolean;
+  parentOrderId: number | null;
   orderStatus: string;
   technicianId: number;
   technicianName: string;
@@ -29,6 +32,14 @@ export function today() {
 }
 export function label(code: string | null, simple: boolean) {
   const labels: Record<string, [string, string]> = {
+    CM: ["CM 紧急维修", "CM 緊急維修"],
+    P_INSTANT: ["即时维修", "即時維修"],
+    P_NORMAL: ["普通维修", "普通維修"],
+    M: ["PM 保养", "PM 保養"],
+    URGENT: ["紧急", "緊急"],
+    INVALID_INSTANT: ["请检查即时维修和收款选项", "請檢查即時維修和收款選項"],
+    PAYMENT_REQUIRED: ["请填写收款金额及方式", "請填寫收款金額及方式"],
+    DOCUMENT_EXISTS: ["工单已交单，请刷新", "工單已交單，請重新整理"],
     COMPLETED: ["已完工", "已完工"],
     SCHEDULED: ["待施工", "待施工"],
     STAGES_OPEN: [

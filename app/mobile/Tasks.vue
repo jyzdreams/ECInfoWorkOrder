@@ -70,19 +70,35 @@ onMounted(() => run());
     <div class="line">
       <strong
         >{{ r.startAt.slice(11, 16) }} – {{ r.endAt.slice(11, 16) }}</strong
-      ><StatusTag :status="r.stageStatus">{{
-        label(r.stageStatus, simple)
+      ><StatusTag v-if="r.priority === 'URGENT'" status="URGENT">{{
+        t("紧急", "緊急")
+      }}</StatusTag
+      ><StatusTag v-else :status="r.stageStatus">{{
+        label(
+          r.stageStatus || (r.parentOrderId ? "INSPECTION" : r.orderType),
+          simple,
+        )
       }}</StatusTag>
     </div>
     <h3>{{ r.customerName }}</h3>
     <div>{{ r.contractNo }} · {{ r.orderNo }}</div>
+    <p v-if="r.problem" style="overflow-wrap: anywhere">{{ r.problem }}</p>
+    <p v-if="r.paidOnSite">
+      <StatusTag status="COMPLETED">{{
+        t("已现场收款 · 免二次收款", "已現場收款 · 免二次收款")
+      }}</StatusTag>
+    </p>
     <p>{{ r.address || "—" }}</p>
     <div>
       {{ r.contact }}
       <a v-if="r.phone" :href="'tel:' + r.phone">{{ r.phone }}</a>
     </div>
     <p>
-      {{ r.stageName || label(null, simple) }} ·
+      {{
+        r.stageName ||
+        label(r.parentOrderId ? "INSPECTION" : r.orderType, simple)
+      }}
+      ·
       <StatusTag :status="r.status">{{ label(r.status, simple) }}</StatusTag>
     </p>
     <p v-if="r.blockedReason">{{ r.blockedReason }}</p>

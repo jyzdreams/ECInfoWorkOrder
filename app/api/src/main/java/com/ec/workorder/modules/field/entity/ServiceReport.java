@@ -12,6 +12,10 @@ public class ServiceReport {
   private Long dispatchId;
   private String reportType;
   private Boolean needQuote;
+  private Boolean paidOnSite;
+  private java.math.BigDecimal paymentAmount;
+  private String paymentMethod, paymentNote;
+  private Long paymentFileId;
   private String quoteItemsJson;
   private String contentJson;
   private Long signatureFileId;

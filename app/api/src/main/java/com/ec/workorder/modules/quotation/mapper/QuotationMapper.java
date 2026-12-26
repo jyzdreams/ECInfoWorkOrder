@@ -7,6 +7,12 @@ import org.apache.ibatis.annotations.*;
 @Mapper
 public interface QuotationMapper extends BaseMapper<Quotation> {
   @Select(
+      "select exists(select 1 from service_reports s join dispatches d on d.id=s.dispatch_id join"
+          + " work_orders o on o.id=d.order_id where s.id=#{id} and o.contract_id=#{contract} and"
+          + " s.need_quote=1 and (s.report_type<>'P_INSTANT' or o.parent_order_id is not null))")
+  boolean quotable(long id, long contract);
+
+  @Select(
       """
       select c.id,c.contract_no,u.name from contracts c join customers u on u.id=c.customer_id
       where c.contract_no like #{term} escape '!' or u.name like #{term} escape '!'

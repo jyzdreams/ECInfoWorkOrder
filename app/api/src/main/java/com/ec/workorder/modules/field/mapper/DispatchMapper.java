@@ -9,6 +9,9 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface DispatchMapper extends BaseMapper<Dispatch> {
+  @Select("select region_code from users where id=#{id} for update")
+  String lockTechnician(long id);
+
   @Select(
       "SELECT EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE"
           + " ur.user_id=#{id} AND r.code=#{role})")
@@ -27,9 +30,10 @@ WHERE r.code='TECHNICIAN' AND u.display_name LIKE CONCAT('%',#{q},'%') ORDER BY 
   @Select(
       """
 SELECT d.id,d.order_id,d.stage_id,d.technician_id,u.display_name technician_name,k.contract_no,c.name customer_name,c.contact,c.phone,c.address,
-o.order_no,s.name stage_name,s.status stage_status,d.start_at,d.end_at,d.status,d.blocked_reason,o.order_type,o.status order_status
+o.order_no,s.name stage_name,s.status stage_status,d.start_at,d.end_at,d.status,d.blocked_reason,o.order_type,o.status order_status,o.problem,if(o.urgent,'URGENT','NORMAL') priority,coalesce(sr.paid_on_site,0) paid_on_site,o.parent_order_id
 FROM dispatches d JOIN work_orders o ON o.id=d.order_id JOIN contracts k ON k.id=o.contract_id JOIN customers c ON c.id=k.customer_id
 JOIN users u ON u.id=d.technician_id LEFT JOIN work_stages s ON s.id=d.stage_id
+LEFT JOIN service_reports sr ON sr.dispatch_id=d.id
 WHERE (#{id} IS NULL OR d.id=#{id}) AND (#{tech} IS NULL OR d.technician_id=#{tech})
 AND (#{dateFrom} IS NULL OR d.start_at>=#{dateFrom}) AND (#{dateTo} IS NULL OR d.start_at<DATE_ADD(#{dateTo},INTERVAL 1 DAY))
 ORDER BY d.start_at,d.id

@@ -35,7 +35,7 @@ WHERE m.id=#{id} AND (t.contract_id IS NOT NULL OR q.status='WON') FOR UPDATE OF
 
   @Select(
       """
-SELECT o.id,o.order_no,k.contract_no,o.status,s.id stage_id,s.name stage_name,s.status stage_status
+SELECT o.id,o.order_no,k.contract_no,o.status,s.id stage_id,s.name stage_name,s.status stage_status,o.order_type
 FROM work_orders o JOIN contracts k ON k.id=o.contract_id LEFT JOIN work_stages s ON s.mr_id=o.mr_id
 ORDER BY o.id DESC,s.seq
 """)

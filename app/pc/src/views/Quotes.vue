@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InstantArchive from "../components/InstantArchive.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 import { computed, ref, onMounted } from "vue";
 import {
@@ -210,6 +211,7 @@ const sources = computed<Record<string, string>>(() => ({
 <template>
   <section>
     <h2>{{ t("报价管理", "報價管理") }}</h2>
+    <InstantArchive v-if="access.write" />
     <el-form class="bar" v-if="access.write" @submit.prevent>
       <el-select
         v-model="contractId"

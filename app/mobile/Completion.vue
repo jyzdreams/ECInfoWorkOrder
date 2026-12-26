@@ -18,6 +18,16 @@ const content = ref(""),
   reason = ref(""),
   quote = ref(false),
   signed = ref(false);
+const instant = ref(false),
+  paid = ref(false),
+  method = ref("CASH"),
+  note = ref(""),
+  proof = ref<UploaderFileListItem[]>([]);
+const canRepair = computed(
+  () =>
+    !props.task.parentOrderId &&
+    ["INSPECTION", "P_INSTANT"].includes(props.task.orderType),
+);
 const item = () => ({ name: "", model: "", location: "" });
 const items = ref([item()]);
 type Expense = {
@@ -45,6 +55,12 @@ function validAmount(value: string) {
 }
 async function open(action: string) {
   mode.value = action;
+  instant.value =
+    action === "sr" && canRepair.value && props.task.orderType === "P_INSTANT";
+  paid.value = false;
+  proof.value = [];
+  method.value = "CASH";
+  note.value = "";
   notice.value = false;
   error.value = content.value = reason.value = "";
   missing.value = quote.value = signed.value = false;
@@ -158,6 +174,18 @@ async function submit() {
         missingReason: missing.value ? reason.value : undefined,
         signatureFileId,
         photoFileIds,
+        instantRepair: instant.value,
+        paidOnSite: instant.value && paid.value,
+        ...(instant.value && paid.value
+          ? {
+              paymentMethod: method.value,
+              paymentAmount: Number(amount.value),
+              paymentNote: note.value,
+              paymentFileId: proof.value[0]?.file
+                ? await upload(proof.value[0].file)
+                : undefined,
+            }
+          : {}),
         needQuote: quote.value,
         quoteItems: quote.value ? items.value : undefined,
       };
@@ -196,7 +224,11 @@ async function submit() {
     </van-button>
     <van-button
       type="primary"
-      v-if="task.orderType !== 'INSPECTION' && task.orderStatus !== 'COMPLETED'"
+      v-if="
+        task.orderType !== 'INSPECTION' &&
+        (task.orderType !== 'P_INSTANT' || task.parentOrderId) &&
+        task.orderStatus !== 'COMPLETED'
+      "
       @click="open('completion-paper')"
     >
       {{ t("填交完工纸", "填交完工紙") }}
@@ -283,7 +315,70 @@ async function submit() {
               accept="image/png,image/jpeg"
           /></label>
           <template v-if="mode === 'sr'">
-            <van-checkbox v-model="quote">{{
+            <van-checkbox
+              v-if="canRepair"
+              v-model="instant"
+              :disabled="task.orderType === 'P_INSTANT'"
+              @change="
+                quote = false;
+                paid = false;
+              "
+              >{{
+                t("现场即时维修（客户已同意）", "現場即時維修（客戶已同意）")
+              }}</van-checkbox
+            >
+            <template v-if="instant">
+              <van-checkbox v-model="paid">{{
+                t("现场已收款", "現場已收款")
+              }}</van-checkbox>
+              <template v-if="paid">
+                <van-field
+                  v-model="amount"
+                  type="number"
+                  :label="t('收款金额', '收款金額')"
+                  placeholder="HKD"
+                  :rules="[
+                    {
+                      required: true,
+                      validator: validAmount,
+                      message: t(
+                        '请输入正数，最多两位小数',
+                        '請輸入正數，最多兩位小數',
+                      ),
+                    },
+                  ]"
+                />
+                <van-radio-group
+                  v-model="method"
+                  direction="horizontal"
+                  class="methods"
+                >
+                  <van-radio name="CASH">{{
+                    t("现金", "現金")
+                  }}</van-radio><van-radio name="TRANSFER">{{
+                    t("转账", "轉帳")
+                  }}</van-radio
+                  ><van-radio name="CHEQUE">支票</van-radio
+                  ><van-radio name="OTHER">其他</van-radio>
+                </van-radio-group>
+                <van-field
+                  v-model="note"
+                  :label="t('收款备注', '收款備註')"
+                  maxlength="500"
+                />
+                <label
+                  >{{ t("收款凭证", "收款憑證")
+                  }}<van-uploader
+                    v-model="proof"
+                    :max-count="1"
+                    accept="image/jpeg,image/png,application/pdf"
+                /></label>
+                <p>
+                  {{ t("已现场收款 · 免二次收款", "已現場收款 · 免二次收款") }}
+                </p>
+              </template></template
+            >
+            <van-checkbox v-else v-model="quote">{{
               t("现场需要报价", "現場需要報價")
             }}</van-checkbox>
             <template v-if="quote"
@@ -356,6 +451,9 @@ async function submit() {
   </van-popup>
 </template>
 <style scoped>
+.methods {
+  flex-wrap: wrap;
+}
 .actions {
   display: grid;
   gap: 8px;

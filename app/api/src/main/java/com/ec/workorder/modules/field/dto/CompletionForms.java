@@ -19,6 +19,12 @@ public class CompletionForms {
       @Size(max = 500) String missingReason,
       List<@NotNull Long> photoFileIds,
       boolean needQuote,
+      boolean instantRepair,
+      boolean paidOnSite,
+      @Positive @Digits(integer = 16, fraction = 2) java.math.BigDecimal paymentAmount,
+      @Pattern(regexp = "CASH|TRANSFER|CHEQUE|OTHER") String paymentMethod,
+      @Size(max = 500) String paymentNote,
+      @Positive Long paymentFileId,
       List<@NotNull @jakarta.validation.Valid Item> quoteItems) {}
 
   public record Expense(

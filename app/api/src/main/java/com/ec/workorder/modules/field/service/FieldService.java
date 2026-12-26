@@ -117,8 +117,11 @@ public class FieldService {
         () -> {
           if (!f.endAt().isAfter(f.startAt()) || !jobs.role(f.technicianId(), "TECHNICIAN"))
             throw new BizException(BAD_REQUEST, "INVALID_SCHEDULE");
+          // [F24] 与 CM 共享师傅排程锁，普通派工不能绕过 CM 撞期确认。
+          jobs.lockTechnician(f.technicianId());
           var p = phase(f.stageId());
           var o = lock(id, p);
+          if ("CM".equals(o.getOrderType())) throw new BizException(CONFLICT, "CM_DIRECT_REQUIRED");
           if (p != null && "DONE".equals(p.status()))
             throw new BizException(CONFLICT, "INVALID_STAGE");
           // [F14~F15/门禁5] 同工单锁内串行检查有效派工，包含无阶段检修。
