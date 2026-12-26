@@ -10,6 +10,7 @@ public class MaterialRequest {
   private Long id;
 
   private String mrNo;
+  private Long tenderId;
   private Long quotationId;
   private Long wonVersionId;
   private Long createdBy;

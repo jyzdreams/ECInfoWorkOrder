@@ -13,8 +13,9 @@ public interface WorkOrderMapper extends BaseMapper<WorkOrder> {
 SELECT c.id call_id,NULL mr_id,c.call_no source_no,k.contract_no FROM calls c JOIN contracts k ON k.id=c.contract_id
 WHERE c.status='ROUTED_DISPATCH' AND c.supervisor_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM work_orders WHERE call_id=c.id AND parent_order_id IS NULL)
 UNION ALL
-SELECT NULL,m.id,m.mr_no,k.contract_no FROM material_requests m JOIN quotations q ON q.id=m.quotation_id AND q.won_version_id=m.won_version_id
-JOIN contracts k ON k.id=q.contract_id WHERE q.status='WON' AND NOT EXISTS(SELECT 1 FROM work_orders WHERE mr_id=m.id AND parent_order_id IS NULL)
+SELECT NULL,m.id,m.mr_no,k.contract_no FROM material_requests m LEFT JOIN quotations q ON q.id=m.quotation_id AND q.won_version_id=m.won_version_id
+LEFT JOIN tenders t ON t.id=m.tender_id AND t.status='WON'
+JOIN contracts k ON k.id=coalesce(t.contract_id,q.contract_id) WHERE (q.status='WON' OR t.id IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM work_orders WHERE mr_id=m.id AND parent_order_id IS NULL)
 """)
   List<Option> sources();
 
@@ -25,8 +26,10 @@ JOIN contracts k ON k.id=q.contract_id WHERE q.status='WON' AND NOT EXISTS(SELEC
 
   @Select(
       """
-SELECT q.contract_id,NULL region_code FROM quotations q JOIN material_requests m ON m.quotation_id=q.id AND m.won_version_id=q.won_version_id
-WHERE m.id=#{id} AND q.status='WON' FOR UPDATE
+SELECT coalesce(t.contract_id,q.contract_id) contract_id,NULL region_code FROM material_requests m
+LEFT JOIN tenders t ON t.id=m.tender_id AND t.status='WON'
+LEFT JOIN quotations q ON m.quotation_id=q.id AND m.won_version_id=q.won_version_id
+WHERE m.id=#{id} AND (t.contract_id IS NOT NULL OR q.status='WON') FOR UPDATE OF m
 """)
   Origin mr(long id);
 

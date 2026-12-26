@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
-const props = defineProps<{ status: string | null }>();
+const props = defineProps<{ status: string | null; tender?: boolean }>();
 const groups = {
   wait: [
+    "PENDING_BID",
     "PENDING_ROUTE",
     "OPEN_POOL",
     "PENDING_CHECK",
@@ -36,13 +37,14 @@ const groups = {
     "DONE",
     "SUBMITTED",
   ],
-  muted: ["LOST_CLOSED", "CANCELLED", "FULLY_ISSUED"],
+  muted: ["LOST", "NO_BID", "LOST_CLOSED", "CANCELLED", "FULLY_ISSUED"],
 };
-const tone = computed(
-  () =>
-    Object.entries(groups).find(([, codes]) =>
-      codes.includes(props.status ?? ""),
-    )?.[0] ?? "muted",
+const tone = computed(() =>
+  props.tender && props.status === "SUBMITTED"
+    ? "run"
+    : (Object.entries(groups).find(([, codes]) =>
+        codes.includes(props.status ?? ""),
+      )?.[0] ?? "muted"),
 );
 </script>
 <template>

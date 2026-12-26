@@ -35,7 +35,7 @@ public final class Forms {
 
   public record Reject(@NotBlank @Size(max = 500) String reason) {}
 
-  public record Won(long quotationId, long mrId, String mrNo) {}
+  public record Won(Long quotationId, long mrId, String mrNo, boolean reused) {}
 
   public record Attachment(Long id, String originalName) {}
 
@@ -47,6 +47,8 @@ public final class Forms {
       boolean calls,
       boolean registry,
       boolean quotes,
+      boolean tenders,
+      boolean tenderWrite,
       boolean warehouse,
       boolean warehouseWrite,
       boolean dispatch,

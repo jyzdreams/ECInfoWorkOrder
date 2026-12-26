@@ -4,6 +4,8 @@ export interface Access {
   calls: boolean;
   registry: boolean;
   quotes: boolean;
+  tenders: boolean;
+  tenderWrite: boolean;
   warehouse: boolean;
   warehouseWrite: boolean;
   dispatch: boolean;

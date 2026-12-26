@@ -26,6 +26,7 @@ public class LocalSeedRunner implements CommandLineRunner {
         || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72)
       throw new IllegalArgumentException("本地密码至少12字符，最多72字节");
     seed("cs", "客服", "CS", null);
+    seed("tender1", "标书专员", "TENDER", null);
     seed("sup_hk", "陈主管", "SUPERVISOR", "HK");
     seed("sup_kln", "林主管", "SUPERVISOR", "KLN");
     seed("quoter1", "报价员", "QUOTER", null);

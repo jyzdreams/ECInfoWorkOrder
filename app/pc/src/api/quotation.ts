@@ -4,7 +4,7 @@ export const list = (filter: Record<string, string>) =>
   api<Quote[]>("quotations?" + new URLSearchParams(filter));
 export const detail = (id: number) => api<Detail>("quotations/" + id);
 export const save = (path: string, body: unknown, key?: string) =>
-  api<Quote>("quotations" + path, "POST", body, key);
+  api<Quote & { reused?: boolean }>("quotations" + path, "POST", body, key);
 export async function upload(file: File): Promise<Attachment> {
   const body = new FormData();
   body.append("file", file);

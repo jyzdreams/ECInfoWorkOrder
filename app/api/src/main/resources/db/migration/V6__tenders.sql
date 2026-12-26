@@ -1,0 +1,24 @@
+-- [F19~F21/门禁4] 单标书唯一 MR 沿用 V3 唯一键。
+CREATE TABLE tenders (
+ id BIGINT AUTO_INCREMENT PRIMARY KEY,
+ tender_no VARCHAR(128) UNIQUE NOT NULL,
+ customer_id BIGINT NOT NULL, contract_id BIGINT,
+ title VARCHAR(200) NOT NULL, is_government BOOLEAN NOT NULL DEFAULT FALSE,
+ deadline_at DATETIME(3) NOT NULL, submitted_at DATETIME(3), owner_id BIGINT,
+ status VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'PENDING_BID',
+ CHECK(status IN ('PENDING_BID','SUBMITTED','WON','LOST','CANCELLED','NO_BID')),
+ win_category ENUM('P','M','MP'), close_reason VARCHAR(500),
+ created_by BIGINT NOT NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+ INDEX(status,deadline_at),
+ FOREIGN KEY(customer_id) REFERENCES customers(id) ON DELETE RESTRICT,
+ FOREIGN KEY(contract_id) REFERENCES contracts(id) ON DELETE RESTRICT,
+ FOREIGN KEY(owner_id) REFERENCES users(id) ON DELETE RESTRICT,
+ FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+ALTER TABLE quotations ADD FOREIGN KEY(source_tender_id) REFERENCES tenders(id) ON DELETE RESTRICT;
+ALTER TABLE material_requests ADD FOREIGN KEY(tender_id) REFERENCES tenders(id) ON DELETE RESTRICT;
+INSERT INTO role_permissions SELECT id,'tenders.read' FROM roles
+ WHERE code IN ('TENDER','ADMIN','QUOTER','SUPERVISOR','WAREHOUSE','FINANCE','CS');
+INSERT INTO role_permissions SELECT id,'tenders.write' FROM roles WHERE code IN ('TENDER','ADMIN');

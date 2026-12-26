@@ -56,6 +56,7 @@ const owner = computed(
 );
 function message(e: unknown) {
   const errors: Record<string, string> = {
+    MR_EXISTS: t("原材料单已关联其他中单报价", "原材料單已關聯其他中單報價"),
     OWNER_ONLY: t("仅当前接手人可操作此报价", "僅當前接手人可操作此報價"),
     QUOTE_ALREADY_CLAIMED: t(
       "报价已被认领，请刷新",
@@ -149,6 +150,8 @@ async function submit(
       body,
       action === "win" || !action ? key : undefined,
     );
+    if (action === "win" && result.reused)
+      ElMessage.success(t("已复用原 MR", "已復用原 MR") + " " + result.mrNo);
     previous = "";
     if (!action) {
       scope.value = "pool";

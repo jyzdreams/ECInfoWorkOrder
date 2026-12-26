@@ -9,6 +9,7 @@ import com.ec.workorder.modules.call.service.ReplayService;
 import com.ec.workorder.modules.quotation.dto.Forms.*;
 import com.ec.workorder.modules.quotation.entity.*;
 import com.ec.workorder.modules.quotation.mapper.*;
+import com.ec.workorder.modules.tender.mapper.TenderMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.*;
 import java.time.*;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 @RequiredArgsConstructor
 public class QuotationService {
+  private final TenderMapper tenders;
   private final QuotationMapper quotes;
   private final RevisionMapper versions;
   private final MaterialRequestMapper requests;
@@ -42,6 +44,8 @@ public class QuotationService {
         auth.granted(a, "calls.read"),
         auth.granted(a, "calls.write"),
         auth.granted(a, "quotes.read"),
+        auth.granted(a, "tenders.read"),
+        auth.granted(a, "tenders.write"),
         auth.granted(a, "warehouse.read"),
         auth.granted(a, "warehouse.write"),
         auth.granted(a, "dispatch.read"),
@@ -110,7 +114,9 @@ public class QuotationService {
           if (quotes.contract(input.contractId()) == null)
             throw new BizException(BAD_REQUEST, "CONTRACT_REQUIRED");
           String source = Objects.requireNonNullElse(input.sourceType(), "DIRECT");
-          if (source.equals("CALL") != (input.sourceCallId() != null)
+          // [门禁4] 关联标书只能经标书专员入口创建。
+          if (input.sourceTenderId() != null
+              || source.equals("CALL") != (input.sourceCallId() != null)
               || source.equals("SR") != (input.sourceSrId() != null)
               || source.equals("TENDER") != (input.sourceTenderId() != null))
             throw new BizException(BAD_REQUEST, "INVALID_SOURCE");
@@ -259,7 +265,12 @@ public class QuotationService {
   }
 
   // [门禁3] 本人重试返回首次结果，只能按接受版中单。
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
   public Won win(long a, long id, String key, Win input) {
+    // [门禁4] 来源不可变，先读来源，再按标书、报价、材料单锁序重查。
+    var source = required(quotes.selectById(id)).getSourceTenderId();
+    if (source != null && !"WON".equals(tenders.lock(source).getStatus()))
+      throw new BizException(CONFLICT, "TENDER_NOT_WON");
     var row = owned(a, id);
     return replay.once(
         a,
@@ -274,23 +285,59 @@ public class QuotationService {
           var patch = new Quotation();
           patch.setWonVersionId(input.versionId());
           change(a, row, patch, "WON", "WIN");
-          var mr = new MaterialRequest();
-          mr.setMrNo(number("MR"));
-          mr.setQuotationId(id);
-          mr.setWonVersionId(input.versionId());
-          mr.setCreatedBy(a);
-          requests.insert(mr);
-          int seq = 0;
-          for (String name : input.stages()) {
-            var s = new Stage();
-            s.setMrId(mr.getId());
-            s.setSeq(++seq);
-            s.setName(name.strip());
-            stages.insert(s);
-          }
-          audit.append(a, "CREATE", "material_requests", mr.getId(), null, mr);
-          return new Won(id, mr.getId(), mr.getMrNo());
+          return material(a, source, id, input.versionId(), input.stages());
         });
+  }
+
+  // [F21] 由已上锁、已中标并绑约的标书进入公共池。
+  public Quotation fromTender(long actor, long contract, long tender, String category) {
+    return insert(actor, new Create(contract, "TENDER", null, null, tender, category));
+  }
+
+  // [F19~F21/门禁4] 调用方已锁来源，直申和报价共用唯一 MR 与原计划。
+  public Won material(long actor, Long tender, Long quote, Long version, List<String> plan) {
+    var original =
+        tender == null
+            ? null
+            : requests.selectOne(
+                lambdaQuery(MaterialRequest.class)
+                    .eq(MaterialRequest::getTenderId, tender)
+                    .last("FOR UPDATE"));
+    var mr = new MaterialRequest();
+    if (original == null) {
+      mr.setMrNo(number("MR"));
+      mr.setTenderId(tender);
+      mr.setQuotationId(quote);
+      mr.setWonVersionId(version);
+      mr.setCreatedBy(actor);
+      requests.insert(mr);
+      audit.append(actor, "CREATE", "material_requests", mr.getId(), null, mr);
+    } else {
+      // [门禁4] 第二份报价不能覆盖既有中单版本。
+      if (quote != null && original.getQuotationId() != null)
+        throw new BizException(CONFLICT, "MR_EXISTS");
+      mr = original;
+      if (quote != null) {
+        var patch = new MaterialRequest();
+        patch.setId(original.getId());
+        patch.setQuotationId(quote);
+        patch.setWonVersionId(version);
+        requests.updateById(patch);
+        mr = requests.selectById(original.getId());
+      }
+      audit.append(actor, "REUSE", "material_requests", mr.getId(), original, mr);
+    }
+    if (stages.selectCount(lambdaQuery(Stage.class).eq(Stage::getMrId, mr.getId())) == 0) {
+      int seq = 0;
+      for (String name : plan) {
+        var stage = new Stage();
+        stage.setMrId(mr.getId());
+        stage.setSeq(++seq);
+        stage.setName(name.strip());
+        stages.insert(stage);
+      }
+    }
+    return new Won(mr.getQuotationId(), mr.getId(), mr.getMrNo(), original != null);
   }
 
   // [F08] 丢单仅归档，不触发备料。

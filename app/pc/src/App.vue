@@ -9,6 +9,7 @@ import {
 import cn from "element-plus/es/locale/lang/zh-cn";
 import hk from "element-plus/es/locale/lang/zh-tw";
 import { computed, ref, watch } from "vue";
+import Tenders from "./views/Tenders.vue";
 import Calls from "./views/Calls.vue";
 import { api } from "../../shared/api";
 
@@ -39,7 +40,9 @@ watch(active, async (logged) => {
           ? "calls"
           : access.value.quotes
             ? "quotes"
-            : "warehouse";
+            : access.value.warehouse
+              ? "warehouse"
+              : "tenders";
       ready.value = true;
     } catch {
       failed.value = true;
@@ -54,6 +57,11 @@ const modules = computed(() =>
       show: writable.value,
     },
     { key: "calls", title: "CALL 受理", show: access.value?.calls },
+    {
+      key: "tenders",
+      title: t("标书管理", "標書管理"),
+      show: access.value?.tenders,
+    },
     {
       key: "quotes",
       title: t("报价管理", "報價管理"),
@@ -86,13 +94,15 @@ const modules = computed(() =>
           >
         </nav>
         <footer>
-          <span>{{ login }}</span
-          ><el-button text @click="logout">{{ t("退出", "登出") }}</el-button>
+          <span>{{ login }}</span><el-button text @click="logout">{{
+            t("退出", "登出")
+          }}</el-button>
         </footer>
       </aside>
       <header>
-        <strong>{{ modules.find((m) => m.key === page)?.title }}</strong
-        ><el-button @click="simple = !simple">简 | 繁</el-button>
+        <strong>{{
+          modules.find((m) => m.key === page)?.title
+        }}</strong><el-button @click="simple = !simple">简 | 繁</el-button>
       </header>
       <p v-if="failed" role="alert">
         {{ t("操作失败，请重试", "操作失敗，請重試") }}
@@ -127,6 +137,10 @@ const modules = computed(() =>
       <Warehouse
         v-else-if="ready && page === 'warehouse' && access?.warehouse"
         :write="access.warehouseWrite"
+      />
+      <Tenders
+        v-else-if="ready && page === 'tenders' && access?.tenders"
+        :write="access.tenderWrite"
       />
       <Quotes
         v-else-if="ready && page === 'quotes' && access?.quotes"
