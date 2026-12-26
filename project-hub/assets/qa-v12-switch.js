@@ -1,11 +1,12 @@
 (() => {
   const data=window.QA_V12_DATA;
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const round='2026-12-02 自动实测';
-  const result=c=>c.pilot?.[round]?.split('（')[0] || '待测';
+  const result=c=>c.reqRef==='DEFERRED'?'一期暂缓':'待测';
+  const simplify=window.OpenCC?.Converter({from:'hk',to:'cn'}) || (text=>text);
+  const normalize=text=>simplify(text.toLowerCase());
   const tone=value=>({'PASS':'confirmed','FAIL':'conflict','BLOCKED':'conflict','待客户确认':'archive','一期暂缓':'archive'})[value]||'pending';
   const all=data.pages.flatMap(p=>p.cases);
-  const metrics=['PASS','FAIL','待人工抽查','待客户确认'];
+  const metrics=['待测','一期暂缓','PASS','FAIL'];
   const defaults=()=>({env:'',status:'',review:'',query:'',page:'',offset:0,collapsed:false});
   class Cases extends HTMLElement {
     connectedCallback(){
@@ -52,23 +53,27 @@
     disconnectedCallback(){window.removeEventListener('hashchange',this.route)}
     render(){
       const s=this.state;
-      const query=s.query.trim().toLowerCase();
+      const query=normalize(s.query.trim());
       const pages=data.pages.filter(p=>!s.env||s.env===p.env).map(p=>({...p,cases:p.cases.filter(c=>
         (!s.status||result(c)===s.status)&&(!s.review||c.reviewStatus.startsWith(s.review))&&
-        [p.name,c.id,c.title,c.category,c.steps,c.expected,c.precondition].join(' ').toLowerCase().includes(query)
+        normalize([p.name,c.id,c.title,c.category,c.steps,c.expected,c.precondition,c.reqRef,c.reviewStatus].join(' ')).includes(query)
       )})).filter(p=>p.cases.length);
       const active=pages.find(p=>p.id===s.page)||pages[0];
       s.page=active?.id||'';
       const cases=active?.cases||[], count=Math.max(1,Math.ceil(cases.length/10));
-      const select=(id,key,label,options)=>`<select id="${id}" data-filter="${key}" aria-label="${label}"><option value="">全部${label}</option>${options.map(o=>`<option ${s[key]===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
-      this.innerHTML=`<div class="case-baseline"><strong>v1.3 · 用例基线 ${esc(data.baselineSha)}</strong> ${data.pageCount} 页 · ${all.length} 条
-        <a class="file-link" href="${encodeURI('../'+data.source)}">Excel 复核版 ↗</a></div>
-        <p>${esc(data.pilotSummary)}</p>
+      const select=(id,key,label,options)=>`<select id="${id}" data-filter="${key}" aria-label="${label}"><option value="">全部${label}</option>${options.map(o=>`<option value="${esc(o)}" ${s[key]===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
+      this.innerHTML=`<div class="case-baseline"><strong>${esc(data.version)} · PRD 02 来源 ${esc(data.baselineSha)}</strong> ${data.pageCount} 页 · ${all.length} 条
+        </div>
+        <details class="qa-history"><summary>历史快照（v1.3 · 12/02）</summary>
+          <p>812464e · 81 PASS / 182 待人工抽查 / 7 待客户确认。仅供追溯，不计入本版。</p>
+          <a class="file-link" href="${encodeURI('../'+data.source)}">历史 Excel 复核版 ↗</a>
+          ${Object.entries(data.history).map(([id,records])=>`<p>${esc(id)} · ${Object.entries(records).map(([date,value])=>esc(date+' · '+value)).join('<br>')}</p>`).join('')}
+        </details>
         <div class="case-metrics">${metrics.map(m=>`<button class="${tone(m)}" data-metric="${m}" aria-pressed="${s.status===m}"><strong>${all.filter(c=>result(c)===m).length}</strong>${m}</button>`).join('')}</div>
         <div class="toolbar">
           <button class="btn" id="v12-toggle-pages">${s.collapsed?'展开':'收起'}目录（${pages.length}）</button>
           ${select('v12-env','env','端',[...new Set(data.pages.map(p=>p.env))])}
-          ${select('v12-st','review','修订状态',['新增','修訂','保留','待確認'])}
+          ${select('v12-st','review','修订状态',['新增','修订','保留','待确认','一期暂缓'])}
           ${select('qa-result','status','实测结果',metrics)}
           <input type="search" id="v12-q" placeholder="搜索全部用例" value="${esc(s.query)}">
           <button class="btn" id="qa-reset">一键重置</button>
@@ -86,14 +91,13 @@
     }
     card(c){
       const label=result(c);
-      const history=Object.entries(c.pilot||{}).filter(([key])=>key!==round);
+
       return `<article class="case-card"><header><strong>${esc(c.id)} · ${esc(c.title)}</strong>
-        <span class="badge ${tone(label)}" title="${esc(c.pilot?.[round])}">${esc(label)}</span></header>
+        <span class="badge ${tone(label)}">${esc(label)}</span></header>
         <small>${[c.reviewStatus,c.priority,c.category,c.reqRef].filter(Boolean).map(esc).join(' · ')}</small>
         ${c.precondition?`<p>前置条件 · ${esc(c.precondition)}</p>`:''}
         <div class="case-pair"><div><b>操作步骤</b>${esc(c.steps)}</div><div><b>预期结果</b>${esc(c.expected)}</div></div>
-        ${label==='PASS'||label==='FAIL'?`<p>${esc(c.pilot[round])}</p>`:''}
-        ${history.length?`<details><summary>历史实测</summary>${history.map(([k,v])=>`<p>${esc(k)} · ${esc(v)}</p>`).join('')}</details>`:''}</article>`;
+        </article>`;
     }
   }
   customElements.define('ec-cases',Cases);

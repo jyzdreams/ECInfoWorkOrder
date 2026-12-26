@@ -196,7 +196,7 @@
     const phases=[
       ['done','✓ 已完成','一期范围与 10 条业务流程定版',['12/19 锁定一期范围','10/10 条业务流程分支图通过 Win / Mac 双端 QA']],
       ['done','✓ 已完成','PRD V2.0 规格书与原型 4 项整改',['7 章规格书统一使用 Markdown 单源维护','原型 D-03～D-06 已修复','全站简繁切换通过双端 QA']],
-      ['active','● 进行中','测试用例 v1.4 与开发筹备',['小李 · 测试用例基线升级至 v1.4，待启动','小刘 · 一期技术架构与 Schema 设计，待启动','全站简繁切换与移动端看板收口验收']],
+      ['active','● 进行中','测试用例 v1.4 与开发筹备',['小李 · 测试用例基线 v1.4，待测','小刘 · 一期技术架构与 Schema 设计，待启动','全站简繁切换与移动端看板收口验收']],
       ['future','○ 未开始','分三批正式开发与双端验收',['按 PRD V2.0 分批开发，每批由 Win / Mac 双端验收同一 SHA','第 1 批 F01～F18 → 第 2 批 F19～F28 → 第 3 批 F29～F35']]
     ];
     return `<section class="milestones">
@@ -808,7 +808,7 @@
           ['待前置', 'muted', '正式冻结一期 PRD 与原型基线'],
         ],
         links: [
-          '<a class="btn" href="qa.html">打开 v1.2 测试用例（40 页）→</a>',
+          '<a class="btn" href="qa.html">打开 v1.4 测试用例→</a>',
         ],
       },
       {
@@ -979,7 +979,7 @@
           <div class="dash-actions">
             <a class="btn primary" href="../prototype/index.html" target="_blank" rel="noopener">打开正式原型（电脑端）↗</a>
             <a class="btn" href="../prototype/mobile/index.html" target="_blank" rel="noopener">正式原型（手机端）↗</a>
-            <a class="btn" href="qa.html">QA 用例库 v1.3 (270 条) →</a>
+            <a class="btn" href="qa.html">QA 用例库 v1.4 →</a>
             <button class="btn" data-view="questions">全部待确认问题 (16) →</button>
           </div>
         </div>
