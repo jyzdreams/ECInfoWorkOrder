@@ -17,15 +17,15 @@ public class FieldController {
   // [F14~F15/门禁5] 可建单来源。
   @GetMapping("/work-orders/sources")
   @Permission("dispatch.write")
-  public Result<List<Option>> sources() {
-    return Result.ok(service.sources());
+  public Result<List<Option>> sources(@RequestAttribute long actor) {
+    return Result.ok(service.sources(actor));
   }
 
   // [F14~F15/门禁5] 工单阶段列表。
   @GetMapping("/work-orders")
   @Permission("dispatch.read")
-  public Result<List<OrderView>> orders() {
-    return Result.ok(service.orders());
+  public Result<List<OrderView>> orders(@RequestAttribute long actor) {
+    return Result.ok(service.orders(actor));
   }
 
   // [F14~F15/门禁5] 师傅选项。

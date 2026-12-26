@@ -25,13 +25,13 @@ public class FieldService {
   private final ReplayService replay;
 
   // [F14~F15/门禁5] 只列仍可建主单的来源。
-  public List<Option> sources() {
-    return orders.sources();
+  public List<Option> sources(long actor) {
+    return orders.sources(jobs.scope(actor));
   }
 
   // [F14~F15/门禁5] 每阶段一项，检修工单不带阶段。
-  public List<OrderView> orders() {
-    return orders.orders();
+  public List<OrderView> orders(long actor) {
+    return orders.orders(jobs.scope(actor));
   }
 
   // [F14~F15/门禁5] 限定师傅角色。
@@ -43,7 +43,7 @@ public class FieldService {
   public List<Task> tasks(long actor, Long tech, LocalDate from, LocalDate to) {
     if (jobs.role(actor, "TECHNICIAN")) tech = actor;
     else if (!auth.granted(actor, "dispatch.read")) throw new BizException(FORBIDDEN, "FORBIDDEN");
-    return jobs.tasks(null, tech, from, to);
+    return jobs.tasks(null, tech, from, to, jobs.scope(actor));
   }
 
   // [F14~F15/门禁5] 锁定来源后检查原始主单，返修单独立。
@@ -59,6 +59,9 @@ public class FieldService {
           if (call == (f.mrId() != null)) throw new BizException(BAD_REQUEST, "INVALID_SOURCE");
           var origin = call ? orders.call(f.callId()) : orders.mr(f.mrId());
           if (origin == null) throw new BizException(CONFLICT, "INVALID_SOURCE");
+          String region = jobs.scope(actor);
+          if (call && region != null && !region.equals(origin.regionCode()))
+            throw new BizException(FORBIDDEN, "REGION_FORBIDDEN");
           if (orders.selectCount(
                   lambdaQuery(WorkOrder.class)
                       .isNull(WorkOrder::getParentOrderId)
@@ -67,7 +70,7 @@ public class FieldService {
               > 0) throw new BizException(CONFLICT, "ORDER_EXISTS");
           var o = new WorkOrder();
           o.setContractId(origin.contractId());
-          o.setRegionCode(origin.regionCode());
+          o.setRegionCode(call ? origin.regionCode() : region);
           o.setCreatedBy(actor);
           o.setCallId(f.callId());
           o.setMrId(f.mrId());
@@ -118,7 +121,10 @@ public class FieldService {
           if (!f.endAt().isAfter(f.startAt()) || !jobs.role(f.technicianId(), "TECHNICIAN"))
             throw new BizException(BAD_REQUEST, "INVALID_SCHEDULE");
           // [F24] 与 CM 共享师傅排程锁，普通派工不能绕过 CM 撞期确认。
-          jobs.lockTechnician(f.technicianId());
+          String technicianRegion = jobs.lockTechnician(f.technicianId());
+          String region = jobs.scope(actor);
+          if (region != null && (!region.equals(technicianRegion) || !jobs.visible(actor, id)))
+            throw new BizException(FORBIDDEN, "REGION_FORBIDDEN");
           var p = phase(f.stageId());
           var o = lock(id, p);
           // [F25] 保养必须按期次派工，保留历史无计划 M 工单。
@@ -166,7 +172,7 @@ public class FieldService {
       throw new BizException(FORBIDDEN, "FORBIDDEN");
     if (!"ASSIGNED".equals(d.getStatus()) && (start || !"STARTED".equals(d.getStatus())))
       throw new BizException(CONFLICT, "INVALID_STATUS");
-    var before = jobs.tasks(id, null, null, null).getFirst();
+    var before = jobs.tasks(id, null, null, null, null).getFirst();
     if (start) {
       // [F14~F15/门禁5] 已开工阶段允许其他师傅或回排师傅继续作业。
       if (p != null && !Set.of("RELEASED", "IN_PROGRESS").contains(p.status()))
@@ -185,7 +191,7 @@ public class FieldService {
     jobs.updateById(d);
     if (d.getVisitId() != null) o.setStatus(jobs.maintenanceStatus(o.getId()));
     orders.updateById(o);
-    var after = jobs.tasks(id, null, null, null).getFirst();
+    var after = jobs.tasks(id, null, null, null, null).getFirst();
     audit.append(actor, start ? "START" : "BLOCK", "dispatches", id, before, after);
     return after;
   }

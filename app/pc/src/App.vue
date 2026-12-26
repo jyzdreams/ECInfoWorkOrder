@@ -18,6 +18,7 @@ import Registry from "./views/Registry.vue";
 import { simple, t } from "./language";
 import { useSession } from "../../shared/useSession";
 import Warehouse from "./views/Warehouse.vue";
+import Reports from "./views/Reports.vue";
 import Finance from "./views/Finance.vue";
 import Maintenance from "./views/Maintenance.vue";
 import Dispatch from "./views/Dispatch.vue";
@@ -47,6 +48,11 @@ watch(active, async (logged) => {
 const modules = computed(() =>
   [
     { key: "dashboard", title: "工作台", show: true },
+    {
+      key: "reports",
+      title: t("经营看板与异常", "經營看板與異常"),
+      show: access.value?.reports,
+    },
     {
       key: "registry",
       title: t("客户与合同", "客戶與合同"),
@@ -85,6 +91,7 @@ const modules = computed(() =>
 import "element-plus/theme-chalk/dark/css-vars.css";
 import { ElIcon, ElTooltip } from "element-plus";
 import {
+  DataAnalysis,
   HomeFilled,
   OfficeBuilding,
   Phone,
@@ -104,6 +111,7 @@ import {
   Menu,
 } from "@element-plus/icons-vue";
 const icons: Record<string, typeof Box> = {
+  reports: DataAnalysis,
   dashboard: HomeFilled,
   registry: OfficeBuilding,
   calls: Phone,
@@ -258,6 +266,10 @@ const features = computed(() => [
         :modules="modules.slice(1)"
         :icons="icons"
         @navigate="page = $event"
+      />
+      <Reports
+        v-else-if="ready && page === 'reports' && access?.reports"
+        :access="access"
       />
       <Finance
         v-else-if="ready && page === 'finance' && access?.finance"

@@ -18,22 +18,22 @@ public class MaintenanceController {
   // [F25] 计划列表。
   @GetMapping
   @Permission("maintenance.read")
-  public Result<List<Row>> list() {
-    return Result.ok(service.list());
+  public Result<List<Row>> list(@RequestAttribute long actor) {
+    return Result.ok(service.list(actor));
   }
 
   // [F28] 双轨详情。
   @GetMapping("/{id}")
   @Permission("maintenance.read")
-  public Result<Detail> detail(@PathVariable long id) {
-    return Result.ok(service.detail(id));
+  public Result<Detail> detail(@RequestAttribute long actor, @PathVariable long id) {
+    return Result.ok(service.detail(actor, id));
   }
 
   // [F28] 既有材料单候选。
   @GetMapping("/mrs")
   @Permission("maintenance.write")
-  public Result<List<Option>> options(@RequestParam long contractId) {
-    return Result.ok(service.options(contractId));
+  public Result<List<Option>> options(@RequestAttribute long actor, @RequestParam long contractId) {
+    return Result.ok(service.options(actor, contractId));
   }
 
   // [F25] 新建周期计划。

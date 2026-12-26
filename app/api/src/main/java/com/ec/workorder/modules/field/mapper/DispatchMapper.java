@@ -9,6 +9,27 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface DispatchMapper extends BaseMapper<Dispatch> {
+  // [F34] 空区域主管默认拒绝；全局授权或非主管由各自权限另行校验。
+  @Select("select region_code from users where id=#{id}")
+  String region(long id);
+
+  @Select("select count(*) from order_regions where id=#{id} and region_code=#{region}")
+  int inRegion(long id, String region);
+
+  default String scope(long actor) {
+    if (!role(actor, "SUPERVISOR") || role(actor, "ADMIN")) return null;
+    String value = region(actor);
+    if (value == null || value.isBlank())
+      throw new com.ec.workorder.common.BizException(
+          org.springframework.http.HttpStatus.FORBIDDEN, "REGION_FORBIDDEN");
+    return value;
+  }
+
+  default boolean visible(long actor, long id) {
+    String region = scope(actor);
+    return region == null || inRegion(id, region) > 0;
+  }
+
   // [F26] 只汇总当前期次有效派工，旧受阻记录不覆盖补派。
   @Select(
       """
@@ -45,9 +66,9 @@ FROM dispatches d JOIN work_orders o ON o.id=d.order_id JOIN contracts k ON k.id
 JOIN users u ON u.id=d.technician_id LEFT JOIN work_stages s ON s.id=d.stage_id
 LEFT JOIN plan_visits v ON v.id=d.visit_id LEFT JOIN maintenance_plans p ON p.id=v.plan_id
 LEFT JOIN service_reports sr ON sr.dispatch_id=d.id
-WHERE (#{id} IS NULL OR d.id=#{id}) AND (#{tech} IS NULL OR d.technician_id=#{tech})
+WHERE (#{region} IS NULL OR o.id IN (SELECT id FROM order_regions WHERE region_code=#{region})) AND (#{id} IS NULL OR d.id=#{id}) AND (#{tech} IS NULL OR d.technician_id=#{tech})
 AND (#{dateFrom} IS NULL OR d.start_at>=#{dateFrom}) AND (#{dateTo} IS NULL OR d.start_at<DATE_ADD(#{dateTo},INTERVAL 1 DAY))
 ORDER BY d.start_at,d.id
 """)
-  List<Task> tasks(Long id, Long tech, LocalDate dateFrom, LocalDate dateTo);
+  List<Task> tasks(Long id, Long tech, LocalDate dateFrom, LocalDate dateTo, String region);
 }

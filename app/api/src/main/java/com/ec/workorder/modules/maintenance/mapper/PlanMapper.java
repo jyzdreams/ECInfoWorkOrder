@@ -21,9 +21,9 @@ v.k completed_visits,p.group_id,
 CASE WHEN v.k=p.total_visits THEN 'COMPLETED' WHEN DATE(UTC_TIMESTAMP() + INTERVAL 8 HOUR)>p.end_date THEN 'EXPIRED_INCOMPLETE' ELSE 'ACTIVE' END status
 FROM maintenance_plans p JOIN contracts c ON c.id=p.contract_id JOIN work_orders o ON o.id=p.work_order_id
 JOIN (SELECT plan_id,count(service_report_id) k FROM plan_visits GROUP BY plan_id) v ON v.plan_id=p.id
-WHERE (#{id} IS NULL OR p.id=#{id}) ORDER BY p.id DESC
+WHERE (#{region} IS NULL OR o.id IN (SELECT id FROM order_regions WHERE region_code=#{region})) AND (#{id} IS NULL OR p.id=#{id}) ORDER BY p.id DESC
 """)
-  List<Row> rows(Long id);
+  List<Row> rows(Long id, String region);
 
   @Select(
       """
@@ -47,9 +47,9 @@ WHERE o.group_id=#{groupId} AND o.order_type='P_NORMAL' AND o.parent_order_id IS
 SELECT m.id,m.mr_no FROM material_requests m LEFT JOIN quotations q ON q.id=m.quotation_id
 LEFT JOIN tenders t ON t.id=m.tender_id LEFT JOIN work_orders o ON o.mr_id=m.id AND o.parent_order_id IS NULL
 WHERE coalesce(t.contract_id,q.contract_id)=#{contract} AND o.group_id IS NULL
-AND (q.status='WON' OR t.status='WON') ORDER BY m.id DESC
+AND (#{region} IS NULL OR o.id IS NULL OR o.id IN (SELECT id FROM order_regions WHERE region_code=#{region})) AND (q.status='WON' OR t.status='WON') ORDER BY m.id DESC
 """)
-  List<Option> options(long contract);
+  List<Option> options(long contract, String region);
 
   @Select("select id from work_orders where mr_id=#{id} and parent_order_id is null for update")
   Long mainOrder(long id);

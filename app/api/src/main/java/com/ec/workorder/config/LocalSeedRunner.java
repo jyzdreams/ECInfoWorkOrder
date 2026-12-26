@@ -27,6 +27,7 @@ public class LocalSeedRunner implements CommandLineRunner {
       throw new IllegalArgumentException("本地密码至少12字符，最多72字节");
     seed("cs", "客服", "CS", null);
     seed("tender1", "标书专员", "TENDER", null);
+    seed("admin1", "系统管理员", "ADMIN", "HK");
     seed("finance1", "财务会计", "FINANCE", "HK");
     seed("sup_hk", "陈主管", "SUPERVISOR", "HK");
     seed("sup_kln", "林主管", "SUPERVISOR", "KLN");

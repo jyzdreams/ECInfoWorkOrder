@@ -19,7 +19,9 @@ public class OrderAccess {
                         .eq(Dispatch::getOrderId, id)
                         .eq(Dispatch::getTechnicianId, actor))
                 > 0
-            : jobs.role(actor, "SUPERVISOR") || jobs.role(actor, "FINANCE"));
+            : jobs.role(actor, "SUPERVISOR")
+                ? jobs.visible(actor, id)
+                : jobs.role(actor, "FINANCE"));
   }
 
   // [F16~F18] 只允许已参与现场工作的师傅签交和报销

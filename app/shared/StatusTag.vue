@@ -3,6 +3,7 @@ import { computed } from "vue";
 const props = defineProps<{ status: string | null; tender?: boolean }>();
 const groups = {
   wait: [
+    "PENDING",
     "UNPAID",
     "PENDING_BID",
     "PENDING_ROUTE",
@@ -14,6 +15,7 @@ const groups = {
     "ASSIGNED",
   ],
   run: [
+    "APPROVED",
     "PARTIAL",
     "ACTIVE",
     "DISPATCHED",
@@ -24,6 +26,7 @@ const groups = {
     "STARTED",
   ],
   danger: [
+    "REJECTED",
     "REVERSED",
     "EXPIRED_INCOMPLETE",
     "URGENT",
@@ -37,6 +40,7 @@ const groups = {
     "CLIENT_ACCEPTED",
     "WON",
     "PARTIAL_RELEASED",
+    "CLOSED",
     "PAID",
     "ALL_RELEASED",
     "RELEASED",

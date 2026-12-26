@@ -29,15 +29,15 @@ public class MaintenanceService {
   private final AuditService audit;
 
   // [F26] 读取按香港业务日即时判定，跨日无需定时任务。
-  public List<Row> list() {
-    return plans.rows(null);
+  public List<Row> list(long actor) {
+    return plans.rows(null, jobs.scope(actor));
   }
 
   // [F28] 同一快照分别读取保养与维修进度。
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-  public Detail detail(long id) {
+  public Detail detail(long actor, long id) {
     var row =
-        plans.rows(id).stream()
+        plans.rows(id, jobs.scope(actor)).stream()
             .findFirst()
             .orElseThrow(() -> new BizException(NOT_FOUND, "PLAN_NOT_FOUND"));
     return new Detail(
@@ -45,8 +45,8 @@ public class MaintenanceService {
   }
 
   // [F28] 仅列同合同未组合的中单或中标材料单。
-  public List<Option> options(long contract) {
-    return plans.options(contract);
+  public List<Option> options(long actor, long contract) {
+    return plans.options(contract, jobs.scope(actor));
   }
 
   // [F25] 香港日期超过截止日仍保留未做期次。
@@ -63,6 +63,7 @@ public class MaintenanceService {
     var o = new WorkOrder();
     o.setContractId(contract);
     o.setCreatedBy(actor);
+    o.setRegionCode(jobs.region(actor));
     o.setGroupId(group);
     o.setMrId(mr);
     o.setOrderType(mr == null ? "M" : "P_NORMAL");
@@ -85,6 +86,7 @@ public class MaintenanceService {
         throw new BizException(CONFLICT, "INVALID_MR");
       var id = plans.mainOrder(mr);
       if (id != null) {
+        if (!jobs.visible(actor, id)) throw new BizException(FORBIDDEN, "REGION_FORBIDDEN");
         var original = orders.lock(id);
         if (original.getGroupId() != null || !"P_NORMAL".equals(original.getOrderType()))
           throw new BizException(CONFLICT, "MR_GROUPED");
@@ -163,6 +165,8 @@ public class MaintenanceService {
           var v = visits.lock(visit);
           if (p == null || v == null || v.getPlanId() != id)
             throw new BizException(NOT_FOUND, "VISIT_NOT_FOUND");
+          if (!jobs.visible(actor, p.getWorkOrderId()))
+            throw new BizException(FORBIDDEN, "REGION_FORBIDDEN");
           var o = orders.lock(p.getWorkOrderId());
           if (v.getServiceReportId() != null
               || v.getDispatchId() != null

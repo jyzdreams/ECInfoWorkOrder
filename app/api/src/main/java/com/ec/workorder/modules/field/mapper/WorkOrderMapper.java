@@ -14,13 +14,13 @@ public interface WorkOrderMapper extends BaseMapper<WorkOrder> {
   @Select(
       """
 SELECT c.id call_id,NULL mr_id,c.call_no source_no,k.contract_no FROM calls c JOIN contracts k ON k.id=c.contract_id
-WHERE c.status='ROUTED_DISPATCH' AND c.supervisor_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM work_orders WHERE call_id=c.id AND parent_order_id IS NULL)
+WHERE (#{region} IS NULL OR c.region_code=#{region}) AND c.status='ROUTED_DISPATCH' AND c.supervisor_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM work_orders WHERE call_id=c.id AND parent_order_id IS NULL)
 UNION ALL
 SELECT NULL,m.id,m.mr_no,k.contract_no FROM material_requests m LEFT JOIN quotations q ON q.id=m.quotation_id AND q.won_version_id=m.won_version_id
 LEFT JOIN tenders t ON t.id=m.tender_id AND t.status='WON'
 JOIN contracts k ON k.id=coalesce(t.contract_id,q.contract_id) WHERE (q.status='WON' OR t.id IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM work_orders WHERE mr_id=m.id AND parent_order_id IS NULL)
 """)
-  List<Option> sources();
+  List<Option> sources(String region);
 
   @Select(
       "SELECT contract_id,region_code FROM calls WHERE id=#{id} AND status='ROUTED_DISPATCH' AND"
@@ -40,9 +40,9 @@ WHERE m.id=#{id} AND (t.contract_id IS NOT NULL OR q.status='WON') FOR UPDATE OF
       """
 SELECT o.id,o.order_no,k.contract_no,o.status,s.id stage_id,s.name stage_name,s.status stage_status,o.order_type,(select mp.id from maintenance_plans mp where mp.work_order_id=o.id) plan_id
 FROM work_orders o JOIN contracts k ON k.id=o.contract_id LEFT JOIN work_stages s ON s.mr_id=o.mr_id
-ORDER BY o.id DESC,s.seq
+WHERE (#{region} IS NULL OR o.id IN (SELECT id FROM order_regions WHERE region_code=#{region})) ORDER BY o.id DESC,s.seq
 """)
-  List<OrderView> orders();
+  List<OrderView> orders(String region);
 
   @Select("SELECT * FROM work_orders WHERE id=#{id} FOR UPDATE")
   WorkOrder lock(long id);

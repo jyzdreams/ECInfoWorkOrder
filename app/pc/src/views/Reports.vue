@@ -1,0 +1,623 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from "vue";
+import {
+  ElButton,
+  ElInput,
+  ElDrawer,
+  ElSelect,
+  ElOption,
+  ElTable,
+  ElTableColumn,
+  ElTabs,
+  ElTabPane,
+  ElMessage,
+  ElEmpty,
+} from "element-plus";
+import { t } from "../language";
+import { api } from "../../../shared/api";
+import Metrics from "../components/Metrics.vue";
+import StatusTag from "../../../shared/StatusTag.vue";
+import { money } from "../types/finance";
+import type { Access } from "../types/quotation";
+import type { Overview, Audit, Change, Source, Key } from "../types/reports";
+const props = defineProps<{ access: Access }>();
+const stats = ref<Overview>({}),
+  rows = ref<Change[]>([]),
+  sources = ref<Source[]>([]),
+  logs = ref<Audit[]>([]),
+  busy = ref(false),
+  loading = ref(false),
+  panel = ref(false),
+  tab = ref("stats"),
+  query = ref(""),
+  status = ref(""),
+  active = ref<Change>(),
+  audit = ref<Audit>(),
+  reference = ref(""),
+  summary = ref(""),
+  description = ref(""),
+  type = ref(""),
+  decision = ref(""),
+  note = ref("");
+const states = computed<Record<string, string>>(() => ({
+  PENDING: t("待审批", "待審批"),
+  APPROVED: t("已批准", "已批准"),
+  REJECTED: t("已驳回", "已駁回"),
+  CLOSED: t("已结案", "已結案"),
+}));
+const kinds = computed<Record<string, string>>(() => ({
+  CANCEL_ORDER: t("撤单", "撤單"),
+  MATERIAL_CHANGE: "改料",
+  REFUND: "退款",
+}));
+const keys: Key[] = ["quotationId", "mrId", "poId", "workOrderId", "invoiceId"];
+const labels = computed<Record<Key, string>>(() => ({
+  quotationId: t("报价", "報價"),
+  mrId: "MR",
+  poId: "PO",
+  workOrderId: t("工单", "工單"),
+  invoiceId: t("发票", "發票"),
+}));
+const time = (s: string) => s.slice(0, 16).replace("T", " ");
+function fail(e: unknown) {
+  ElMessage.error(
+    t("请求失败，请刷新后重试", "請求失敗，請重新整理後重試") +
+      " · " +
+      ((e as { code?: string }).code || "NETWORK"),
+  );
+}
+async function load() {
+  loading.value = true;
+  try {
+    const [data, changes, options, recent] = await Promise.all([
+      api<Overview>("reports/overview"),
+      props.access.changes ? api<Change[]>("change-requests") : [],
+      props.access.changes ? api<Source[]>("change-requests/sources") : [],
+      props.access.audit ? api<Audit[]>("audit-logs") : [],
+    ]);
+    stats.value = data;
+    rows.value = changes;
+    sources.value = options;
+    logs.value = recent;
+  } catch (e) {
+    fail(e);
+  } finally {
+    loading.value = false;
+  }
+}
+onMounted(load);
+// [F35] 仅渲染服务端授权的板块。金额保持十进制字符串。
+const groups = computed(() => {
+  const {
+    calls: c,
+    tenders: b,
+    quotes: q,
+    field: f,
+    warehouse: w,
+    finance: m,
+    changes: x,
+  } = stats.value;
+  const result: { name: string; items: [string, number | string][] }[] = [];
+  if (c)
+    result.push({
+      name: t("CALL 受理漏斗", "CALL 受理漏斗"),
+      items: [
+        [t("受理总数", "受理總數"), c.total],
+        ["待分流", c.pending],
+        [t("即场关闭", "即場關閉"), c.closed],
+        [t("转报价", "轉報價"), c.quoted],
+        [t("转派工", "轉派工"), c.dispatched],
+        [t("紧急单", "緊急單"), c.urgent],
+      ],
+    });
+  if (b)
+    result.push({
+      name: t("标书进度", "標書進度"),
+      items: [
+        [t("待投标", "待投標"), b.pending],
+        [t("已投标", "已投標"), b.submitted],
+        [t("中标", "中標"), b.won],
+        [t("落标", "落標"), b.lost],
+        ["已取消", b.cancelled],
+        [t("不投标", "不投標"), b.noBid],
+      ],
+    });
+  if (q)
+    result.push({
+      name: t("报价转化", "報價轉化"),
+      items: [
+        ["公共池", q.pool],
+        [t("跟进中", "跟進中"), q.following],
+        [t("已中单", "已中單"), q.won],
+        [t("丢单", "丟單"), q.lost],
+        [t("中单率（已决）", "中單率（已決）"), q.conversion + "%"],
+      ],
+    });
+  if (f) {
+    const personal = !props.access.dispatch;
+    const items: [string, number][] = [
+      [t("施工中", "施工中"), f.active],
+      ["受阻", f.blocked],
+      [personal ? t("已交单", "已交單") : "已完工", f.completed],
+    ];
+    if (!personal)
+      items.push(
+        [t("保养执行中", "保養執行中"), f.maintaining],
+        [t("合约过期 / 服务未全完成", "合約過期 / 服務未全完成"), f.expired],
+      );
+    result.push({
+      name: personal
+        ? t("我的派工", "我的派工")
+        : t("工程与保养", "工程與保養"),
+      items,
+    });
+  }
+  if (w)
+    result.push({
+      name: t("内部仓库", "內部倉庫"),
+      items: [
+        [t("待核库 MR", "待核庫 MR"), w.pending],
+        [t("备料中 MR", "備料中 MR"), w.preparing],
+        [t("部分到货锁定 PO", "部分到貨鎖定 PO"), w.partial],
+        [t("待领料批次", "待領料批次"), w.awaitingIssue],
+        [t("退料笔数", "退料筆數"), w.returns],
+      ],
+    });
+  if (m)
+    result.push({
+      name: t("财务 · HK$", "財務 · HK$"),
+      items: [
+        [t("开票净额", "開票淨額"), money(m.invoiced)],
+        [t("已收净额", "已收淨額"), money(m.received)],
+        [t("应收余额", "應收餘額"), money(m.outstanding)],
+        [t("已红冲笔数", "已紅沖筆數"), m.reversed],
+      ],
+    });
+  if (x)
+    result.push({
+      name: t("异常处理", "異常處理"),
+      items: [
+        [t("待处理", "待處理"), x.pending],
+        [t("已闭环", "已閉環"), x.closed],
+      ],
+    });
+  return result;
+});
+const cards = computed(() => {
+  const g = groups.value;
+  const chosen =
+    g.length > 3
+      ? g
+          .filter((_, i) => [0, 2, 3, 5].includes(i))
+          .map((s) => s.items[s.name.includes("HK$") ? 2 : 0])
+      : g[0]?.items.slice(0, 4) || [];
+  return chosen.map(([title, count], i) => ({ title, count, code: String(i) }));
+});
+function jump(code: string) {
+  const group = groups.value.find((s) =>
+    s.items.some(([name]) => name === cards.value[Number(code)].title),
+  );
+  if (group)
+    document
+      .getElementById("report-" + groups.value.indexOf(group))
+      ?.scrollIntoView({ block: "nearest" });
+}
+const sourceKey = (s: Source) => s.kind + "-" + s.id;
+const options = computed(() =>
+  sources.value.filter(
+    (s) => (type.value === "REFUND") === (s.kind === "invoiceId"),
+  ),
+);
+const chosen = computed(() =>
+  options.value.find((s) => sourceKey(s) === reference.value),
+);
+function refs(c: Change) {
+  return keys
+    .filter((k) => c[k])
+    .map(
+      (k) =>
+        labels.value[k] +
+        " " +
+        (sources.value.find((s) => s.kind === k && s.id === c[k])?.number ||
+          "#" + c[k]),
+    )
+    .join(" · ");
+}
+function matches(text: string) {
+  return text.toLowerCase().includes(query.value.trim().toLowerCase());
+}
+const filtered = computed(() =>
+  rows.value.filter(
+    (c) =>
+      (!status.value || status.value === c.status) &&
+      matches([c.requestNo, c.summary, refs(c)].join(" ")),
+  ),
+);
+const recent = computed(() =>
+  logs.value.filter((l) =>
+    matches([l.displayName, l.action, l.entity, l.entityId, l.note].join(" ")),
+  ),
+);
+const canReview = computed(() => {
+  const c = active.value;
+  return (
+    c &&
+    props.access.review &&
+    (props.access.audit || (c.workOrderId && !c.invoiceId)) &&
+    ["PENDING", "APPROVED"].includes(c.status)
+  );
+});
+let key = "",
+  previous = "";
+function inspect(c?: Change) {
+  active.value = c;
+  audit.value = undefined;
+  reference.value =
+    summary.value =
+    description.value =
+    note.value =
+    previous =
+      "";
+  type.value = props.access.financeWrite ? "REFUND" : "CANCEL_ORDER";
+  decision.value = c?.status === "APPROVED" ? "CLOSED" : "APPROVED";
+  panel.value = true;
+}
+function showLog(l: Audit) {
+  audit.value = l;
+  active.value = undefined;
+  panel.value = true;
+}
+function textOf(c: Change) {
+  return JSON.parse(c.detailJson).description || "—";
+}
+async function save() {
+  if (busy.value) return;
+  const c = active.value;
+  if (!c && !chosen.value) return;
+  const path = c ? "change-requests/" + c.id + "/review" : "change-requests";
+  const body = c
+    ? { status: decision.value, resolutionNote: note.value }
+    : {
+        changeType: type.value,
+        [chosen.value!.kind]: chosen.value!.id,
+        summary: summary.value,
+        detail: description.value,
+      };
+  const token = path + JSON.stringify(body);
+  if (previous !== token) {
+    key = crypto.randomUUID();
+    previous = token;
+  }
+  busy.value = true;
+  try {
+    await api(path, "POST", body, key);
+    panel.value = false;
+    query.value = status.value = "";
+    await load();
+    ElMessage.success(t("已记录", "已記錄"));
+  } catch (e) {
+    fail(e);
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+<template>
+  <div class="reports">
+    <div class="head">
+      <el-tabs v-model="tab" @tab-change="query = ''"
+        ><el-tab-pane
+          name="stats"
+          :label="t('统计看板', '統計看板')" /><el-tab-pane
+          v-if="access.changes"
+          name="changes"
+          :label="t('异常变更留痕', '異常變更留痕')" /><el-tab-pane
+          v-if="access.audit"
+          name="audit"
+          :label="t('审计日志', '審計日誌')"
+      /></el-tabs>
+      <el-button :loading="loading" @click="load">{{
+        t("刷新", "重新整理")
+      }}</el-button>
+    </div>
+    <template v-if="tab === 'stats'">
+      <Metrics :items="cards" @update:model-value="jump" />
+      <div class="grid">
+        <section
+          v-for="(g, i) in groups"
+          :key="g.name"
+          :id="'report-' + i"
+          class="work-list"
+        >
+          <h3>{{ g.name }}</h3>
+          <div class="stat" v-for="[name, value] in g.items" :key="name">
+            <span>{{ name }}</span
+            ><b>{{ value }}</b>
+          </div>
+        </section>
+      </div>
+      <el-empty v-if="!loading && !groups.length"
+    /></template>
+    <section v-else-if="tab === 'changes' && access.changes" class="work-list">
+      <div class="work-tools">
+        <el-input
+          style="width: 290px"
+          v-model="query"
+          clearable
+          :placeholder="
+            t('搜索变更编号、原单或摘要', '搜尋變更編號、原單或摘要')
+          "
+        /><el-select
+          clearable
+          v-model="status"
+          :placeholder="t('全部状态', '全部狀態')"
+          style="width: 154px"
+          ><el-option v-for="(v, k) in states" :key="k" :value="k" :label="v"
+        /></el-select>
+        <el-button
+          type="primary"
+          style="margin-left: auto"
+          @click="inspect()"
+          >{{ t("＋ 登记异常", "＋ 登記異常") }}</el-button
+        >
+      </div>
+      <el-table :data="filtered" @row-click="inspect"
+        ><el-table-column
+          prop="requestNo"
+          :label="t('变更编号', '變更編號')"
+          min-width="200"
+        />
+        <el-table-column :label="t('类型', '類型')" width="95"
+          ><template #default="{ row }">{{
+            kinds[row.changeType]
+          }}</template></el-table-column
+        >
+        <el-table-column
+          :label="t('关联原单', '關聯原單')"
+          min-width="192"
+          show-overflow-tooltip
+          ><template #default="{ row }">{{
+            refs(row as Change)
+          }}</template></el-table-column
+        >
+        <el-table-column
+          prop="summary"
+          label="摘要"
+          min-width="180"
+          show-overflow-tooltip
+        />
+        <el-table-column :label="t('申请时间', '申請時間')" width="162"
+          ><template #default="{ row }">{{
+            time(row.createdAt)
+          }}</template></el-table-column
+        >
+        <el-table-column :label="t('状态', '狀態')" width="112"
+          ><template #default="{ row }"
+            ><StatusTag :status="row.status">{{
+              states[row.status]
+            }}</StatusTag></template
+          ></el-table-column
+        ></el-table
+      >
+    </section>
+    <section v-else-if="tab === 'audit' && access.audit" class="work-list">
+      <div class="work-tools">
+        <el-input
+          v-model="query"
+          clearable
+          style="width: 300px"
+          :placeholder="t('搜索操作人、动作或对象', '搜尋操作人、動作或對象')"
+        /><span>{{ t("最近 100 条 · 只读", "最近 100 條 · 唯讀") }}</span>
+      </div>
+      <el-table :data="recent" @row-click="showLog"
+        ><el-table-column prop="id" label="ID" width="90" /><el-table-column
+          prop="displayName"
+          label="操作人"
+          width="134"
+        />
+        <el-table-column
+          prop="action"
+          :label="t('动作', '動作')"
+          min-width="185"
+        /><el-table-column :label="t('对象', '對象')" min-width="185"
+          ><template #default="{ row }"
+            >{{ row.entity }} #{{ row.entityId }}</template
+          ></el-table-column
+        >
+        <el-table-column
+          prop="note"
+          :label="t('变更摘要', '變更摘要')"
+          min-width="165"
+          show-overflow-tooltip
+        />
+        <el-table-column :label="t('操作时间', '操作時間')" width="175"
+          ><template #default="{ row }">{{
+            time(row.createdAt)
+          }}</template></el-table-column
+        ></el-table
+      >
+    </section>
+    <el-drawer
+      v-model="panel"
+      size="min(720px,96vw)"
+      :title="
+        audit
+          ? t('审计详情', '審計詳情')
+          : active?.requestNo || t('登记异常', '登記異常')
+      "
+      :close-on-click-modal="false"
+      destroy-on-close
+    >
+      <div class="form">
+        <template v-if="audit"
+          ><h3>{{ audit.action }} · #{{ audit.id }}</h3>
+          <p>{{ audit.displayName }} · {{ time(audit.createdAt) }}</p>
+          <b>{{ audit.entity }} #{{ audit.entityId }}</b>
+          <p>{{ audit.note || "—" }}</p></template
+        >
+        <template v-else>
+          <p class="hint">
+            {{
+              t(
+                "此处只记录异常和处理结论。原报价、采购单、排程和账目保持不变。",
+                "此處只記錄異常和處理結論。原報價、採購單、排程和賬目保持不變。",
+              )
+            }}
+          </p>
+          <template v-if="active">
+            <h3>
+              {{ kinds[active.changeType] }}　<StatusTag
+                :status="active.status"
+                >{{ states[active.status] }}</StatusTag
+              >
+            </h3>
+            <div>{{ refs(active) }}</div>
+            <p>
+              {{ t("申请人", "申請人") }} #{{ active.requestedBy }} ·
+              {{ time(active.createdAt) }}
+            </p>
+            <b>{{ active.summary }}</b>
+            <p>{{ textOf(active) }}</p>
+            <p v-if="active.reviewedAt">
+              {{ t("处理人", "處理人") }} #{{ active.reviewedBy }} ·
+              {{ time(active.reviewedAt) }}<br />{{ active.resolutionNote }}
+            </p>
+            <template v-if="canReview"
+              ><el-select v-model="decision"
+                ><el-option
+                  v-for="s in active.status === 'APPROVED'
+                    ? ['CLOSED']
+                    : ['APPROVED', 'REJECTED']"
+                  :key="s"
+                  :label="states[s]"
+                  :value="s"
+              /></el-select>
+              <el-input
+                v-model="note"
+                type="textarea"
+                :rows="4"
+                maxlength="1000"
+                show-word-limit
+                :placeholder="
+                  t('填写处理结论（必填）', '填寫處理結論（必填）')
+                " /></template
+          ></template>
+          <template v-else>
+            <el-select v-model="type" @change="reference = ''"
+              ><el-option
+                v-for="(name, k) in kinds"
+                :key="k"
+                :label="name"
+                :value="k"
+                :disabled="
+                  !sources.some(
+                    (s) => (s.kind === 'invoiceId') === (k === 'REFUND'),
+                  )
+                "
+            /></el-select>
+            <el-select
+              filterable
+              v-model="reference"
+              :placeholder="t('搜索并选择原单', '搜尋並選擇原單')"
+              ><el-option
+                v-for="s in options"
+                :key="sourceKey(s)"
+                :value="sourceKey(s)"
+                :label="labels[s.kind] + ' · ' + s.number"
+            /></el-select>
+            <el-input
+              v-model="summary"
+              :placeholder="t('异常摘要（必填）', '異常摘要（必填）')"
+              maxlength="250"
+            />
+            <el-input
+              v-model="description"
+              type="textarea"
+              :rows="5"
+              maxlength="3000"
+              show-word-limit
+              :placeholder="
+                t(
+                  '说明原因、原型号及预期处理方式',
+                  '說明原因、原型號及預期處理方式',
+                )
+              "
+            /> </template
+        ></template>
+      </div>
+      <template #footer
+        ><el-button
+          v-if="!audit && (!active || canReview)"
+          type="primary"
+          :loading="busy"
+          :disabled="active ? !note.trim() : !chosen || !summary.trim()"
+          @click="save"
+          >{{
+            active ? t("记录结论", "記錄結論") : t("提交申请", "提交申請")
+          }}</el-button
+        ></template
+      >
+    </el-drawer>
+  </div>
+</template>
+<style scoped>
+.reports {
+  font-variant-numeric: tabular-nums;
+}
+.head,
+.stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.head {
+  margin-bottom: 16px;
+}
+.head :deep(.el-tabs__header) {
+  margin: 0;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+  gap: 16px;
+}
+.grid .work-list {
+  margin: 0;
+  padding: 20px;
+}
+.stat {
+  padding: 11px 0;
+  border-top: 1px solid var(--el-border-color-lighter);
+  color: var(--ec-muted);
+  font-size: 14px;
+}
+.stat b {
+  color: var(--ec-ink);
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+h3 {
+  font-size: 16px;
+  margin: 0 0 15px;
+}
+.form {
+  display: grid;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.form p {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
+.hint {
+  background: var(--ec-brand-soft);
+  color: var(--ec-brand-text);
+  padding: 14px;
+  border-radius: 8px;
+}
+.reports :deep(.metrics strong) {
+  overflow-wrap: anywhere;
+  font-size: clamp(20px, 1.7vw, 28px);
+}
+</style>

@@ -299,6 +299,7 @@ public class CompletionService {
         List.of(id, f),
         Long.class,
         () -> {
+          if (!jobs.visible(actor, id)) throw new BizException(FORBIDDEN, "REGION_FORBIDDEN");
           var parent = order(id, true);
           if (!"COMPLETED".equals(parent.getStatus()))
             throw new BizException(CONFLICT, "INVALID_STATUS");
