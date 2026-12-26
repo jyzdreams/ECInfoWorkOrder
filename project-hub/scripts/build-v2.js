@@ -148,9 +148,29 @@ function readInstantFollowup() {
     sourcePath:businessUpdatePath,anchor:'instant-followup-20261027',sourceHash:crypto.createHash('sha256').update(body).digest('hex'),rules,pending};
 }
 const progressPath = 'docs/review/dev-v1-design/DEV-PROGRESS.json';
-const assetVersion = '20261226-dev1';
+const assetVersion = '20261226-sdd1';
 function versionAssets(html) {
   return html.replace(/((?:href|src)="assets\/(?:styles\.css|architecture\.css|hub-i18n\.css|hub-i18n\.js|app-v2\.js))(?:\?[^"]*)?"/g, '$1?v=' + assetVersion + '"');
+}
+const devSources = [
+  ['add', 'ADD 总体架构', JSON.parse(fs.readFileSync(path.join(root, progressPath), 'utf8')).baseline.designDoc],
+  ['coding', 'SDD 编码规范', 'docs/dev/01-CODING-STANDARDS.md'],
+  ['database', 'SDD 库表与状态机', 'docs/dev/02-DATABASE-SCHEMA.md'],
+  ['api', 'SDD API 与错误码', 'docs/dev/03-API-CONTRACT.md'],
+];
+function projectDevDocs() {
+  const docs = devSources.map(([id, label, sourcePath]) => {
+    const markdown = fs.readFileSync(path.join(root, sourcePath), 'utf8');
+    const title = markdown.match(/^# (.+)$/m)[1];
+    const sections = Array.from(markdown.matchAll(/^## (.+)$/gm),
+      ([, title], i) => ({ title, anchor: id + '-' + i }));
+    return { id, label, sourcePath, title, sections, markdown };
+  });
+  fs.writeFileSync(path.join(dataDir, 'dev-docs.json'), JSON.stringify(docs, null, 2) + '\n');
+}
+if (process.argv.includes('--dev-docs-only') && !process.argv.includes('--check-paths')) {
+  projectDevDocs();
+  process.exit(0);
 }
 function projectProgress() {
   const progress = JSON.parse(fs.readFileSync(path.join(root, progressPath), 'utf8'));
@@ -169,7 +189,7 @@ if (process.argv.includes('--check-paths')) {
   if (fs.existsSync(path.join(root, businessModelPath))) { required.push(businessModelPath); readBusinessModel(); }
   if (fs.existsSync(path.join(root, businessUpdatePath))) { required.push(businessUpdatePath); readBusinessUpdate(); }
   if (fs.existsSync(path.join(root, requirementsV1Path))) { required.push(requirementsV1Path); readRequirementsV1(root, workRegister); }
-  if (fs.existsSync(path.join(root, progressPath))) required.push(JSON.parse(fs.readFileSync(path.join(root, progressPath))).baseline.designDoc);
+  required.push(...devSources.map(([, , source]) => source));
   const missing = required.filter(rel => !fs.existsSync(path.join(root, rel)));
   const ids = previousIndex.files.map(file => file.id);
   if (missing.length || new Set(ids).size !== ids.length) {
@@ -900,6 +920,7 @@ json('project-status.json', { ...originalStatus, generatedAt,
 
 // Preserve the current responsive shell, including the language switcher.
 projectProgress();
+projectDevDocs();
 const shell = fs.readFileSync(path.join(hub, 'index.html'), 'utf8');
 const snapshot = /window\.HUB_DATA=[\s\S]*?;<\/script>/;
 if (!snapshot.test(shell)) throw Error('Missing HUB_DATA snapshot');

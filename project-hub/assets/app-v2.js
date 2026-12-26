@@ -15,10 +15,11 @@
     { id: 'progress', number: '01', title: '总览看板', children: [] },
     { id: 'flows', number: '02', title: '业务流程', children: ['业务全景图', '各业务流程'] },
     { id: 'requirements', number: '03', title: '系统需求（PRD）', children: [] },
-    { id: 'questions', number: '04', title: '待确认问题', children: [] },
-    { id: 'qa', number: '05', title: '测试管理', children: [] },
-    ...(D.workRegister?.harnessControl ? [{ id: 'harness', number: '06', title: '变更日志', children: [] }] : []),
-    { id: 'governance', number: '07', title: '项目规范', children: [] },
+    { id: 'dev-docs', number: '04', title: '开发设计（ADD / SDD）', children: [] },
+    { id: 'questions', number: '05', title: '待确认问题', children: [] },
+    { id: 'qa', number: '06', title: '测试管理', children: [] },
+    ...(D.workRegister?.harnessControl ? [{ id: 'harness', number: '07', title: '变更日志', children: [] }] : []),
+    { id: 'governance', number: '08', title: '项目规范', children: [] },
   ];
   const sections = Object.fromEntries(primaryIa.map(x => [x.id, x]));
   const state = { view: 'progress', sub: '', flow: 'FLOW-MAIN', module: '', factStatus: '', search: '' };
@@ -98,9 +99,9 @@
   function nav() {
     $('#nav').innerHTML = primaryIa.map(section => `<div class="nav-group"><button class="nav-main ${state.view === section.id ? 'active' : ''}" data-view="${section.id}"><span>${section.number}</span>${esc(section.title)}</button>${state.view === section.id && section.children.length ? `<div class="nav-children">${section.children.map(child => `<button class="nav-child ${state.sub === child || (child==='各业务流程' && state.sub!=='业务全景图') ? 'selected' : ''}" data-view="${section.id}" data-sub="${esc(child)}">${esc(child)}</button>`).join('')}</div>` : ''}</div>`).join('');
     const requirementPage = state.view === 'requirements' && D.requirementsV1?.pages.find(p => state.sub === 'v1:' + p.id);
-    const subtitle = state.sub.startsWith('v2:') || state.view === 'governance' ? '' : state.view === 'flows' ? (state.sub === '业务全景图' ? '业务全景图' : flowPageLabel()) : requirementPage ? '04-' + requirementPage.id + ' ' + (pageTitles[requirementPage.id] || requirementPage.title) : state.sub;
+    const subtitle = state.sub.startsWith('v2:') || ['governance','dev-docs'].includes(state.view) ? '' : state.view === 'flows' ? (state.sub === '业务全景图' ? '业务全景图' : flowPageLabel()) : requirementPage ? '04-' + requirementPage.id + ' ' + (pageTitles[requirementPage.id] || requirementPage.title) : state.sub;
     $('#compact-page').textContent = state.search ? '全局搜索' : sections[state.view]?.title || '总览看板';
-    $('#view-title').textContent = state.search ? '全局搜索' : state.view === 'harness' ? '06｜变更日志' : (sections[state.view]?.title || '总览看板') + (subtitle ? ' / ' + subtitle : '');
+    $('#view-title').textContent = state.search ? '全局搜索' : state.view === 'harness' ? '07｜变更日志' : (sections[state.view]?.title || '总览看板') + (subtitle ? ' / ' + subtitle : '');
   }
   function logList(h){
     return `      <section class="panel home-records" id="home-history">
@@ -232,7 +233,7 @@
         <section class="dev-base"><strong>正式工程基线</strong> <span class="dev-badge">app/ · 禁进 main</span>
           <div>${esc(b.stack)}</div><div>${esc(b.mobileCloud)}</div><div>${esc(b.branchPolicy)}</div>
           <div class="phase-tools">
-            <a class="btn" href="../${esc(b.designDoc)}" target="_blank" rel="noopener">架构与表结构 ↗</a>
+            <a class="btn" href="#dev-docs" data-view="dev-docs">04 开发设计（ADD / SDD）</a>
             <button class="btn" data-list="tasks" aria-haspopup="dialog">任务管理</button>
             <button class="btn" data-list="history" aria-haspopup="dialog">历史记录</button>
           </div>
@@ -2953,7 +2954,33 @@
 
   }
 
-  const renderers = { governance: governanceView, qa: testManagement, harness: harnessView, progress: progressView, overview, flows: flowsCombinedView, requirements: requirementsView, design: requirementsView, questions: questionsView, status: progressView, evidence: evidenceView, facts: factsView, decisions: decisionView, trace: traceView };
+  let devResources;
+  function devDocsView() {
+    devResources ||= Promise.all([
+      import('./prd-markdown.js'),
+      fetch('data/dev-docs.json', {cache:'no-cache'}).then(response => {
+        if (!response.ok) throw Error(response.status);
+        return response.json();
+      })
+    ]);
+    const selected = state.sub;
+    devResources.then(([{prdMarkdown}, docs]) => {
+      const panel = $('#dev-docs');
+      if (!panel || state.sub !== selected) return;
+      const doc = docs.find(d => d.id === selected) || docs[0];
+      panel.innerHTML = `<div class="dev-tabs">${docs.map(d =>
+        `<button class="btn" data-view="dev-docs" data-sub="${esc(d.id)}" aria-pressed="${d === doc}">${esc(d.label)}</button>`
+      ).join('')}<a href="../${esc(doc.sourcePath)}" target="_blank" rel="noopener">查看 Markdown 原文 ↗</a></div>
+        <article><h2>${esc(doc.title)}</h2>${prdMarkdown(doc)}</article>`;
+    }).catch(() => {
+      devResources = null;
+      const panel = $('#dev-docs');
+      if (panel) panel.textContent = '开发设计加载失败，请重新进入。';
+    });
+    return '<section class="panel" id="dev-docs">正在加载开发设计…</section>';
+  }
+
+  const renderers = { 'dev-docs': devDocsView, governance: governanceView, qa: testManagement, harness: harnessView, progress: progressView, overview, flows: flowsCombinedView, requirements: requirementsView, design: requirementsView, questions: questionsView, status: progressView, evidence: evidenceView, facts: factsView, decisions: decisionView, trace: traceView };
   function render() { nav(); $('#content').innerHTML = state.search ? searchView(state.search) : renderers[state.view]();
     if($('.prd-body'))distinguishBaseline();
     // Keep the diagram at its original scale and expand only the hit area.
@@ -3229,8 +3256,8 @@
   $('#global-search').addEventListener('input', event => {closeDrawer();state.search=event.target.value.trim();render()});
   function toast(message){const t=$('#toast');t.textContent=message;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1800)}
   function followHash() {
-    if (['#flows', '#qa', '#requirements', '#progress'].includes(location.hash)) {
-      navigate(location.hash.slice(1));
+    if (['#flows', '#qa', '#requirements', '#progress', '#dev-docs', '#questions', '#changelog', '#governance'].includes(location.hash)) {
+      navigate(location.hash === '#changelog' ? 'harness' : location.hash.slice(1));
     } else render();
   }
   window.addEventListener('hashchange', followHash);
