@@ -1,0 +1,36 @@
+package com.ec.workorder.modules.quotation.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.ec.workorder.modules.quotation.entity.Quotation;
+import org.apache.ibatis.annotations.*;
+
+@Mapper
+public interface QuotationMapper extends BaseMapper<Quotation> {
+  @Select(
+      """
+      select c.id,c.contract_no,u.name from contracts c join customers u on u.id=c.customer_id
+      where c.contract_no like #{term} escape '!' or u.name like #{term} escape '!'
+      order by c.id desc limit 50
+      """)
+  java.util.List<com.ec.workorder.modules.quotation.dto.Forms.ContractOption> options(String term);
+
+  @Select("select * from quotations where id=#{id} for update")
+  Quotation lock(long id);
+
+  @Select("select id from contracts where id=#{id} for share")
+  Long contract(long id);
+
+  @Select("select contract_id from calls where id=#{id} and status='ROUTED_QUOTE' for update")
+  Long routed(long id);
+
+  @Select(
+      """
+select a.*,c.contract_no,u.display_name owner_name,m.mr_no from quotations a join contracts c on c.id=a.contract_id
+left join users u on u.id=a.owner_id left join material_requests m on m.quotation_id=a.id
+where a.id < #{before} and (#{scope}='all' or (#{scope}='mine' and a.owner_id=#{actor}) or (#{scope}='pool' and a.owner_id is null and a.status='OPEN_POOL'))
+and (#{status}='' or a.status=#{status}) and (a.quote_no like #{term} escape '!' or c.contract_no like #{term} escape '!')
+order by a.id desc limit 50
+""")
+  java.util.List<Quotation> search(
+      long actor, String scope, String status, String term, long before);
+}

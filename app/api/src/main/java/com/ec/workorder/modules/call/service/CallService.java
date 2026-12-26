@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CallService {
   private final CallMapper calls;
+  private final com.ec.workorder.modules.quotation.service.QuotationService quotes;
   private final AuthMapper auth;
   private final ReplayService replay;
   private final AuditService audit;
@@ -103,7 +104,10 @@ public class CallService {
         patch.setCloseResult(input.closeResult().strip());
         patch.setStatus("CLOSED_ON_SPOT");
       }
-      case "QUOTE_POOL" -> patch.setStatus("ROUTED_QUOTE");
+      case "QUOTE_POOL" -> {
+        quotes.fromCall(actor, before.getContractId(), id);
+        patch.setStatus("ROUTED_QUOTE");
+      }
       case "DISPATCH" -> {
         // [F04] 仅落主管及所属区域，不自动派师傅。
         var supervisor =

@@ -15,18 +15,27 @@ import { api } from "../../shared/api";
 import Registry from "./views/Registry.vue";
 import { simple, t } from "./language";
 import { useSession } from "../../shared/useSession";
-const calls = ref(false),
+import Quotes from "./views/Quotes.vue";
+import type { Access } from "./types/quotation";
+const access = ref<Access>(),
+  page = ref(""),
   writable = ref(false),
   ready = ref(false);
 const { login, password, active, failed, busy, submit, logout } = useSession();
 watch(active, async (logged) => {
   ready.value = false;
-  calls.value = false;
+  page.value = "";
+  access.value = undefined;
   writable.value = false;
   if (logged) {
     try {
-      writable.value = await api<boolean>("calls/can-write");
-      calls.value = !writable.value;
+      access.value = await api<Access>("quotations/access");
+      writable.value = access.value.registry;
+      page.value = writable.value
+        ? "registry"
+        : access.value.calls
+          ? "calls"
+          : "quotes";
       ready.value = true;
     } catch {
       failed.value = true;
@@ -42,14 +51,21 @@ watch(active, async (logged) => {
         <template v-if="active && ready">
           <el-button
             v-if="writable"
-            :type="!calls ? 'primary' : 'default'"
-            @click="calls = false"
+            :type="page === 'registry' ? 'primary' : 'default'"
+            @click="page = 'registry'"
             >{{ t("客户与合同建档", "客戶與合同建檔") }}</el-button
           >
           <el-button
-            :type="calls ? 'primary' : 'default'"
-            @click="calls = true"
+            v-if="access?.calls"
+            :type="page === 'calls' ? 'primary' : 'default'"
+            @click="page = 'calls'"
             >{{ t("CALL 受理与分流", "CALL 受理與分流") }}</el-button
+          >
+          <el-button
+            v-if="access?.quotes"
+            :type="page === 'quotes' ? 'primary' : 'default'"
+            @click="page = 'quotes'"
+            >{{ t("报价管理", "報價管理") }}</el-button
           >
         </template>
         <el-button @click="simple = !simple">简 | 繁</el-button>
@@ -81,7 +97,11 @@ watch(active, async (logged) => {
           t("登录", "登入")
         }}</el-button>
       </el-form>
-      <Calls v-else-if="ready && calls" :writable="writable" />
+      <Quotes
+        v-else-if="ready && page === 'quotes' && access?.quotes"
+        :access="access"
+      />
+      <Calls v-else-if="ready && page === 'calls'" :writable="writable" />
       <Registry v-else-if="ready && writable" /></main
   ></el-config-provider>
 </template>

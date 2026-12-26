@@ -1,0 +1,42 @@
+export interface Access {
+  actor: number;
+  write: boolean;
+  calls: boolean;
+  registry: boolean;
+  quotes: boolean;
+}
+export interface Quote {
+  id: number;
+  quoteNo: string;
+  contractNo: string;
+  sourceType: string;
+  category: string;
+  status: string;
+  ownerName: string;
+  ownerId: number;
+  acceptedVersionId: number;
+  mrNo: string;
+  rejectReason: string;
+}
+export interface Item {
+  model: string;
+  qty: number;
+  unitPrice: number;
+  discount: number;
+}
+export interface Attachment {
+  id: number;
+  originalName: string;
+}
+export interface Version {
+  id: number;
+  versionNo: number;
+  itemsJson: string;
+  totalAmount: number;
+  discount: number;
+  remark: string;
+  attachments: Attachment[];
+}
+export interface Detail extends Quote {
+  versions: Version[];
+}

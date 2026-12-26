@@ -1,0 +1,37 @@
+package com.ec.workorder.modules.quotation.entity;
+
+import com.baomidou.mybatisplus.annotation.*;
+import java.time.LocalDateTime;
+import lombok.Data;
+
+@Data
+@TableName("quotations")
+public class Quotation {
+  @TableId(type = IdType.AUTO)
+  private Long id;
+
+  private String quoteNo;
+  private Long contractId;
+  private String sourceType;
+  private Long sourceCallId;
+  private Long sourceSrId;
+  private Long sourceTenderId;
+  private String category;
+  private String status;
+  private Long ownerId;
+  private LocalDateTime claimedAt;
+  private Long acceptedVersionId;
+  private Long wonVersionId;
+  private String rejectReason;
+  private LocalDateTime createdAt;
+  private LocalDateTime updatedAt;
+
+  @TableField(exist = false)
+  private String contractNo;
+
+  @TableField(exist = false)
+  private String ownerName;
+
+  @TableField(exist = false)
+  private String mrNo;
+}

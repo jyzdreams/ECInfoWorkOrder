@@ -29,6 +29,7 @@ public class LocalSeedRunner implements CommandLineRunner {
     seed("sup_hk", "陈主管", "SUPERVISOR", "HK");
     seed("sup_kln", "林主管", "SUPERVISOR", "KLN");
     seed("quoter1", "报价员", "QUOTER", null);
+    seed("quoter2", "报价员二", "QUOTER", null);
   }
 
   // [F04] 已有账号保留原密码与授权。
