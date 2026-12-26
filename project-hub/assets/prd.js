@@ -33,8 +33,8 @@ function source(chapters) {
     all("nav a").forEach((a) =>
       a.classList.toggle("active", a.hash === "#" + c.id),
     );
-    $("button").textContent = "复制原文";
-    $("button").onclick = async (e) => {
+    $("main button").textContent = "复制原文";
+    $("main button").onclick = async (e) => {
       const button = e.currentTarget;
       try {
         await navigator.clipboard.writeText(c.markdown);
@@ -75,7 +75,7 @@ function overview(chapters) {
       .split("## 3.3")[0]
       .split("\n")
       .filter((l) => l.startsWith("|")).length - 2;
-  const count = batches.length + " 批共 " + features.length + " 项功能";
+  const count = batches.length + " 批共 " + features.length + " 项明确功能";
   const cards = [
     ["./index.html", "项目推进看板", "主任务进度与待审"],
     ["#chapter-2", "V1.0 范围", count],
@@ -93,8 +93,8 @@ function overview(chapters) {
     .replaceAll("`", "");
   return {
     hero: `<div class="hero"><span>内部定版</span> <time>${basis.match(/\d{4}-\d{2}-\d{2}/g)?.slice(-1)?.[0] || ""}</time>
- <h1>EC 工单系统产品需求规格书 V2.0</h1><div lang="en">EC Work Order Product Requirements</div>
- <p>${esc(basis)}<br>${count}，待客户签批事项集中见第 7 章。</p>
+ <h1>EC 工单系统产品需求规格书 V2.0</h1>
+ <p>对齐 10 条定版业务流程 · ${count}，待客户签批事项集中见第 7 章。</p>
  <div class="cards">${cards.map(([url, title, desc]) => link(url, "<strong>" + title + "</strong><small>" + desc + "</small>")).join("")}</div></div>`,
     summary: `<div class="scope"><strong>交付范围一览</strong>${batches.map(([, batch, title, n], i) => `<div><span>${batch}</span><div><strong>${esc(title)}</strong><small>${groups[i].map((id) => names[id]).join("、")}</small></div><b>${n}</b></div>`).join("")}
  <footer>${link("#prd-02-2", "逐项核对功能清单")}${link("#prd-03-2", "看 " + gates + " 道系统门禁")}${link("#chapter-7", "看待客签批")}</footer></div>`,
@@ -104,7 +104,7 @@ function book(chapters) {
   const { hero, summary } = overview(chapters);
   header.insertAdjacentHTML(
     "beforeend",
-    '<button id="menu">目录</button><div class="search"><input type="search" aria-label="全文搜索" placeholder="搜索全文　 /"><div id="matches" hidden><output></output><button aria-label="上一条">↑</button><button aria-label="下一条">↓</button><button aria-label="清空搜索">×</button></div><div id="results" hidden></div></div><button id="theme">深色</button><button id="print">列印</button>' +
+    '<button id="menu">目录</button><div class="search"><input type="search" aria-label="全文搜索" placeholder="搜索全文　 /"><div id="matches" hidden><output></output><button aria-label="上一条">↑</button><button aria-label="下一条">↓</button><button aria-label="清空搜索">×</button></div><div id="results" hidden></div></div><button id="theme">深色</button><button id="print">打印</button>' +
       link("./index.html", "返回 Project Hub ↗"),
   );
   header.insertAdjacentHTML(
@@ -113,7 +113,7 @@ function book(chapters) {
       chapters
         .map(
           (c) =>
-            `<details><summary>${link("#chapter-" + Number(c.id), c.id + "　" + short(c.title))}</summary>${c.sections.map((s) => link("#" + s.anchor, short(s.title))).join("")}</details>`,
+            `<details><summary>${link("#chapter-" + Number(c.id), c.id + "　" + short(c.title))}</summary>${c.sections.map((s) => link("#" + s.anchor, short(s.title.split('（')[0]))).join("")}</details>`,
         )
         .join("") +
       "</nav><footer>" +

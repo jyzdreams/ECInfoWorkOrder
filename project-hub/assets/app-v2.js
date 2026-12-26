@@ -2460,7 +2460,7 @@
     const label = c => c.id+' '+esc(c.title.split(' / ')[0]);
     const menu = chapters.map(c => `<button data-view="requirements" data-sub="v2:${c.id}"
       ${c===current?'class="selected" aria-current="page"':''}>${label(c)}</button>` +
-      (c===current ? c.sections.map(s => `<button data-prd-anchor="${s.anchor}">${esc(s.title.replace(/\x60/g,''))}</button>`).join('') : '')).join('');
+      (c===current ? c.sections.map(s => `<button data-prd-anchor="${s.anchor}">${esc(s.title.split('（')[0].replace(/\x60/g,''))}</button>`).join('') : '')).join('');
     const step = (c,text) => c ? `<button data-view="requirements" data-sub="v2:${c.id}">${text}</button>` : '';
     const links = `<footer><a href="../${esc(current.sourcePath)}" target="_blank" rel="noopener">查看 Markdown 原文 ↗</a>
       <button data-view="flows">02 业务流程 →</button></footer>`;

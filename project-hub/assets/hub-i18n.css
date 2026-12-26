@@ -1,0 +1,19 @@
+#hub-lang {
+  display:inline-flex;
+  align-items:center;
+  flex:none;
+  gap:5px;
+  font:inherit;
+  font-size:13px;
+  padding:6px 8px;
+  color:inherit;
+  background:transparent;
+  border:1px solid var(--line,#becad4);
+  border-radius:7px;
+  cursor:pointer;
+}
+#hub-lang span { opacity:.55 }
+#hub-lang[aria-pressed=false] span:first-child,
+#hub-lang[aria-pressed=true] span:last-child { opacity:1; font-weight:700 }
+.topbar .global-search { margin-left:auto }
+@media print { #hub-lang { display:none } }
