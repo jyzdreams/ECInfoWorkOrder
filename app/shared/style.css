@@ -54,25 +54,25 @@ h2 {
   margin: 0 0 16px;
   font-size: 20px;
 }
-label {
+.mobile label {
   display: block;
   margin: 10px 0;
   font-size: 14px;
 }
-input:not(.el-select__input),
-button:not(.el-button) {
+.mobile input,
+.mobile button {
   font: inherit;
   min-height: 44px;
   padding: 9px 12px;
   border-radius: 7px;
 }
-input:not(.el-select__input) {
+.mobile input {
   width: 100%;
   min-width: 0;
   border: 1px solid #b6c6d6;
   font-size: 16px;
 }
-button:not(.el-button) {
+.mobile button {
   background: #1462ad;
   color: white;
   cursor: pointer;

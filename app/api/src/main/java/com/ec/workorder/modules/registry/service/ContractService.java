@@ -1,0 +1,58 @@
+package com.ec.workorder.modules.registry.service;
+
+import static org.springframework.http.HttpStatus.*;
+
+import com.ec.workorder.common.*;
+import com.ec.workorder.modules.registry.dto.*;
+import com.ec.workorder.modules.registry.entity.ContractEntity;
+import com.ec.workorder.modules.registry.mapper.ContractMapper;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional
+@RequiredArgsConstructor
+public class ContractService {
+  private final ContractMapper mapper;
+  private final AuditService audit;
+  private final CustomerService customers;
+
+  // [F02] 合同号、客户名和政府号共用关键词，先转义 ESCAPE 字符再转义通配符。
+  public List<ContractVO> search(String q, long before) {
+    String term = "%" + q.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+    return mapper.search(term, before);
+  }
+
+  // [F02] 查无合同返回 404。
+  ContractEntity lock(long id) {
+    var row = mapper.lock(id);
+    if (row == null) throw new BizException(NOT_FOUND, "CONTRACT_NOT_FOUND");
+    return row;
+  }
+
+  // [F02] 新建合同并记录生成的编号。
+  public long create(long actor, ContractRequest input) {
+    // [F02] 锁定所属客户，一客可有多份合同。
+    customers.lock(input.customerId());
+    var row =
+        new ContractEntity(
+            null, input.customerId(), input.contractNo(), input.ecaCode(), input.legacyNo());
+    mapper.insert(row);
+    audit.append(actor, "CREATE", "contracts", row.getId(), null, row);
+    return row.getId();
+  }
+
+  // [F02] 关联业务由外键限制删除，冲突返回 409。
+  public void delete(long actor, long id) {
+    var before = lock(id);
+    try {
+      mapper.deleteById(id);
+    } catch (DataIntegrityViolationException ex) {
+      throw new BizException(CONFLICT, "LINKED_RECORDS");
+    }
+    audit.append(actor, "DELETE", "contracts", id, before, null);
+  }
+}

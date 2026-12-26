@@ -1,42 +1,7 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from "vue";
-import { api } from "./api";
+import { useSession } from "./useSession";
 defineProps<{ simple?: boolean }>();
-const login = ref(""),
-  password = ref(""),
-  active = ref(false),
-  failed = ref(false),
-  busy = ref(false);
-function reset() {
-  active.value = false;
-  password.value = "";
-}
-onMounted(() => window.addEventListener("signed-out", reset));
-onUnmounted(() => window.removeEventListener("signed-out", reset));
-async function submit() {
-  busy.value = true;
-  failed.value = false;
-  try {
-    await api("auth/login", "POST", {
-      login: login.value,
-      password: password.value,
-    });
-    active.value = true;
-  } catch {
-    failed.value = true;
-  } finally {
-    password.value = "";
-    busy.value = false;
-  }
-}
-async function logout() {
-  try {
-    await api("auth/logout", "POST");
-    reset();
-  } catch {
-    failed.value = true;
-  }
-}
+const { login, password, active, failed, busy, submit, logout } = useSession();
 </script>
 <template>
   <header>

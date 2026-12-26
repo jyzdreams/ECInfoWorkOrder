@@ -7,7 +7,7 @@ Step 0 · 2026-12-26 · Michael 定版。依据 PRD V2.0（f3ba0ff0）。以下�
 | 边界 | 定版方案 |
 |---|---|
 | app/pc、app/mobile | Vue 3 + TypeScript + Vite，共享 app/shared 组件。PC 使用 Element Plus。钉钉独立在线 H5 采用 390px 单列、简繁切换，预留 JSAPI 免登 AuthProvider 和容器拍照适配，开发和 QA 保留账号登录。 |
-| app/api | Java 21 + Spring Boot 3 模块化单体，REST /api/v1，MySQL 8 InnoDB 事务，Flyway SQL 迁移。HTTPS 同源会话、HttpOnly Cookie、写请求校验 CSRF，服务端鉴权。 |
+| app/api | Java 21 + Spring Boot 3 模块化单体，REST /api/v1，MySQL 8 InnoDB 事务，MyBatis-Plus 持久层（单表 BaseMapper，联表检索 XML），Flyway SQL 迁移。HTTPS 同源会话、HttpOnly Cookie、写请求校验 CSRF，服务端鉴权。 |
 | 文件 | StorageService 统一适配阿里云 OSS 私有桶与本地 MinIO。短效授权上传，校验大小、类型、归属和摘要后登记 files。下载按原单权限签发短链，保留原件版本。 |
 | 部署 | app/ 下 docker compose up -d 启动 MySQL 8 与 MinIO，API 启动时迁移，双端独立构建。生产用阿里云 ECS/容器、反向代理 TLS、阿里云 RDS MySQL 8 与 OSS，禁用样本。迁移前备份，定期联测恢复与原件读取。 |
 

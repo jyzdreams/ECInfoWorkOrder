@@ -7,5 +7,5 @@
     "skipLibCheck": true,
     "types": ["vite/client"]
   },
-  "include": ["*.vue", "main.ts", "../shared/*"]
+  "include": ["src/**/*", "../shared/*"]
 }

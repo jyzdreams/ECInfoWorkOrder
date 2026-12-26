@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ec.workorder.modules.registry.mapper.ContractMapper">
+  <!-- [F02] 按 ContractVO 构造参数顺序投影，历史纸单号保持字符串。 -->
+  <select id="search" resultType="com.ec.workorder.modules.registry.dto.ContractVO">
+    SELECT c.id, c.customer_id, c.contract_no, c.eca_code, c.legacy_no,
+           u.name, u.contact, u.phone, u.address
+    FROM contracts c JOIN customers u ON u.id = c.customer_id
+    WHERE c.id &lt; #{before}
+      AND (c.contract_no LIKE #{term} ESCAPE '!'
+        OR u.name LIKE #{term} ESCAPE '!'
+        OR c.eca_code LIKE #{term} ESCAPE '!')
+    ORDER BY c.id DESC LIMIT 50
+  </select>
+</mapper>

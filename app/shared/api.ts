@@ -29,5 +29,5 @@ export async function api(
   if (response.status === 401) window.dispatchEvent(new Event("signed-out"));
   if (!response.ok) throw new Error(String(response.status));
   const text = await response.text();
-  return text ? JSON.parse(text) : undefined;
+  return text ? JSON.parse(text).data : undefined;
 }

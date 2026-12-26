@@ -1,0 +1,50 @@
+package com.ec.workorder.modules.registry.controller;
+
+import com.ec.workorder.common.*;
+import com.ec.workorder.modules.registry.dto.*;
+import com.ec.workorder.modules.registry.service.CustomerService;
+import jakarta.validation.Valid;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/customers")
+@RequiredArgsConstructor
+public class CustomerController {
+  private final CustomerService service;
+
+  // [F01] 读取可选客户。
+  @GetMapping
+  @Permission("contracts.read")
+  public Result<List<CustomerVO>> list() {
+    return Result.ok(service.list());
+  }
+
+  // [F01] 按编号修改客户。
+  @PutMapping("/{id}")
+  @Permission("contracts.write")
+  public Result<Void> update(
+      @RequestAttribute long actor,
+      @PathVariable long id,
+      @Valid @RequestBody CustomerRequest input) {
+    service.update(actor, id, input);
+    return Result.ok();
+  }
+
+  // [F01] 校验建档字段，返回客户编号。
+  @PostMapping
+  @Permission("contracts.write")
+  public Result<Long> create(
+      @RequestAttribute long actor, @Valid @RequestBody CustomerRequest input) {
+    return Result.ok(service.create(actor, input));
+  }
+
+  // [F01] 按编号删除客户。
+  @DeleteMapping("/{id}")
+  @Permission("contracts.write")
+  public Result<Void> delete(@RequestAttribute long actor, @PathVariable long id) {
+    service.delete(actor, id);
+    return Result.ok();
+  }
+}
