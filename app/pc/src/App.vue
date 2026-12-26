@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ecLogo from "../../shared/logo_ecinfo.svg";
 import {
   ElConfigProvider,
   ElButton,
@@ -188,7 +189,7 @@ const features = computed(() => [
         </footer>
       </aside>
       <div v-else class="brand">
-        <img src="../../shared/logo_ecinfo.svg" alt="Ec InfoTech Limited" />
+        <img :src="ecLogo" alt="Ec InfoTech Limited" />
         <h1>
           {{ t("工程工单智能管理", "工程工單智能管理") }}<br /><span>{{
             t("一站式服务平台", "一站式服務平台")
