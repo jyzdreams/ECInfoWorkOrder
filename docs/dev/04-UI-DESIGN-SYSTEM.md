@@ -1,7 +1,10 @@
 # SDD-04 · UI 视觉与组件规范（方案 A · EC 工程深青绿）
 
-> **版本**：`v1.0.0`（2026-12-26 · Michael 拍板采纳方案 A）  
-> **适用范围**：正式系统 `app/pc`（桌面管理端）与 `app/mobile`（钉钉在线 H5 师傅端）。所有后续 Batch 1～3 页面必须统一复用 `app/shared/theme.css` 与公共外壳，**严禁在业务页面里零散硬编码配色**。
+> **版本**：`v1.1.0`（2026-12-26 · Michael 拍板采纳方案 A + 双端组件库硬约束）  
+> **适用范围**：正式系统 `app/pc`（桌面管理端）与 `app/mobile`（钉钉在线 H5 师傅端）。**严禁开发者自由发挥手写野控件或硬编码颜色**，全站强制双端官方组件库 + 唯一主题 Token + 公共状态徽章组件：
+> - **PC 管理端（`app/pc`）**：强制统一 **Element Plus**（表单 `el-form`/`el-input`/`el-select`、表格 `el-table`、弹窗/抽屉 `el-dialog`/`el-drawer`、按钮 `el-button`、提示 `ElMessage`）；
+> - **钉钉在线 H5（`app/mobile`）**：强制统一 **Vant 4**（顶栏 `van-nav-bar`、标签 `van-tabs`、表单 `van-field`/`van-cell-group`、大按钮 `van-button`、弹窗 `van-popup`/`van-dialog`、上传 `van-uploader`、轻提示 `showToast`），一行 CSS 变量 `--van-primary-color: #0f6b5e` 与 PC 保持完全一致的品牌深青绿；
+> - **公共状态组件（`app/shared/StatusTag.vue`）**：全站状态徽章**禁止在业务页手写色值**，统一只传状态枚举码给 `<StatusTag :status="..." />`，由组件查唯一字典渲染 5 类语义色。
 
 ---
 
@@ -40,6 +43,14 @@
   --el-color-primary-light-9: #e6f4f1;
   --el-color-primary-dark-2: #0b564b;
   --el-border-radius-base: 8px;
+
+  /* 覆写 Vant 4（钉钉 H5 手机端）全局主色与按钮高度 */
+  --van-primary-color: #0f6b5e;
+  --van-success-color: #047857;
+  --van-danger-color: #dc2626;
+  --van-warning-color: #b45309;
+  --van-button-default-height: 44px;
+  --van-button-radius: 8px;
 }
 ```
 
