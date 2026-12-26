@@ -80,7 +80,17 @@ public class QuotationService {
                     .orderByAsc(Revision::getVersionNo))
             .stream()
             .map(v -> new Version(v, files.attachments(v.getId())))
-            .toList());
+            .toList(),
+        mr == null
+            ? List.of()
+            : stages
+                .selectList(
+                    lambdaQuery(Stage.class)
+                        .eq(Stage::getMrId, mr.getId())
+                        .orderByAsc(Stage::getSeq))
+                .stream()
+                .map(Stage::getName)
+                .toList());
   }
 
   // [F05] 分流沿用已上锁的来电合同。

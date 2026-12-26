@@ -59,5 +59,6 @@ public final class Forms {
 
   public record Detail(
       @com.fasterxml.jackson.annotation.JsonUnwrapped Quotation quotation,
-      List<Version> versions) {}
+      List<Version> versions,
+      List<String> stages) {}
 }

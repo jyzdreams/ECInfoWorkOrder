@@ -153,7 +153,9 @@ class QuotationTest {
                 "win"))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"));
-    assertEquals(won.get("mrNo"), data(get(API + path).session(session)).required("mrNo"));
+    var detail = data(get(API + path).session(session));
+    assertEquals(won.get("mrNo"), detail.required("mrNo"));
+    assertEquals(json.valueToTree(body.get("stages")), detail.required("stages"));
     assertEquals(
         1,
         db.queryForObject(

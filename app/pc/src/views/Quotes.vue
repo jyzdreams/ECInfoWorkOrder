@@ -38,7 +38,7 @@ const scope = ref("pool"),
   rows = ref<Quote[]>([]),
   more = ref(false),
   busy = ref(false),
-  current = ref<Detail>(),
+  current = ref<Detail & { stages?: string[] }>(),
   visible = ref(false);
 const contracts = ref<Awaited<ReturnType<typeof options>>>([]),
   contractId = ref<number>(),
@@ -317,8 +317,15 @@ const sources = computed<Record<string, string>>(() => ({
     <template v-if="current">
       <strong
         >{{ current.category }} · {{ states[current.status] }}
-        {{ current.mrNo }} {{ current.rejectReason }}</strong
+        {{ current.rejectReason }}</strong
       >
+      <p v-if="current.mrNo">
+        {{ t("MR 编号", "MR 編號") }}：{{ current.mrNo }}
+      </p>
+      <el-space v-if="current.stages?.length" wrap>
+        {{ t("施工阶段", "施工階段") }}
+        <el-tag v-for="(name, index) in current.stages" :key="index">{{ name }}</el-tag>
+      </el-space>
       <el-button
         v-if="access.write && current.status === 'OPEN_POOL'"
         :disabled="busy"
