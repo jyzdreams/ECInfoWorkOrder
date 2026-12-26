@@ -1,8 +1,8 @@
 {
-  "updatedAt": "2026-12-26",
+  "updatedAt": "2026-12-27",
   "decisions": [
-    "Hub 全套升级已在 t3/ec-working 双端 PASS，待审看。未经明确批准不合入 main。",
-    "SDD 编码规范、库表与状态机、API 与错误码三份文档已落成。PR01 候选 b4f5402 待 Mac-QA 回传后同步到 t3/ec-working 实跑验看，再决定是否批准启动 PR02。"
+    "Hub 封壳体验升级与正式系统 PR01～PR08 待统一审看（所有候选均隔离在工作树，未经批准不合入 main）。",
+    "04-UI-DESIGN-SYSTEM.md v2.0 原型对齐规范已定版，待 PR09 收尾及 PC/Mobile 2 个前端样板间出炉后终审。"
   ],
   "baseline": {
     "stack": "Vue 3 + Spring Boot 3 + MySQL 8",
@@ -13,7 +13,7 @@
   "kpis": [
     "10/10",
     "V2.0",
-    "PR01 / 7",
+    "PR08 / 12",
     "16"
   ],
   "completedStages": [
@@ -27,7 +27,7 @@
     ],
     [
       "测试用例与技术定版",
-      "测试用例更新至 v1.4，完成全局简繁切换与技术选型。"
+      "测试用例更新至 v1.4，完成全局三语切换与技术选型。"
     ]
   ],
   "batches": [
@@ -38,118 +38,133 @@
           "id": "PR01",
           "title": "底座 + F01 客户合同建档 + F02 单框模糊检索",
           "devCheck": "PASS",
-          "macQa": "实测中",
-          "winQa": "前端过/后端阻",
-          "reviewStatus": "隔离分支",
+          "macQa": "PASS",
+          "winQa": "PASS",
+          "reviewStatus": "双端 PASS 待审",
           "branch": "work/dev-xiaoliu-prototype-v1",
-          "sha": "b4f5402",
-          "blockers": "Mac 本机 Docker/MinIO BLOCKED；Win 宿主缺 JDK21/MySQL8；钉钉免登与阿里云 OSS 仅预留接口"
+          "sha": "382d4cd"
         },
         {
           "id": "PR02",
           "title": "F03～F04 CALL 登记、三向分流与即场关闭",
-          "devCheck": "未启动",
-          "macQa": "未测",
-          "winQa": "未测",
-          "reviewStatus": "待 PR01 审过启动"
+          "devCheck": "PASS",
+          "macQa": "PASS",
+          "winQa": "PASS",
+          "reviewStatus": "双端 PASS 待审",
+          "branch": "work/dev-xiaoliu-prototype-v1",
+          "sha": "be940b04"
         },
         {
           "id": "PR03",
-          "title": "F05～F08 报价公共池、多版本中单与接手人门禁",
-          "devCheck": "未启动",
-          "macQa": "未测",
-          "winQa": "未测",
-          "reviewStatus": "待排期"
+          "title": "F05～F08 报价公共池、多版本中单与接手人门禁（含修复）",
+          "devCheck": "PASS",
+          "macQa": "待收口",
+          "winQa": "全模块 PASS",
+          "reviewStatus": "Win-QA 过/待 Mac 收口",
+          "branch": "work/dev-xiaoliu-prototype-v1",
+          "sha": "f139e351"
         },
         {
           "id": "PR04",
           "title": "F09～F11 内部仓库 MR/PO 与未齐货锁死",
-          "devCheck": "未启动",
-          "macQa": "未测",
-          "winQa": "未测",
-          "reviewStatus": "待排期"
+          "devCheck": "PASS",
+          "macQa": "PASS",
+          "winQa": "PASS",
+          "reviewStatus": "双端 PASS 待审",
+          "branch": "work/dev-xiaoliu-prototype-v1",
+          "sha": "9a325f2a"
         },
         {
           "id": "PR05",
           "title": "F12～F13 仓库放行与领退料核对",
-          "devCheck": "未启动",
-          "macQa": "未测",
-          "winQa": "未测",
-          "reviewStatus": "待排期"
+          "devCheck": "PASS",
+          "macQa": "PASS",
+          "winQa": "PASS",
+          "reviewStatus": "双端 PASS 待审",
+          "branch": "work/dev-xiaoliu-prototype-v1",
+          "sha": "8827ccb3"
         },
         {
           "id": "PR06",
           "title": "F14～F16 派工日历 + 钉钉 H5 师傅打卡/拍照/SR",
-          "devCheck": "未启动",
-          "macQa": "未测",
-          "winQa": "未测",
-          "reviewStatus": "待排期"
+          "devCheck": "PASS",
+          "macQa": "待收口",
+          "winQa": "全模块 PASS",
+          "reviewStatus": "Win-QA 过/待 Mac 收口",
+          "branch": "work/dev-xiaoliu-prototype-v1",
+          "sha": "eb7e8667"
         },
         {
           "id": "PR07",
           "title": "F17～F18 完工纸、缺签留痕与现场受阻回排",
-          "devCheck": "未启动",
-          "macQa": "未测",
-          "winQa": "未测",
-          "reviewStatus": "待排期"
+          "devCheck": "PASS",
+          "macQa": "待收口",
+          "winQa": "全模块 PASS",
+          "reviewStatus": "Win-QA 过/待 Mac 收口",
+          "branch": "work/dev-xiaoliu-prototype-v1",
+          "sha": "039b56f8"
+        },
+        {
+          "id": "UI-A",
+          "title": "方案 A 视觉对齐与 Vant 4 移动端组件升级",
+          "devCheck": "PASS",
+          "macQa": "待收口",
+          "winQa": "全模块 PASS",
+          "reviewStatus": "Win-QA 过/待 Mac 收口",
+          "branch": "work/dev-xiaoliu-prototype-v1",
+          "sha": "67316fc1"
         }
       ]
     },
     {
-      "label": "第 2 批 (标书/保养)",
+      "label": "第 2 批 (PR08～10 · 标书/保养)",
       "items": [
         {
-          "id": "B2-1",
-          "title": "F19～F21 标书 Tender 建档、双路径与复用 MR 防重（第 2 批首项）",
-          "devCheck": "未启动",
-          "macQa": "未测",
-          "winQa": "未测",
-          "reviewStatus": "待排期"
+          "id": "PR08",
+          "title": "F19～F21 标书 Tender 流 + 门禁 4 MR 复用防重",
+          "devCheck": "PASS",
+          "macQa": "待收口",
+          "winQa": "全模块 PASS",
+          "reviewStatus": "Win-QA 过/待 Mac 收口",
+          "branch": "work/dev-xiaoliu-prototype-v1",
+          "sha": "9e063659"
         },
         {
-          "id": "B2-2",
+          "id": "PR09",
           "title": "F22～F24 现场即时维修 + CM 紧急直派",
-          "devCheck": "未启动",
-          "macQa": "未测",
-          "winQa": "未测",
-          "reviewStatus": "待排期"
+          "devCheck": "17 项测试过",
+          "macQa": "待测",
+          "winQa": "待测",
+          "reviewStatus": "待推送"
         },
         {
-          "id": "B2-3",
-          "title": "F25～F28 周期保养 M 计划 + M+P 双支线组合",
+          "id": "PR10",
+          "title": "F25～F28 周期保养 M 计划 + M+P 双轨组合",
           "devCheck": "未启动",
           "macQa": "未测",
           "winQa": "未测",
-          "reviewStatus": "待排期"
+          "reviewStatus": "待排"
         }
       ]
     },
     {
-      "label": "第 3 批 (财务/上线)",
+      "label": "第 3 批 (PR11～12 · 财务/上线)",
       "items": [
         {
-          "id": "B3-1",
-          "title": "F29～F31 财务独立开票 / 共享汇款分摊 / 人工红字冲销",
+          "id": "PR11",
+          "title": "F29～F31 财务独立开票 / N:M 分摊 / 红字冲销",
           "devCheck": "未启动",
           "macQa": "未测",
           "winQa": "未测",
-          "reviewStatus": "待排期"
+          "reviewStatus": "待排"
         },
         {
-          "id": "B3-2",
-          "title": "F32～F35 跨流程例外处置、角色报表与审计留痕",
+          "id": "PR12",
+          "title": "F32～F35 异常留痕、角色权限、统计看板与生产上线",
           "devCheck": "未启动",
           "macQa": "未测",
           "winQa": "未测",
-          "reviewStatus": "待排期"
-        },
-        {
-          "id": "上线",
-          "title": "阿里云 RDS / OSS / 钉钉免登联调与生产部署（最后阶段）",
-          "devCheck": "未启动",
-          "macQa": "未测",
-          "winQa": "未测",
-          "reviewStatus": "待排期"
+          "reviewStatus": "待排"
         }
       ]
     }

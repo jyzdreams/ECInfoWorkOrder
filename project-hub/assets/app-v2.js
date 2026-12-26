@@ -288,56 +288,115 @@
     .finally(() => {
       const placeholder = $('#dev-loading');
       if (placeholder) placeholder.outerHTML = homeRecords();
+      const stagesBox = $('#archive-stages');
+      if (stagesBox) stagesBox.innerHTML = archiveStagesHtml();
     });
 
+  function badgeTone(value) {
+    const v = String(value || '').trim();
+    if (/^(PASS|全模块 PASS)$/.test(v)) return 'pass';
+    if (/^(未启动|未测|待排|待排期|—|-)$/.test(v)) return 'idle';
+    return 'pending';
+  }
+  function archiveStagesHtml() {
+    if (!progress) return '';
+    const { completedStages, baseline: b } = progress;
+    return `<div class="archive-stages-block">
+      <div class="archive-stages-head">
+        <h3>前期已完成阶段（阶段 1～3）</h3>
+        <div class="archive-quick-tools">
+          <button class="btn" data-list="tasks" aria-haspopup="dialog">任务管理</button>
+          <button class="btn" data-list="history" aria-haspopup="dialog">历史记录</button>
+        </div>
+      </div>
+      <div class="dev-done">${completedStages.map(([title, note], i) => `<details><summary>✓ 阶段 ${i + 1} · ${esc(title)}</summary><p>${esc(note)}</p></details>`).join('')}</div>
+      <p class="archive-baseline-note"><strong>工程基线</strong> · ${esc(b.stack)} · ${esc(b.mobileCloud)} · ${esc(b.branchPolicy)}</p>
+    </div>`;
+  }
   function homeRecords() {
     if (!progress) return '<p id="dev-loading">' + (progressError ? '开发进度加载失败，请通过 HTTP 打开并刷新。' : '正在加载开发进度…') + '</p>';
-    const {baseline:b, kpis, completedStages, batches, decisions, updatedAt} = progress;
-    const labels = ['开发自检','Mac-QA','Win-QA','分支/审核'];
-    const batchTable = ({items}, index) => `<div data-batch-panel="${index}" ${index?'hidden':''}>
-      <table class="dev-table"><thead><tr><th>PR</th><th>模块与 PRD 对应</th>${labels.map(l=>`<th>${l}</th>`).join('')}</tr></thead>
-      <tbody>${items.map(row=>`<tr>
+    const { batches, decisions, updatedAt } = progress;
+    const labels = ['开发自检', 'Mac-QA', 'Win-QA', '分支/审核'];
+    const devStageOpen = !matchMedia('(max-width:720px)').matches ? ' open' : '';
+    const batchTable = ({ items }, index) => `<div data-batch-panel="${index}" ${index ? 'hidden' : ''}>
+      <table class="dev-table"><thead><tr><th>PR</th><th>模块与 PRD 对应</th>${labels.map(l => `<th>${l}</th>`).join('')}</tr></thead>
+      <tbody>${items.map(row => `<tr>
         <th scope="row">${esc(row.id)}</th>
-        <td>${esc(row.title)}<div class="dev-ref" ${row.sha?"":"data-empty"}>${row.sha ? esc(row.branch+' @ '+row.sha) : 'SHA · —'}</div></td>
-        ${[row.devCheck,row.macQa,row.winQa,row.reviewStatus].map((value,i)=>`<td><span class="dev-label">${labels[i]}</span><span class="dev-badge" data-active="${!!row.sha}">${esc(value)}</span></td>`).join('')}
-      </tr><tr class="dev-note" ${row.blockers?'':'data-empty'}><td colspan="6">当前透明卡点 · ${esc(row.blockers || '—')}</td></tr>`).join('')}</tbody></table>
-      ${items.filter(r=>r.blockers).map(r=>`<div class="dev-alert">当前透明卡点 · ${esc(r.id)} · ${esc(r.blockers)}</div>`).join('')}
+        <td>${esc(row.title)}<div class="dev-ref" ${row.sha ? '' : 'data-empty'}>${row.sha ? esc(row.branch + ' @ ' + row.sha) : 'SHA · —'}</div></td>
+        ${[row.devCheck, row.macQa, row.winQa, row.reviewStatus].map((value, i) => `<td><span class="dev-label">${labels[i]}</span><span class="dev-badge" data-tone="${badgeTone(value)}">${esc(value)}</span></td>`).join('')}
+      </tr><tr class="dev-note" ${row.blockers ? '' : 'data-empty'}><td colspan="6">当前透明卡点 · ${esc(row.blockers || '—')}</td></tr>`).join('')}</tbody></table>
+      ${items.filter(r => r.blockers).map(r => `<div class="dev-alert">当前透明卡点 · ${esc(r.id)} · ${esc(r.blockers)}</div>`).join('')}
     </div>`;
+    const categories = [
+      {
+        id: 'biz', icon: 'flows', title: '业务与需求', badge: '10 流程 · V2.0',
+        desc: '定做什么：全景流程与产品规格单源',
+        actions: [
+          '<button type="button" class="btn dir-btn" data-view="flows" data-sub="业务全景图">业务全景图 →</button>',
+          '<button type="button" class="btn dir-btn" data-view="flows" data-sub="各业务流程">各业务流程 →</button>',
+          '<button type="button" class="btn dir-btn dir-btn-primary" data-view="requirements" data-sub="v2:01">PRD V2 规格书 →</button>',
+        ],
+      },
+      {
+        id: 'dev', icon: 'dev-docs', title: '架构与开发', badge: '4 SDD · PR08',
+        desc: '怎么建、做到哪：架构规范与代码进度',
+        actions: [
+          '<button type="button" class="btn dir-btn dir-btn-primary" data-view="dev-docs">ADD / SDD 设计 →</button>',
+          '<button type="button" class="btn dir-btn" data-dev-focus>开发追踪 ↓</button>',
+          '<a class="btn dir-btn" href="../prototype/index.html" target="_blank" rel="noopener">当前原型 ↗</a>',
+        ],
+      },
+      {
+        id: 'qa', icon: 'qa', title: '测试与签批', badge: '293 用例 · 16 项',
+        desc: '质量门禁与待香港客户拍板清单',
+        actions: [
+          '<button type="button" class="btn dir-btn dir-btn-primary" data-view="qa">测试管理 (QA) →</button>',
+          '<button type="button" class="btn dir-btn" data-view="questions">待确认问题 →</button>',
+        ],
+      },
+      {
+        id: 'gov', icon: 'governance', title: '治理与留痕', badge: '规范 v1.2.0',
+        desc: '团队协作铁律、分支门禁与全量变更记录',
+        actions: [
+          '<button type="button" class="btn dir-btn dir-btn-primary" data-view="governance">项目规范 →</button>',
+          '<button type="button" class="btn dir-btn" data-view="harness">变更日志 →</button>',
+        ],
+      },
+    ];
     return `<section class="milestones">
-      <div class="kpi-row">
-        <button data-view="flows"><b>${esc(kpis[0])}</b>业务流程</button>
-        <button data-view="requirements" data-sub="v2:01"><b>${esc(kpis[1])}</b>PRD 规格书</button>
-        <button data-dev-focus><b>${esc(kpis[2])}</b>第 1 批开发</button>
-        <button data-view="questions"><b>${esc(kpis[3])}</b>待客签批</button>
-      </div>
-      <div class="dev-top">
-        <section id="decisions"><strong>⚡ 待我决策</strong><time>${esc(updatedAt)}</time>
-          <ol>${decisions.map(d=>`<li>${esc(d)}</li>`).join('')}</ol></section>
-        <section class="dev-base"><strong>正式工程基线</strong> <span class="dev-badge">app/ · 禁进 main</span>
-          <div>${esc(b.stack)}</div><div>${esc(b.mobileCloud)}</div><div>${esc(b.branchPolicy)}</div>
-          <div class="phase-tools">
-            <a class="btn" href="#dev-docs" data-view="dev-docs">04 开发设计（ADD / SDD）</a>
-            <button class="btn" data-list="tasks" aria-haspopup="dialog">任务管理</button>
-            <button class="btn" data-list="history" aria-haspopup="dialog">历史记录</button>
-          </div>
-        </section>
-      </div>
-      <div class="dev-done">${completedStages.map(([title,note],i)=>`<details><summary>✓ 阶段 ${i+1} · ${esc(title)}</summary><p>${esc(note)}</p></details>`).join('')}</div>
-      <details open id="dev-stage"><summary>阶段 4 · 正式开发追踪</summary>
-        <div class="phase-filter">${batches.map((batch,i)=>`<button data-batch="${i}" aria-pressed="${!i}">${esc(batch.label)}</button>`).join('')}</div>
+      <section id="decisions" aria-label="待我决策">
+        <div class="decisions-head"><strong>⚡ 待我决策</strong><time>${esc(updatedAt)}</time></div>
+        <ol>${decisions.slice(0, 2).map(d => `<li>${esc(d)}</li>`).join('')}</ol>
+      </section>
+      <section class="hub-directory" aria-label="全站 4 大核心板块">
+        ${categories.map(cat => `<article class="dir-card dir-${cat.id}">
+          <header class="dir-card-head">
+            <span class="dir-icon" aria-hidden="true">${navSvg(cat.icon)}</span>
+            <h2>${esc(cat.title)}</h2>
+            <span class="dir-badge">${esc(cat.badge)}</span>
+          </header>
+          <p class="dir-desc">${esc(cat.desc)}</p>
+          <div class="dir-actions">${cat.actions.join('')}</div>
+        </article>`).join('')}
+      </section>
+      <details${devStageOpen} id="dev-stage" class="dev-stage-panel"><summary>正式开发追踪 <small>Batch 1～3 · PR01～PR12</small></summary>
+        <div class="phase-filter">${batches.map((batch, i) => `<button type="button" data-batch="${i}" aria-pressed="${!i}">${esc(batch.label)}</button>`).join('')}</div>
         ${batches.map(batchTable).join('')}
       </details>
     </section>`;
   }
-  document.addEventListener('click', e=>{
+  document.addEventListener('click', e => {
     const button = e.target.closest('[data-batch],[data-dev-focus]');
     if (!button) return;
     const stage = $('#dev-stage');
+    if (!stage) return;
     stage.open = true;
-    const batch = button.dataset.batch || '0';
-    stage.querySelectorAll('[data-batch]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.batch===batch)));
-    stage.querySelectorAll('[data-batch-panel]').forEach(p=>{ p.hidden=p.dataset.batchPanel!==batch; });
-    if (button.hasAttribute('data-dev-focus')) stage.scrollIntoView({block:'start'});
+    if (button.dataset.batch !== undefined) {
+      const batch = button.dataset.batch;
+      stage.querySelectorAll('[data-batch]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.batch === batch)));
+      stage.querySelectorAll('[data-batch-panel]').forEach(p => { p.hidden = p.dataset.batchPanel !== batch; });
+    }
+    if (button.hasAttribute('data-dev-focus')) stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   function taskList(tasks) {
@@ -1072,10 +1131,14 @@
       return acc;
     }, { pending: 0, pass: 0, fail: 0 });
     window.__HUB_BIG_TASKS = bigTasks;
-    return `<div class="view hub-dashboard" data-ia-version="workbench-v2">
+    return `<div class="view hub-dashboard" id="overview" data-ia-version="workbench-v2">
       ${homeRecords(w)}
-      ${w.attentionReview ? attentionHome(w.attentionReview) : ''}
-      <details id="home-snapshot"><summary>客户推进、历史快照与其他模块（12 月 2 日，不是当前进度）</summary>
+      <details class="panel history-archive" id="history-archive">
+        <summary><span>历史阶段与里程碑档案</span><small>阶段 1～3 · 一期交付盘点 · 里程碑与快照</small></summary>
+        <div class="history-archive-body">
+          <div id="archive-stages">${archiveStagesHtml()}</div>
+          ${w.attentionReview ? attentionHome(w.attentionReview) : ''}
+          <details id="home-snapshot"><summary>客户推进、历史快照与其他模块（12 月 2 日，不是当前进度）</summary>
       <section class="panel dash-bar">
         <div class="dash-bar-main">
           <div>
@@ -1259,7 +1322,9 @@
           </table>
         </div>
       </section>
-    </details></div>`;
+    </details>
+        </div>
+      </details></div>`;
   }
   // Append revisions here. Keep original FLOW records separate from displayFlow corrections.
   const diagramVersions = [
