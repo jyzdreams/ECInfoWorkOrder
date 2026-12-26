@@ -48,7 +48,9 @@ public final class Forms {
       boolean registry,
       boolean quotes,
       boolean warehouse,
-      boolean warehouseWrite) {}
+      boolean warehouseWrite,
+      boolean dispatch,
+      boolean dispatchWrite) {}
 
   public record Version(
       @com.fasterxml.jackson.annotation.JsonUnwrapped Revision revision,

@@ -16,6 +16,7 @@ import Registry from "./views/Registry.vue";
 import { simple, t } from "./language";
 import { useSession } from "../../shared/useSession";
 import Warehouse from "./views/Warehouse.vue";
+import Dispatch from "./views/Dispatch.vue";
 import Quotes from "./views/Quotes.vue";
 import type { Access } from "./types/quotation";
 const access = ref<Access>(),
@@ -76,6 +77,12 @@ watch(active, async (logged) => {
             @click="page = 'warehouse'"
             >{{ t("内部仓库", "內部倉庫") }}</el-button
           >
+          <el-button
+            v-if="access?.dispatch"
+            :type="page === 'dispatch' ? 'primary' : 'default'"
+            @click="page = 'dispatch'"
+            >排期派工</el-button
+          >
         </template>
         <el-button @click="simple = !simple">简 | 繁</el-button>
         <el-button v-if="active" @click="logout">{{
@@ -106,6 +113,10 @@ watch(active, async (logged) => {
           t("登录", "登入")
         }}</el-button>
       </el-form>
+      <Dispatch
+        v-else-if="ready && page === 'dispatch' && access?.dispatch"
+        :write="access.dispatchWrite"
+      />
       <Warehouse
         v-else-if="ready && page === 'warehouse' && access?.warehouse"
         :write="access.warehouseWrite"

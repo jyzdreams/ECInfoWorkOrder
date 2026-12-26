@@ -1,0 +1,38 @@
+package com.ec.workorder.modules.field.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.ec.workorder.modules.field.dto.FieldForms.*;
+import com.ec.workorder.modules.field.entity.Dispatch;
+import java.time.LocalDate;
+import java.util.List;
+import org.apache.ibatis.annotations.*;
+
+@Mapper
+public interface DispatchMapper extends BaseMapper<Dispatch> {
+  @Select(
+      "SELECT EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE"
+          + " ur.user_id=#{id} AND r.code=#{role})")
+  boolean role(long id, String role);
+
+  @Select(
+      """
+SELECT u.id,u.display_name,u.region_code FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
+WHERE r.code='TECHNICIAN' AND u.display_name LIKE CONCAT('%',#{q},'%') ORDER BY u.id
+""")
+  List<Technician> technicians(String q);
+
+  @Select("SELECT * FROM dispatches WHERE id=#{id} FOR UPDATE")
+  Dispatch lock(long id);
+
+  @Select(
+      """
+SELECT d.id,d.order_id,d.stage_id,d.technician_id,u.display_name technician_name,k.contract_no,c.name customer_name,c.contact,c.phone,c.address,
+o.order_no,s.name stage_name,s.status stage_status,d.start_at,d.end_at,d.status,d.blocked_reason
+FROM dispatches d JOIN work_orders o ON o.id=d.order_id JOIN contracts k ON k.id=o.contract_id JOIN customers c ON c.id=k.customer_id
+JOIN users u ON u.id=d.technician_id LEFT JOIN work_stages s ON s.id=d.stage_id
+WHERE (#{id} IS NULL OR d.id=#{id}) AND (#{tech} IS NULL OR d.technician_id=#{tech})
+AND (#{dateFrom} IS NULL OR d.start_at>=#{dateFrom}) AND (#{dateTo} IS NULL OR d.start_at<DATE_ADD(#{dateTo},INTERVAL 1 DAY))
+ORDER BY d.start_at,d.id
+""")
+  List<Task> tasks(Long id, Long tech, LocalDate dateFrom, LocalDate dateTo);
+}

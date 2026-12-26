@@ -6,6 +6,8 @@ export interface Access {
   quotes: boolean;
   warehouse: boolean;
   warehouseWrite: boolean;
+  dispatch: boolean;
+  dispatchWrite: boolean;
 }
 export interface Quote {
   id: number;

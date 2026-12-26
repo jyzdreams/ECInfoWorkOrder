@@ -16,7 +16,7 @@ public class ContractController {
 
   // [F02] 单输入框检索，按编号翻页。
   @GetMapping("/search")
-  @Permission("contracts.read")
+  @Permission("contracts.search")
   public Result<List<ContractVO>> search(
       @RequestParam(defaultValue = "") String q,
       @RequestParam(defaultValue = "9223372036854775807") long before) {

@@ -30,6 +30,9 @@ public class LocalSeedRunner implements CommandLineRunner {
     seed("sup_kln", "林主管", "SUPERVISOR", "KLN");
     seed("quoter1", "报价员", "QUOTER", null);
     seed("quoter2", "报价员二", "QUOTER", null);
+    // [F14~F15/门禁5] 本地演示跨区任务隔离。
+    seed("tech1", "张师傅", "TECHNICIAN", "HK");
+    seed("tech2", "李师傅", "TECHNICIAN", "KLN");
     seed("warehouse1", "仓管员", "WAREHOUSE", null);
   }
 
