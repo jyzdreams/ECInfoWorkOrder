@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Metrics from "../components/Metrics.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 import { ref, computed, onMounted, reactive } from "vue";
 import {
@@ -11,7 +12,7 @@ import {
   ElSelect,
   ElOption,
   ElCheckbox,
-  ElDialog,
+  ElDrawer,
   ElTable,
   ElTableColumn,
   ElRadioGroup,
@@ -34,9 +35,12 @@ const rows = ref<CallRow[]>([]),
   loading = ref(false),
   more = ref(false);
 const ordered = computed(() =>
-  [...rows.value].sort(
-    (a, b) => Number(b.priority === "URGENT") - Number(a.priority === "URGENT"),
-  ),
+  rows.value
+    .filter((r) => match(r, metric.value))
+    .sort(
+      (a, b) =>
+        Number(b.priority === "URGENT") - Number(a.priority === "URGENT"),
+    ),
 );
 const dialog = ref(false),
   target = ref<CallRow>(),
@@ -87,6 +91,7 @@ function report(e: unknown) {
   );
 }
 async function load(append = false) {
+  if (!append) metric.value = "";
   const n = ++seq;
   loading.value = true;
   if (!append) {
@@ -133,11 +138,16 @@ function open(row?: CallRow) {
   route.value = "CLOSED_ON_SPOT";
   last = "";
   dialog.value = true;
-  if (row) findPeople("");
-  else findContracts("");
+  if (row && props.writable && row.status === "PENDING_ROUTE") findPeople("");
+  else if (!row) findContracts("");
 }
 async function submit() {
-  if (busy.value) return;
+  if (
+    busy.value ||
+    !props.writable ||
+    (target.value && target.value.status !== "PENDING_ROUTE")
+  )
+    return;
   const row = target.value;
   if (!row) {
     attempted.value = true;
@@ -193,11 +203,34 @@ async function submit() {
     busy.value = false;
   }
 }
+const metric = ref("");
+function match(r: CallRow, code: string) {
+  return (
+    !code ||
+    (code === "urgent"
+      ? r.priority === "URGENT"
+      : code === "pending"
+        ? r.status === "PENDING_ROUTE"
+        : r.status !== "PENDING_ROUTE")
+  );
+}
+const cards = computed(() =>
+  ["", "pending", "urgent", "done"].map((code, i) => ({
+    code,
+    count: rows.value.filter((r) => match(r, code)).length,
+    title: [
+      t("全部 CALL", "全部 CALL"),
+      "待分流",
+      t("紧急优先", "緊急優先"),
+      t("已转单与关闭", "已轉單與關閉"),
+    ][i],
+  })),
+);
 </script>
 <template>
-  <section>
-    <h2>{{ t("CALL 受理与分流", "CALL 受理與分流") }}</h2>
-    <el-form class="search" @submit.prevent="load()">
+  <Metrics v-model="metric" :items="cards" />
+  <section class="work-list">
+    <el-form class="work-tools" @submit.prevent="load()">
       <el-input
         v-model="filters.q"
         clearable
@@ -227,11 +260,11 @@ async function submit() {
       <el-button native-type="submit" :loading="loading">{{
         t("查询", "查詢")
       }}</el-button>
-      <el-button v-if="writable" type="primary" @click="open()"
+      <el-button v-if="writable" class="push" type="primary" @click="open()"
         >新建 CALL</el-button
       >
     </el-form>
-    <el-table :data="ordered" row-key="id">
+    <el-table :data="ordered" @row-click="open" row-key="id">
       <el-table-column :label="t('客户 / 单号', '客戶 / 單號')" min-width="210"
         ><template #default="{ row }"
           ><b>{{ row.customerNameSnap }}</b>
@@ -262,26 +295,30 @@ async function submit() {
           <div>{{ row.closeResult || region(row.regionCode) }}</div></template
         ></el-table-column
       >
-      <el-table-column v-if="writable" label="操作" width="80"
-        ><template #default="{ row, $index }"
-          ><el-button
-            v-if="row.status === 'PENDING_ROUTE'"
-            link
-            type="primary"
-            @click="open(ordered[$index])"
-            >分流</el-button
+      <el-table-column align="right" label="操作" width="128"
+        ><template #default="{ row }"
+          ><el-button link type="primary"
+            >{{
+              writable && row.status === "PENDING_ROUTE"
+                ? "分流"
+                : t("查看详情", "查看詳情")
+            }}
+            →</el-button
           ></template
         ></el-table-column
       >
     </el-table>
+    <p class="work-note">
+      {{ t("指标按已加载的筛选结果统计", "指標按已載入的篩選結果統計") }}
+    </p>
     <el-button v-if="more" :loading="loading" @click="load(true)">{{
       t("加载更多", "載入更多")
     }}</el-button>
   </section>
-  <el-dialog
+  <el-drawer
     v-model="dialog"
-    width="540px"
-    :title="target ? 'CALL 分流' : '新建 CALL'"
+    size="min(720px,100vw)"
+    :title="target ? target.callNo : '新建 CALL'"
     :close-on-click-modal="false"
     :show-close="!busy"
     :close-on-press-escape="!busy"
@@ -337,51 +374,63 @@ async function submit() {
       </template>
       <template v-else>
         <b>{{ target.customerNameSnap }}</b>
+        <p>{{ target.contactSnap }} · {{ target.phoneSnap }}</p>
+        <p>{{ target.addressSnap }}</p>
         <p>{{ target.description }}</p>
-        <el-radio-group v-model="route"
-          ><el-radio value="CLOSED_ON_SPOT">{{
-            statuses.CLOSED_ON_SPOT
-          }}</el-radio
-          ><el-radio value="QUOTE_POOL">{{
-            t("转报价公共池", "轉報價公共池")
-          }}</el-radio
-          ><el-radio value="DISPATCH">{{
-            t("转派工", "轉派工")
-          }}</el-radio></el-radio-group
-        >
-        <el-form-item
-          v-if="route === 'CLOSED_ON_SPOT'"
-          required
-          :label="t('处理结果', '處理結果')"
-          ><el-input type="textarea" v-model="result" maxlength="16000"
-        /></el-form-item>
-        <el-form-item
-          v-if="route === 'DISPATCH'"
-          required
-          :label="t('跨区选择主管', '跨區選擇主管')"
-          ><el-select
-            v-model="supervisor"
-            filterable
-            remote
-            :remote-method="findPeople"
-            :placeholder="t('搜索主管姓名或区域代码', '搜尋主管姓名或區域代碼')"
-            ><el-option
-              v-for="p in people"
-              :key="p.id"
-              :value="p.id"
-              :label="
-                p.displayName + '（' + region(p.regionCode) + '）'
-              " /></el-select
-        ></el-form-item>
-      </template>
-    </el-form>
+        <StatusTag :status="target.status">{{
+          statuses[target.status]
+        }}</StatusTag>
+        <p>{{ target.closeResult || region(target.regionCode || "") }}</p>
+        <template v-if="writable && target.status === 'PENDING_ROUTE'">
+          <el-radio-group v-model="route"
+            ><el-radio value="CLOSED_ON_SPOT">{{
+              statuses.CLOSED_ON_SPOT
+            }}</el-radio
+            ><el-radio value="QUOTE_POOL">{{
+              t("转报价公共池", "轉報價公共池")
+            }}</el-radio
+            ><el-radio value="DISPATCH">{{
+              t("转派工", "轉派工")
+            }}</el-radio></el-radio-group
+          >
+          <el-form-item
+            v-if="route === 'CLOSED_ON_SPOT'"
+            required
+            :label="t('处理结果', '處理結果')"
+            ><el-input type="textarea" v-model="result" maxlength="16000"
+          /></el-form-item>
+          <el-form-item
+            v-if="route === 'DISPATCH'"
+            required
+            :label="t('跨区选择主管', '跨區選擇主管')"
+            ><el-select
+              v-model="supervisor"
+              filterable
+              remote
+              :remote-method="findPeople"
+              :placeholder="
+                t('搜索主管姓名或区域代码', '搜尋主管姓名或區域代碼')
+              "
+              ><el-option
+                v-for="p in people"
+                :key="p.id"
+                :value="p.id"
+                :label="
+                  p.displayName + '（' + region(p.regionCode) + '）'
+                " /></el-select
+          ></el-form-item> </template></template
+    ></el-form>
     <template #footer
       ><el-button :disabled="busy" @click="dialog = false">取消</el-button
-      ><el-button type="primary" :loading="busy" @click="submit">{{
-        t("确认", "確認")
-      }}</el-button></template
+      ><el-button
+        v-if="!target || (writable && target.status === 'PENDING_ROUTE')"
+        type="primary"
+        :loading="busy"
+        @click="submit"
+        >{{ t("确认", "確認") }}</el-button
+      ></template
     >
-  </el-dialog>
+  </el-drawer>
 </template>
 <style scoped>
 .number {

@@ -9,6 +9,7 @@ import {
 import cn from "element-plus/es/locale/lang/zh-cn";
 import hk from "element-plus/es/locale/lang/zh-tw";
 import { computed, ref, watch } from "vue";
+import Dashboard from "./views/Dashboard.vue";
 import Tenders from "./views/Tenders.vue";
 import Calls from "./views/Calls.vue";
 import { api } from "../../shared/api";
@@ -34,15 +35,7 @@ watch(active, async (logged) => {
     try {
       access.value = await api<Access>("quotations/access");
       writable.value = access.value.registry;
-      page.value = writable.value
-        ? "registry"
-        : access.value.calls
-          ? "calls"
-          : access.value.quotes
-            ? "quotes"
-            : access.value.warehouse
-              ? "warehouse"
-              : "tenders";
+      page.value = "dashboard";
       ready.value = true;
     } catch {
       failed.value = true;
@@ -51,6 +44,7 @@ watch(active, async (logged) => {
 });
 const modules = computed(() =>
   [
+    { key: "dashboard", title: "工作台", show: true },
     {
       key: "registry",
       title: t("客户与合同", "客戶與合同"),
@@ -79,6 +73,7 @@ const modules = computed(() =>
 import "element-plus/theme-chalk/dark/css-vars.css";
 import { ElIcon, ElTooltip } from "element-plus";
 import {
+  HomeFilled,
   OfficeBuilding,
   Phone,
   DocumentChecked,
@@ -95,6 +90,7 @@ import {
   Menu,
 } from "@element-plus/icons-vue";
 const icons: Record<string, typeof Box> = {
+  dashboard: HomeFilled,
   registry: OfficeBuilding,
   calls: Phone,
   tenders: DocumentChecked,
@@ -239,6 +235,14 @@ const features = computed(() => [
           t("登录", "登入")
         }}</el-button></el-form
       >
+      <Dashboard
+        v-else-if="ready && page === 'dashboard' && access"
+        :access="access"
+        :login="login"
+        :modules="modules.slice(1)"
+        :icons="icons"
+        @navigate="page = $event"
+      />
       <Dispatch
         v-else-if="ready && page === 'dispatch' && access?.dispatch"
         :write="access.dispatchWrite"

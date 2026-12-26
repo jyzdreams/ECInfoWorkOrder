@@ -1,0 +1,278 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, type Component } from "vue";
+import { ElButton, ElIcon, ElEmpty } from "element-plus";
+import { ArrowRight, Refresh } from "@element-plus/icons-vue";
+import Metrics from "../components/Metrics.vue";
+import { api } from "../../../shared/api";
+import { today } from "../../../shared/field";
+import type { Access } from "../types/quotation";
+import { t } from "../language";
+const props = defineProps<{
+  login: string;
+  access: Access;
+  modules: { key: string; title: string }[];
+  icons: Record<string, Component>;
+}>();
+defineEmits<{ navigate: [key: string] }>();
+const jobs = computed(() => {
+  const a = props.access;
+  const permitted = [
+    {
+      code: "calls",
+      title: t("待分流 CALL", "待分流 CALL"),
+      path: "calls?status=PENDING_ROUTE",
+      write: a.registry,
+    },
+    {
+      code: "quotes",
+      title: t("待认领报价", "待認領報價"),
+      path: "quotations?scope=pool",
+      write: a.write,
+    },
+    {
+      code: "tenders",
+      title: t("待投标", "待投標"),
+      path: "tenders?status=PENDING_BID",
+      write: a.tenderWrite,
+    },
+    {
+      code: "warehouse",
+      title: t("待核库 MR", "待核庫 MR"),
+      path: "mrs?status=PENDING_CHECK",
+      write: a.warehouseWrite,
+    },
+    {
+      code: "dispatch",
+      title: t("受阻待回排", "受阻待回排"),
+      path: "work-orders",
+      write: a.dispatchWrite,
+    },
+  ]
+    .filter((j) => props.modules.some((m) => m.key === j.code))
+    .sort((x, y) => Number(y.write) - Number(x.write));
+  // 单一岗位只复用自己的状态查询，不扩展读取权限。
+  if (a.tenders && permitted.length < 3) {
+    permitted.push(
+      {
+        code: "tenders:submitted",
+        title: t("已投标", "已投標"),
+        path: "tenders?status=SUBMITTED",
+        write: a.tenderWrite,
+      },
+      {
+        code: "tenders:won",
+        title: t("已中标", "已中標"),
+        path: "tenders?status=WON",
+        write: a.tenderWrite,
+      },
+    );
+  }
+  return permitted;
+});
+type Row = {
+  id: number;
+  status: string;
+  orderNo?: string;
+  quoteNo?: string;
+  callNo?: string;
+  tenderNo?: string;
+  mrNo?: string;
+  title?: string;
+  contractNo?: string;
+  customerNameSnap?: string;
+};
+const results = ref<Record<string, Row[] | null>>({}),
+  busy = ref(false);
+async function load() {
+  busy.value = true;
+  try {
+    await Promise.all(
+      jobs.value.map(async (j) => {
+        try {
+          let rows = await api<Row[]>(j.path);
+          if (j.code === "dispatch")
+            rows = Array.from(
+              new Map(
+                rows
+                  .filter((r) => r.status === "BLOCKED_REQUEUE")
+                  .map((r) => [r.id, r]),
+              ).values(),
+            );
+          results.value[j.code] = rows;
+        } catch {
+          results.value[j.code] = null;
+        }
+      }),
+    );
+  } finally {
+    busy.value = false;
+  }
+}
+onMounted(load);
+const cards = computed(() =>
+  jobs.value.map((j) => ({
+    ...j,
+    count: results.value[j.code]?.length ?? "—",
+  })),
+);
+const todo = computed(() =>
+  jobs.value
+    .filter((j) => j.code !== "tenders:won")
+    .flatMap((j) =>
+      (results.value[j.code] || []).slice(0, 3).map((row) => ({ ...j, row })),
+    )
+    .slice(0, 9),
+);
+const role = computed(() =>
+  props.access.registry && props.access.dispatchWrite
+    ? t("系统管理", "系統管理")
+    : props.access.registry
+      ? t("客户服务", "客戶服務")
+      : props.access.tenderWrite
+        ? t("标书管理", "標書管理")
+        : props.access.write
+          ? t("报价管理", "報價管理")
+          : props.access.warehouseWrite
+            ? t("仓库管理", "倉庫管理")
+            : props.access.dispatchWrite
+              ? t("派工主管", "派工主管")
+              : props.access.completion
+                ? t("财务查阅", "財務查閱")
+                : t("业务查看", "業務查看"),
+);
+</script>
+<template>
+  <div class="welcome">
+    <div>
+      <small>{{ today() }} · 香港</small>
+      <h2>{{ t("欢迎回来", "歡迎回來") }}，{{ login }}</h2>
+      <span>{{ role }}</span>
+    </div>
+    <el-button :icon="Refresh" :loading="busy" @click="load">{{
+      t("刷新", "重新整理")
+    }}</el-button>
+  </div>
+  <Metrics
+    :items="cards.slice(0, 4)"
+    @update:model-value="$emit('navigate', $event.split(':')[0])"
+  />
+  <div class="desk">
+    <section>
+      <h3>{{ t("待办事项", "待辦事項") }}</h3>
+      <p class="work-note">
+        {{
+          t(
+            "各模块按首批返回数据统计，点击进入对应模块",
+            "各模組按首批回傳資料統計，點擊進入對應模組",
+          )
+        }}
+      </p>
+      <p
+        v-for="j in jobs.filter((x) => results[x.code] === null)"
+        :key="j.code"
+        role="alert"
+      >
+        {{ j.title }} · {{ t("读取失败，请刷新", "讀取失敗，請重新整理") }}
+      </p>
+      <el-empty
+        v-if="!todo.length && !busy"
+        :description="t('暂无待办', '暫無待辦')"
+      />
+      <el-button
+        text
+        class="task"
+        v-for="{ row, code, title } in todo"
+        :key="code + row.id"
+        @click="$emit('navigate', code.split(':')[0])"
+        ><em>{{ title }}</em
+        ><b>{{
+          row.callNo || row.quoteNo || row.tenderNo || row.mrNo || row.orderNo
+        }}</b
+        ><span>{{ row.title || row.customerNameSnap || row.contractNo }}</span
+        ><el-icon><ArrowRight /></el-icon
+      ></el-button>
+    </section>
+    <section>
+      <h3>快捷入口</h3>
+      <el-button
+        text
+        class="task"
+        v-for="m in modules"
+        :key="m.key"
+        @click="$emit('navigate', m.key)"
+        ><el-icon :size="20"><component :is="icons[m.key]" /></el-icon
+        >{{ m.title }}<el-icon><ArrowRight /></el-icon
+      ></el-button>
+    </section>
+  </div>
+</template>
+<style scoped>
+.welcome {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: linear-gradient(110deg, #10293c, #105f56);
+  color: white;
+  border-radius: 14px;
+  padding: 24px 30px;
+  margin-bottom: 18px;
+}
+.welcome h2 {
+  margin: 6px 0;
+  font-size: 25px;
+}
+.welcome small,
+.welcome span {
+  color: #cbece6;
+  font-size: 14px;
+}
+.desk {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+h3 {
+  margin: 0 0 12px;
+}
+.task {
+  margin: 0;
+  width: 100%;
+  height: 54px;
+  border-bottom: 1px solid var(--ec-border);
+  border-radius: 0;
+  color: var(--ec-ink);
+}
+.task :deep(> span) {
+  width: 100%;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.task i {
+  color: var(--ec-brand-text);
+}
+.task i:last-child {
+  margin-left: auto;
+}
+.task span span {
+  color: var(--ec-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+em {
+  font-style: normal;
+  color: var(--ec-brand-text);
+  min-width: 96px;
+  text-align: left;
+}
+@media (max-width: 950px) {
+  .desk {
+    grid-template-columns: 1fr;
+  }
+  .task b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+</style>

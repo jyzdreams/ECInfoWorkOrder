@@ -499,7 +499,7 @@ function search() {
           }}</StatusTag></template
         ></el-table-column
       >
-      <el-table-column align="right" width="100" label="操作"
+      <el-table-column align="right" width="128" label="操作"
         ><template #default="{ row }"
           ><el-button
             link

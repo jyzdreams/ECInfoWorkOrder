@@ -164,6 +164,7 @@ async function dispatch() {
     t("CM 紧急直派", "CM 緊急直派")
   }}</el-button>
   <el-dialog
+    append-to-body
     v-model="dialog"
     width="550px"
     :title="
@@ -240,7 +241,7 @@ async function dispatch() {
 </template>
 <style scoped>
 .direct {
-  margin-bottom: 14px;
+  margin-bottom: 0;
 }
 .el-button {
   min-height: 44px;

@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import Metrics from "../components/Metrics.vue";
 import { computed, onMounted, ref } from "vue";
 import {
   ElAlert,
   ElButton,
   ElCheckbox,
   ElDatePicker,
+  ElDrawer,
   ElDialog,
   ElForm,
   ElFormItem,
@@ -76,6 +78,7 @@ function report(e: unknown) {
 }
 let sequence = 0;
 async function load(append = false) {
+  if (!append) metric.value = "";
   const seq = ++sequence;
   loading.value = true;
   try {
@@ -170,10 +173,22 @@ const names = computed(() =>
     .map((x) => x.trim())
     .filter(Boolean),
 );
+const metric = ref("");
+const filtered = computed(() =>
+  rows.value.filter((r) => !metric.value || r.status === metric.value),
+);
+const cards = computed(() =>
+  ["", "PENDING_BID", "SUBMITTED", "WON"].map((code) => ({
+    code,
+    title: code ? labels.value[code] : t("全部标书", "全部標書"),
+    count: rows.value.filter((r) => !code || r.status === code).length,
+  })),
+);
 </script>
 <template>
-  <section>
-    <div class="tools">
+  <Metrics v-model="metric" :items="cards" />
+  <section class="work-list">
+    <div class="work-tools">
       <el-input
         v-model="q"
         clearable
@@ -195,11 +210,16 @@ const names = computed(() =>
       <el-button :loading="loading" @click="load()">{{
         t("查询", "查詢")
       }}</el-button>
-      <el-button v-if="write" type="primary" :disabled="busy" @click="edit()">{{
-        t("新建标书", "新建標書")
-      }}</el-button>
+      <el-button
+        class="push"
+        v-if="write"
+        type="primary"
+        :disabled="busy"
+        @click="edit()"
+        >{{ t("新建标书", "新建標書") }}</el-button
+      >
     </div>
-    <el-table :data="rows" stripe>
+    <el-table :data="filtered" @row-click="(row: Tender) => open(row.id)">
       <el-table-column
         prop="tenderNo"
         :label="t('标书编号', '標書編號')"
@@ -234,26 +254,29 @@ const names = computed(() =>
         :label="t('材料单 MR', '材料單 MR')"
         min-width="190"
       />
-      <el-table-column fixed="right" width="85"
+      <el-table-column fixed="right" width="128" align="right" label="操作"
         ><template #default="{ row }"
           ><el-button
             link
             type="primary"
             :disabled="busy"
-            @click="open(row.id)"
+            @click.stop="open(row.id)"
             >{{ t("详情", "詳情") }}</el-button
           ></template
         ></el-table-column
       >
     </el-table>
+    <p class="work-note">
+      {{ t("指标按已加载的筛选结果统计", "指標按已載入的篩選結果統計") }}
+    </p>
     <el-button v-if="more" :loading="loading" @click="load(true)">{{
       t("加载更多", "載入更多")
     }}</el-button>
   </section>
-  <el-dialog
+  <el-drawer
     v-model="panel"
     :title="active?.tenderNo"
-    width="660px"
+    size="min(720px,100vw)"
     :before-close="
       (done: () => void) => {
         if (!busy) done();
@@ -410,7 +433,7 @@ const names = computed(() =>
         </template>
       </template>
     </template>
-  </el-dialog>
+  </el-drawer>
   <el-dialog
     v-model="editing"
     append-to-body

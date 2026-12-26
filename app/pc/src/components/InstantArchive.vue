@@ -182,7 +182,7 @@ async function save() {
 </template>
 <style scoped>
 .entry {
-  margin-bottom: 16px;
+  margin: 0 0 0 auto;
 }
 .el-button {
   min-height: 44px;

@@ -1,10 +1,17 @@
 <script setup lang="ts">
+import Metrics from "../components/Metrics.vue";
 import InstantArchive from "../components/InstantArchive.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 import { computed, ref, onMounted } from "vue";
 import {
   ElButton,
   ElDrawer,
+  ElDialog,
+  ElTabs,
+  ElTabPane,
+  ElSpace,
+  ElTag,
+  ElEmpty,
   ElForm,
   ElInput,
   ElInputNumber,
@@ -34,7 +41,9 @@ const states = computed<Record<string, string>>(() => ({
   WON: t("已中单", "已中單"),
   LOST_CLOSED: t("丢单关闭", "丟單關閉"),
 }));
-const scope = ref("pool"),
+const creating = ref(false),
+  pane = ref("versions"),
+  scope = ref("all"),
   q = ref(""),
   status = ref(""),
   rows = ref<Quote[]>([]),
@@ -82,6 +91,7 @@ async function refresh(append = false) {
     q: q.value,
     status: status.value,
   };
+  if (!append) metric.value = "";
   if (append) filter.before = String(rows.value.at(-1)?.id);
   else {
     rows.value = [];
@@ -111,6 +121,7 @@ async function open(id: number) {
   busy.value = true;
   try {
     current.value = await detail(id);
+    pane.value = "versions";
     reset();
     visible.value = true;
   } catch (e) {
@@ -154,6 +165,10 @@ async function submit(
     if (action === "win" && result.reused)
       ElMessage.success(t("已复用原 MR", "已復用原 MR") + " " + result.mrNo);
     previous = "";
+    creating.value = false;
+    metric.value = "";
+    pane.value =
+      action === "claim" || action === "accept" ? "actions" : "versions";
     if (!action) {
       scope.value = "pool";
       contractId.value = undefined;
@@ -207,48 +222,66 @@ const sources = computed<Record<string, string>>(() => ({
   TENDER: t("标书", "標書"),
   SR: t("服务报告", "服務報告"),
 }));
+const metric = ref("");
+const filtered = computed(() =>
+  rows.value.filter((r) => !metric.value || r.status === metric.value),
+);
+const cards = computed(() =>
+  ["", "OPEN_POOL", "IN_PROGRESS", "WON"].map((code) => ({
+    code,
+    title: code ? states.value[code] : t("全部报价", "全部報價"),
+    count: rows.value.filter((r) => !code || r.status === code).length,
+  })),
+);
 </script>
 <template>
-  <section>
-    <h2>{{ t("报价管理", "報價管理") }}</h2>
-    <InstantArchive v-if="access.write" />
-    <el-form class="bar" v-if="access.write" @submit.prevent>
+  <Metrics v-model="metric" :items="cards" />
+  <section class="work-list">
+    <el-dialog
+      v-model="creating"
+      width="580px"
+      :title="t('新建报价', '新建報價')"
+    >
+      <el-form class="bar" v-if="access.write" @submit.prevent>
+        <el-select
+          v-model="contractId"
+          remote
+          filterable
+          :remote-method="search"
+          :placeholder="t('搜索合同或客户', '搜尋合同或客戶')"
+          style="width: 300px"
+        >
+          <el-option
+            v-for="c in contracts"
+            :key="c.id"
+            :value="c.id"
+            :label="c.contractNo + ' · ' + c.name"
+          />
+        </el-select>
+        <el-select v-model="category" style="width: 100px"
+          ><el-option v-for="v in ['P', 'M', 'MP']" :key="v" :value="v"
+        /></el-select>
+        <el-button
+          type="primary"
+          :disabled="busy || !contractId"
+          @click="submit('', { contractId, category }, undefined)"
+          >{{ t("新建报价", "新建報價") }}</el-button
+        >
+      </el-form>
+    </el-dialog>
+    <div class="work-tools">
       <el-select
-        v-model="contractId"
-        remote
-        filterable
-        :remote-method="search"
-        :placeholder="t('搜索合同或客户', '搜尋合同或客戶')"
-        style="width: 300px"
-      >
-        <el-option
-          v-for="c in contracts"
-          :key="c.id"
-          :value="c.id"
-          :label="c.contractNo + ' · ' + c.name"
-        />
-      </el-select>
-      <el-select v-model="category" style="width: 100px"
-        ><el-option v-for="v in ['P', 'M', 'MP']" :key="v" :value="v"
-      /></el-select>
-      <el-button
-        type="primary"
-        :disabled="busy || !contractId"
-        @click="submit('', { contractId, category }, undefined)"
-        >{{ t("新建报价", "新建報價") }}</el-button
-      >
-    </el-form>
-    <div class="bar">
-      <el-button
-        v-for="(label, k) in scopes"
-        :key="k"
-        :type="scope === k ? 'primary' : 'default'"
-        @click="
-          scope = k;
+        v-model="scope"
+        @change="
+          metric = '';
           refresh();
         "
-        >{{ label }}</el-button
-      >
+        ><el-option
+          v-for="(label, k) in scopes"
+          :key="k"
+          :value="k"
+          :label="label"
+      /></el-select>
       <el-input
         v-model="q"
         clearable
@@ -270,8 +303,17 @@ const sources = computed<Record<string, string>>(() => ({
           :value="k"
       /></el-select>
       <el-button @click="refresh()">{{ t("查询", "查詢") }}</el-button>
+      <InstantArchive v-if="access.write" /><el-button
+        v-if="access.write"
+        type="primary"
+        @click="
+          creating = true;
+          search('');
+        "
+        >{{ t("新建报价", "新建報價") }}</el-button
+      >
     </div>
-    <el-table :data="rows" stripe>
+    <el-table :data="filtered" @row-click="(row: Quote) => open(row.id)">
       <el-table-column
         prop="quoteNo"
         :label="t('报价号', '報價號')"
@@ -296,27 +338,30 @@ const sources = computed<Record<string, string>>(() => ({
         ></el-table-column
       >
       <el-table-column prop="mrNo" label="MR" min-width="205" />
-      <el-table-column width="145"
+      <el-table-column width="155" align="right" label="操作"
         ><template #default="{ row }"
-          ><el-button link type="primary" @click="open(row.id)">{{
+          ><el-button link type="primary" @click.stop="open(row.id)">{{
             t("详情", "詳情")
           }}</el-button
           ><el-button
             v-if="access.write && row.status === 'OPEN_POOL'"
             :disabled="busy"
-            @click="submit('claim', {}, row.id)"
+            @click.stop="submit('claim', {}, row.id)"
             >{{ t("认领", "認領") }}</el-button
           ></template
         ></el-table-column
       >
     </el-table>
+    <p class="work-note">
+      {{ t("指标按已加载的筛选结果统计", "指標按已載入的篩選結果統計") }}
+    </p>
     <el-button v-if="more" @click="refresh(true)">{{
       t("加载更多", "載入更多")
     }}</el-button>
   </section>
   <el-drawer
     v-model="visible"
-    size="min(800px,95vw)"
+    size="min(750px,95vw)"
     :title="current?.quoteNo"
     :show-close="!busy"
     :close-on-click-modal="!busy"
@@ -345,133 +390,159 @@ const sources = computed<Record<string, string>>(() => ({
         @click="submit('claim')"
         >{{ t("认领", "認領") }}</el-button
       >
-      <section v-for="v in current.versions" :key="v.id">
-        <b
-          >V{{ v.versionNo }} · {{ t("合计", "合計") }} {{ v.totalAmount }} ·
-          {{ t("整单折扣", "整單折扣") }} {{ v.discount }}</b
-        >
-        <el-table :data="JSON.parse(v.itemsJson)"
-          ><el-table-column
-            prop="model"
-            :label="t('型号', '型號')" /><el-table-column
-            prop="qty"
-            :label="t('数量', '數量')" /><el-table-column
-            prop="unitPrice"
-            :label="t('单价', '單價')" /><el-table-column
-            prop="discount"
-            label="折扣"
-        /></el-table>
-        <p>{{ v.remark }}</p>
-        <a
-          v-for="f in v.attachments"
-          :key="f.id"
-          :href="'/api/v1/files/' + f.id"
-          >{{ f.originalName }}
-        </a>
-        <strong v-if="current.acceptedVersionId === v.id">{{
-          t("客户已接受", "客戶已接受")
-        }}</strong>
-        <el-button
-          v-if="owner && current.status === 'IN_PROGRESS'"
-          :disabled="busy"
-          @click="confirmAction('accept', { versionId: v.id })"
-          >{{ t("标记客户接受", "標記客戶接受") }} V{{ v.versionNo }}</el-button
-        >
-      </section>
-      <el-form v-if="owner" :disabled="busy" @submit.prevent>
-        <template v-if="current.status === 'IN_PROGRESS'">
-          <h3>
-            {{ t("新增版本", "新增版本") }} V{{ current.versions.length + 1 }}
-          </h3>
-          <div class="lines">
-            {{ t("型号", "型號") }}<span>{{ t("数量", "數量") }}</span
-            ><span>{{ t("单价", "單價") }}</span
-            ><span>{{ t("行折扣金额", "行折扣金額") }}</span>
-          </div>
-          <div class="lines" v-for="(i, k) in items" :key="k">
-            <el-input v-model="i.model" maxlength="120" /><el-input-number
-              v-model="i.qty"
-              :min="0.001"
-              :precision="3"
-              :controls="false"
-            /><el-input-number
-              v-model="i.unitPrice"
-              :min="0"
-              :precision="2"
-              :controls="false"
-            /><el-input-number
-              v-model="i.discount"
-              :min="0"
-              :precision="2"
-              :controls="false"
-            /><el-button
-              :disabled="items.length === 1"
-              @click="items.splice(k, 1)"
-              >−</el-button
-            >
-          </div>
-          <div class="bar">
-            <el-button @click="items.push(line())">{{
-              t("添加明细", "新增明細")
-            }}</el-button>{{ t("整单折扣金额", "整單折扣金額")
-            }}<el-input-number v-model="discount" :min="0" :precision="2" />
-          </div>
-          <el-input v-model="remark" :placeholder="t('备注', '備註')" />
-          <el-upload
-            multiple
-            v-model:file-list="files"
-            :auto-upload="false"
-            accept=".pdf,.png,.jpg,.jpeg"
-            ><el-button>{{
-              t("选择确认附件（可选）", "選擇確認附件（可選）")
-            }}</el-button></el-upload
-          >
-          <el-button
-            type="primary"
-            :disabled="
-              items.some(
-                (i) => !i.model.trim() || !i.qty || i.unitPrice == null,
-              )
-            "
-            @click="submit('versions')"
-            >{{ t("保存新版本", "儲存新版本") }}</el-button
-          >
-        </template>
-        <template v-if="current.status === 'CLIENT_ACCEPTED'">
-          <el-input
-            type="textarea"
-            v-model="plan"
-            :placeholder="t('计划阶段，每行一个', '計劃階段，每行一個')"
+      <el-tabs v-model="pane"
+        ><el-tab-pane name="versions" :label="t('版本与附件', '版本與附件')"
+          ><el-empty
+            v-if="!current.versions.length"
+            :description="t('暂无报价版本', '暫無報價版本')"
           />
-          <el-button
-            type="primary"
-            :disabled="!stages.length"
-            @click="
-              confirmAction('win', {
-                versionId: current.acceptedVersionId,
-                stages,
-              })
-            "
-            >{{ t("确认中单", "確認中單") }}</el-button
-          >
-        </template>
-        <div
-          class="bar"
-          v-if="['IN_PROGRESS', 'CLIENT_ACCEPTED'].includes(current.status)"
-        >
-          <el-input
-            style="flex: 1"
-            v-model="reason"
-            maxlength="500"
-            :placeholder="t('丢单原因', '丟單原因')"
-          /><el-button
-            type="danger"
-            :disabled="!reason.trim()"
-            @click="confirmAction('reject', { reason })"
-            >{{ t("拒绝丢单", "拒絕丟單") }}</el-button
-          >
-        </div>
-      </el-form>
+          <section v-for="v in current.versions" :key="v.id">
+            <b
+              >V{{ v.versionNo }} · {{ t("合计", "合計") }}
+              {{ v.totalAmount }} · {{ t("整单折扣", "整單折扣") }}
+              {{ v.discount }}</b
+            >
+            <el-table :data="JSON.parse(v.itemsJson)"
+              ><el-table-column
+                prop="model"
+                :label="t('型号', '型號')" /><el-table-column
+                align="right"
+                prop="qty"
+                :label="t('数量', '數量')" /><el-table-column
+                align="right"
+                prop="unitPrice"
+                :label="t('单价', '單價')" /><el-table-column
+                align="right"
+                prop="discount"
+                label="折扣"
+            /></el-table>
+            <p>{{ v.remark }}</p>
+            <a
+              v-for="f in v.attachments"
+              :key="f.id"
+              :href="'/api/v1/files/' + f.id"
+              >{{ f.originalName }}
+            </a>
+            <strong v-if="current.acceptedVersionId === v.id">{{
+              t("客户已接受", "客戶已接受")
+            }}</strong>
+            <el-button
+              v-if="owner && current.status === 'IN_PROGRESS'"
+              :disabled="busy"
+              @click="confirmAction('accept', { versionId: v.id })"
+              >{{ t("标记客户接受", "標記客戶接受") }} V{{
+                v.versionNo
+              }}</el-button
+            >
+          </section> </el-tab-pane
+        ><el-tab-pane
+          v-if="
+            owner && ['IN_PROGRESS', 'CLIENT_ACCEPTED'].includes(current.status)
+          "
+          name="actions"
+          :label="
+            current.status === 'IN_PROGRESS'
+              ? t('新增版本 / 丢单', '新增版本 / 丟單')
+              : t('中单 / 丢单', '中單 / 丟單')
+          "
+          ><el-form v-if="owner" :disabled="busy" @submit.prevent>
+            <template v-if="current.status === 'IN_PROGRESS'">
+              <h3>
+                {{ t("新增版本", "新增版本") }} V{{
+                  current.versions.length + 1
+                }}
+              </h3>
+              <div class="lines">
+                {{ t("型号", "型號") }}<span>{{ t("数量", "數量") }}</span
+                ><span>{{ t("单价", "單價") }}</span
+                ><span>{{ t("行折扣金额", "行折扣金額") }}</span>
+              </div>
+              <div class="lines" v-for="(i, k) in items" :key="k">
+                <el-input v-model="i.model" maxlength="120" /><el-input-number
+                  v-model="i.qty"
+                  :min="0.001"
+                  :precision="3"
+                  :controls="false"
+                /><el-input-number
+                  v-model="i.unitPrice"
+                  :min="0"
+                  :precision="2"
+                  :controls="false"
+                /><el-input-number
+                  v-model="i.discount"
+                  :min="0"
+                  :precision="2"
+                  :controls="false"
+                /><el-button
+                  :disabled="items.length === 1"
+                  @click="items.splice(k, 1)"
+                  >−</el-button
+                >
+              </div>
+              <div class="bar">
+                <el-button @click="items.push(line())">{{
+                  t("添加明细", "新增明細")
+                }}</el-button>{{ t("整单折扣金额", "整單折扣金額")
+                }}<el-input-number v-model="discount" :min="0" :precision="2" />
+              </div>
+              <el-input v-model="remark" :placeholder="t('备注', '備註')" />
+              <el-upload
+                multiple
+                v-model:file-list="files"
+                :auto-upload="false"
+                accept=".pdf,.png,.jpg,.jpeg"
+                ><el-button>{{
+                  t("选择确认附件（可选）", "選擇確認附件（可選）")
+                }}</el-button></el-upload
+              >
+              <el-button
+                type="primary"
+                :disabled="
+                  items.some(
+                    (i) => !i.model.trim() || !i.qty || i.unitPrice == null,
+                  )
+                "
+                @click="submit('versions')"
+                >{{ t("保存新版本", "儲存新版本") }}</el-button
+              >
+            </template>
+            <template v-if="current.status === 'CLIENT_ACCEPTED'">
+              <el-input
+                type="textarea"
+                v-model="plan"
+                :placeholder="t('计划阶段，每行一个', '計劃階段，每行一個')"
+              />
+              <el-button
+                type="primary"
+                :disabled="!stages.length"
+                @click="
+                  confirmAction('win', {
+                    versionId: current.acceptedVersionId,
+                    stages,
+                  })
+                "
+                >{{ t("确认中单", "確認中單") }}</el-button
+              >
+            </template>
+            <div
+              class="bar"
+              v-if="['IN_PROGRESS', 'CLIENT_ACCEPTED'].includes(current.status)"
+            >
+              <el-input
+                style="flex: 1"
+                v-model="reason"
+                maxlength="500"
+                :placeholder="t('丢单原因', '丟單原因')"
+              /><el-button
+                type="danger"
+                :disabled="!reason.trim()"
+                @click="confirmAction('reject', { reason })"
+                >{{ t("拒绝丢单", "拒絕丟單") }}</el-button
+              >
+            </div>
+          </el-form></el-tab-pane
+        ></el-tabs
+      >
     </template>
   </el-drawer>
 </template>

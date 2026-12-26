@@ -1,0 +1,55 @@
+.work-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.work-tools > .el-input {
+  width: 230px;
+  max-width: 100%;
+}
+.work-tools > .el-select {
+  width: 155px;
+}
+.work-tools > .el-button {
+  margin: 0;
+}
+.work-tools > .push {
+  margin-left: auto;
+}
+.work-list > .el-table .el-table__row {
+  height: 55px;
+  cursor: pointer;
+}
+.work-list > .el-table,
+.el-drawer .el-table {
+  font-variant-numeric: tabular-nums;
+}
+.work-list > .el-table .cell {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+.work-list > .el-table .el-button {
+  white-space: nowrap;
+}
+.work-note {
+  font-size: 13px;
+  color: var(--ec-muted);
+  margin-top: 14px;
+}
+.workspace .el-drawer__header,
+.el-drawer__header {
+  margin-bottom: 14px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--ec-border);
+}
+.el-drawer__body {
+  overflow-wrap: anywhere;
+}
+.el-drawer .el-tabs {
+  margin-top: 12px;
+}
+.el-drawer .el-form-item:not(.is-required) > .el-form-item__label {
+  color: var(--ec-muted);
+}
