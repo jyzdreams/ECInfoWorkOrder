@@ -15,17 +15,38 @@ watchEffect(() => {
       <template #language
         ><van-button @click="simple = !simple">简 | 繁</van-button></template
       >
-      <van-tabs v-model:active="tasks">
-        <van-tab :title="simple ? '当日任务' : '當日任務'"
-          ><Tasks :simple="simple"
-        /></van-tab>
-        <van-tab :title="simple ? '合同查约' : '合同查約'"
-          ><ContractSearch v-if="tasks === 1" readonly :simple="simple"
-        /></van-tab> </van-tabs
-    ></Session>
+      <template #default="{ account }">
+        <Tasks
+          v-show="tasks === 0"
+          :account="account"
+          :simple="simple"
+          @contracts="tasks = 1"
+        />
+        <div class="lookup" v-if="tasks === 1">
+          <ContractSearch readonly :simple="simple" />
+        </div>
+        <van-tabbar
+          v-model="tasks"
+          placeholder
+          active-color="var(--ec-brand)"
+          safe-area-inset-bottom
+        >
+          <van-tabbar-item icon="wap-home-o">工作台</van-tabbar-item>
+          <van-tabbar-item icon="records-o">{{
+            simple ? "合同查约" : "合同查約"
+          }}</van-tabbar-item>
+        </van-tabbar></template
+      ></Session
+    >
   </main>
 </template>
 <style>
+.lookup {
+  padding: 16px;
+}
+.mobile .van-tabbar-item {
+  min-height: 44px;
+}
 main.mobile {
   padding: 0;
   overflow-wrap: anywhere;

@@ -77,7 +77,7 @@ async function refresh(action?: "create" | "schedule") {
         },
         crypto.randomUUID(),
       );
-      date.value = start.value.slice(0, 10);
+      date.value = (start.value || "").slice(0, 10);
       blocked.value = false;
       notice.value = "schedule";
     }
@@ -110,8 +110,8 @@ function requeue(r: Task) {
   }
   choice.value = key(r.orderId, r.stageId);
   tech.value = r.technicianId;
-  start.value = today() + "T" + r.startAt.slice(11, 16);
-  end.value = today() + "T" + r.endAt.slice(11, 16);
+  start.value = today() + "T" + (r.startAt || "").slice(11, 16);
+  end.value = today() + "T" + (r.endAt || "").slice(11, 16);
   const form: HTMLFormElement | undefined = editor.value?.$el;
   form?.scrollIntoView({ block: "center" });
   form
@@ -246,8 +246,8 @@ onMounted(() => refresh());
   <article class="ec-card" v-for="r in visible" :key="r.id">
     <div>
       <strong
-        >{{ r.startAt.slice(0, 16).replace("T", " ") }} –
-        {{ r.endAt.slice(0, 16).replace("T", " ") }} ·
+        >{{ (r.startAt || "").slice(0, 16).replace("T", " ") }} –
+        {{ (r.endAt || "").slice(0, 16).replace("T", " ") }} ·
         {{ r.technicianName }}</strong
       >
       <div>{{ r.orderNo }} · {{ r.contractNo }} · {{ r.customerName }}</div>

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { onMounted, ref, computed } from "vue";
 import { api } from "../shared/api";
 import { today, label, type Task } from "../shared/field";
 import StatusTag from "../shared/StatusTag.vue";
 import Completion from "./Completion.vue";
 const date = ref(today());
-const props = defineProps<{ simple: boolean }>();
+const props = defineProps<{ simple: boolean; account: string }>();
 const t = (a: string, b: string) => (props.simple ? a : b);
 const rows = ref<Task[]>([]),
   busy = ref(false),
@@ -42,95 +42,197 @@ async function run(id?: number, action?: "start" | "block") {
   }
 }
 onMounted(() => run());
+defineEmits(["contracts"]);
+const query = ref(""),
+  tab = ref(0),
+  expense = ref(false),
+  calendar = ref(false);
+const done = (r: Task) =>
+  r.status === "SUBMITTED" || r.orderStatus === "COMPLETED";
+const complete = computed(() => rows.value.filter(done).length);
+const matches = computed(() =>
+  rows.value.filter(
+    (r) =>
+      (!expense.value || ["STARTED", "SUBMITTED"].includes(r.status)) &&
+      [r.customerName, r.contractNo, r.orderNo, r.address]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.value.trim().toLowerCase()),
+  ),
+);
+const groups = computed(() => [
+  matches.value,
+  matches.value.filter((r) => !done(r)),
+  matches.value.filter(done),
+]);
+const captions = computed(() => [
+  date.value === today() ? t("今日", "今日") : t("当日", "當日"),
+  t("待办", "待辦"),
+  "已完成",
+]);
 </script>
 <template>
-  <div class="line">
-    <label
-      >{{ t("任务日期", "任務日期")
-      }}<van-field
-        type="date"
-        v-model="date"
-        :disabled="busy"
-        @change="date && run()" /></label
-    ><van-button type="default" :disabled="busy" @click="run()">
-      {{ t("刷新", "重新整理") }}
-    </van-button>
-  </div>
-  <p role="alert" v-if="error">{{ label(error, simple) }}</p>
-  <p v-else-if="!busy && !rows.length">
-    {{ t("当天暂无任务", "當天暫無任務") }}
-  </p>
-  <section
-    :class="{
-      alert: r.status === 'BLOCKED_REQUEUE' || r.priority === 'URGENT',
-    }"
-    v-for="r in rows"
-    :key="r.id"
-  >
-    <div class="line">
-      <strong
-        >{{ r.startAt.slice(11, 16) }} – {{ r.endAt.slice(11, 16) }}</strong
-      ><StatusTag v-if="r.priority === 'URGENT'" status="URGENT">{{
-        t("紧急", "緊急")
-      }}</StatusTag
-      ><StatusTag v-else :status="r.stageStatus">{{
-        label(
-          r.stageStatus || (r.parentOrderId ? "INSPECTION" : r.orderType),
-          simple,
-        )
-      }}</StatusTag>
-    </div>
-    <h3>{{ r.customerName }}</h3>
-    <div>{{ r.contractNo }} · {{ r.orderNo }}</div>
-    <p v-if="r.problem" style="overflow-wrap: anywhere">{{ r.problem }}</p>
-    <p v-if="r.paidOnSite">
-      <StatusTag status="COMPLETED">{{
-        t("已现场收款 · 免二次收款", "已現場收款 · 免二次收款")
-      }}</StatusTag>
-    </p>
-    <p>{{ r.address || "—" }}</p>
-    <div>
-      {{ r.contact }}
-      <a v-if="r.phone" :href="'tel:' + r.phone">{{ r.phone }}</a>
-    </div>
-    <p>
-      {{
-        r.stageName ||
-        label(r.parentOrderId ? "INSPECTION" : r.orderType, simple)
-      }}
-      ·
-      <StatusTag :status="r.status">{{ label(r.status, simple) }}</StatusTag>
-    </p>
-    <p v-if="r.blockedReason">{{ r.blockedReason }}</p>
-    <div class="line" v-if="['ASSIGNED', 'STARTED'].includes(r.status)">
-      <van-button
-        type="primary"
-        v-if="r.status === 'ASSIGNED'"
-        :disabled="busy"
-        @click="run(r.id, 'start')"
-      >
-        {{ t("开工", "開工") }}
-      </van-button>
-      <van-button
-        type="default"
-        :disabled="busy"
-        @click="
-          selected = r.id;
-          reason = '';
-          error = '';
-          dialog = true;
+  <div class="desk">
+    <div class="hero">
+      <div class="line">
+        <strong
+          ><van-icon name="user-circle-o" />
+          {{ rows[0]?.technicianName || account }}</strong
+        ><van-button size="small" @click="calendar = !calendar"
+          >{{ date }} · 香港 <van-icon name="arrow-down"
+        /></van-button>
+      </div>
+      <div class="counts">
+        <div>
+          {{ t("待开工", "待開工")
+          }}<b>{{ rows.filter((r) => r.status === "ASSIGNED").length }}</b>
+        </div>
+        <div>
+          {{ t("进行中", "進行中")
+          }}<b>{{ rows.filter((r) => r.status === "STARTED").length }}</b>
+        </div>
+        <div>
+          已完成<b>{{ complete }}</b>
+        </div>
+      </div>
+      <van-progress
+        :show-pivot="false"
+        color="#7be0c9"
+        track-color="#ffffff30"
+        :percentage="
+          rows.length ? Math.round((100 * complete) / rows.length) : 0
         "
-      >
-        受阻回排
+      />
+    </div>
+    <div class="line" v-if="calendar">
+      <label
+        >{{ t("任务日期", "任務日期")
+        }}<van-field
+          type="date"
+          v-model="date"
+          :disabled="busy"
+          @change="date && run()" /></label
+      ><van-button type="default" :disabled="busy" @click="run()">
+        {{ t("刷新", "重新整理") }}
       </van-button>
     </div>
-    <Completion
-      v-if="['STARTED', 'SUBMITTED'].includes(r.status)"
-      :task="r"
-      :simple="simple"
-      @saved="run()"
+    <van-search
+      v-model="query"
+      shape="round"
+      background="transparent"
+      :placeholder="
+        t('搜索客户、地址、合同或工单', '搜尋客戶、地址、合同或工單')
+      "
     />
-  </section>
+    <div class="quick">
+      <van-button icon="records-o" @click="$emit('contracts')">{{
+        t("合同查约", "合同查約")
+      }}</van-button><van-button
+        icon="balance-o"
+        :type="expense ? 'primary' : 'default'"
+        @click="
+          expense = !expense;
+          tab = 0;
+        "
+        >{{ t("车资记录", "車資記錄") }}</van-button
+      ><van-button icon="replay" :loading="busy" @click="run()">{{
+        t("刷新", "重新整理")
+      }}</van-button>
+    </div>
+    <van-tabs v-model:active="tab" color="var(--ec-brand)" :ellipsis="false"
+      ><van-tab
+        v-for="(name, i) in captions"
+        :key="i"
+        :title="name + ' (' + groups[i].length + ')'"
+    /></van-tabs>
+    <p v-if="expense">
+      {{ t("选择工单登记或修订车资", "選擇工單登記或修訂車資") }}
+    </p>
+    <p role="alert" v-if="error">{{ label(error, simple) }}</p>
+    <p v-else-if="!busy && !groups[tab].length">
+      {{ t("当天暂无任务", "當天暫無任務") }}
+    </p>
+    <section
+      :class="{
+        alert: r.status === 'BLOCKED_REQUEUE' || r.priority === 'URGENT',
+      }"
+      v-for="r in groups[tab]"
+      :key="r.id"
+    >
+      <div class="line">
+        <strong class="time"
+          >{{ (r.startAt || "").slice(11, 16) }} –
+          {{ (r.endAt || "").slice(11, 16) }}</strong
+        ><StatusTag v-if="r.priority === 'URGENT'" status="URGENT">{{
+          t("紧急", "緊急")
+        }}</StatusTag
+        ><StatusTag v-else :status="r.stageStatus || r.status">{{
+          label(
+            r.stageStatus || (r.parentOrderId ? "INSPECTION" : r.orderType),
+            simple,
+          )
+        }}</StatusTag>
+      </div>
+      <h3>{{ r.customerName }}</h3>
+      <div>{{ r.contractNo }} · {{ r.orderNo }}</div>
+      <p v-if="r.problem" style="overflow-wrap: anywhere">{{ r.problem }}</p>
+      <p v-if="r.paidOnSite">
+        <StatusTag status="COMPLETED">{{
+          t("已现场收款 · 免二次收款", "已現場收款 · 免二次收款")
+        }}</StatusTag>
+      </p>
+      <p><van-icon name="location-o" /> {{ r.address || "—" }}</p>
+      <div>
+        {{ r.contact }}
+        <a v-if="r.phone" :href="'tel:' + r.phone"
+          ><van-icon name="phone-o" /> {{ r.phone }}</a
+        >
+      </div>
+      <p>
+        {{
+          r.stageName ||
+          (r.parentOrderId
+            ? t("返修", "返修")
+            : r.orderType === "CM"
+              ? "CM"
+              : r.orderType === "M"
+                ? "M"
+                : "P")
+        }}
+        ·
+        <StatusTag :status="r.status">{{ label(r.status, simple) }}</StatusTag>
+      </p>
+      <p v-if="r.blockedReason">{{ r.blockedReason }}</p>
+      <div class="line" v-if="['ASSIGNED', 'STARTED'].includes(r.status)">
+        <van-button
+          type="primary"
+          v-if="r.status === 'ASSIGNED'"
+          :disabled="busy"
+          @click="run(r.id, 'start')"
+        >
+          {{ t("开工", "開工") }}
+        </van-button>
+        <van-button
+          type="default"
+          :disabled="busy"
+          @click="
+            selected = r.id;
+            reason = '';
+            error = '';
+            dialog = true;
+          "
+        >
+          受阻回排
+        </van-button>
+      </div>
+      <Completion
+        v-if="['STARTED', 'SUBMITTED'].includes(r.status)"
+        :task="r"
+        :simple="simple"
+        @saved="run()"
+      />
+    </section>
+  </div>
   <van-popup
     round
     v-model:show="dialog"
@@ -165,6 +267,78 @@ onMounted(() => run());
   </van-popup>
 </template>
 <style scoped>
+.desk {
+  padding: 14px;
+  font-size: 14px;
+}
+.hero {
+  background: linear-gradient(120deg, #112a40, #0e6259);
+  padding: 10px 16px 20px;
+  border-radius: 16px;
+  color: white;
+}
+.hero strong {
+  font-size: 18px;
+}
+.hero .van-button {
+  background: none;
+  border: 0;
+  color: white;
+  padding: 0;
+}
+.counts,
+.quick {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 10px 0 16px;
+}
+.counts div {
+  background: #ffffff12;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: #d7eeea;
+}
+.counts b {
+  display: block;
+  color: white;
+  font-size: 24px;
+}
+.quick {
+  grid-template-columns: 1.2fr 1.2fr 1fr;
+  margin-top: 0;
+}
+.quick .van-button {
+  padding: 0 5px;
+  font-size: 13px;
+}
+.van-search {
+  padding: 12px 0;
+}
+.desk :deep(.van-search__content) {
+  background: white;
+  border: 1px solid var(--ec-border);
+}
+.desk :deep(.van-tabs__nav) {
+  border-radius: 10px;
+}
+.desk :deep(.van-tab--active) {
+  color: var(--ec-brand);
+  font-weight: 700;
+}
+.time {
+  font-size: 18px;
+  color: var(--ec-brand);
+  font-variant-numeric: tabular-nums;
+}
+h3 {
+  font-size: 18px;
+}
+section p {
+  color: var(--ec-muted);
+}
+
 section {
   border-left: 3px solid var(--ec-brand);
   padding: 16px;

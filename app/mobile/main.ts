@@ -1,5 +1,12 @@
 import { createApp } from "vue";
 import {
+  Steps,
+  Step,
+  Progress,
+  Search,
+  Tabbar,
+  TabbarItem,
+  Icon,
   Button,
   CellGroup,
   Checkbox,
@@ -19,6 +26,13 @@ import "../shared/style.css";
 import "../shared/theme.css";
 const app = createApp(App);
 for (const component of [
+  Steps,
+  Step,
+  Progress,
+  Search,
+  Tabbar,
+  TabbarItem,
+  Icon,
   Button,
   CellGroup,
   Checkbox,

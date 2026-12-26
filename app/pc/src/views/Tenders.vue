@@ -219,7 +219,7 @@ const names = computed(() =>
         :label="t('截标时间（香港）', '截標時間（香港）')"
         width="170"
         ><template #default="{ row }">{{
-          row.deadlineAt.slice(0, 16).replace("T", " ")
+          (row.deadlineAt || "").slice(0, 16).replace("T", " ")
         }}</template></el-table-column
       >
       <el-table-column :label="t('状态', '狀態')" width="110"
@@ -278,10 +278,12 @@ const names = computed(() =>
       </p>
       <p>
         {{ t("截标", "截標") }}
-        {{ active.deadlineAt.slice(0, 16).replace("T", " ") }}
+        {{ (active.deadlineAt || "").slice(0, 16).replace("T", " ") }}
         <template v-if="active.submittedAt">
           · {{ t("投标", "投標") }}
-          {{ active.submittedAt.slice(0, 16).replace("T", " ") }}</template
+          {{
+            (active.submittedAt || "").slice(0, 16).replace("T", " ")
+          }}</template
         >
       </p>
       <p v-if="active.closeReason">{{ active.closeReason }}</p>

@@ -117,3 +117,23 @@ section,
     padding: 14px;
   }
 }
+html.dark {
+  --ec-surface: #192731;
+  --ec-canvas: #101a22;
+  --ec-ink: #e4edf5;
+  --ec-muted: #aabfce;
+  --ec-border: #344653;
+  --ec-brand-text: #77dfc5;
+  --ec-brand-soft: #153a37;
+  --el-bg-color: var(--ec-surface);
+  --el-bg-color-overlay: #20323e;
+  --el-text-color-primary: var(--ec-ink);
+  --el-color-primary: #54bea6;
+}
+html.dark .el-table {
+  --el-table-header-bg-color: #223541;
+}
+html.dark .el-button--primary:not(.is-link, .is-text) {
+  --el-button-bg-color: #0f6b5e;
+  --el-button-text-color: white;
+}

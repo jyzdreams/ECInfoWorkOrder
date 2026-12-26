@@ -75,60 +75,170 @@ const modules = computed(() =>
     { key: "dispatch", title: "排期派工", show: access.value?.dispatch },
   ].filter((m) => m.show),
 );
+
+import "element-plus/theme-chalk/dark/css-vars.css";
+import { ElIcon, ElTooltip } from "element-plus";
+import {
+  OfficeBuilding,
+  Phone,
+  DocumentChecked,
+  Tickets,
+  Box,
+  Calendar,
+  Fold,
+  Expand,
+  Moon,
+  Sunny,
+  SwitchButton,
+  User,
+  Lock,
+  Menu,
+} from "@element-plus/icons-vue";
+const icons: Record<string, typeof Box> = {
+  registry: OfficeBuilding,
+  calls: Phone,
+  tenders: DocumentChecked,
+  quotes: Tickets,
+  warehouse: Box,
+  dispatch: Calendar,
+};
+const small = ref(localStorage.getItem("ec-mini") === "1"),
+  dark = ref(localStorage.getItem("ec-dark") === "1"),
+  menu = ref(false);
+watch(small, (v) => localStorage.setItem("ec-mini", v ? "1" : "0"));
+watch(
+  dark,
+  (v) => {
+    document.documentElement.classList.toggle("dark", v);
+    localStorage.setItem("ec-dark", v ? "1" : "0");
+  },
+  { immediate: true },
+);
+const features = computed(() => [
+  t("客户档案与合同管理", "客戶檔案與合同管理"),
+  t("服务受理与智能派工", "服務受理與智能派工"),
+  t("采购备料与库存跟踪", "採購備料與庫存跟蹤"),
+  t("现场签交与完工记录", "現場簽交與完工記錄"),
+]);
 </script>
 <template>
-  <el-config-provider :locale="simple ? cn : hk"
-    ><main :class="{ workspace: active }">
+  <el-config-provider :locale="simple ? cn : hk">
+    <main :class="active ? ['workspace', { small, menu }] : 'welcome'">
       <aside v-if="active">
         <strong
-          ><span class="logo">EC</span> EC
-          {{ t("工单系统", "工單系統") }}</strong
+          ><el-icon :size="24"><OfficeBuilding /></el-icon
+          ><span>EC {{ t("工单系统", "工單系統") }}</span></strong
         >
-        <nav v-if="ready">
-          <el-button
+        <nav>
+          <el-tooltip
             v-for="m in modules"
             :key="m.key"
-            :aria-current="page === m.key ? 'page' : undefined"
-            @click="page = m.key"
-            >{{ m.title }}</el-button
+            :content="m.title"
+            placement="right"
+            :disabled="!small"
           >
+            <el-button
+              text
+              :aria-label="m.title"
+              :aria-current="page === m.key ? 'page' : undefined"
+              @click="
+                page = m.key;
+                menu = false;
+              "
+              ><el-icon :size="18"><component :is="icons[m.key]" /></el-icon
+              ><b>{{ m.title }}</b></el-button
+            >
+          </el-tooltip>
         </nav>
         <footer>
-          <span>{{ login }}</span><el-button text @click="logout">{{
-            t("退出", "登出")
-          }}</el-button>
+          <el-button
+            text
+            :title="
+              small ? t('展开侧栏', '展開側欄') : t('收起侧栏', '收起側欄')
+            "
+            @click="small = !small"
+            ><el-icon :size="18"
+              ><component :is="small ? Expand : Fold" /></el-icon
+            ><b>{{ t("收起侧栏", "收起側欄") }}</b></el-button
+          >
+          <el-button text :title="t('退出', '登出')" @click="logout"
+            ><el-icon :size="18"><SwitchButton /></el-icon
+            ><b>{{ login }} · {{ t("退出", "登出") }}</b></el-button
+          >
         </footer>
       </aside>
+      <div v-else class="brand">
+        <img src="../../shared/logo_ecinfo.svg" alt="Ec InfoTech Limited" />
+        <h1>
+          {{ t("工程工单智能管理", "工程工單智能管理") }}<br /><span>{{
+            t("一站式服务平台", "一站式服務平台")
+          }}</span>
+        </h1>
+        <div v-for="(f, i) in features" :key="i">
+          <el-icon :size="20"
+            ><component
+              :is="
+                [OfficeBuilding, Calendar, Box, DocumentChecked][i]
+              " /></el-icon
+          >{{ f }}
+        </div>
+        <small>© 2026 EC InfoTech Limited</small>
+      </div>
       <header>
-        <strong>{{
-          modules.find((m) => m.key === page)?.title
-        }}</strong><el-button @click="simple = !simple">简 | 繁</el-button>
+        <el-button
+          v-if="active"
+          class="hamburger"
+          :icon="Menu"
+          text
+          @click="menu = !menu"
+        /><strong>{{ modules.find((m) => m.key === page)?.title }}</strong>
+        <el-button text @click="simple = !simple">简 | 繁</el-button
+        ><el-button
+          text
+          :icon="dark ? Sunny : Moon"
+          :aria-label="t('切换主题', '切換主題')"
+          @click="dark = !dark"
+        /><el-button v-if="active" text @click="logout">{{
+          t("退出", "登出")
+        }}</el-button>
       </header>
-      <p v-if="failed" role="alert">
+      <p v-if="failed && active" role="alert">
         {{ t("操作失败，请重试", "操作失敗，請重試") }}
       </p>
       <el-form
         v-if="!active"
-        class="login"
+        class="signin"
+        size="large"
         label-position="top"
         @submit.prevent="submit"
       >
-        <h2><span class="logo">EC</span> EC {{ t("工单系统", "工單系統") }}</h2>
+        <small>EC INFOTECH</small>
         <h2>{{ t("账号登录", "帳號登入") }}</h2>
+        <p v-if="failed" role="alert">
+          {{ t("登录失败，请检查账号和密码", "登入失敗，請檢查帳號和密碼") }}
+        </p>
         <el-form-item :label="t('账号', '帳號')"
-          ><el-input required autocomplete="username" v-model="login"
+          ><el-input
+            required
+            :prefix-icon="User"
+            v-model="login"
+            autocomplete="username"
+            :placeholder="t('请输入账号', '請輸入帳號')"
         /></el-form-item>
         <el-form-item :label="t('密码', '密碼')"
           ><el-input
             required
-            type="password"
-            autocomplete="current-password"
+            :prefix-icon="Lock"
             v-model="password"
+            type="password"
+            show-password
+            autocomplete="current-password"
+            :placeholder="t('请输入密码', '請輸入密碼')"
         /></el-form-item>
-        <el-button native-type="submit" type="primary" :loading="busy">{{
+        <el-button type="primary" native-type="submit" :loading="busy">{{
           t("登录", "登入")
-        }}</el-button>
-      </el-form>
+        }}</el-button></el-form
+      >
       <Dispatch
         v-else-if="ready && page === 'dispatch' && access?.dispatch"
         :write="access.dispatchWrite"
@@ -150,102 +260,212 @@ const modules = computed(() =>
       <Registry v-else-if="ready && writable" /></main
   ></el-config-provider>
 </template>
+
 <style scoped>
-.workspace {
+main {
   max-width: none;
-  margin-left: 220px;
+  padding: 0;
+}
+.welcome {
+  display: grid;
+  grid-template-columns: 48% 52%;
+  min-height: 100dvh;
+  align-items: center;
+}
+.brand {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: center;
+  padding: 8vw;
+  color: white;
+  position: relative;
+  background: linear-gradient(135deg, #10253a 15%, #10394a 65%, #0f6b5e);
+}
+.brand img {
+  width: min(282px, 100%);
+  background: white;
+  padding: 14px 18px;
+  border-radius: 12px;
+}
+.brand h1 {
+  font-size: clamp(28px, 3vw, 52px);
+  line-height: 1.45;
+  letter-spacing: 1px;
+  margin: 48px 0 32px;
+}
+.brand h1 span,
+.brand i {
+  color: #80e3cd;
+}
+.brand div {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin: 11px 0;
+}
+.brand small {
+  position: absolute;
+  bottom: 36px;
+  color: #bfd0dd;
+}
+.welcome header {
+  position: absolute;
+  top: 15px;
+  right: 24px;
+}
+.signin {
+  width: min(420px, 90%);
+  margin: auto;
+  padding: 44px;
+  background: var(--ec-surface);
+  border-radius: 18px;
+  box-shadow: 0 18px 60px #16344712;
+  border: 1px solid var(--ec-border);
+}
+.signin small {
+  letter-spacing: 2px;
+  color: var(--ec-brand-text);
+  font-weight: 700;
+}
+.signin h2 {
+  font-size: 28px;
+  margin: 8px 0 30px;
+}
+.signin .el-button {
+  width: 100%;
+  margin-top: 12px;
+  height: 46px;
+}
+.workspace {
+  --rail: 220px;
+  margin-left: var(--rail);
   padding: 0 24px 24px;
+}
+.small {
+  --rail: 64px;
 }
 aside {
   position: fixed;
   inset: 0 auto 0 0;
-  width: 220px;
+  width: var(--rail);
   background: var(--ec-sidebar-bg);
   color: white;
   display: flex;
   flex-direction: column;
-  padding: 20px 14px;
-  gap: 28px;
+  padding: 0 10px;
+  z-index: 10;
   overflow: auto;
 }
-.logo {
-  display: inline-grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
-  background: var(--ec-brand);
-  color: white;
-  margin-right: 6px;
+aside strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 68px;
+  padding: 0 10px;
+  font-size: 17px;
+  border-bottom: 1px solid var(--ec-sidebar-border);
 }
 nav {
-  display: grid;
-  gap: 6px;
-}
-aside .el-button {
-  background: transparent;
-  color: var(--ec-sidebar-text);
-  border: none;
-  margin: 0;
-  justify-content: flex-start;
-  height: 42px;
-}
-aside .el-button:hover {
-  background: var(--ec-sidebar-hover);
-}
-aside nav .el-button[aria-current] {
-  background: var(--ec-brand);
-  color: white;
-  font-weight: 600;
+  margin-top: 20px;
 }
 footer {
   margin-top: auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  padding: 10px 0;
   border-top: 1px solid var(--ec-sidebar-border);
-  padding: 12px 6px 0;
-  overflow-wrap: anywhere;
+}
+aside .el-button {
+  height: 44px;
+  width: 100%;
+  justify-content: start;
+  margin: 3px 0;
+  color: var(--ec-sidebar-text);
+  padding: 0 13px;
+}
+aside b {
+  margin-left: 13px;
+  font-weight: 500;
+}
+aside .el-button.is-text:hover,
+aside .el-button.is-text:focus {
+  background: var(--ec-sidebar-hover);
+}
+aside .el-button.is-text[aria-current],
+aside .el-button.is-text[aria-current]:hover,
+aside .el-button.is-text[aria-current]:focus {
+  background: var(--ec-brand) !important;
+  color: white !important;
+}
+.small aside b,
+.small strong span {
+  display: none;
 }
 .workspace header {
-  background: white;
+  height: 68px;
   margin: 0 -24px 22px;
-  padding: 16px 24px;
+  background: var(--ec-surface);
+  padding: 0 24px;
   border-bottom: 1px solid var(--ec-border);
 }
-.login {
-  padding: 32px;
+header .el-button {
+  margin: 0;
 }
-.login .el-button {
-  width: 100%;
-  height: 42px;
+.hamburger {
+  display: none;
 }
 @media (max-width: 900px) {
   .workspace {
     margin: 0;
-    padding: 0 12px 12px;
-  }
-  aside {
-    position: static;
-    width: auto;
-    margin: 0 -12px;
-    gap: 10px;
-    padding: 12px;
-  }
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-  }
-  aside .el-button {
-    height: 34px;
-    padding: 8px;
-  }
-  footer {
-    padding: 0;
+    padding: 0 12px;
   }
   .workspace header {
-    margin: 0 -12px 12px;
-    padding: 12px;
+    margin: 0 -12px 14px;
+    padding: 0 8px;
+    gap: 0;
+  }
+  .workspace header strong {
+    font-size: 15px;
+  }
+  .hamburger {
+    display: inline-flex;
+  }
+  aside {
+    display: none;
+    top: 68px;
+    width: 220px;
+  }
+  .menu aside {
+    display: flex;
+  }
+  .small aside b,
+  .small strong span {
+    display: inline;
+  }
+  .welcome {
+    display: flex;
+    flex-direction: column;
+  }
+  .brand {
+    padding: 22px;
+  }
+  .brand img {
+    width: 160px;
+  }
+  .brand div,
+  .brand small {
+    display: none;
+  }
+  .brand h1 {
+    font-size: 24px;
+    margin: 22px 0;
+  }
+  .welcome header {
+    position: static;
+    margin-left: auto;
+  }
+  .signin {
+    margin: 10px auto;
   }
 }
 </style>

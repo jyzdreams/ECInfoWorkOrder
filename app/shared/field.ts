@@ -32,6 +32,7 @@ export function today() {
 }
 export function label(code: string | null, simple: boolean) {
   const labels: Record<string, [string, string]> = {
+    WORK_REQUIRED: ["请填写施工日期和工作内容", "請填寫施工日期和工作內容"],
     CM: ["CM 紧急维修", "CM 緊急維修"],
     P_INSTANT: ["即时维修", "即時維修"],
     P_NORMAL: ["普通维修", "普通維修"],

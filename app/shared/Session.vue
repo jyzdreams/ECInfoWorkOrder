@@ -37,5 +37,5 @@ const { login, password, active, failed, busy, submit, logout } = useSession();
       simple ? "登录" : "登入"
     }}</van-button>
   </van-form>
-  <slot v-else />
+  <slot v-else :account="login" />
 </template>
