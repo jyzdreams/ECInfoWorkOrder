@@ -4,6 +4,96 @@
     "Hub 封壳体验升级与正式系统 PR01～PR08 待统一审看（所有候选均隔离在工作树，未经批准不合入 main）。",
     "04-UI-DESIGN-SYSTEM.md v2.0 原型对齐规范已定版，待 PR09 收尾及 PC/Mobile 2 个前端样板间出炉后终审。"
   ],
+  "pendingReviews": [
+    {
+      "id": "review-hub-final",
+      "indexLabel": "审项 1",
+      "title": "Project Hub 终版封壳（是否放行纯 Hub 合入 main）",
+      "status": "now",
+      "statusLabel": "现在可审",
+      "criteria": [
+        "总览「上稳 4 大类 + 下活大推进」结构顺眼",
+        "全景图缩屏无改字，PRD / ADD / SDD 大标题可折叠",
+        "图标侧栏、4 主题、简 | 繁 | EN 往返无损",
+        "390px 手机顶栏单行 48px、0 横向溢出",
+        "双端 QA 同 SHA PASS 且不含 app/ 再进 main"
+      ],
+      "actions": [
+        {
+          "label": "核对 PRD / 流程 →",
+          "view": "requirements",
+          "sub": "v2:01"
+        },
+        {
+          "label": "查看规范门禁 →",
+          "view": "governance"
+        }
+      ],
+      "approvalPhrase": "Hub PASS，双端齐后合入 main"
+    },
+    {
+      "id": "review-sdd-suite",
+      "indexLabel": "审项 2",
+      "title": "5 份开发设计文档（ADD 总体架构 + SDD 编码/库表/门禁/UI v2.0）",
+      "status": "now",
+      "statusLabel": "现在可审",
+      "criteria": [
+        "架构分层与中文注释规范清晰、看得懂管得住",
+        "9 道硬门禁（无合同禁建 CALL、单 PO 3/5 锁定、禁超领、未全阶段禁交完工纸、缺签必填原因、财务原账不可删改等）与业务口径一致",
+        "UI 规范 v2.0 对齐原型 5 套骨架符合正式系统预期"
+      ],
+      "actions": [
+        {
+          "label": "前往 04 开发设计 →",
+          "view": "dev-docs"
+        }
+      ],
+      "approvalPhrase": "SDD PASS"
+    },
+    {
+      "id": "review-app-prototype",
+      "indexLabel": "审项 3",
+      "title": "正式系统原型对齐翻新版（PR01～PR09 + PC/Mobile 样板间）",
+      "status": "soon",
+      "statusLabel": "明早出炉",
+      "criteria": [
+        "PC 登录页带官方 Logo 左右分栏、深色可收起带图标侧栏",
+        "仓库及 PC 业务页升级为 KPI 卡 + 筛选条 + 干净列表 + 右侧抽屉",
+        "手机端 390px 深色 Hero 进度条 + 底部导航 + 3 步填单向导、按钮 ≥44px、无裸 CP",
+        "关键门禁（CALL 缺合同、仓库 3/5 锁、报价阶段、标书复用 MR、即时收款与 CM 撞期）实测生效",
+        "Win-QA + Mac-QA 双端同 SHA 全栈 PASS（仍隔离工作树不碰 main）"
+      ],
+      "actions": [
+        {
+          "label": "查看大推进追踪 ↓",
+          "focus": "initiatives"
+        },
+        {
+          "label": "参考当前原型 ↗",
+          "href": "../prototype/index.html"
+        }
+      ],
+      "approvalPhrase": "正式系统样板与 PR01～PR09 PASS，继续推进 PR10～PR12"
+    },
+    {
+      "id": "review-hk-client",
+      "indexLabel": "审项 4",
+      "title": "香港客户 16 项待签批（C-01～C-16 / OPEN-10-26-01 改料联动）",
+      "status": "external",
+      "statusLabel": "外部待签",
+      "criteria": [
+        "香港业务方逐条书面/会议拍板确认，记入签批回执",
+        "系统按 policy_versions 切正式配置（内部 QA PASS ≠ 客户正式签批）"
+      ],
+      "actions": [
+        {
+          "label": "查看 05 待确认问题 →",
+          "view": "questions"
+        }
+      ],
+      "approvalPhrase": "客户签批回执归档后按项切正式配置"
+    }
+  ],
   "baseline": {
     "stack": "Vue 3 + Spring Boot 3 + MySQL 8",
     "mobileCloud": "钉钉在线 H5 · 阿里云（最后阶段部署）",

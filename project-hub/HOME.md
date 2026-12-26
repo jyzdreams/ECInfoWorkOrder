@@ -24,7 +24,7 @@
 3. **双端交叉实测** {Win-QA} + {Mac-QA} · 06 QA 与测试用例 · 同一 commit 核验合理性，截图不入库 · 场景 → PRD → 页面 → 用例 → 证据
 4. **复核、采纳与投影** {PM} → Michael → {Hub} · 01 协同 + 07 工具 · PM 核清单，Michael 拍板及手动发布 · Hub 从 .md 单向投影
 
-红线摘要：禁直推 main 或擅自发布 · 先双端验证，后同步 · 截图、敏感原件不入库 · 四态分离，不混用 · 规范禁止擅自大改
+红线摘要：禁直推 main 或擅自发布 · 先双端验证，后同步 · 截图、敏感原件不入库 · 四态分离，不混用 · 规范禁止擅自大改 · 新增规范同步沉淀
 状态区分：资料整理 ≠ 内部 QA 通过 ≠ 用户终验 ≠ 客户正式签批
 日常入口：Hub · WORK-REGISTER.json · requirement-confirm/ · prototype/
 检查命令：node project-hub/scripts/build-v2.js --check-paths

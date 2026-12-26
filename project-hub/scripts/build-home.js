@@ -69,13 +69,13 @@ for(const [,name] of governance[1].markdown.matchAll(/^\| \*\*`EC([^`]+)`/gm)){
   const parts=name.replaceAll('\\|','|').split('|').slice(-2);
   roles[parts[0]]=parts.join('|');
 }
-if(gates.length!==5 || !gates[4].includes('规范修改门禁') ||
+if(gates.length!==6 || !gates[4].includes('规范修改门禁') || !gates[5].includes('新增规范源同步判定铁律') ||
    !['T團隊','Win-QA','Mac-QA','PM','Hub'].every(k=>roles[k])) throw Error('请核对 AGENTS.md 门禁及 01 角色表');
 const versions=[agents,...governance.map(d=>d.markdown)].map(md=>
   md.match(/^> \*\*规范版本\*\*：`(v\d+\.\d+\.\d+)`/m)?.[1]);
 // Unchanged modules retain their own last approved version.
-if(versions.some(v=>!v) || new Set([versions[0],versions[1],versions[5]]).size!==1)
-  throw Error('规范版本缺失或 AGENTS.md、00、04 版本不一致');
+if(versions.some(v=>!v) || versions[0]!==versions[1])
+  throw Error('规范版本缺失或 AGENTS.md 与 00-INDEX.md 版本不一致');
 const pipelineTitle=governance[1].markdown.split('\n').find(line=>line.startsWith('## 五、'))?.slice(3);
 const flow=lines.slice(lines.indexOf('## 07 项目规范全景图 · 协作闭环')+1)
   .filter(s=>/^[1-4]\. /.test(s))
@@ -90,7 +90,7 @@ const flow=lines.slice(lines.indexOf('## 07 项目规范全景图 · 协作闭�
 if(flow.length!==4)throw Error('全景图须包含四环');
 const atlas={rules:field('红线摘要：').split(' · '),states:field('状态区分：'),
   entries:field('日常入口：').split(' · '),check:field('检查命令：'),mock:field('演示命令：')};
-if(atlas.rules.length!==5 || atlas.entries.length!==4 || !atlas.states || !atlas.check || !atlas.mock ||
+if(atlas.rules.length!==6 || atlas.entries.length!==4 || !atlas.states || !atlas.check || !atlas.mock ||
    flow.some(([,body])=>body.split(' · ').length!==4))throw Error('请检查 HOME.md 全景图字段');
 const home={pipelineTitle,atlas,flow,policyVersion:versions[0],gates,roles,governance,bugs,title:field('# '),goal:field('目标：'),deliverable:field('交付结果：'),rows,action:field('当前动作：'),blocker:field('卡点：'),source:field('依据：')};
 if(rows.filter(r=>r[1]==='当前').length!==1) console.warn('当前标记缺失或重复，首页将提示核实。');

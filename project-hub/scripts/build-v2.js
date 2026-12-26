@@ -148,7 +148,7 @@ function readInstantFollowup() {
     sourcePath:businessUpdatePath,anchor:'instant-followup-20261027',sourceHash:crypto.createHash('sha256').update(body).digest('hex'),rules,pending};
 }
 const progressPath = 'docs/review/dev-v1-design/DEV-PROGRESS.json';
-const assetVersion = '20261227-ux4';
+const assetVersion = '20261227-ux5';
 function versionAssets(html) {
   return html.replace(/((?:href|src)="assets\/(?:styles\.css|architecture\.css|hub-i18n\.css|hub-i18n\.js|app-v2\.js))(?:\?[^"]*)?"/g, '$1?v=' + assetVersion + '"');
 }
@@ -157,6 +157,7 @@ const devSources = [
   ['coding', 'SDD 编码规范', 'docs/dev/01-CODING-STANDARDS.md'],
   ['database', 'SDD 库表与状态机', 'docs/dev/02-DATABASE-SCHEMA.md'],
   ['api', 'SDD API 与错误码', 'docs/dev/03-API-CONTRACT.md'],
+  ['ui', 'SDD UI 规范 v2.0', 'docs/dev/04-UI-DESIGN-SYSTEM.md'],
 ];
 function projectDevDocs() {
   const docs = devSources.map(([id, label, sourcePath]) => {

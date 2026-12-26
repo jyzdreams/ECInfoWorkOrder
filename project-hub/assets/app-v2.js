@@ -323,9 +323,62 @@
     return `<ul class="init-deliverables">${items.map(line => `<li>${esc(line)}</li>`).join('')}</ul>`;
   }
   let activeInitFilter = 'all';
+  let activeReviewFilter = 'all';
+  function renderReviewActions(actions) {
+    if (!actions?.length) return '';
+    return `<div class="review-actions">${actions.map(item => {
+      if (item.href) return `<a class="btn review-action-btn" href="${esc(item.href)}" target="_blank" rel="noopener">${esc(item.label)}</a>`;
+      if (item.focus === 'initiatives') return `<button type="button" class="btn review-action-btn" data-initiatives-focus>${esc(item.label)}</button>`;
+      return `<button type="button" class="btn review-action-btn" data-view="${esc(item.view)}"${item.sub ? ` data-sub="${esc(item.sub)}"` : ''}>${esc(item.label)}</button>`;
+    }).join('')}</div>`;
+  }
+  function renderPendingReviews(pendingReviews, decisions, updatedAt) {
+    if (!pendingReviews?.length) {
+      return `<section id="decisions" aria-label="待我决策">
+        <div class="decisions-head"><strong>⚡ 待我决策</strong><time>${esc(updatedAt)}</time></div>
+        <ol>${decisions.slice(0, 2).map(d => `<li>${esc(d)}</li>`).join('')}</ol>
+      </section>`;
+    }
+    const countsByStatus = {
+      now: pendingReviews.filter(r => r.status === 'now').length,
+      soon: pendingReviews.filter(r => r.status === 'soon').length,
+      external: pendingReviews.filter(r => r.status === 'external').length,
+      passed: pendingReviews.filter(r => r.status === 'passed').length,
+    };
+    const pills = [
+      ['now', '现在可审', countsByStatus.now],
+      ['soon', '明早出炉', countsByStatus.soon],
+      ['external', '外部待签', countsByStatus.external],
+      ['passed', '已通过', countsByStatus.passed],
+    ];
+    return `<section id="decisions" class="review-panel" aria-label="待我审核与决策清单">
+      <header class="decisions-head review-panel-head">
+        <strong>⚡ 待我审核 / 决策清单</strong>
+        <div class="review-counts" role="group" aria-label="审项状态筛选">
+          ${pills.map(([key, label, n]) => `<button type="button" class="review-count-pill is-${key}" data-review-filter="${key}" aria-pressed="${activeReviewFilter === key}">${esc(label)} ${n}</button>`).join('')}
+          <time>${esc(updatedAt)}</time>
+        </div>
+      </header>
+      <div class="review-list">${pendingReviews.map(item => `<details class="review-item is-${esc(item.status)}" data-review-status="${esc(item.status)}" data-review-id="${esc(item.id)}"${activeReviewFilter !== 'all' && activeReviewFilter !== item.status ? ' hidden' : ''}>
+        <summary>
+          <span class="review-index">${esc(item.indexLabel)}</span>
+          <strong class="review-title">${esc(item.title)}</strong>
+          <span class="review-status-pill is-${esc(item.status)}">${esc(item.statusLabel)}</span>
+        </summary>
+        <div class="review-body">
+          <div class="review-criteria-label">怎么才算 PASS</div>
+          <ol class="review-criteria">${(item.criteria || []).map(c => `<li>${esc(c)}</li>`).join('')}</ol>
+          <footer class="review-footer">
+            ${renderReviewActions(item.actions)}
+            ${item.approvalPhrase ? `<div class="review-phrase"><span>拍板口令</span><code>${esc(item.approvalPhrase)}</code></div>` : ''}
+          </footer>
+        </div>
+      </details>`).join('')}</div>
+    </section>`;
+  }
   function homeRecords() {
     if (!progress) return '<p id="dev-loading">' + (progressError ? '开发进度加载失败，请通过 HTTP 打开并刷新。' : '正在加载开发进度…') + '</p>';
-    const { batches, decisions, updatedAt, initiatives = [] } = progress;
+    const { batches, decisions, pendingReviews = [], updatedAt, initiatives = [] } = progress;
     const labels = ['开发自检', 'Mac-QA', 'Win-QA', '分支/审核'];
     const devStageOpen = !matchMedia('(max-width:720px)').matches ? ' open' : '';
     const batchTable = ({ items }, index) => `<div data-batch-panel="${index}" ${index ? 'hidden' : ''}>
@@ -355,7 +408,7 @@
         ],
       },
       {
-        id: 'dev', icon: 'dev-docs', title: '架构与开发', badge: '4 SDD · PR08',
+        id: 'dev', icon: 'dev-docs', title: '架构与开发', badge: '5 文档 · PR08',
         desc: '怎么建、做到哪：架构规范与代码进度',
         actions: [
           '<button type="button" class="btn dir-btn dir-btn-primary" data-view="dev-docs">ADD / SDD 设计 →</button>',
@@ -372,7 +425,7 @@
         ],
       },
       {
-        id: 'gov', icon: 'governance', title: '治理与留痕', badge: '规范 v1.2.0',
+        id: 'gov', icon: 'governance', title: '治理与留痕', badge: '规范 v1.3.0',
         desc: '团队协作铁律、分支门禁与全量变更记录',
         actions: [
           '<button type="button" class="btn dir-btn dir-btn-primary" data-view="governance">项目规范 →</button>',
@@ -385,10 +438,7 @@
     const doneItems = initiatives.filter(x => x.status === 'done');
     const showGroup = key => activeInitFilter === 'all' || activeInitFilter === key;
     return `<section class="milestones">
-      <section id="decisions" aria-label="待我决策">
-        <div class="decisions-head"><strong>⚡ 待我决策</strong><time>${esc(updatedAt)}</time></div>
-        <ol>${decisions.slice(0, 2).map(d => `<li>${esc(d)}</li>`).join('')}</ol>
-      </section>
+      ${renderPendingReviews(pendingReviews, decisions, updatedAt)}
       <section class="hub-directory" aria-label="全站 4 大核心板块">
         ${categories.map(cat => `<article class="dir-card dir-${cat.id}">
           <header class="dir-card-head">
@@ -464,6 +514,19 @@
     </section>`;
   }
   document.addEventListener('click', e => {
+    const revFilter = e.target.closest('[data-review-filter]');
+    if (revFilter) {
+      const clicked = revFilter.dataset.reviewFilter;
+      activeReviewFilter = activeReviewFilter === clicked ? 'all' : clicked;
+      const panelEl = $('#decisions');
+      if (panelEl) {
+        panelEl.querySelectorAll('[data-review-filter]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.reviewFilter === activeReviewFilter)));
+        panelEl.querySelectorAll('.review-item').forEach(item => {
+          item.hidden = activeReviewFilter !== 'all' && item.dataset.reviewStatus !== activeReviewFilter;
+        });
+      }
+      return;
+    }
     const filterBtn = e.target.closest('[data-init-filter]');
     if (filterBtn) {
       const next = filterBtn.dataset.initFilter || 'all';
@@ -3079,25 +3142,27 @@
 
   const compactMap=matchMedia('(max-width: 1050px)');
   function policyDiagram(){
-    const {policyVersion,flow,atlas}=window.HUB_HOME;
+    const {policyVersion,flow,atlas,gates=[]}=window.HUB_HOME;
     const mobile=compactMap.matches, width=mobile?370:1240;
     const text=(x,y,value,size=16,color='#173746',weight=500)=>
       `<text x="${x}" y="${y}" fill="${color}" font-size="${size}" font-weight="${weight}">${esc(value)}</text>`;
     const box=(x,y,w,h,fill,r=12)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"/>`;
-    const top=mobile?276:154, step=mobile?182:306, card=mobile?338:286;
+    const ruleCount=atlas.rules.length;
+    const top=mobile?(ruleCount>5?306:276):(ruleCount>5?172:154), step=mobile?182:306, card=mobile?338:286;
     const foot=top+(mobile?728:222), height=foot+(mobile?265:160);
     let svg=box(0,0,width,height,'#f1f5f7',16)+box(0,0,width,top-16,'#103e40',14);
     svg+=text(18,32,'EC 项目规范一图通  '+policyVersion,mobile?21:26,'white',700);
-    svg+=text(mobile?18:960,mobile?59:32,'AGENTS.md  /  五条红线',16,'#a6e7d9',650);
+    svg+=text(mobile?18:960,mobile?59:32,'AGENTS.md  /  '+(gates.length===6?'六条红线':'五条红线'),16,'#a6e7d9',650);
     atlas.rules.forEach((rule,i)=>{
-      const x=mobile?18:18+i*242,y=mobile?88+i*28:74;
+      const x=mobile?18:(ruleCount>5?18+(i%3)*404:18+i*242);
+      const y=mobile?88+i*28:(ruleCount>5?66+Math.floor(i/3)*28:74);
       svg+=text(x,y,'0'+(i+1),15,'#85dfca',700)+text(x+29,y,rule,mobile?16:17,'white',650);
     });
     const states=atlas.states.split(' ≠ ');
     if(mobile){
-      svg+=text(18,230,states.slice(0,2).join(' ≠ '),14,'#bdebe3');
-      svg+=text(18,250,'≠ '+states.slice(2).join(' ≠ '),14,'#bdebe3');
-    }else svg+=text(18,113,atlas.states,16,'#bdebe3');
+      svg+=text(18,ruleCount>5?260:230,states.slice(0,2).join(' ≠ '),14,'#bdebe3');
+      svg+=text(18,ruleCount>5?280:250,'≠ '+states.slice(2).join(' ≠ '),14,'#bdebe3');
+    }else svg+=text(18,ruleCount>5?132:113,atlas.states,16,'#bdebe3');
     flow.forEach(([title,body],i)=>{
       const x=16+(mobile?0:i*step),y=top+(mobile?i*step:0),h=mobile?160:200;
       const ink=['#075e54','#29558b','#654596','#8c491b'][i];
@@ -3189,7 +3254,7 @@
         <dialog id="policy-viewer" aria-label="规范全景图"><form method="dialog"><button class="btn" type="button" data-map-zoom>放大 2×</button><button class="btn" autofocus>关闭</button></form><section tabindex="0"></section></dialog>
         <small>来源 · AGENTS.md、00～07 规范与 HOME.md</small>
         <details class="policy-gates">
-          <summary>AGENTS.md · 五条铁律 <span>展开全文</span></summary>
+          <summary>AGENTS.md · ${gates.length === 6 ? '六条铁律' : '五条铁律'} <span>展开全文</span></summary>
           <ol>${gates.map(line=>`<li>${inline(line)}</li>`).join('')}</ol>
         </details>
         <h3>总纲与七个模块</h3>
