@@ -192,46 +192,68 @@
     if (e.key==='Escape' && compact.matches) setPanel();
   });
 
+  let progress;
+  let progressError = false;
+  fetch('data/dev-progress.json', {cache:'no-cache'})
+    .then(response => {
+      if (!response.ok) throw Error(response.status);
+      return response.json();
+    })
+    .then(data => { progress = data; })
+    .catch(() => { progressError = true; })
+    .finally(() => {
+      const placeholder = $('#dev-loading');
+      if (placeholder) placeholder.outerHTML = homeRecords();
+    });
+
   function homeRecords() {
-    const phases=[
-      ['done','✓ 已完成','一期范围与 10 条业务流程定版',['12/19 锁定一期范围','10/10 条业务流程分支图通过 Win / Mac 双端 QA']],
-      ['done','✓ 已完成','PRD V2.0 规格书与原型 4 项整改',['7 章规格书统一使用 Markdown 单源维护','原型 D-03～D-06 已修复','全站简繁切换通过双端 QA']],
-      ['active','● 进行中','测试用例 v1.4 与开发筹备',['小李 · 测试用例基线 v1.4，待测','小刘 · 一期技术架构与 Schema 设计，待启动','全站简繁切换与移动端看板收口验收']],
-      ['future','○ 未开始','分三批正式开发与双端验收',['按 PRD V2.0 分批开发，每批由 Win / Mac 双端验收同一 SHA','第 1 批 F01～F18 → 第 2 批 F19～F28 → 第 3 批 F29～F35']]
-    ];
+    if (!progress) return '<p id="dev-loading">' + (progressError ? '开发进度加载失败，请通过 HTTP 打开并刷新。' : '正在加载开发进度…') + '</p>';
+    const {baseline:b, kpis, completedStages, batches, decisions, updatedAt} = progress;
+    const labels = ['开发自检','Mac-QA','Win-QA','分支/审核'];
+    const batchTable = ({items}, index) => `<div data-batch-panel="${index}" ${index?'hidden':''}>
+      <table class="dev-table"><thead><tr><th>PR</th><th>模块与 PRD 对应</th>${labels.map(l=>`<th>${l}</th>`).join('')}</tr></thead>
+      <tbody>${items.map(row=>`<tr>
+        <th scope="row">${esc(row.id)}</th>
+        <td>${esc(row.title)}<div class="dev-ref" ${row.sha?"":"data-empty"}>${row.sha ? esc(row.branch+' @ '+row.sha) : 'SHA · —'}</div></td>
+        ${[row.devCheck,row.macQa,row.winQa,row.reviewStatus].map((value,i)=>`<td><span class="dev-label">${labels[i]}</span><span class="dev-badge" data-active="${!!row.sha}">${esc(value)}</span></td>`).join('')}
+      </tr><tr class="dev-note" ${row.blockers?'':'data-empty'}><td colspan="6">当前透明卡点 · ${esc(row.blockers || '—')}</td></tr>`).join('')}</tbody></table>
+      ${items.filter(r=>r.blockers).map(r=>`<div class="dev-alert">当前透明卡点 · ${esc(r.id)} · ${esc(r.blockers)}</div>`).join('')}
+    </div>`;
     return `<section class="milestones">
       <div class="kpi-row">
-        <button data-view="flows"><b>10/10</b>业务流程</button>
-        <button data-view="requirements" data-sub="v2:01"><b>V2.0</b>PRD 规格书</button>
-        <button data-review><b>2</b>待我拍板</button>
-        <button data-view="questions"><b>16</b>待客签批</button>
+        <button data-view="flows"><b>${esc(kpis[0])}</b>业务流程</button>
+        <button data-view="requirements" data-sub="v2:01"><b>${esc(kpis[1])}</b>PRD 规格书</button>
+        <button data-dev-focus><b>${esc(kpis[2])}</b>第 1 批开发</button>
+        <button data-view="questions"><b>${esc(kpis[3])}</b>待客签批</button>
       </div>
-      <section id="decisions" tabindex="-1"><strong>⚡ 待我决策</strong><time>2026-12-26</time>
-        <ol><li>是否将双端 QA 已通过的 10 条业务流程、PRD V2.0 和全局简繁切换合并到 main？</li>
-        <li>是否启动开发筹备，由小李升级测试用例至 v1.4、小刘设计一期架构与数据表？</li></ol>
-      </section>
-      <div class="phase-tools"><strong>阶段任务</strong>
-        <button class="btn" data-list="tasks" aria-haspopup="dialog">任务管理</button>
-        <button class="btn" data-list="history" aria-haspopup="dialog">历史记录</button>
+      <div class="dev-top">
+        <section id="decisions"><strong>⚡ 待我决策</strong><time>${esc(updatedAt)}</time>
+          <ol>${decisions.map(d=>`<li>${esc(d)}</li>`).join('')}</ol></section>
+        <section class="dev-base"><strong>正式工程基线</strong> <span class="dev-badge">app/ · 禁进 main</span>
+          <div>${esc(b.stack)}</div><div>${esc(b.mobileCloud)}</div><div>${esc(b.branchPolicy)}</div>
+          <div class="phase-tools">
+            <a class="btn" href="../${esc(b.designDoc)}" target="_blank" rel="noopener">架构与表结构 ↗</a>
+            <button class="btn" data-list="tasks" aria-haspopup="dialog">任务管理</button>
+            <button class="btn" data-list="history" aria-haspopup="dialog">历史记录</button>
+          </div>
+        </section>
       </div>
-      <div class="phase-filter">${['全部','待我审','进行中','已完成'].map((label,i)=>`<button data-phase-filter="${['all','review','active','done'][i]}" aria-pressed="${!i}">${label}</button>`).join('')}</div>
-      ${phases.map(([key,status,title,items],i)=>`<details data-phase="${key}" ${key==='active'?'open':''}><summary><span>阶段 ${i+1} · ${title}</span><small>${status}</small></summary><ul>${items.map(item=>`<li>${item}</li>`).join('')}</ul></details>`).join('')}
+      <div class="dev-done">${completedStages.map(([title,note],i)=>`<details><summary>✓ 阶段 ${i+1} · ${esc(title)}</summary><p>${esc(note)}</p></details>`).join('')}</div>
+      <details open id="dev-stage"><summary>阶段 4 · 正式开发追踪</summary>
+        <div class="phase-filter">${batches.map((batch,i)=>`<button data-batch="${i}" aria-pressed="${!i}">${esc(batch.label)}</button>`).join('')}</div>
+        ${batches.map(batchTable).join('')}
+      </details>
     </section>`;
   }
-  document.addEventListener('click',e=>{
-    const button=e.target.closest('[data-phase-filter],[data-review]');
+  document.addEventListener('click', e=>{
+    const button = e.target.closest('[data-batch],[data-dev-focus]');
     if (!button) return;
-    const filter=button.dataset.phaseFilter || 'review';
-    document.querySelectorAll('[data-phase-filter]').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.phaseFilter===filter)));
-    document.querySelectorAll('[data-phase]').forEach(row=>{
-      row.hidden=filter!=='all' && row.dataset.phase!==filter;
-    });
-    const card=$('#decisions');
-    card.hidden=!['all','review'].includes(filter);
-    if (filter==='review') {
-      card.focus({preventScroll:true});
-      card.scrollIntoView({block:'start'});
-    }
+    const stage = $('#dev-stage');
+    stage.open = true;
+    const batch = button.dataset.batch || '0';
+    stage.querySelectorAll('[data-batch]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.batch===batch)));
+    stage.querySelectorAll('[data-batch-panel]').forEach(p=>{ p.hidden=p.dataset.batchPanel!==batch; });
+    if (button.hasAttribute('data-dev-focus')) stage.scrollIntoView({block:'start'});
   });
 
   function taskList(tasks) {
@@ -345,8 +367,8 @@
   }
   function attentionHome(review) {
     return `<section aria-label="当前推进与关注点" id="attention-review" style="display:grid;gap:12px;margin-bottom:14px">
-      ${review.coverage?.length ? `<section class="panel" id="delivery-coverage" style="margin:0;min-width:0">
-        <h2>一期交付盘点 · 七组概览</h2>
+      ${review.coverage?.length ? `<details class="panel" id="delivery-coverage" style="margin:0;min-width:0">
+        <summary>一期交付盘点 · 七组概览</summary>
         <p>关键规则已完成首轮对照。现有证据仅覆盖部分场景，整条流程仍待逐项核实。</p>
 
         <style>
@@ -365,7 +387,7 @@
           <div><b class="coverage-label">缺口或冲突 · </b>${coverageText(x.gap)}</div>
           <div><b class="coverage-label">建议下一步 · </b>${coverageText(x.next)}</div>
         </article>`).join('')}
-      </section>` : ''}
+      </details>` : ''}
       <section class="panel" id="plan-evidence" style="margin:0">
         <h2>四个里程碑与依据</h2>
         <p>${recorded(window.HUB_HOME?.source)}</p>

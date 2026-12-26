@@ -1,0 +1,157 @@
+{
+  "updatedAt": "2026-12-26",
+  "decisions": [
+    "Hub 全套升级已在 t3/ec-working 双端 PASS，待审看。未经明确批准不合入 main。",
+    "PR01 待 Mac-QA 回传后同步到 t3/ec-working 实跑验看，再决定是否批准启动 PR02。"
+  ],
+  "baseline": {
+    "stack": "Vue 3 + Spring Boot 3 + MySQL 8",
+    "mobileCloud": "钉钉在线 H5 · 阿里云（最后阶段部署）",
+    "branchPolicy": "app/ 暂不进 main，最多合入工作树",
+    "designDoc": "docs/review/dev-v1-design/TECH-DESIGN-V1.md"
+  },
+  "kpis": [
+    "10/10",
+    "V2.0",
+    "PR01 / 7",
+    "16"
+  ],
+  "completedStages": [
+    [
+      "一期范围与业务流程",
+      "划分一期纳入、暂缓与待确认范围，定版 10 条业务流程。"
+    ],
+    [
+      "PRD V2.0 与原型整改",
+      "规格书定版，完成原型 4 项整改。"
+    ],
+    [
+      "测试用例与技术定版",
+      "测试用例更新至 v1.4，完成全局简繁切换与技术选型。"
+    ]
+  ],
+  "batches": [
+    {
+      "label": "第 1 批 (PR01～07)",
+      "items": [
+        {
+          "id": "PR01",
+          "title": "底座 + F01 客户合同建档 + F02 单框模糊检索",
+          "devCheck": "PASS",
+          "macQa": "实测中",
+          "winQa": "前端过/后端阻",
+          "reviewStatus": "隔离分支",
+          "branch": "work/dev-xiaoliu-prototype-v1",
+          "sha": "979a564",
+          "blockers": "Mac 本机 Docker/MinIO BLOCKED；Win 宿主缺 JDK21/MySQL8；钉钉免登与阿里云 OSS 仅预留接口"
+        },
+        {
+          "id": "PR02",
+          "title": "F03～F04 CALL 登记、三向分流与即场关闭",
+          "devCheck": "未启动",
+          "macQa": "未测",
+          "winQa": "未测",
+          "reviewStatus": "待 PR01 审过启动"
+        },
+        {
+          "id": "PR03",
+          "title": "F05～F08 报价公共池、多版本中单与接手人门禁",
+          "devCheck": "未启动",
+          "macQa": "未测",
+          "winQa": "未测",
+          "reviewStatus": "待排期"
+        },
+        {
+          "id": "PR04",
+          "title": "F09～F11 内部仓库 MR/PO 与未齐货锁死",
+          "devCheck": "未启动",
+          "macQa": "未测",
+          "winQa": "未测",
+          "reviewStatus": "待排期"
+        },
+        {
+          "id": "PR05",
+          "title": "F12～F13 仓库放行与领退料核对",
+          "devCheck": "未启动",
+          "macQa": "未测",
+          "winQa": "未测",
+          "reviewStatus": "待排期"
+        },
+        {
+          "id": "PR06",
+          "title": "F14～F16 派工日历 + 钉钉 H5 师傅打卡/拍照/SR",
+          "devCheck": "未启动",
+          "macQa": "未测",
+          "winQa": "未测",
+          "reviewStatus": "待排期"
+        },
+        {
+          "id": "PR07",
+          "title": "F17～F18 完工纸、缺签留痕与现场受阻回排",
+          "devCheck": "未启动",
+          "macQa": "未测",
+          "winQa": "未测",
+          "reviewStatus": "待排期"
+        }
+      ]
+    },
+    {
+      "label": "第 2 批 (标书/保养)",
+      "items": [
+        {
+          "id": "B2-1",
+          "title": "F19～F21 标书 Tender 建档、双路径与复用 MR 防重（第 2 批首项）",
+          "devCheck": "未启动",
+          "macQa": "未测",
+          "winQa": "未测",
+          "reviewStatus": "待排期"
+        },
+        {
+          "id": "B2-2",
+          "title": "F22～F24 现场即时维修 + CM 紧急直派",
+          "devCheck": "未启动",
+          "macQa": "未测",
+          "winQa": "未测",
+          "reviewStatus": "待排期"
+        },
+        {
+          "id": "B2-3",
+          "title": "F25～F28 周期保养 M 计划 + M+P 双支线组合",
+          "devCheck": "未启动",
+          "macQa": "未测",
+          "winQa": "未测",
+          "reviewStatus": "待排期"
+        }
+      ]
+    },
+    {
+      "label": "第 3 批 (财务/上线)",
+      "items": [
+        {
+          "id": "B3-1",
+          "title": "F29～F31 财务独立开票 / 共享汇款分摊 / 人工红字冲销",
+          "devCheck": "未启动",
+          "macQa": "未测",
+          "winQa": "未测",
+          "reviewStatus": "待排期"
+        },
+        {
+          "id": "B3-2",
+          "title": "F32～F35 跨流程例外处置、角色报表与审计留痕",
+          "devCheck": "未启动",
+          "macQa": "未测",
+          "winQa": "未测",
+          "reviewStatus": "待排期"
+        },
+        {
+          "id": "上线",
+          "title": "阿里云 RDS / OSS / 钉钉免登联调与生产部署（最后阶段）",
+          "devCheck": "未启动",
+          "macQa": "未测",
+          "winQa": "未测",
+          "reviewStatus": "待排期"
+        }
+      ]
+    }
+  ]
+}
