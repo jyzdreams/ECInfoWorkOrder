@@ -78,7 +78,7 @@ function overview(chapters) {
   const count = batches.length + " 批共 " + features.length + " 项明确功能";
   const cards = [
     ["./index.html", "项目推进看板", "主任务进度与待审"],
-    ["#chapter-2", "V1.0 范围", count],
+    ["#chapter-2", "一期范围", count],
     ["#chapter-4", modules + " 大功能模块", "人话 / 例子 / 折叠 AC"],
     ["#prd-03-2", gates + " 道系统门禁", "硬防呆阻断条件"],
     ["#chapter-7", pending + " 项待客签批", "集中管理不扰正文"],
