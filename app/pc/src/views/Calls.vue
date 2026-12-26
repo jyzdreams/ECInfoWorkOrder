@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StatusTag from "../../../shared/StatusTag.vue";
 import { ref, computed, onMounted, reactive } from "vue";
 import {
   ElMessage,
@@ -234,9 +235,9 @@ async function submit() {
       <el-table-column :label="t('客户 / 单号', '客戶 / 單號')" min-width="210"
         ><template #default="{ row }"
           ><b>{{ row.customerNameSnap }}</b>
-          <el-tag v-if="row.priority === 'URGENT'" type="danger">{{
+          <StatusTag v-if="row.priority === 'URGENT'" status="URGENT">{{
             t("紧急", "緊急")
-          }}</el-tag>
+          }}</StatusTag>
           <div class="number">{{ row.callNo }}</div></template
         ></el-table-column
       >
@@ -255,7 +256,9 @@ async function submit() {
       />
       <el-table-column :label="t('状态 / 结果', '狀態 / 結果')" min-width="130"
         ><template #default="{ row }"
-          >{{ statuses[row.status] }}
+          ><StatusTag :status="row.status">{{
+            statuses[row.status]
+          }}</StatusTag>
           <div>{{ row.closeResult || region(row.regionCode) }}</div></template
         ></el-table-column
       >
@@ -383,7 +386,7 @@ async function submit() {
 <style scoped>
 .number {
   font-size: 12px;
-  color: #526880;
+  color: var(--ec-muted);
   overflow-wrap: anywhere;
 }
 .search {

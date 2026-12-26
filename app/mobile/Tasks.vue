@@ -2,6 +2,7 @@
 import { onMounted, ref } from "vue";
 import { api } from "../shared/api";
 import { today, label, type Task } from "../shared/field";
+import StatusTag from "../shared/StatusTag.vue";
 import Completion from "./Completion.vue";
 const date = ref(today());
 const props = defineProps<{ simple: boolean }>();
@@ -11,7 +12,7 @@ const rows = ref<Task[]>([]),
   error = ref(""),
   selected = ref(0),
   reason = ref(""),
-  dialog = ref<HTMLDialogElement>();
+  dialog = ref(false);
 // [F14~F15/门禁5] 以香港业务日刷新本人任务，失败保留弹窗内容。
 async function run(id?: number, action?: "start" | "block") {
   if (busy.value) return;
@@ -28,7 +29,7 @@ async function run(id?: number, action?: "start" | "block") {
         "POST",
         action === "block" ? { reason: reason.value.trim() } : undefined,
       );
-      dialog.value?.close();
+      dialog.value = false;
     }
 
     rows.value = await api<Task[]>(
@@ -46,26 +47,32 @@ onMounted(() => run());
   <div class="line">
     <label
       >{{ t("任务日期", "任務日期")
-      }}<input
+      }}<van-field
         type="date"
         v-model="date"
         :disabled="busy"
         @change="date && run()" /></label
-    ><button :disabled="busy" @click="run()">
+    ><van-button type="default" :disabled="busy" @click="run()">
       {{ t("刷新", "重新整理") }}
-    </button>
+    </van-button>
   </div>
   <p role="alert" v-if="error">{{ label(error, simple) }}</p>
   <p v-else-if="!busy && !rows.length">
     {{ t("当天暂无任务", "當天暫無任務") }}
   </p>
-  <section v-for="r in rows" :key="r.id">
+  <section
+    :class="{
+      alert: r.status === 'BLOCKED_REQUEUE' || r.priority === 'URGENT',
+    }"
+    v-for="r in rows"
+    :key="r.id"
+  >
     <div class="line">
       <strong
         >{{ r.startAt.slice(11, 16) }} – {{ r.endAt.slice(11, 16) }}</strong
-      ><b :class="{ waiting: r.stageStatus === 'PLANNED' }">{{
+      ><StatusTag :status="r.stageStatus">{{
         label(r.stageStatus, simple)
-      }}</b>
+      }}</StatusTag>
     </div>
     <h3>{{ r.customerName }}</h3>
     <div>{{ r.contractNo }} · {{ r.orderNo }}</div>
@@ -75,29 +82,31 @@ onMounted(() => run());
       <a v-if="r.phone" :href="'tel:' + r.phone">{{ r.phone }}</a>
     </div>
     <p>
-      {{ r.stageName || label(null, simple) }} · {{ label(r.status, simple) }}
+      {{ r.stageName || label(null, simple) }} ·
+      <StatusTag :status="r.status">{{ label(r.status, simple) }}</StatusTag>
     </p>
     <p v-if="r.blockedReason">{{ r.blockedReason }}</p>
     <div class="line" v-if="['ASSIGNED', 'STARTED'].includes(r.status)">
-      <button
+      <van-button
+        type="primary"
         v-if="r.status === 'ASSIGNED'"
         :disabled="busy"
         @click="run(r.id, 'start')"
       >
         {{ t("开工", "開工") }}
-      </button>
-      <button
-        class="secondary"
+      </van-button>
+      <van-button
+        type="default"
         :disabled="busy"
         @click="
           selected = r.id;
           reason = '';
           error = '';
-          dialog?.showModal();
+          dialog = true;
         "
       >
         受阻回排
-      </button>
+      </van-button>
     </div>
     <Completion
       v-if="['STARTED', 'SUBMITTED'].includes(r.status)"
@@ -106,47 +115,57 @@ onMounted(() => run());
       @saved="run()"
     />
   </section>
-  <dialog ref="dialog" @close="error = ''">
-    <form @submit.prevent="run(selected, 'block')">
+  <van-popup
+    round
+    v-model:show="dialog"
+    :close-on-click-overlay="!busy"
+    @close="error = ''"
+  >
+    <van-form @submit="run(selected, 'block')">
       <label
-        >受阻原因<textarea
-          required
+        >受阻原因<van-field
+          type="textarea"
+          :rules="[{ required: true }]"
           maxlength="4000"
           rows="4"
           v-model="reason"
-        ></textarea>
+        ></van-field>
       </label>
       <p role="alert" v-if="error">{{ label(error, simple) }}</p>
       <div class="line">
-        <button
-          type="button"
+        <van-button
+          type="default"
+          native-type="button"
           class="secondary"
           :disabled="busy"
-          @click="dialog?.close()"
+          @click="dialog = false"
         >
-          取消</button
-        ><button :disabled="busy">{{ t("确认回排", "確認回排") }}</button>
+          取消</van-button
+        ><van-button type="primary" native-type="submit" :disabled="busy">{{
+          t("确认回排", "確認回排")
+        }}</van-button>
       </div>
-    </form>
-  </dialog>
+    </van-form>
+  </van-popup>
 </template>
 <style scoped>
-section,
-dialog {
-  background: white;
+section {
+  border-left: 3px solid var(--ec-brand);
   padding: 16px;
-  border-radius: 12px;
   margin: 12px 0;
-  border: 1px solid #dce5ef;
 }
-dialog {
-  margin: auto;
-  width: min(90vw, 360px);
+section.alert {
+  border-left-color: var(--ec-danger);
 }
-textarea {
-  width: 100%;
-  display: block;
-  font: inherit;
+.line > label {
+  flex: 1;
+  min-width: 0;
+}
+.line:first-child > label {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: 8px;
 }
 .line {
   display: flex;
@@ -155,34 +174,20 @@ textarea {
   gap: 8px;
   flex-wrap: wrap;
 }
-b {
-  color: #166552;
-  background: #e3f6ee;
-  padding: 4px 8px;
-  border-radius: 6px;
-  font-size: 14px;
-}
-.waiting {
-  color: #865000;
-  background: #fff0cd;
-}
 h3,
 p {
   margin: 10px 0;
 }
-button.secondary {
-  background: #e6eef7;
-  color: #164878;
-}
+
 section button {
   flex: 1;
 }
 a {
   display: inline-block;
   line-height: 44px;
-  color: #1462ad;
+  color: var(--ec-brand);
 }
 [role="alert"] {
-  color: #a0381f;
+  color: var(--ec-danger);
 }
 </style>

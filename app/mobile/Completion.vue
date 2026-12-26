@@ -1,13 +1,14 @@
 <script setup lang="ts">
+import type { UploaderFileListItem } from "vant";
 import { ref, computed, nextTick } from "vue";
 import { api } from "../shared/api";
 import { label, type Task } from "../shared/field";
 const props = defineProps<{ simple: boolean; task: Task }>();
 const emit = defineEmits(["saved"]);
 const t = (a: string, b: string) => (props.simple ? a : b);
-const dialog = ref<HTMLDialogElement>(),
+const dialog = ref(false),
   canvas = ref<HTMLCanvasElement>(),
-  files = ref<HTMLInputElement>();
+  files = ref<UploaderFileListItem[]>([]);
 const mode = ref(""),
   busy = ref(false),
   error = ref(""),
@@ -27,7 +28,7 @@ type Expense = {
 };
 const revisions = ref<Expense[]>([]),
   prevId = ref<number>(),
-  amount = ref<number>(),
+  amount = ref<string>(),
   transport = ref("MTR");
 const base = computed(() => "work-orders/" + props.task.orderId + "/");
 const travel = computed(() => mode.value === "travel-expenses");
@@ -39,6 +40,9 @@ const title = computed(() =>
       : t("填交完工纸", "填交完工紙"),
 );
 // [F18] 只列本人可追加的末次车资
+function validAmount(value: string) {
+  return Number(value) > 0 && /^\d*(\.\d{0,2})?$/.test(value);
+}
 async function open(action: string) {
   mode.value = action;
   notice.value = false;
@@ -46,10 +50,12 @@ async function open(action: string) {
   missing.value = quote.value = signed.value = false;
   items.value = [item()];
   transport.value = "MTR";
-  amount.value = prevId.value = undefined;
+  amount.value = undefined;
+  prevId.value = 0;
   revisions.value = [];
   await nextTick();
-  dialog.value?.showModal();
+  files.value = [];
+  dialog.value = true;
   if (travel.value) {
     busy.value = true;
     try {
@@ -105,7 +111,9 @@ let last = "",
 // [F16~F18] 同一份请求重试沿用幂等键
 async function submit() {
   if (busy.value) return;
-  const selected = Array.from(files.value?.files ?? []);
+  const selected = files.value.flatMap((item) =>
+    item.file ? [item.file] : [],
+  );
   error.value = "";
   if (travel.value && transport.value === "TAXI" && !selected.length) {
     error.value = "RECEIPT_REQUIRED";
@@ -127,8 +135,8 @@ async function submit() {
     if (travel.value) {
       body = {
         transportMode: transport.value,
-        amount: amount.value,
-        prevId: prevId.value,
+        amount: Number(amount.value),
+        prevId: prevId.value || undefined,
         remark: content.value,
         receiptFileId: selected.length ? await upload(selected[0]) : undefined,
       };
@@ -166,7 +174,7 @@ async function submit() {
     await api(path, "POST", body, key);
     last = "";
     notice.value = true;
-    dialog.value?.close();
+    dialog.value = false;
     emit("saved");
   } catch (e) {
     const code = (e as { code: string }).code;
@@ -179,119 +187,145 @@ async function submit() {
 </script>
 <template>
   <div class="actions">
-    <button v-if="task.status === 'STARTED'" @click="open('sr')">
+    <van-button
+      type="primary"
+      v-if="task.status === 'STARTED'"
+      @click="open('sr')"
+    >
       {{ t("填交服务单 (SR)", "填交服務單 (SR)") }}
-    </button>
-    <button
+    </van-button>
+    <van-button
+      type="primary"
       v-if="task.orderType !== 'INSPECTION' && task.orderStatus !== 'COMPLETED'"
       @click="open('completion-paper')"
     >
       {{ t("填交完工纸", "填交完工紙") }}
-    </button>
-    <button @click="open('travel-expenses')">
+    </van-button>
+    <van-button type="default" @click="open('travel-expenses')">
       {{ t("车资登记 / 后补", "車資登記 / 後補") }}
-    </button>
+    </van-button>
     <span role="status" v-if="notice">{{ t("已提交", "已提交") }}</span>
   </div>
-  <dialog
-    ref="dialog"
-    @cancel="busy && $event.preventDefault()"
-    @close="mode = ''"
+  <van-popup
+    round
+    v-model:show="dialog"
+    :close-on-click-overlay="!busy"
+    @closed="mode = ''"
   >
-    <form v-if="mode" @submit.prevent="submit">
+    <van-form v-if="mode" @submit="submit">
       <h2>{{ title }}</h2>
-      <fieldset :disabled="busy">
+      <fieldset :disabled="busy" :inert="busy">
         <template v-if="travel">
           <label
             >{{ t("修订记录", "修訂記錄")
-            }}<select v-model="prevId">
-              <option :value="undefined">
-                {{ t("新增车资", "新增車資") }}
-              </option>
-              <option v-for="e in revisions" :key="e.id" :value="e.id">
-                #{{ e.id }} · $ {{ e.amount }}
-              </option>
-            </select></label
+            }}<van-radio-group v-model="prevId"
+              ><van-radio :name="0">{{ t("新增车资", "新增車資") }}</van-radio
+              ><van-radio v-for="e in revisions" :key="e.id" :name="e.id"
+                >#{{ e.id }} · $ {{ e.amount }}</van-radio
+              ></van-radio-group
+            ></label
           >
           <label
             >{{ t("交通方式", "交通方式")
-            }}<select v-model="transport">
-              <option value="MTR">{{ t("地铁", "地鐵") }}</option>
-              <option value="BUS">巴士</option>
-              <option value="TAXI">{{ t("出租车", "計程車") }} (Taxi)</option>
-              <option value="VAN">{{ t("客货车", "客貨車") }}</option>
-              <option value="OTHER">其他</option>
-            </select></label
+            }}<van-radio-group direction="horizontal" v-model="transport">
+              <van-radio name="MTR">{{ t("地铁", "地鐵") }}</van-radio>
+              <van-radio name="BUS">巴士</van-radio>
+              <van-radio name="TAXI"
+                >{{ t("出租车", "計程車") }} (Taxi)</van-radio
+              >
+              <van-radio name="VAN">{{ t("客货车", "客貨車") }}</van-radio>
+              <van-radio name="OTHER">其他</van-radio>
+            </van-radio-group></label
           >
           <label
             >{{ t("金额", "金額")
-            }}<input
+            }}<van-field
               type="number"
-              min="0.01"
-              step="0.01"
-              required
+              :rules="[
+                {
+                  required: true,
+                  validator: validAmount,
+                  message: t(
+                    '请输入大于零且最多两位小数的金额',
+                    '請輸入大於零且最多兩位小數的金額',
+                  ),
+                },
+              ]"
               v-model="amount"
           /></label>
           <label
-            >{{ t("备注", "備註") }}<input maxlength="500" v-model="content"
+            >{{ t("备注", "備註")
+            }}<van-field maxlength="500" v-model="content"
           /></label>
           <label
             >{{ t("收据", "收據")
-            }}<input
-              ref="files"
-              type="file"
+            }}<van-uploader
+              v-model="files"
+              :max-count="1"
               accept="image/jpeg,image/png,application/pdf"
           /></label>
         </template>
         <template v-else>
           <label
             >{{ t("工作内容", "工作內容")
-            }}<textarea required rows="3" v-model.trim="content" />
+            }}<van-field
+              type="textarea"
+              :rules="[{ required: true }]"
+              rows="3"
+              v-model.trim="content"
+            />
           </label>
           <label
             >{{ t("现场照片（可多选）", "現場照片（可多選）")
-            }}<input
-              ref="files"
-              type="file"
+            }}<van-uploader
+              v-model="files"
               multiple
               accept="image/png,image/jpeg"
           /></label>
           <template v-if="mode === 'sr'">
-            <label class="check"
-              ><input type="checkbox" v-model="quote" />{{
-                t("现场需要报价", "現場需要報價")
-              }}</label
-            >
+            <van-checkbox v-model="quote">{{
+              t("现场需要报价", "現場需要報價")
+            }}</van-checkbox>
             <template v-if="quote"
               ><div v-for="(row, i) in items" :key="i">
-                <input
-                  required
+                <van-field
+                  :rules="[{ required: true }]"
                   v-model.trim="row.name"
                   :placeholder="t('货品名', '貨品名')"
                 />
-                <input v-model="row.model" :placeholder="t('型号', '型號')" />
-                <input v-model="row.location" placeholder="位置" />
-                <button
-                  type="button"
+                <van-field
+                  v-model="row.model"
+                  :placeholder="t('型号', '型號')"
+                />
+                <van-field v-model="row.location" placeholder="位置" />
+                <van-button
+                  type="danger"
+                  plain
+                  native-type="button"
                   v-if="items.length > 1"
                   @click="items.splice(i, 1)"
                 >
                   {{ t("删除", "刪除") }}
-                </button>
+                </van-button>
               </div>
-              <button type="button" @click="items.push(item())">
+              <van-button
+                type="default"
+                native-type="button"
+                @click="items.push(item())"
+              >
                 {{ t("添加货品", "新增貨品") }}
-              </button></template
+              </van-button></template
             >
           </template>
-          <label class="check"
-            ><input type="checkbox" v-model="missing" />{{
-              t("缺客户签字", "缺客戶簽字")
-            }}</label
-          >
+          <van-checkbox v-model="missing">{{
+            t("缺客户签字", "缺客戶簽字")
+          }}</van-checkbox>
           <label v-if="missing"
             >{{ t("缺签原因", "缺簽原因")
-            }}<input v-model="reason" required maxlength="500"
+            }}<van-field
+              v-model="reason"
+              :rules="[{ required: true }]"
+              maxlength="500"
           /></label>
           <div v-show="!missing">
             {{ t("客户签字", "客戶簽字")
@@ -301,21 +335,25 @@ async function submit() {
               height="300"
               @pointerdown="draw"
               @pointermove="draw"
-            /><button type="button" @click="clear">
+            /><van-button type="default" native-type="button" @click="clear">
               {{ t("重签", "重簽") }}
-            </button>
+            </van-button>
           </div>
         </template>
         <p v-if="error" role="alert">{{ label(error, simple) }}</p>
         <footer>
-          <button type="button" @click="dialog?.close()">取消</button
-          ><button>
+          <van-button
+            type="default"
+            native-type="button"
+            @click="dialog = false"
+            >取消</van-button
+          ><van-button type="primary" native-type="submit">
             {{ busy ? t("处理中…", "處理中…") : t("确认提交", "確認提交") }}
-          </button>
+          </van-button>
         </footer>
       </fieldset>
-    </form>
-  </dialog>
+    </van-form>
+  </van-popup>
 </template>
 <style scoped>
 .actions {
@@ -323,25 +361,13 @@ async function submit() {
   gap: 8px;
   margin-top: 12px;
 }
-dialog {
-  width: min(92vw, 380px);
-  border: 0;
-  border-radius: 14px;
-  color: inherit;
-  max-height: 90dvh;
-}
-dialog::backdrop {
-  background: #132b4677;
-}
 fieldset {
   border: none;
   padding: 0;
   margin: 0;
   min-width: 0;
 }
-canvas,
-select,
-textarea {
+canvas {
   width: 100%;
   display: block;
   min-height: 44px;
@@ -359,15 +385,12 @@ footer {
   align-items: center;
   gap: 8px;
 }
-.mobile input[type="checkbox"] {
-  width: 24px;
-  height: 24px;
-}
+
 footer {
   margin-top: 12px;
   justify-content: space-between;
 }
 [role="alert"] {
-  color: #a0381f;
+  color: var(--ec-danger);
 }
 </style>

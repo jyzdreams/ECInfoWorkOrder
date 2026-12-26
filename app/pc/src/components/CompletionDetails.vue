@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StatusTag from "../../../shared/StatusTag.vue";
 import { ref, computed } from "vue";
 import {
   ElButton,
@@ -131,9 +132,11 @@ async function rework() {
     />
     <el-table-column prop="contractNo" :label="t('合同号', '合同號')" />
     <el-table-column :label="t('状态', '狀態')"
-      ><template #default="{ row }">{{
-        label(row.status, simple)
-      }}</template></el-table-column
+      ><template #default="{ row }"
+        ><StatusTag :status="row.status">{{
+          label(row.status, simple)
+        }}</StatusTag></template
+      ></el-table-column
     >
     <el-table-column width="220"
       ><template #default="{ row }"
@@ -156,13 +159,16 @@ async function rework() {
     <div v-if="summary" class="details">
       <strong
         >{{ summary.order.orderNo }} ·
-        {{ label(summary.order.status, simple) }}</strong
+        <StatusTag :status="summary.order.status">{{
+          label(summary.order.status, simple)
+        }}</StatusTag></strong
       >
       <p v-if="summary.order.parentOrderId">
         {{ t("原工单", "原工單") }} #{{ summary.order.parentOrderId }}
       </p>
       <p v-for="s in summary.stages" :key="s.id">
-        {{ s.name }} · {{ label(s.status, simple) }}
+        {{ s.name }} ·
+        <StatusTag :status="s.status">{{ label(s.status, simple) }}</StatusTag>
       </p>
       <h3>{{ t("服务单与完工纸", "服務單與完工紙") }}</h3>
       <p v-if="!documents.length">{{ t("暂无提交记录", "暫無提交記錄") }}</p>
@@ -220,7 +226,9 @@ async function rework() {
       <h3>{{ t("关联返修", "關聯返修") }}</h3>
       <p v-for="child in summary.reworks" :key="child.id">
         #{{ child.id }} · {{ child.orderNo }} ·
-        {{ label(child.status, simple) }}
+        <StatusTag :status="child.status">{{
+          label(child.status, simple)
+        }}</StatusTag>
       </p>
       <el-form
         label-position="top"
@@ -259,7 +267,7 @@ section {
 }
 a {
   display: block;
-  color: #1462ad;
+  color: var(--ec-brand);
   line-height: 2;
 }
 p {

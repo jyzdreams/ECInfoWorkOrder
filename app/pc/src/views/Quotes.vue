@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StatusTag from "../../../shared/StatusTag.vue";
 import { computed, ref, onMounted } from "vue";
 import {
   ElButton,
@@ -283,9 +284,11 @@ const sources = computed<Record<string, string>>(() => ({
       >
       <el-table-column prop="ownerName" :label="t('接手人', '接手人')" />
       <el-table-column :label="t('状态', '狀態')" width="120"
-        ><template #default="{ row }">{{
-          states[row.status]
-        }}</template></el-table-column
+        ><template #default="{ row }"
+          ><StatusTag :status="row.status">{{
+            states[row.status]
+          }}</StatusTag></template
+        ></el-table-column
       >
       <el-table-column prop="mrNo" label="MR" min-width="205" />
       <el-table-column width="145"
@@ -316,7 +319,10 @@ const sources = computed<Record<string, string>>(() => ({
   >
     <template v-if="current">
       <strong
-        >{{ current.category }} · {{ states[current.status] }}
+        >{{ current.category }} ·
+        <StatusTag :status="current.status">{{
+          states[current.status]
+        }}</StatusTag>
         {{ current.rejectReason }}</strong
       >
       <p v-if="current.mrNo">
@@ -324,7 +330,9 @@ const sources = computed<Record<string, string>>(() => ({
       </p>
       <el-space v-if="current.stages?.length" wrap>
         {{ t("施工阶段", "施工階段") }}
-        <el-tag v-for="(name, index) in current.stages" :key="index">{{ name }}</el-tag>
+        <el-tag v-for="(name, index) in current.stages" :key="index">{{
+          name
+        }}</el-tag>
       </el-space>
       <el-button
         v-if="access.write && current.status === 'OPEN_POOL'"
@@ -486,6 +494,6 @@ a {
 }
 a {
   display: block;
-  color: #1765aa;
+  color: var(--ec-brand);
 }
 </style>

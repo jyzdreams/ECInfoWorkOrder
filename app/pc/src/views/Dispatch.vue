@@ -1,4 +1,13 @@
 <script setup lang="ts">
+import StatusTag from "../../../shared/StatusTag.vue";
+import {
+  ElForm,
+  ElButton,
+  ElSelect,
+  ElOption,
+  ElCheckbox,
+  ElInput,
+} from "element-plus";
 import { ref, computed, onMounted } from "vue";
 import { api } from "../../../shared/api";
 import { type Task, type Order, today, label } from "../../../shared/field";
@@ -26,7 +35,7 @@ const source = ref<Source>(),
   notice = ref("");
 const start = ref(today() + "T09:00"),
   end = ref(today() + "T10:00"),
-  editor = ref<HTMLFormElement>();
+  editor = ref<InstanceType<typeof ElForm>>();
 const key = (id: number, stage: number | null) => id + "/" + stage;
 const selected = computed(() =>
   orders.value.find((o) => key(o.id, o.stageId) === choice.value),
@@ -97,64 +106,86 @@ function requeue(r: Task) {
   tech.value = r.technicianId;
   start.value = today() + "T" + r.startAt.slice(11, 16);
   end.value = today() + "T" + r.endAt.slice(11, 16);
-  editor.value?.scrollIntoView({ block: "center" });
-  editor.value?.querySelector("input")?.focus();
+  const form: HTMLFormElement | undefined = editor.value?.$el;
+  form?.scrollIntoView({ block: "center" });
+  form
+    ?.querySelector<HTMLInputElement>('input[type="datetime-local"]')
+    ?.focus();
 }
 onMounted(() => refresh());
 </script>
 <template>
   <h2>排期派工</h2>
   <template v-if="write">
-    <form @submit.prevent="refresh('create')">
+    <el-form class="ec-card" @submit.prevent="refresh('create')">
       <label
         >{{ t("建单来源", "建單來源")
-        }}<select required v-model="source">
-          <option disabled :value="undefined">
-            {{ t("选择已分派 CALL 或中单 MR", "選擇已分派 CALL 或中單 MR") }}
-          </option>
-          <option v-for="s in sources" :key="s.sourceNo" :value="s">
-            {{ s.sourceNo }} · {{ s.contractNo }}
-          </option>
-        </select></label
+        }}<el-select
+          value-key="sourceNo"
+          :placeholder="
+            t('选择已分派 CALL 或中单 MR', '選擇已分派 CALL 或中單 MR')
+          "
+          v-model="source"
+        >
+          <el-option
+            v-for="s in sources"
+            :key="s.sourceNo"
+            :value="s"
+            :label="s.sourceNo + ' · ' + s.contractNo"
+          /> </el-select
+      ></label>
+      <el-button
+        type="primary"
+        native-type="submit"
+        :disabled="busy || !source"
+        >{{ t("创建工单", "建立工單") }}</el-button
       >
-      <button :disabled="busy">{{ t("创建工单", "建立工單") }}</button>
-    </form>
-    <form ref="editor" @submit.prevent="refresh('schedule')">
+    </el-form>
+    <el-form class="ec-card" ref="editor" @submit.prevent="refresh('schedule')">
       <label
         >{{ t("工单与阶段", "工單與階段")
-        }}<select required v-model="choice">
-          <option disabled value="">{{ t("选择工单", "選擇工單") }}</option>
-          <option
+        }}<el-select :placeholder="t('选择工单', '選擇工單')" v-model="choice">
+          <el-option
             v-for="o in orders"
             :key="key(o.id, o.stageId)"
             :value="key(o.id, o.stageId)"
             :disabled="o.status === 'COMPLETED' || o.stageStatus === 'DONE'"
-          >
-            {{ o.orderNo }} · {{ o.contractNo }} · {{ o.stageName }}
-            {{ label(o.stageStatus, simple) }}
-          </option>
-        </select></label
-      >
+            :label="
+              [
+                o.orderNo,
+                o.contractNo,
+                o.stageName,
+                label(o.stageStatus, simple),
+              ].join(' · ')
+            "
+          /> </el-select
+      ></label>
       <label
         >{{ t("师傅", "師傅")
-        }}<select required v-model="tech">
-          <option v-for="u in techs" :key="u.id" :value="u.id">
-            {{ u.displayName }} · {{ u.regionCode }}
-          </option>
-        </select></label
-      >
+        }}<el-select v-model="tech">
+          <el-option
+            v-for="u in techs"
+            :key="u.id"
+            :value="u.id"
+            :label="u.displayName + ' · ' + u.regionCode"
+          /> </el-select
+      ></label>
       <label
         >{{ t("开始", "開始")
-        }}<input type="datetime-local" required v-model="start"
+        }}<el-input type="datetime-local" required v-model="start"
       /></label>
       <label
         >{{ t("结束", "結束")
-        }}<input type="datetime-local" required v-model="end" :min="start"
+        }}<el-input type="datetime-local" required v-model="end" :min="start"
       /></label>
-      <button :disabled="busy || !selected || !tech || end <= start">
+      <el-button
+        type="primary"
+        native-type="submit"
+        :disabled="busy || !selected || !tech || end <= start"
+      >
         {{ t("确认派工", "確認派工") }}
-      </button>
-    </form>
+      </el-button>
+    </el-form>
   </template>
   <CompletionDetails
     v-if="completion"
@@ -170,14 +201,16 @@ onMounted(() => refresh());
         : t("派工已保存", "派工已儲存")
     }}
   </p>
-  <form @submit.prevent="refresh()">
-    <label>日期<input type="date" v-model="date" /></label
+  <el-form class="ec-card" @submit.prevent="refresh()">
+    <label>日期<el-input type="date" v-model="date" /></label
     ><label
-      ><input type="checkbox" v-model="blocked" />
+      ><el-checkbox v-model="blocked" />
       {{ t("仅受阻回排", "僅受阻回排") }}</label
-    ><button :disabled="busy">{{ t("查询", "查詢") }}</button
-    ><button
-      type="button"
+    ><el-button type="primary" native-type="submit" :disabled="busy">{{
+      t("查询", "查詢")
+    }}</el-button
+    ><el-button
+      native-type="button"
       :disabled="busy"
       @click="
         date = '';
@@ -185,10 +218,10 @@ onMounted(() => refresh());
       "
     >
       {{ t("全部日期", "全部日期") }}
-    </button>
-  </form>
+    </el-button>
+  </el-form>
   <p v-if="!busy && !visible.length">{{ t("暂无派工记录", "暫無派工記錄") }}</p>
-  <article v-for="r in visible" :key="r.id">
+  <article class="ec-card" v-for="r in visible" :key="r.id">
     <div>
       <strong
         >{{ r.startAt.slice(0, 16).replace("T", " ") }} –
@@ -197,26 +230,32 @@ onMounted(() => refresh());
       >
       <div>{{ r.orderNo }} · {{ r.contractNo }} · {{ r.customerName }}</div>
       <div>
-        {{ r.stageName }} {{ label(r.stageStatus, simple) }} ·
-        {{ label(r.status, simple) }} {{ r.blockedReason }}
+        {{ r.stageName }}
+        <StatusTag :status="r.stageStatus">{{
+          label(r.stageStatus, simple)
+        }}</StatusTag>
+        ·
+        <StatusTag :status="r.status">{{ label(r.status, simple) }}</StatusTag>
+        {{ r.blockedReason }}
       </div>
     </div>
-    <button v-if="write && r.status === 'BLOCKED_REQUEUE'" @click="requeue(r)">
+    <el-button
+      v-if="write && r.status === 'BLOCKED_REQUEUE'"
+      @click="requeue(r)"
+    >
       {{ t("发起回排", "發起回排") }}
-    </button>
+    </el-button>
   </article>
 </template>
 <style scoped>
-form,
+.el-form,
 article {
   display: flex;
   align-items: end;
   flex-wrap: wrap;
   gap: 14px;
-  background: white;
-  padding: 16px;
+
   margin-bottom: 10px;
-  border-radius: 8px;
 }
 article {
   justify-content: space-between;
@@ -226,30 +265,13 @@ article {
 label {
   font-size: 14px;
 }
-input,
-select,
-button {
-  padding: 8px;
-  border-radius: 5px;
-  border: 1px solid #bacada;
-  font: inherit;
-}
-input:not([type="checkbox"]),
-select {
-  display: block;
-  margin-top: 5px;
+label {
   max-width: 100%;
+  display: grid;
+  gap: 6px;
 }
-button {
-  background: #1765b2;
-  color: white;
-  border: none;
-  cursor: pointer;
-}
-button:disabled {
-  opacity: 0.5;
-}
-[role="alert"] {
-  color: #a03616;
+.el-select {
+  width: 260px;
+  max-width: 100%;
 }
 </style>

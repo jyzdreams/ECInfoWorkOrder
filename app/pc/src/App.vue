@@ -8,7 +8,7 @@ import {
 } from "element-plus";
 import cn from "element-plus/es/locale/lang/zh-cn";
 import hk from "element-plus/es/locale/lang/zh-tw";
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import Calls from "./views/Calls.vue";
 import { api } from "../../shared/api";
 
@@ -46,48 +46,53 @@ watch(active, async (logged) => {
     }
   }
 });
+const modules = computed(() =>
+  [
+    {
+      key: "registry",
+      title: t("客户与合同", "客戶與合同"),
+      show: writable.value,
+    },
+    { key: "calls", title: "CALL 受理", show: access.value?.calls },
+    {
+      key: "quotes",
+      title: t("报价管理", "報價管理"),
+      show: access.value?.quotes,
+    },
+    {
+      key: "warehouse",
+      title: t("内部仓库", "內部倉庫"),
+      show: access.value?.warehouse,
+    },
+    { key: "dispatch", title: "排期派工", show: access.value?.dispatch },
+  ].filter((m) => m.show),
+);
 </script>
 <template>
   <el-config-provider :locale="simple ? cn : hk"
-    ><main>
+    ><main :class="{ workspace: active }">
+      <aside v-if="active">
+        <strong
+          ><span class="logo">EC</span> EC
+          {{ t("工单系统", "工單系統") }}</strong
+        >
+        <nav v-if="ready">
+          <el-button
+            v-for="m in modules"
+            :key="m.key"
+            :aria-current="page === m.key ? 'page' : undefined"
+            @click="page = m.key"
+            >{{ m.title }}</el-button
+          >
+        </nav>
+        <footer>
+          <span>{{ login }}</span
+          ><el-button text @click="logout">{{ t("退出", "登出") }}</el-button>
+        </footer>
+      </aside>
       <header>
-        <strong>EC · {{ t("工单系统", "工單系統") }}</strong>
-        <template v-if="active && ready">
-          <el-button
-            v-if="writable"
-            :type="page === 'registry' ? 'primary' : 'default'"
-            @click="page = 'registry'"
-            >{{ t("客户与合同建档", "客戶與合同建檔") }}</el-button
-          >
-          <el-button
-            v-if="access?.calls"
-            :type="page === 'calls' ? 'primary' : 'default'"
-            @click="page = 'calls'"
-            >{{ t("CALL 受理与分流", "CALL 受理與分流") }}</el-button
-          >
-          <el-button
-            v-if="access?.quotes"
-            :type="page === 'quotes' ? 'primary' : 'default'"
-            @click="page = 'quotes'"
-            >{{ t("报价管理", "報價管理") }}</el-button
-          >
-          <el-button
-            v-if="access?.warehouse"
-            :type="page === 'warehouse' ? 'primary' : 'default'"
-            @click="page = 'warehouse'"
-            >{{ t("内部仓库", "內部倉庫") }}</el-button
-          >
-          <el-button
-            v-if="access?.dispatch"
-            :type="page === 'dispatch' ? 'primary' : 'default'"
-            @click="page = 'dispatch'"
-            >排期派工</el-button
-          >
-        </template>
-        <el-button @click="simple = !simple">简 | 繁</el-button>
-        <el-button v-if="active" @click="logout">{{
-          t("退出", "登出")
-        }}</el-button>
+        <strong>{{ modules.find((m) => m.key === page)?.title }}</strong
+        ><el-button @click="simple = !simple">简 | 繁</el-button>
       </header>
       <p v-if="failed" role="alert">
         {{ t("操作失败，请重试", "操作失敗，請重試") }}
@@ -98,6 +103,7 @@ watch(active, async (logged) => {
         label-position="top"
         @submit.prevent="submit"
       >
+        <h2><span class="logo">EC</span> EC {{ t("工单系统", "工單系統") }}</h2>
         <h2>{{ t("账号登录", "帳號登入") }}</h2>
         <el-form-item :label="t('账号', '帳號')"
           ><el-input required autocomplete="username" v-model="login"
@@ -130,3 +136,102 @@ watch(active, async (logged) => {
       <Registry v-else-if="ready && writable" /></main
   ></el-config-provider>
 </template>
+<style scoped>
+.workspace {
+  max-width: none;
+  margin-left: 220px;
+  padding: 0 24px 24px;
+}
+aside {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 220px;
+  background: var(--ec-sidebar-bg);
+  color: white;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 14px;
+  gap: 28px;
+  overflow: auto;
+}
+.logo {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--ec-brand);
+  color: white;
+  margin-right: 6px;
+}
+nav {
+  display: grid;
+  gap: 6px;
+}
+aside .el-button {
+  background: transparent;
+  color: var(--ec-sidebar-text);
+  border: none;
+  margin: 0;
+  justify-content: flex-start;
+  height: 42px;
+}
+aside .el-button:hover {
+  background: var(--ec-sidebar-hover);
+}
+aside nav .el-button[aria-current] {
+  background: var(--ec-brand);
+  color: white;
+  font-weight: 600;
+}
+footer {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--ec-sidebar-border);
+  padding: 12px 6px 0;
+  overflow-wrap: anywhere;
+}
+.workspace header {
+  background: white;
+  margin: 0 -24px 22px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--ec-border);
+}
+.login {
+  padding: 32px;
+}
+.login .el-button {
+  width: 100%;
+  height: 42px;
+}
+@media (max-width: 900px) {
+  .workspace {
+    margin: 0;
+    padding: 0 12px 12px;
+  }
+  aside {
+    position: static;
+    width: auto;
+    margin: 0 -12px;
+    gap: 10px;
+    padding: 12px;
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  aside .el-button {
+    height: 34px;
+    padding: 8px;
+  }
+  footer {
+    padding: 0;
+  }
+  .workspace header {
+    margin: 0 -12px 12px;
+    padding: 12px;
+  }
+}
+</style>

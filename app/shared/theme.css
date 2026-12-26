@@ -1,0 +1,119 @@
+:root {
+  /* EC 工程深青绿品牌主色 */
+  --ec-brand: #0f6b5e;
+  --ec-brand-hover: #0b564b;
+  --ec-brand-active: #08443b;
+  --ec-brand-soft: #e6f4f1;
+  --ec-brand-text: #0d574c;
+
+  /* 沉稳深色左侧栏（PC 管理端） */
+  --ec-sidebar-bg: #111c24;
+  --ec-sidebar-text: #cbd5e1;
+  --ec-sidebar-muted: #8da2b5;
+  --ec-sidebar-hover: rgba(255, 255, 255, 0.06);
+  --ec-sidebar-border: rgba(255, 255, 255, 0.08);
+
+  /* 中性画布与白卡 */
+  --ec-canvas: #f4f7f9;
+  --ec-surface: #ffffff;
+  --ec-border: #e2e8f0;
+  --ec-ink: #0f172a;
+  --ec-muted: #64748b;
+  --ec-radius: 10px;
+
+  /* 覆写 Element Plus 全局主色（告别默认亮蓝） */
+  --el-color-primary: #0f6b5e;
+  --el-color-primary-light-3: #3d8b80;
+  --el-color-primary-light-5: #6ea9a0;
+  --el-color-primary-light-7: #a2cbc4;
+  --el-color-primary-light-8: #c1ddd8;
+  --el-color-primary-light-9: #e6f4f1;
+  --el-color-primary-dark-2: #0b564b;
+  --el-border-radius-base: 8px;
+
+  /* 覆写 Vant 4（钉钉 H5 手机端）全局主色与按钮高度 */
+  --van-primary-color: #0f6b5e;
+  --van-success-color: #047857;
+  --van-danger-color: #dc2626;
+  --van-warning-color: #b45309;
+  --van-button-default-height: 44px;
+  --van-button-radius: 8px;
+}
+:root {
+  --van-tabs-bottom-bar-color: var(--ec-brand);
+  --van-tab-active-text-color: var(--ec-brand);
+  --van-nav-bar-background: var(--ec-brand);
+  --van-nav-bar-title-text-color: white;
+  --ec-danger: #dc2626;
+}
+.ec-tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 99px;
+  border: 1px solid;
+  padding: 2px 9px;
+  font: 600 12px/18px system-ui;
+  vertical-align: middle;
+  white-space: normal;
+}
+.ec-tag-wait {
+  background: #fffbeb;
+  color: #b45309;
+  border-color: #fde68a;
+}
+.ec-tag-run {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+.ec-tag-danger {
+  background: #fef2f2;
+  color: var(--ec-danger);
+  border-color: #fecaca;
+}
+.ec-tag-ok {
+  background: #ecfdf5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+.ec-tag-muted {
+  background: #f1f5f9;
+  color: #475569;
+  border-color: #cbd5e1;
+}
+body {
+  background: var(--ec-canvas);
+  color: var(--ec-ink);
+}
+section,
+.login,
+.ec-card {
+  background: var(--ec-surface);
+  border: 1px solid var(--ec-border);
+  border-radius: var(--ec-radius);
+  padding: 20px;
+  box-shadow: 0 3px 10px #111c2408;
+  min-width: 0;
+}
+.el-table {
+  --el-table-header-bg-color: #f8fafc;
+  --el-table-header-text-color: var(--ec-muted);
+}
+.el-table th.el-table__cell {
+  font-weight: 600;
+}
+.el-dialog,
+.el-drawer {
+  max-width: 100%;
+}
+@media (max-width: 900px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .search {
+    flex-wrap: wrap;
+  }
+  section {
+    padding: 14px;
+  }
+}

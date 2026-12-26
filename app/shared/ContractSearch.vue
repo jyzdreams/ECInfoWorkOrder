@@ -8,20 +8,26 @@ const { q, rows, more, error, loading, search } = useSearch();
 <template>
   <section>
     <h2>查找合同</h2>
-    <form class="search" @submit.prevent="search()">
-      <input
+    <van-form class="search" @submit="search()">
+      <van-field
         type="search"
         v-model="q"
-        @input="search()"
+        @update:model-value="search()"
         :placeholder="
           simple
             ? '合同号/客户名/政府号/历史纸单号'
             : '合同號/客戶名/政府號/歷史紙單號'
         "
-        :aria-label="simple ? '合同号/客户名/政府号/历史纸单号' : '合同號/客戶名/政府號/歷史紙單號'"
+        :aria-label="
+          simple
+            ? '合同号/客户名/政府号/历史纸单号'
+            : '合同號/客戶名/政府號/歷史紙單號'
+        "
       />
-      <button>{{ simple ? "查询" : "查詢" }}</button>
-    </form>
+      <van-button type="primary" native-type="submit">{{
+        simple ? "查询" : "查詢"
+      }}</van-button>
+    </van-form>
     <p role="status" v-if="error">
       {{ simple ? "查询失败，请重试" : "查詢失敗，請重試" }}
     </p>
@@ -32,7 +38,7 @@ const { q, rows, more, error, loading, search } = useSearch();
     </p>
     <article v-for="r in rows" :key="r.id">
       <component
-        :is="readonly ? 'div' : 'button'"
+        :is="readonly ? 'div' : 'van-button'"
         class="result"
         @click="!readonly && emit('select', r)"
       >
@@ -45,8 +51,13 @@ const { q, rows, more, error, loading, search } = useSearch();
       </component>
       <slot name="actions" :row="r" />
     </article>
-    <button v-if="more" :disabled="loading" @click="search(true)">
+    <van-button
+      type="primary"
+      v-if="more"
+      :disabled="loading"
+      @click="search(true)"
+    >
       {{ simple ? "加载更多" : "載入更多" }}
-    </button>
+    </van-button>
   </section>
 </template>

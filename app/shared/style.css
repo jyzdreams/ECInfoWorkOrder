@@ -59,26 +59,6 @@ h2 {
   margin: 10px 0;
   font-size: 14px;
 }
-.mobile input,
-.mobile button {
-  font: inherit;
-  min-height: 44px;
-  padding: 9px 12px;
-  border-radius: 7px;
-}
-.mobile input {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid #b6c6d6;
-  font-size: 16px;
-}
-.mobile button {
-  background: #1462ad;
-  color: white;
-  cursor: pointer;
-  border: none;
-  flex-shrink: 0;
-}
 article {
   border-bottom: 1px solid #e4ebf3;
 }
@@ -90,7 +70,7 @@ article .result.result {
   text-align: left;
   overflow-wrap: anywhere;
   background: white;
-  color: #125d94;
+  color: var(--ec-brand);
   padding: 16px 0;
 }
 .result span {
@@ -98,7 +78,7 @@ article .result.result {
   font-size: 14px;
 }
 button.result:hover {
-  background: #f4f9ff;
+  background: var(--ec-brand-soft);
 }
 @media (max-width: 760px) {
   .columns {

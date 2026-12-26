@@ -8,6 +8,7 @@ export interface Order {
   status: string;
 }
 export interface Task extends Order {
+  priority?: string;
   orderId: number;
   orderType: string;
   orderStatus: string;

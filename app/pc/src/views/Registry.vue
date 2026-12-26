@@ -167,7 +167,7 @@ function remove() {
       </p>
       <template #footer
         ><el-button @click="pending = undefined">取消</el-button
-        ><el-button type="danger" :loading="busy" @click="remove">{{
+        ><el-button type="danger" plain :loading="busy" @click="remove">{{
           t("删除", "刪除")
         }}</el-button></template
       >

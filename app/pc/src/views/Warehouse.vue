@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StatusTag from "../../../shared/StatusTag.vue";
 import { ref, computed, onMounted } from "vue";
 import {
   ElCheckbox,
@@ -419,9 +420,11 @@ function refundable(i: Issue) {
               prop="mrNo"
               :label="t('需求单号', '需求單號')"
             /><el-table-column :label="t('状态', '狀態')"
-              ><template #default="{ row }">{{
-                state(row.status)
-              }}</template></el-table-column
+              ><template #default="{ row }"
+                ><StatusTag :status="row.status">{{
+                  state(row.status)
+                }}</StatusTag></template
+              ></el-table-column
             ><el-table-column
               ><template #default="{ row }"
                 ><el-button
@@ -446,7 +449,7 @@ function refundable(i: Issue) {
             <el-button :disabled="busy" @click="mr = undefined">{{
               t("返回列表", "返回清單")
             }}</el-button><strong>{{ mr.mrNo }}</strong
-            ><el-tag>{{ state(mr.status) }}</el-tag>
+            ><StatusTag :status="mr.status">{{ state(mr.status) }}</StatusTag>
             <template v-if="mayPrepare"
               ><el-button
                 :disabled="busy"
@@ -515,24 +518,15 @@ function refundable(i: Issue) {
             <article>
               <strong>{{ p.poNo }}</strong>{{ p.supplierName }}
               {{ p.clientPoRef }}
-              <el-tag
-                :type="
-                  p.status === 'COMPLETED'
-                    ? 'success'
-                    : p.status === 'PARTIAL_LOCKED'
-                      ? 'danger'
-                      : 'warning'
-                "
-                >{{
-                  p.status === "COMPLETED"
-                    ? t("已到齐", "已到齊")
-                    : p.status === "PARTIAL_LOCKED"
-                      ? t("部分到货（锁定 ", "部分到貨（鎖定 ") +
-                        p.progress +
-                        "）"
-                      : t("待到货", "待到貨")
-                }}</el-tag
-              >
+              <StatusTag :status="p.status">{{
+                p.status === "COMPLETED"
+                  ? t("已到齐", "已到齊")
+                  : p.status === "PARTIAL_LOCKED"
+                    ? t("部分到货（锁定 ", "部分到貨（鎖定 ") +
+                      p.progress +
+                      "）"
+                    : t("待到货", "待到貨")
+              }}</StatusTag>
             </article>
             <el-table :data="p.lines"
               ><el-table-column label="物料"
@@ -579,9 +573,9 @@ function refundable(i: Issue) {
                     :disabled="busy || a.locked"
                   >
                     {{ a.label }} · {{ material(a.mrLineId) }} × {{ a.qty }}
-                    <el-tag v-if="a.locked" type="danger">{{
+                    <StatusTag v-if="a.locked" status="LOCKED">{{
                       t("未到齐，整单锁定", "未到齊，整單鎖定")
-                    }}</el-tag>
+                    }}</StatusTag>
                   </el-checkbox>
                 </el-checkbox-group>
                 <el-button
