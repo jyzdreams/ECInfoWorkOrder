@@ -148,7 +148,7 @@ function readInstantFollowup() {
     sourcePath:businessUpdatePath,anchor:'instant-followup-20261027',sourceHash:crypto.createHash('sha256').update(body).digest('hex'),rules,pending};
 }
 const progressPath = 'docs/review/dev-v1-design/DEV-PROGRESS.json';
-const assetVersion = '20261226-sdd1';
+const assetVersion = '20261226-ux1';
 function versionAssets(html) {
   return html.replace(/((?:href|src)="assets\/(?:styles\.css|architecture\.css|hub-i18n\.css|hub-i18n\.js|app-v2\.js))(?:\?[^"]*)?"/g, '$1?v=' + assetVersion + '"');
 }

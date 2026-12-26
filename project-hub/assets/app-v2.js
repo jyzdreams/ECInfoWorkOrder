@@ -97,7 +97,7 @@
   const deliveryCard = item => `<button class="delivery-card" data-view="design" data-sub="${esc(item.kind)}"><strong>${esc(item.kind)}</strong>${statusBadge(item.status, true)}<small>${item.count} 个文件 · ${item.status === 'MISSING' ? '缺口' : '待内容核验'}</small></button>`;
 
   function nav() {
-    $('#nav').innerHTML = primaryIa.map(section => `<div class="nav-group"><button class="nav-main ${state.view === section.id ? 'active' : ''}" data-view="${section.id}"><span>${section.number}</span>${esc(section.title)}</button>${state.view === section.id && section.children.length ? `<div class="nav-children">${section.children.map(child => `<button class="nav-child ${state.sub === child || (child==='各业务流程' && state.sub!=='业务全景图') ? 'selected' : ''}" data-view="${section.id}" data-sub="${esc(child)}">${esc(child)}</button>`).join('')}</div>` : ''}</div>`).join('');
+    $('#nav').innerHTML = primaryIa.map(section => `<div class="nav-group"><button class="nav-main ${state.view === section.id ? 'active' : ''}" data-view="${section.id}" title="${esc(section.number + ' ' + section.title)}"><span>${section.number}</span><em class="nav-label">${esc(section.title)}</em></button>${state.view === section.id && section.children.length ? `<div class="nav-children">${section.children.map(child => `<button class="nav-child ${state.sub === child || (child==='各业务流程' && state.sub!=='业务全景图') ? 'selected' : ''}" data-view="${section.id}" data-sub="${esc(child)}">${esc(child)}</button>`).join('')}</div>` : ''}</div>`).join('');
     const requirementPage = state.view === 'requirements' && D.requirementsV1?.pages.find(p => state.sub === 'v1:' + p.id);
     const subtitle = state.sub.startsWith('v2:') || ['governance','dev-docs'].includes(state.view) ? '' : state.view === 'flows' ? (state.sub === '业务全景图' ? '业务全景图' : flowPageLabel()) : requirementPage ? '04-' + requirementPage.id + ' ' + (pageTitles[requirementPage.id] || requirementPage.title) : state.sub;
     $('#compact-page').textContent = state.search ? '全局搜索' : sections[state.view]?.title || '总览看板';
@@ -191,6 +191,72 @@
   },true);
   document.addEventListener('keydown', e=>{
     if (e.key==='Escape' && compact.matches) setPanel();
+  });
+
+  const sideLinks = $('.side-links');
+  if (sideLinks) {
+    const protoLink = sideLinks.querySelector('a');
+    if (protoLink) {
+      const protoText = protoLink.textContent.trim();
+      protoLink.title = protoText;
+      protoLink.innerHTML = `<span class="side-link-icon" aria-hidden="true">↗</span><em class="side-link-label">${esc(protoText)}</em>`;
+    }
+    sideLinks.insertAdjacentHTML('beforeend', '<button type="button" id="sidebar-toggle" class="sidebar-toggle" aria-expanded="true" title="收起侧边栏"><span class="sidebar-toggle-icon" aria-hidden="true">«</span><em class="sidebar-toggle-text">收起侧边栏</em></button>');
+  }
+  const SIDEBAR_KEY = 'ec-hub-sidebar-collapsed';
+  const sidebarBtn = $('#sidebar-toggle');
+  function applySidebar(collapsed) {
+    document.body.classList.toggle('sidebar-collapsed', !!collapsed);
+    if (!sidebarBtn) return;
+    sidebarBtn.setAttribute('aria-expanded', String(!collapsed));
+    const label = collapsed ? '展开侧边栏' : '收起侧边栏';
+    sidebarBtn.title = label;
+    sidebarBtn.setAttribute('aria-label', label);
+    sidebarBtn.querySelector('.sidebar-toggle-icon').textContent = collapsed ? '»' : '«';
+    sidebarBtn.querySelector('.sidebar-toggle-text').textContent = label;
+  }
+  try { applySidebar(localStorage.getItem(SIDEBAR_KEY) === '1'); } catch { applySidebar(false); }
+  sidebarBtn?.addEventListener('click', () => {
+    const next = !document.body.classList.contains('sidebar-collapsed');
+    applySidebar(next);
+    try { localStorage.setItem(SIDEBAR_KEY, next ? '1' : '0'); } catch {}
+  });
+
+  const THEMES = [
+    { id: 'default', label: '浅色', desc: '默认浅色（深青绿）' },
+    { id: 'dark', label: '深色', desc: '深色夜间模式' },
+    { id: 'warm', label: '暖纸', desc: '暖纸护眼模式' },
+    { id: 'slate', label: '石板蓝', desc: '极简石板蓝' },
+  ];
+  const THEME_KEY = 'ec-hub-theme';
+  const langBtn = $('#hub-lang');
+  if (langBtn) {
+    langBtn.insertAdjacentHTML('beforebegin', '<button type="button" id="hub-theme" class="hub-theme-btn" aria-label="切换界面色调"><span class="theme-dot" aria-hidden="true"></span><span class="theme-label">浅色</span></button>');
+  }
+  const themeBtn = $('#hub-theme');
+  function applyTheme(id) {
+    const item = THEMES.find(t => t.id === id) || THEMES[0];
+    if (item.id === 'default') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = item.id;
+    if (themeBtn) {
+      themeBtn.dataset.theme = item.id;
+      themeBtn.querySelector('.theme-label').textContent = item.label;
+      const tip = '界面色调：' + item.desc + '（点击切换）';
+      themeBtn.title = tip;
+      themeBtn.setAttribute('aria-label', tip);
+    }
+  }
+  try { applyTheme(localStorage.getItem(THEME_KEY)); } catch { applyTheme('default'); }
+  themeBtn?.addEventListener('click', () => {
+    const current = document.documentElement.dataset.theme || 'default';
+    const idx = THEMES.findIndex(t => t.id === current);
+    const next = THEMES[(idx + 1) % THEMES.length];
+    applyTheme(next.id);
+    try { localStorage.setItem(THEME_KEY, next.id); } catch {}
+  });
+  window.addEventListener('storage', e => {
+    if (e.key === THEME_KEY) applyTheme(e.newValue);
+    if (e.key === SIDEBAR_KEY) applySidebar(e.newValue === '1');
   });
 
   let progress;
@@ -2504,10 +2570,10 @@
   }
   function requirementsView() {
     const v2 = !state.sub || state.sub.startsWith('v2:');
-    return `<div class="prd-tools"><div class="prd-switch" role="group" aria-label="版本对照">
-      <button data-view="requirements" data-sub="v2:01" aria-pressed="${v2}">PRD V2 规格书（Markdown 单源）</button>
-      <button data-view="requirements" data-sub="v1:04" aria-pressed="${!v2}">旧版 V1（原稿留底）</button>
-    </div><a class="prd-full" href="./prd-v2.html">打开完整规格书（支持 / 搜索 · 深色 · 列印）↗</a><button data-prd-print>打印</button></div>` + (v2 ? specification() : requirementsOriginal());
+    return `<div class="prd-tools"><label class="prd-switch">文档版本<select id="prd-version-select" aria-label="文档版本">
+      <option value="v2:01"${v2 ? ' selected' : ''}>PRD V2 规格书（Markdown 单源）</option>
+      <option value="v1:04"${!v2 ? ' selected' : ''}>旧版 V1（原稿留底）</option>
+    </select></label><a class="prd-full" href="./prd-v2.html">完整规格书 ↗</a><button type="button" data-prd-print>打印</button></div>` + (v2 ? specification() : requirementsOriginal());
   }
 
   let reader, loading;
@@ -2954,6 +3020,50 @@
 
   }
 
+  function syncFoldButton(article) {
+    const btn = article?.querySelector('[data-fold-all]');
+    if (!btn) return;
+    const folds = [...article.querySelectorAll(':scope > details.md-fold')];
+    const anyOpen = folds.some(d => d.open);
+    btn.setAttribute('aria-pressed', String(!anyOpen));
+    btn.textContent = anyOpen ? '全部折叠' : '全部展开';
+  }
+  function enableCollapsibleSections(article) {
+    if (!article || article.dataset.foldReady === '1') return;
+    let headings = [...article.children].filter(el => el.matches('h3[id]'));
+    if (!headings.length) headings = [...article.children].filter((el, i) => i > 0 && el.tagName === 'H2');
+    if (!headings.length) return;
+    article.dataset.foldReady = '1';
+    const headingSet = new Set(headings);
+    const bar = document.createElement('div');
+    bar.className = 'md-fold-bar';
+    bar.innerHTML = `<span class="md-fold-meta">共 ${headings.length} 节 · 点击大标题可单节折叠</span><button type="button" class="md-fold-all" data-fold-all aria-pressed="false">全部折叠</button>`;
+    let topAnchor = article.querySelector(':scope > header') || article.querySelector(':scope > h2');
+    if (topAnchor && topAnchor.nextElementSibling?.tagName === 'SMALL') topAnchor = topAnchor.nextElementSibling;
+    if (topAnchor) topAnchor.after(bar);
+    else article.prepend(bar);
+    for (const heading of headings) {
+      const details = document.createElement('details');
+      details.className = 'md-fold';
+      details.open = true;
+      if (heading.id) details.id = heading.id;
+      const summary = document.createElement('summary');
+      summary.className = 'md-fold-summary';
+      summary.innerHTML = `<span class="md-fold-title">${heading.innerHTML}</span><span class="md-fold-chevron" aria-hidden="true">▾</span>`;
+      const body = document.createElement('div');
+      body.className = 'md-fold-body';
+      let next = heading.nextSibling;
+      while (next && !headingSet.has(next)) {
+        const after = next.nextSibling;
+        body.append(next);
+        next = after;
+      }
+      details.append(summary, body);
+      details.addEventListener('toggle', () => syncFoldButton(article));
+      heading.replaceWith(details);
+    }
+  }
+
   let devResources;
   function devDocsView() {
     devResources ||= Promise.all([
@@ -2972,6 +3082,7 @@
         `<button class="btn" data-view="dev-docs" data-sub="${esc(d.id)}" aria-pressed="${d === doc}">${esc(d.label)}</button>`
       ).join('')}<a href="../${esc(doc.sourcePath)}" target="_blank" rel="noopener">查看 Markdown 原文 ↗</a></div>
         <article><h2>${esc(doc.title)}</h2>${prdMarkdown(doc)}</article>`;
+      enableCollapsibleSections(panel.querySelector('article'));
     }).catch(() => {
       devResources = null;
       const panel = $('#dev-docs');
@@ -2983,6 +3094,8 @@
   const renderers = { 'dev-docs': devDocsView, governance: governanceView, qa: testManagement, harness: harnessView, progress: progressView, overview, flows: flowsCombinedView, requirements: requirementsView, design: requirementsView, questions: questionsView, status: progressView, evidence: evidenceView, facts: factsView, decisions: decisionView, trace: traceView };
   function render() { nav(); $('#content').innerHTML = state.search ? searchView(state.search) : renderers[state.view]();
     if($('.prd-body'))distinguishBaseline();
+    const specArticle = $('.spec article');
+    if (specArticle) enableCollapsibleSections(specArticle);
     // Keep the diagram at its original scale and expand only the hit area.
     for(const link of document.querySelectorAll('.flows-detail svg .p-quote-open-marker')){
       const box=link.querySelector('rect');
@@ -3178,8 +3291,30 @@
   function fileIdByPath(p){return D.files.find(f=>f.projectPath===p)?.id}
   document.addEventListener('click', event => {
     if (event.target.closest('[data-prd-print]')) return window.print();
+    const foldAllBtn = event.target.closest('[data-fold-all]');
+    if (foldAllBtn) {
+      const article = foldAllBtn.closest('article');
+      if (article) {
+        const folds = [...article.querySelectorAll(':scope > details.md-fold')];
+        const anyOpen = folds.some(d => d.open);
+        folds.forEach(d => { d.open = !anyOpen; });
+        syncFoldButton(article);
+      }
+      return;
+    }
     const anchor = event.target.closest('[data-prd-anchor]');
-    if (anchor) return document.getElementById(anchor.dataset.prdAnchor)?.scrollIntoView({behavior:'smooth'});
+    if (anchor) {
+      const target = document.getElementById(anchor.dataset.prdAnchor);
+      if (target) {
+        if (target.matches('details.md-fold')) target.open = true;
+        for (let p = target.parentElement; p; p = p.parentElement) {
+          if (p.matches('details')) p.open = true;
+        }
+        syncFoldButton(target.closest('article'));
+        target.scrollIntoView({behavior:'smooth'});
+      }
+      return;
+    }
     const mainToggle = event.target.closest('[data-main-overview-toggle]');
     if (mainToggle) {
       const open = mainToggle.getAttribute('aria-expanded') !== 'true';
@@ -3243,6 +3378,7 @@
       detail(pbChk.dataset.pbFlow, 'flow-playbook');
       return;
     }
+    if(event.target.id==='prd-version-select'){navigate('requirements',event.target.value);return}
     if(event.target.id==='requirements-v1-page'){navigate('requirements',event.target.value);return} if(event.target.id==='module-filter'){state.module=event.target.value;render()} if(event.target.id==='fact-status-filter'){state.factStatus=event.target.value;render()} });
   document.addEventListener('keydown', event => {
     if(event.key==='Escape')closeDrawer();

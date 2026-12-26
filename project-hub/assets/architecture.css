@@ -1171,3 +1171,502 @@ button.business-node{cursor:pointer}.business-node:hover{border-color:var(--acce
   .dev-note[data-empty] {background:white;color:#617782}
   .dev-label {font-size:12px;color:#617782;margin-bottom:3px}
 }
+
+/* ============================================================================
+ * Hub UX-1 Enhancements (7 Michael Annotations)
+ * ========================================================================== */
+
+/* 1. Compact & centered panoramic business flowchart on desktop (content untouched) */
+@media (min-width: 901px) {
+  .overview-view.overview-flowchart .business-map {
+    max-width: 860px;
+    margin: 0 auto;
+    overflow-x: visible;
+  }
+  .overview-view.overview-flowchart .business-map svg {
+    width: 100%;
+    min-width: 0;
+    max-height: calc(100vh - 195px);
+    height: auto;
+  }
+  .overview-view.overview-flowchart .fc-map {
+    max-width: 920px;
+    margin: 0 auto;
+  }
+}
+
+/* 2. PC Sidebar collapse / expand toggle (mobile <=900px untouched) */
+.sidebar { transition: width .2s ease, padding .2s ease; }
+main { transition: margin-left .2s ease; }
+.nav-label, .side-link-label, .sidebar-toggle-text { font-style: normal; }
+.side-links .side-link-icon { display: none; }
+.sidebar-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 1px solid var(--nav-border, #293642);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--nav-text, #b7c4cf);
+  font: inherit;
+  font-size: 12px;
+  padding: 7px 10px;
+  cursor: pointer;
+  text-align: left;
+}
+.sidebar-toggle:hover { background: var(--nav2); color: #fff; }
+.sidebar-toggle-icon { font-size: 14px; line-height: 1; font-weight: 700; }
+@media (min-width: 901px) {
+  body.sidebar-collapsed .sidebar { width: 64px; padding: 18px 8px; }
+  body.sidebar-collapsed main { margin-left: 64px; }
+  body.sidebar-collapsed .brand { justify-content: center; padding: 0 0 18px; }
+  body.sidebar-collapsed .brand > div:last-child { display: none; }
+  body.sidebar-collapsed #nav .nav-main { justify-content: center; padding: 10px 0; gap: 0; }
+  body.sidebar-collapsed #nav .nav-main .nav-label { display: none; }
+  body.sidebar-collapsed #nav .nav-main > span { font-size: 13px; font-weight: 700; color: inherit; }
+  body.sidebar-collapsed #nav .nav-children { display: none; }
+  body.sidebar-collapsed .side-links { justify-items: center; }
+  body.sidebar-collapsed .side-links a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 34px;
+    padding: 0;
+    border-radius: 7px;
+  }
+  body.sidebar-collapsed .side-links a:hover { background: var(--nav2); }
+  body.sidebar-collapsed .side-links .side-link-icon { display: inline; font-size: 14px; }
+  body.sidebar-collapsed .side-links .side-link-label { display: none; }
+  body.sidebar-collapsed .sidebar-toggle {
+    justify-content: center;
+    width: 40px;
+    height: 34px;
+    padding: 0;
+  }
+  body.sidebar-collapsed .sidebar-toggle-text { display: none; }
+}
+@media (max-width: 900px) {
+  .sidebar-toggle { display: none !important; }
+}
+
+/* 3. Topbar theme switcher button & 4-theme surface cohesion */
+#hub-theme {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 6px;
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 10px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line, #becad4);
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#hub-theme:hover { border-color: var(--accent); }
+#hub-theme .theme-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--accent);
+  border: 1.5px solid currentColor;
+  box-shadow: inset 0 0 0 1.5px var(--panel);
+}
+#hub-theme[data-theme="dark"] .theme-dot { background: #4fd1be; box-shadow: inset 0 0 0 1.5px #0f1720; }
+#hub-theme[data-theme="warm"] .theme-dot { background: #c58b3c; box-shadow: inset 0 0 0 1.5px #fdfaf2; }
+#hub-theme[data-theme="slate"] .theme-dot { background: #1e40af; box-shadow: inset 0 0 0 1.5px #ffffff; }
+@media (max-width: 900px) {
+  .topbar #hub-theme {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 34px;
+    padding: 0 8px;
+    color: white;
+    background: #ffffff0d;
+    border: 1px solid #ffffff42;
+    border-radius: 7px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 600px) {
+  .topbar #hub-theme { padding: 0 6px; gap: 0; }
+  .topbar #hub-theme .theme-label { display: none; }
+}
+@media print { #hub-theme { display: none; } }
+
+.topbar { background: var(--topbar-bg); border-bottom-color: var(--line); }
+.global-search { background: var(--surface-soft); border-color: var(--line); color: var(--text); }
+.global-search input { color: var(--text); }
+aside.sidebar .brand { border-bottom-color: var(--nav-border); }
+aside.sidebar .side-links { border-top-color: var(--nav-border); }
+aside.sidebar nav button.active { box-shadow: inset 3px 0 var(--nav-accent); }
+
+html[data-theme] .panel,
+html[data-theme] .dev-base,
+html[data-theme] .kpi-row button,
+html[data-theme] .phase-filter button,
+html[data-theme] .milestones details,
+html[data-theme] .scene-card,
+html[data-theme] .module-card,
+html[data-theme] .delivery-card,
+html[data-theme] .role-map button,
+html[data-theme] .page-grid button,
+html[data-theme] .search-hit,
+html[data-theme] .conflict-row,
+html[data-theme] .decision-row,
+html[data-theme] .question-list button,
+html[data-theme] .source-groups details,
+html[data-theme] .baseline-flow,
+html[data-theme] .prd-revisions,
+html[data-theme] .drawer,
+html[data-theme] #record-detail,
+html[data-theme] #record-detail .record-bar,
+html[data-theme] #record-detail form,
+html[data-theme] .toolbar input,
+html[data-theme] .toolbar select,
+html[data-theme] .log-filter :is(input, select),
+html[data-theme] .rule-switch button,
+html[data-theme] .diagram-versions select,
+html[data-theme] .btn,
+html[data-theme] table,
+html[data-theme] .spec article,
+html[data-theme] .spec header button,
+html[data-theme] .spec footer button {
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--line);
+}
+html[data-theme] th,
+html[data-theme] .spec article th,
+html[data-theme] .dev-table thead,
+html[data-theme] .spec article small,
+html[data-theme] #dev-docs pre,
+html[data-theme] .spec pre,
+html[data-theme] .decision,
+html[data-theme] .trace-cell,
+html[data-theme] .compact-list button,
+html[data-theme] .chip,
+html[data-theme] .plan-head {
+  background: var(--surface-soft);
+  color: var(--text);
+}
+html[data-theme] th,
+html[data-theme] td,
+html[data-theme] .question,
+html[data-theme] .question-list button,
+html[data-theme] .rule-item,
+html[data-theme] .plan-row {
+  border-color: var(--line);
+}
+html[data-theme] tr:hover td,
+html[data-theme] .question-list button:hover,
+html[data-theme] #bugs-pane tr[data-bug]:is(:hover, :focus-within) {
+  background: var(--surface-hover);
+}
+html[data-theme] .spec blockquote,
+html[data-theme] #dev-docs blockquote,
+html[data-theme] .rule-guide article,
+html[data-theme] .plan-row.is-current,
+html[data-theme] .rule-item[open] summary {
+  background: var(--surface-tint);
+  color: var(--text);
+  border-color: var(--accent);
+}
+html[data-theme] .spec code,
+html[data-theme] #dev-docs code {
+  background: var(--surface-soft);
+  color: var(--accent);
+}
+html[data-theme] .btn.primary,
+html[data-theme] #dev-docs [aria-pressed=true],
+html[data-theme] .phase-filter [aria-pressed=true],
+html[data-theme] .policy button[aria-pressed=true],
+html[data-theme] .policy [data-policy][aria-selected=true],
+html[data-theme] .rule-switch button[aria-pressed=true],
+html[data-theme] .test-management [role=tab][aria-selected=true],
+html[data-theme] .home-actions [aria-expanded=true] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+html[data-theme] .dev-done { color: var(--accent); }
+html[data-theme] .dev-done p,
+html[data-theme] .milestones ul,
+html[data-theme] .milestones small,
+html[data-theme] .dev-ref,
+html[data-theme] .dev-label,
+html[data-theme] .home-records small,
+html[data-theme] .path,
+html[data-theme] .spec article small {
+  color: var(--muted);
+}
+html[data-theme] .kpi-row b { color: var(--ok); }
+html[data-theme] .kpi-row button:nth-child(3) b { color: var(--warn); }
+html[data-theme] .kpi-row button:last-child b { color: var(--blue); }
+html[data-theme] .dev-table th:first-child,
+html[data-theme] .home-records [data-record],
+html[data-theme] .rule-item summary,
+html[data-theme] .rule-guide strong,
+html[data-theme] .stage-goal dt,
+html[data-theme] #record-detail dt,
+html[data-theme] .spec footer a {
+  color: var(--accent);
+}
+html[data-theme] .dev-badge { background: var(--surface-soft); color: var(--muted); }
+html[data-theme] .dev-badge[data-active=true] { background: var(--surface-ok); color: var(--ok); }
+html[data-theme] #decisions,
+html[data-theme] .dev-alert,
+html[data-theme] .dev-note,
+html[data-theme] .dev-base .dev-badge,
+html[data-theme] .dev-table td:nth-child(5) [data-active=true],
+html[data-theme] .flow-callout {
+  background: var(--surface-warn);
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
+}
+html[data-theme="dark"] #decisions,
+html[data-theme="dark"] .dev-alert,
+html[data-theme="dark"] .dev-note {
+  color: #f6d38b;
+}
+html[data-theme="dark"] .dev-note[data-empty] { background: var(--panel); color: var(--muted); }
+html[data-theme="dark"] .badge.confirmed,
+html[data-theme="dark"] .badge.current,
+html[data-theme="dark"] .badge.exists { background: var(--surface-ok); color: var(--ok); }
+html[data-theme="dark"] .badge.pending,
+html[data-theme="dark"] .badge.partial { background: var(--surface-warn); color: var(--warn); }
+html[data-theme="dark"] .badge.conflict,
+html[data-theme="dark"] .badge.missing { background: var(--surface-danger); color: var(--danger); }
+html[data-theme="dark"] .badge.rejected,
+html[data-theme="dark"] .badge.archive { background: var(--surface-soft); color: var(--muted); }
+html[data-theme="dark"] .review-chip { background: var(--surface-soft); color: var(--muted); }
+html[data-theme="dark"] .review-chip:is([data-result="待复核"], [data-result="部分确认"], [data-result="待确认"]) {
+  background: var(--surface-warn);
+  color: var(--warn);
+}
+html[data-theme="dark"] .inline-link,
+html[data-theme="dark"] .file-link,
+html[data-theme="dark"] .id-link,
+html[data-theme="dark"] #dev-docs .dev-tabs a {
+  color: var(--blue);
+}
+html[data-theme="dark"] .file-actions .file-link { color: var(--accent-ink); }
+html[data-theme="dark"] .business-map,
+html[data-theme="dark"] .overview-flowchart .fc-map,
+html[data-theme="dark"] .branch-scroll {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+}
+html[data-theme="dark"] .business-map svg rect[fill="#f2f7f7"] { fill: #1c2b39; }
+html[data-theme="dark"] .business-map svg rect[fill="#e1efec"] { fill: #143235; }
+html[data-theme="dark"] .business-map svg rect[fill="white"] { fill: #203242; stroke: #3d566b; }
+html[data-theme="dark"] .business-map svg text[fill="#173940"] { fill: #edf5fa; }
+html[data-theme="dark"] .business-map svg text[fill="#48616a"] { fill: #b4c7d4; }
+html[data-theme="dark"] .business-map svg text[fill="#106761"],
+html[data-theme="dark"] .business-map svg text[fill="#13766e"] { fill: #5eead4; }
+html[data-theme="dark"] .business-map svg path[stroke="#68858b"] { stroke: #7fa3b0; }
+html[data-theme="dark"] .business-map svg marker path[fill="#68858b"] { fill: #7fa3b0; }
+html[data-theme="dark"] .flows-workspace .flows-local-nav .flows-entry.is-selected {
+  background: var(--surface-tint);
+  color: var(--accent);
+  box-shadow: inset 3px 0 var(--accent);
+}
+html[data-theme="dark"] .branch-map text { fill: #b4c7d4; }
+html[data-theme="dark"] .branch-map .branch-title { fill: #edf5fa; }
+html[data-theme="dark"] .branch-card rect { fill: #1d2c3a; }
+html[data-theme="dark"] .route-stop rect { fill: #1e3144; stroke: #4b7396; }
+html[data-theme="dark"] .route-stop text { fill: #e8f0f5; }
+html[data-theme="dark"] .route-stop text + text { fill: #a7bece; }
+html[data-theme="dark"] .route-notes > div { background: var(--surface-tint); color: var(--text); }
+html[data-theme="dark"] .route-notes > div:first-child { background: var(--surface-warn); color: #f6d38b; }
+html[data-theme="dark"] .route-notes strong { color: var(--accent); }
+html[data-theme="dark"] .route-notes > div:first-child strong { color: var(--warn); }
+html[data-theme="dark"] .diagram-history-note { background: var(--surface-soft); color: var(--text); border-left-color: var(--muted); }
+html[data-theme="dark"] .baseline-flow li { background: var(--surface-soft); border-color: var(--line); }
+html[data-theme="dark"] ec-cases .confirmed { background: var(--surface-ok); color: var(--ok); }
+html[data-theme="dark"] ec-cases .conflict { background: var(--surface-danger); color: var(--danger); }
+html[data-theme="dark"] ec-cases .pending { background: var(--surface-warn); color: var(--warn); }
+html[data-theme="dark"] ec-cases .archive { background: var(--surface-soft); color: var(--muted); }
+html[data-theme="dark"] .req-v1 .prd-change { background: var(--surface-soft); }
+html[data-theme="dark"] .req-v1 .prd-change section { background: var(--panel); }
+html[data-theme="dark"] .req-v1 .prd-change section + section { background: var(--surface-tint); }
+html[data-theme="dark"] .policy-gates summary { background: #14383b; color: #e8f0f5; }
+
+/* 4 & 5. PRD version dropdown aligned with diagram-versions + compact Full Spec link */
+.prd-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 14px 28px 0;
+  margin-bottom: 0;
+}
+.prd-tools + .view { padding-top: 14px; }
+.prd-tools > .prd-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.prd-tools > .prd-switch select {
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line-strong, #b9d0cb);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 5px 10px;
+  height: 32px;
+  cursor: pointer;
+}
+.prd-tools > .prd-full {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 31px;
+  padding: 0 11px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  background: var(--accent);
+  color: var(--accent-ink, #ffffff);
+  border-radius: 7px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.prd-tools > .prd-full:hover { opacity: .92; }
+.prd-tools > button[data-prd-print] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 31px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  line-height: 1;
+  background: var(--panel);
+  color: var(--accent);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .prd-tools { padding: 12px 16px 0; }
+}
+@media (max-width: 600px) {
+  .prd-tools > .prd-switch { flex: 1 1 100%; }
+  .prd-tools > .prd-switch select { width: 100%; }
+  .prd-tools > .prd-full { margin-left: 0; }
+}
+
+/* 6 & 7. Collapsible Markdown H2 sections in PRD V2 & 04 Dev Docs (ADD/SDD) */
+.md-fold-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0 8px;
+  padding: 6px 10px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.md-fold-meta { font-size: 12px; color: var(--muted); }
+.md-fold-all {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--panel);
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.md-fold-all:hover { border-color: var(--accent); background: var(--surface-hover); }
+.md-fold-all[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.spec article details.md-fold,
+#dev-docs article details.md-fold {
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  margin: 16px 0 0;
+  scroll-margin-top: 84px;
+}
+.spec article details.md-fold > summary.md-fold-summary,
+#dev-docs article details.md-fold > summary.md-fold-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 8px;
+  margin: 0;
+  cursor: pointer;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--accent);
+  border-radius: 6px;
+  user-select: none;
+  transition: background .15s ease;
+}
+.spec article details.md-fold > summary.md-fold-summary::-webkit-details-marker,
+#dev-docs article details.md-fold > summary.md-fold-summary::-webkit-details-marker {
+  display: none;
+}
+.spec article details.md-fold > summary.md-fold-summary:hover,
+#dev-docs article details.md-fold > summary.md-fold-summary:hover {
+  background: var(--surface-hover);
+}
+.md-fold-title { min-width: 0; overflow-wrap: anywhere; }
+.md-fold-chevron {
+  flex: none;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--muted);
+  transition: transform .18s ease;
+}
+details.md-fold:not([open]) > summary.md-fold-summary .md-fold-chevron {
+  transform: rotate(-90deg);
+}
+.md-fold-body { padding: 4px 4px 10px; min-width: 0; }
+#dev-docs { margin: 18px 24px 36px; }
+@media (max-width: 760px) {
+  #dev-docs { margin: 12px; padding: 14px; }
+  .spec article details.md-fold > summary.md-fold-summary,
+  #dev-docs article details.md-fold > summary.md-fold-summary {
+    font-size: 16px;
+    padding: 10px 4px;
+  }
+}
