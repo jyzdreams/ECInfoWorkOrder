@@ -1,22 +1,22 @@
 {
   "updatedAt": "2026-12-27",
   "decisions": [
-    "Hub 封壳体验升级与正式系统 PR01～PR08 待统一审看（所有候选均隔离在工作树，未经批准不合入 main）。",
-    "04-UI-DESIGN-SYSTEM.md v2.0 原型对齐规范已定版，待 PR09 收尾及 PC/Mobile 2 个前端样板间出炉后终审。"
+    "Project Hub 终版封壳（e69666a5）已拿齐 Win-QA + Mac-QA 双端同 SHA PASS（不含 app/），待 Michael 拍板是否放行合入 main。",
+    "正式系统一期全量 12/12 PR + 原型对齐 UI v2（origin/work/dev-xiaoliu-prototype-v1 @ df84cddc）已拿齐双端同 SHA PASS 并部署至本机演示（5173/5174/8080），待 Michael 实点终审。"
   ],
   "pendingReviews": [
     {
       "id": "review-hub-final",
       "indexLabel": "审项 1",
-      "title": "Project Hub 终版封壳（是否放行纯 Hub 合入 main）",
+      "title": "Project Hub 终版封壳（e69666a5 双端同 SHA PASS · 是否放行纯 Hub 合入 main）",
       "status": "now",
       "statusLabel": "现在可审",
       "criteria": [
-        "总览「上稳 4 大类 + 下活大推进」结构顺眼",
-        "全景图缩屏无改字，PRD / ADD / SDD 大标题可折叠",
-        "图标侧栏、4 主题、简 | 繁 | EN 往返无损",
+        "总览「上稳 4 大类 + 下活大推进」结构顺眼，顶部审项清晰可控",
+        "全景图缩屏无改字，PRD / ADD / SDD 5 份开发设计大标题可折叠",
+        "图标侧栏、4 主题、简 | 繁 | EN 三语往返无损",
         "390px 手机顶栏单行 48px、0 横向溢出",
-        "双端 QA 同 SHA PASS 且不含 app/ 再进 main"
+        "候选 e69666a5 已拿齐 Win-QA + Mac-QA 双端同 SHA PASS 且不含 app/，待 Michael 批准后合入 main"
       ],
       "actions": [
         {
@@ -29,7 +29,7 @@
           "view": "governance"
         }
       ],
-      "approvalPhrase": "Hub PASS，双端齐后合入 main"
+      "approvalPhrase": "Hub PASS，放行纯 Hub 合入 main"
     },
     {
       "id": "review-sdd-suite",
@@ -53,15 +53,15 @@
     {
       "id": "review-app-prototype",
       "indexLabel": "审项 3",
-      "title": "正式系统原型对齐翻新版（PR01～PR09 + PC/Mobile 样板间）",
-      "status": "soon",
-      "statusLabel": "明早出炉",
+      "title": "正式系统一期全量终版（PR01～PR12 + 原型对齐 UI v2 · df84cddc 双端 PASS）",
+      "status": "now",
+      "statusLabel": "现在可审",
       "criteria": [
-        "PC 登录页带官方 Logo 左右分栏、深色可收起带图标侧栏",
-        "仓库及 PC 业务页升级为 KPI 卡 + 筛选条 + 干净列表 + 右侧抽屉",
-        "手机端 390px 深色 Hero 进度条 + 底部导航 + 3 步填单向导、按钮 ≥44px、无裸 CP",
-        "关键门禁（CALL 缺合同、仓库 3/5 锁、报价阶段、标书复用 MR、即时收款与 CM 撞期）实测生效",
-        "Win-QA + Mac-QA 双端同 SHA 全栈 PASS（仍隔离工作树不碰 main）"
+        "候选 origin/work/dev-xiaoliu-prototype-v1 @ df84cddc 已拿齐 Win-QA + Mac-QA 双端同 SHA PASS（26/26 后端集成测试 + Flyway V1～V10）",
+        "全 9 大业务模块 PC 工作台 + 手机端 3 步签交 H5 实测通过，登录页官方品牌 Logo 修复已验证",
+        "9 道系统硬门禁（无合同禁建 CALL、仓库 3/5 锁、报价阶段、标书复用 MR、即时收款、CM 撞期与财务不可删改）全量生效",
+        "已部署本机隔离演示环境：PC http://localhost:5173 / 手机 http://localhost:5174 / API :8080（统一演示密码 ec_local_dev_2026）",
+        "当前仍严格隔离在工作树、不碰 main（内部双端 QA PASS ≠ 客户正式签批），待 Michael 实点终审"
       ],
       "actions": [
         {
@@ -73,7 +73,7 @@
           "href": "../prototype/index.html"
         }
       ],
-      "approvalPhrase": "正式系统样板与 PR01～PR09 PASS，继续推进 PR10～PR12"
+      "approvalPhrase": "正式系统一期 PR01～PR12 + UI v2 终审 PASS，转入部署与客户签批准备"
     },
     {
       "id": "review-hk-client",
@@ -103,23 +103,23 @@
   "kpis": [
     "10/10",
     "V2.0",
-    "PR08 / 12",
+    "12 / 12 PR",
     "16"
   ],
   "initiatives": [
     {
       "id": "init-phase1-dev",
-      "phaseTag": "一期 · 正式开发",
-      "title": "一期 · 正式工程开发（PR01～PR12 + 原型级前端翻新）",
+      "phaseTag": "代码与双端同 SHA 内部 QA 闭环 · 待 Michael 终审",
+      "title": "一期 · 正式工程开发（PR01～PR12 + 原型对齐 UI v2）",
       "status": "active",
       "date": "2026-12-27",
-      "progressText": "8 / 12 PR",
-      "progressPercent": 67,
-      "summary": "Batch 1（PR01～PR07）7/7 完工、Batch 2 PR08 完工；PR09 开发 17 项测试过待推送，PC / Mobile 原型级视觉对齐翻新同步推进中。",
+      "progressText": "12 / 12 PR",
+      "progressPercent": 100,
+      "summary": "最新候选 origin/work/dev-xiaoliu-prototype-v1 @ df84cddc 已完成一期全部 12/12 PR 与原型对齐 UI v2，26/26 后端集成测试 + Flyway V1～V10 + 全模块 PC/Mobile E2E 获 Win-QA 与 Mac-QA 双端同 SHA 内部 QA PASS，待 Michael 实点终审（不混用客户签批口径）。",
       "deliverables": [
-        "Batch 1（PR01～PR07 + UI-A）：底座、客户合同、CALL、报价、内部仓库、派工与完工纸主链全部落成",
-        "Batch 2（PR08）：标书流与门禁 4 MR 复用防重已通过开发与 Win-QA 全模块验证",
-        "PR09（即时维修 + CM 直派）开发 17 项测试过待推送，原型级前端翻新同步收尾"
+        "Batch 1（PR01～PR07 + UI v2）：底座、客户合同、CALL、报价、内部仓库、派工、完工纸与原型级 UI v2 双端 PASS",
+        "Batch 2（PR08～PR10）：标书流 + 门禁 4、即时维修 + CM 直派、周期保养 M + M+P 双轨双端 PASS",
+        "Batch 3（PR11～PR12）：财务独立开票 / N:M 分摊 / 红冲、异常留痕、权限与看板全量双端 PASS（26/26 后端全测过）"
       ],
       "links": [
         {
@@ -288,9 +288,9 @@
           "devCheck": "PASS",
           "macQa": "PASS",
           "winQa": "PASS",
-          "reviewStatus": "双端 PASS 待审",
+          "reviewStatus": "双端 PASS · 待终审",
           "branch": "work/dev-xiaoliu-prototype-v1",
-          "sha": "382d4cd"
+          "sha": "df84cddc"
         },
         {
           "id": "PR02",
@@ -298,19 +298,19 @@
           "devCheck": "PASS",
           "macQa": "PASS",
           "winQa": "PASS",
-          "reviewStatus": "双端 PASS 待审",
+          "reviewStatus": "双端 PASS · 待终审",
           "branch": "work/dev-xiaoliu-prototype-v1",
-          "sha": "be940b04"
+          "sha": "df84cddc"
         },
         {
           "id": "PR03",
-          "title": "F05～F08 报价公共池、多版本中单与接手人门禁（含修复）",
+          "title": "F05～F08 报价公共池、多版本中单与接手人门禁",
           "devCheck": "PASS",
-          "macQa": "待收口",
-          "winQa": "全模块 PASS",
-          "reviewStatus": "Win-QA 过/待 Mac 收口",
+          "macQa": "PASS",
+          "winQa": "PASS",
+          "reviewStatus": "双端 PASS · 待终审",
           "branch": "work/dev-xiaoliu-prototype-v1",
-          "sha": "f139e351"
+          "sha": "df84cddc"
         },
         {
           "id": "PR04",
@@ -318,9 +318,9 @@
           "devCheck": "PASS",
           "macQa": "PASS",
           "winQa": "PASS",
-          "reviewStatus": "双端 PASS 待审",
+          "reviewStatus": "双端 PASS · 待终审",
           "branch": "work/dev-xiaoliu-prototype-v1",
-          "sha": "9a325f2a"
+          "sha": "df84cddc"
         },
         {
           "id": "PR05",
@@ -328,39 +328,39 @@
           "devCheck": "PASS",
           "macQa": "PASS",
           "winQa": "PASS",
-          "reviewStatus": "双端 PASS 待审",
+          "reviewStatus": "双端 PASS · 待终审",
           "branch": "work/dev-xiaoliu-prototype-v1",
-          "sha": "8827ccb3"
+          "sha": "df84cddc"
         },
         {
           "id": "PR06",
           "title": "F14～F16 派工日历 + 钉钉 H5 师傅打卡/拍照/SR",
           "devCheck": "PASS",
-          "macQa": "待收口",
-          "winQa": "全模块 PASS",
-          "reviewStatus": "Win-QA 过/待 Mac 收口",
+          "macQa": "PASS",
+          "winQa": "PASS",
+          "reviewStatus": "双端 PASS · 待终审",
           "branch": "work/dev-xiaoliu-prototype-v1",
-          "sha": "eb7e8667"
+          "sha": "df84cddc"
         },
         {
           "id": "PR07",
           "title": "F17～F18 完工纸、缺签留痕与现场受阻回排",
           "devCheck": "PASS",
-          "macQa": "待收口",
-          "winQa": "全模块 PASS",
-          "reviewStatus": "Win-QA 过/待 Mac 收口",
+          "macQa": "PASS",
+          "winQa": "PASS",
+          "reviewStatus": "双端 PASS · 待终审",
           "branch": "work/dev-xiaoliu-prototype-v1",
-          "sha": "039b56f8"
+          "sha": "df84cddc"
         },
         {
-          "id": "UI-A",
-          "title": "方案 A 视觉对齐与 Vant 4 移动端组件升级",
+          "id": "UI v2",
+          "title": "方案 A 原型对齐视觉翻新 + Element Plus / Vant 4 + 登录页 Logo 修复",
           "devCheck": "PASS",
-          "macQa": "待收口",
-          "winQa": "全模块 PASS",
-          "reviewStatus": "Win-QA 过/待 Mac 收口",
+          "macQa": "PASS",
+          "winQa": "PASS",
+          "reviewStatus": "双端 PASS · 待终审",
           "branch": "work/dev-xiaoliu-prototype-v1",
-          "sha": "67316fc1"
+          "sha": "df84cddc"
         }
       ]
     },
@@ -371,27 +371,31 @@
           "id": "PR08",
           "title": "F19～F21 标书 Tender 流 + 门禁 4 MR 复用防重",
           "devCheck": "PASS",
-          "macQa": "待收口",
-          "winQa": "全模块 PASS",
-          "reviewStatus": "Win-QA 过/待 Mac 收口",
+          "macQa": "PASS",
+          "winQa": "PASS",
+          "reviewStatus": "双端 PASS · 待终审",
           "branch": "work/dev-xiaoliu-prototype-v1",
-          "sha": "9e063659"
+          "sha": "df84cddc"
         },
         {
           "id": "PR09",
           "title": "F22～F24 现场即时维修 + CM 紧急直派",
-          "devCheck": "17 项测试过",
-          "macQa": "待测",
-          "winQa": "待测",
-          "reviewStatus": "待推送"
+          "devCheck": "PASS",
+          "macQa": "PASS",
+          "winQa": "PASS",
+          "reviewStatus": "双端 PASS · 待终审",
+          "branch": "work/dev-xiaoliu-prototype-v1",
+          "sha": "df84cddc"
         },
         {
           "id": "PR10",
           "title": "F25～F28 周期保养 M 计划 + M+P 双轨组合",
-          "devCheck": "未启动",
-          "macQa": "未测",
-          "winQa": "未测",
-          "reviewStatus": "待排"
+          "devCheck": "PASS",
+          "macQa": "PASS",
+          "winQa": "PASS",
+          "reviewStatus": "双端 PASS · 待终审",
+          "branch": "work/dev-xiaoliu-prototype-v1",
+          "sha": "df84cddc"
         }
       ]
     },
@@ -401,18 +405,22 @@
         {
           "id": "PR11",
           "title": "F29～F31 财务独立开票 / N:M 分摊 / 红字冲销",
-          "devCheck": "未启动",
-          "macQa": "未测",
-          "winQa": "未测",
-          "reviewStatus": "待排"
+          "devCheck": "PASS",
+          "macQa": "PASS",
+          "winQa": "PASS",
+          "reviewStatus": "双端 PASS · 待终审",
+          "branch": "work/dev-xiaoliu-prototype-v1",
+          "sha": "df84cddc"
         },
         {
           "id": "PR12",
-          "title": "F32～F35 异常留痕、角色权限、统计看板与生产上线",
-          "devCheck": "未启动",
-          "macQa": "未测",
-          "winQa": "未测",
-          "reviewStatus": "待排"
+          "title": "F32～F35 异常留痕、角色权限与统计看板（含 Flyway V1～V10）",
+          "devCheck": "PASS",
+          "macQa": "PASS",
+          "winQa": "PASS",
+          "reviewStatus": "双端 PASS · 待终审",
+          "branch": "work/dev-xiaoliu-prototype-v1",
+          "sha": "df84cddc"
         }
       ]
     }
