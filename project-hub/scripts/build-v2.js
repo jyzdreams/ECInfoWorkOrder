@@ -147,12 +147,29 @@ function readInstantFollowup() {
   return {id:'CONFIRM-10-27-01',sourceId:'SOURCE-039',date:'2026-10-27',authority:'Michael最新人工确认，由用户提供，非客户正式签批',
     sourcePath:businessUpdatePath,anchor:'instant-followup-20261027',sourceHash:crypto.createHash('sha256').update(body).digest('hex'),rules,pending};
 }
+const progressPath = 'docs/review/dev-v1-design/DEV-PROGRESS.json';
+const assetVersion = '20261226-dev1';
+function versionAssets(html) {
+  return html.replace(/((?:href|src)="assets\/(?:styles\.css|architecture\.css|hub-i18n\.css|hub-i18n\.js|app-v2\.js))(?:\?[^"]*)?"/g, '$1?v=' + assetVersion + '"');
+}
+function projectProgress() {
+  const progress = JSON.parse(fs.readFileSync(path.join(root, progressPath), 'utf8'));
+  if (!fs.existsSync(path.join(root, progress.baseline.designDoc))) throw Error('Missing technical design');
+  fs.writeFileSync(path.join(dataDir, 'dev-progress.json'), JSON.stringify(progress, null, 2) + '\n');
+}
+if (process.argv.includes('--progress-only') && !process.argv.includes('--check-paths')) {
+  projectProgress();
+  const page = path.join(hub, 'index.html');
+  fs.writeFileSync(page, versionAssets(fs.readFileSync(page, 'utf8')));
+  process.exit(0);
+}
 if (process.argv.includes('--check-paths')) {
-  const required = [...prdV2Paths, ...Object.values(knowledgePaths), registerPath, decisionPath, regressionPath, internalReviewPath, remediationPath, materialCandidatePath, quotationReviewPath, materialReviewPath, srFinanceReviewPath,
+  const required = [progressPath, ...prdV2Paths, ...Object.values(knowledgePaths), registerPath, decisionPath, regressionPath, internalReviewPath, remediationPath, materialCandidatePath, quotationReviewPath, materialReviewPath, srFinanceReviewPath,
     'docs/governance/FILE-WRITING-RULES.md', 'docs/governance/KNOWLEDGE-SYNC-PROTOCOL.md', userReviewPath];
   if (fs.existsSync(path.join(root, businessModelPath))) { required.push(businessModelPath); readBusinessModel(); }
   if (fs.existsSync(path.join(root, businessUpdatePath))) { required.push(businessUpdatePath); readBusinessUpdate(); }
   if (fs.existsSync(path.join(root, requirementsV1Path))) { required.push(requirementsV1Path); readRequirementsV1(root, workRegister); }
+  if (fs.existsSync(path.join(root, progressPath))) required.push(JSON.parse(fs.readFileSync(path.join(root, progressPath))).baseline.designDoc);
   const missing = required.filter(rel => !fs.existsSync(path.join(root, rel)));
   const ids = previousIndex.files.map(file => file.id);
   if (missing.length || new Set(ids).size !== ids.length) {
@@ -881,7 +898,13 @@ json('project-status.json', { ...originalStatus, generatedAt,
   conflicts: conflictRecords, openQuestions: questions,
 });
 
-const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EC 项目推进与业务资料</title><link rel="stylesheet" href="assets/styles.css"><link rel="stylesheet" href="assets/architecture.css?v=20261030-common-requirements-v1"></head><body><aside class="sidebar"><div class="brand"><div class="brand-mark">EC</div><div><strong>Project Hub</strong><span>项目推进与业务知识</span></div></div><nav id="nav"></nav><div class="side-links"><a href="../knowledge-base/index.html">历史知识库 ↗</a><a href="../prototype/index.html">当前原型 ↗</a></div></aside><main><header class="topbar"><div><p class="eyebrow">EC 工单系统 · 项目推进与业务资料</p><h1 id="view-title">当前推进</h1></div><label class="global-search"><span>⌕</span><input id="global-search" type="search" placeholder="搜索业务、需求、问题、文件…"></label></header><div id="content"></div></main><aside id="drawer" class="drawer" aria-hidden="true"><button id="drawer-close" aria-label="关闭">×</button><div id="drawer-content"></div></aside><div id="toast" class="toast" role="status"></div><script>window.HUB_DATA=${JSON.stringify(model).replace(/</g, '\\u003c')};</script><script src="assets/app-v2.js?v=20261030-common-requirements-v1"></script></body></html>\n`;
+// Preserve the current responsive shell, including the language switcher.
+projectProgress();
+const shell = fs.readFileSync(path.join(hub, 'index.html'), 'utf8');
+const snapshot = /window\.HUB_DATA=[\s\S]*?;<\/script>/;
+if (!snapshot.test(shell)) throw Error('Missing HUB_DATA snapshot');
+const html = versionAssets(shell.replace(snapshot, () =>
+  'window.HUB_DATA=' + JSON.stringify(model).replace(/</g, '\\u003c') + ';</script>'));
 fs.writeFileSync(path.join(hub, 'index.html'), html, 'utf8');
 require('./build-home.js');
 console.log(JSON.stringify(audit.counts, null, 2));

@@ -1133,3 +1133,41 @@ button.business-node{cursor:pointer}.business-node:hover{border-color:var(--acce
   #home-tasks td:not(:first-child) {display:grid;grid-template-columns:4em minmax(0,1fr)}
   .task-field {display:block;color:var(--muted)}
 }
+
+/* Formal development progress */
+.dev-top,.dev-done {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;overflow-wrap:anywhere}
+.dev-done {grid-template-columns:repeat(3,minmax(0,1fr));color:#12675e}
+.dev-done p {margin:0 16px 14px;color:#455964}
+.dev-base {background:white;border:1px solid var(--line);border-radius:12px;padding:14px 18px;line-height:1.6}
+.dev-base .phase-tools,#dev-stage .phase-filter {flex-wrap:wrap;margin-top:6px}
+.dev-base .btn {font-size:13px;padding:6px 10px}
+#dev-stage {scroll-margin-top:90px;min-width:0}
+#dev-stage .phase-filter {margin:0 14px 12px}
+#dev-stage .phase-filter button {font-size:13px;padding:7px 12px}
+.dev-table {width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;min-width:0}
+.dev-table :is(th,td) {padding:10px 8px;text-align:left;border-top:1px solid var(--line);overflow-wrap:anywhere;white-space:normal}
+.dev-table thead {background:#edf5f4;color:#365963}
+.dev-table th:first-child {width:9%;color:#12675e}
+.dev-table th:nth-child(2) {width:39%}
+.dev-badge {display:inline-block;background:#edf2f5;color:#49616f;border-radius:8px;padding:3px 7px;font-size:12px}
+.dev-badge[data-active=true] {background:#e1f4ef;color:#12675e}
+.dev-table td:nth-child(5) [data-active=true],.dev-base .dev-badge,.dev-alert,.dev-note {background:#fffaed;color:#874b08}
+.dev-ref {font-size:12px;color:#617782;margin-top:4px}
+.dev-alert {padding:12px 16px;border-radius:0 0 12px 12px;overflow-wrap:anywhere}
+.dev-label,.dev-note,.dev-ref[data-empty] {display:none}
+#delivery-coverage summary {cursor:pointer;font-weight:600}
+@media(max-width:900px){
+  .dev-top,.dev-done {grid-template-columns:minmax(0,1fr);gap:8px}
+}
+@media(max-width:600px){
+  .milestones .kpi-row {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dev-base {padding:11px}
+  .dev-table,.dev-table tbody,.dev-table .dev-ref,.dev-table .dev-label,.dev-table .dev-note {display:block}
+  .dev-table thead,.dev-alert {display:none}
+  .dev-table tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px;border-top:1px solid var(--line)}
+  .dev-table tr :is(th,td) {border:0;padding:0;width:auto}
+  .dev-table tr th:first-child,.dev-table tr td:nth-child(2) {grid-column:1/-1;width:auto}
+  .dev-table .dev-note {padding:8px 12px;border:0}
+  .dev-note[data-empty] {background:white;color:#617782}
+  .dev-label {font-size:12px;color:#617782;margin-bottom:3px}
+}
