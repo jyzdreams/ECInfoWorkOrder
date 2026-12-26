@@ -1,28 +1,26 @@
-# EC 工单系统一期技术架构与数据库 Schema 设计评审稿
+# EC 工单系统一期技术架构与数据库设计
 
-Step 0 · 2026-12-26 · 待 Michael 决策。依据 PRD V2.0（8f6aec69f66927c004a82e9b0ddf1570f413cd3b，docs/knowledge/04-requirements/prd-v2/01～07），只读参考 PC 与手机原型。本文为设计，未实施或验收。
-
-**建议批准第六节 A/A/A。** 两个前端共用一个 API 和一个事务数据库。首批先打通 CALL → 报价 → 仓配 → 完工纸。**排期风险**见第五节，标书防重仍是首批验收条件。
+Step 0 · 2026-12-26 · Michael 定版。依据 PRD V2.0（f3ba0ff0）。以下为一期目标，实际交付按第五节分批验收。
 
 ## 1. 技术栈与部署
 
-| 边界 | 推荐方案与理由 |
+| 边界 | 定版方案 |
 |---|---|
-| app/pc、app/mobile | Vue 3 + TypeScript + Vite 两个独立入口，共享 app/shared 的 OpenAPI 类型和繁简词库。PC 用 Element Plus 做密集表格。师傅用在线 H5，390px 单列、底部大按钮、一键拨号、相机多图、Canvas 手签。切换语言保留输入，断网显示未提交，重试沿用请求号。 |
-| app/api、app/db | NestJS 模块化单体，REST /v1，PostgreSQL + SQL 迁移。认领、中单建 MR、库存扣减及分摊均能在单库内原子完成。HTTPS 同源会话、HttpOnly Cookie、写请求校验 CSRF，服务端逐对象鉴权。 |
-| 文件 | 私有 S3 兼容存储，本地 MinIO。短效授权上传，校验大小、真实类型、归属和摘要后登记 files；业务只引用已确认文件 ID。下载按原单权限签发短链，原件版本保留。 |
-| app/ops | 拟在 app/ 下执行 docker compose up --build，依次健康检查、迁移、装入本地虚构样本、启动双端和 API。生产用同版镜像、反向代理 TLS、托管 PostgreSQL 与私有桶，禁用样本。迁移前备份，定期联测数据库恢复与原件读取，兼容迁移后可回退应用镜像。 |
+| app/pc、app/mobile | Vue 3 + TypeScript + Vite，共享 app/shared 组件。PC 使用 Element Plus。钉钉独立在线 H5 采用 390px 单列、简繁切换，预留 JSAPI 免登 AuthProvider 和容器拍照适配，开发和 QA 保留账号登录。 |
+| app/api | Java 21 + Spring Boot 3 模块化单体，REST /api/v1，MySQL 8 InnoDB 事务，Flyway SQL 迁移。HTTPS 同源会话、HttpOnly Cookie、写请求校验 CSRF，服务端鉴权。 |
+| 文件 | StorageService 统一适配阿里云 OSS 私有桶与本地 MinIO。短效授权上传，校验大小、类型、归属和摘要后登记 files。下载按原单权限签发短链，保留原件版本。 |
+| 部署 | app/ 下 docker compose up -d 启动 MySQL 8 与 MinIO，API 启动时迁移，双端独立构建。生产用阿里云 ECS/容器、反向代理 TLS、阿里云 RDS MySQL 8 与 OSS，禁用样本。迁移前备份，定期联测恢复与原件读取。 |
 
-新工程仅在批准后建立。构建上下文限定 app/，与 prototype/、project-hub/ 无源码、运行时、缓存或数据依赖。
+新工程独立开发。构建上下文限定 app/，与 prototype/、project-hub/ 无源码、运行时、缓存或数据依赖。
 
 ## 2. 数据库设计
 
-**15 张核心表**按业务主记录计，另列必须独立落库的明细、流水和权限表。各表默认 id UUID 主键，→ 为外键，U 为唯一索引，I 为普通索引，? 为可空。外键默认建索引并限制删除。单号 text，金额 numeric(18,2)，数量 numeric(18,3)，时间 timestamptz，按香港时区显示。各对象独立状态，完工、开票、收款分别计算。
+**15 张核心表**按业务主记录计，另列必须独立落库的明细、流水和权限表。各表默认 id BIGINT 自增 主键，→ 为外键，U 为唯一索引，I 为普通索引，? 为可空。外键默认建索引并限制删除。单号 VARCHAR(128)，金额 numeric(18,2)，数量 numeric(18,3)，时间 DATETIME(3)，连接、存储与显示统一香港时间（UTC+8）。各对象独立状态，完工、开票、收款分别计算。
 
 | 核心表 | 关联、字段与索引 |
 |---|---|
-| 1 customers | name 必填可重名，联系人、电话、默认地址，I(name) 用 trigram 模糊检索 |
-| 2 contracts | customer_id→customers，一客多约；contract_no 必填非主键，eca_code 单列 ECA/ECB，legacy_no 原样存 001234，I(contract_no trigram)、I(eca_code) |
+| 1 customers | name 必填可重名，联系人、电话、默认地址，I(name) 支持前缀查询 |
+| 2 contracts | customer_id→customers，一客多约；contract_no 必填非主键，eca_code 单列 ECA/ECB，legacy_no 原样存 001234，I(contract_no)、I(eca_code)、I(customer_id,id)。GET /api/v1/contracts/search?q= 对合同号、客户名、政府号做参数化 LIKE 包含匹配，转义通配符。前置通配符可能扫描全表，按 ID 分页 |
 | 3 calls | contract_id→contracts，问题、地址电话快照、优先级、route、result、supervisor_id?→users；待分流仅可转即场关闭、公共池或指定主管，紧急只提序，I(contract_id,created_at) |
 | 4 tenders | customer_id→customers、contract_id?→contracts、名称、截标默认所选日期 17:00、递交时间、owner_id?→users；待投标、已投标、已中标、未中标、已取消、不投标，末三项归档无下游；中标人工选 P/M/M+P，I(status,deadline) |
 | 5 quotations | contract_id→contracts，来源可关联 calls、service_reports、tenders；owner_id?→users、claimed_at、类别、报价号、won_version_id?→quotation_versions。I(status,created_at)，公共池空负责人，认领后跟进，拒绝关闭，接受后本人中单 |
@@ -46,7 +44,7 @@ Step 0 · 2026-12-26 · 待 Michael 决策。依据 PRD V2.0（8f6aec69f66927c00
 
 ## 3. 九道后端硬门禁
 
-以下写接口省略 /v1 和资源 ID。事务内先锁父记录（FOR UPDATE）再重查状态，所有相关写入口遵循相同锁序。U(用户,操作,请求号) 保存请求摘要和结果，同请求重放返回原结果，异参拒绝。失败整体回滚，端上按错误码翻译。
+以下写接口省略 /api/v1 和资源 ID。事务内先锁父记录（SELECT ... FOR UPDATE 悲观锁）再重查状态，所有相关写入口遵循相同锁序。U(用户,操作,请求号) 保存请求摘要和结果，同请求重放返回原结果，异参拒绝。失败整体回滚，端上按错误码翻译。
 
 | PRD §3.2 | API 与事务约束 | 错误码与提示 |
 |---|---|---|
@@ -85,7 +83,7 @@ policy_versions 按规则码、版本唯一，保存参数、适用范围、生�
 
 ## 5. 第 1 批开发与验收里程碑
 
-按表顺序提交子 PR。以下为待实现脚本名，在 app/ 执行 pnpm test:step 加表中参数，每次重建隔离测试库，失败返回非零。
+按表顺序提交子 PR。PR01 在 app/ 执行 bash verify.sh，使用隔离测试库，失败返回非零。后续参数为计划测试组。
 
 | PR / 功能 | 参数 | 可验证输出 |
 |---|---|---|
@@ -97,14 +95,6 @@ policy_versions 按规则码、版本唯一，保存参数、适用范围、生�
 | 06 F14～F15 | dispatch | 可预排，未放行禁开工，受阻填原因后回排；390px 当日任务无横滚，切繁简、拨号和上下文正确 |
 | 07 F16～F18 | finish | 未全完被拒，全完后测手签与缺签原因、多图、Taxi 无收据被拒、后补正文不变；提交即完工，返修关联可空 |
 
-**验收安排。** PRD §2 将路径 1～4 标为首批必过，但路径 4 的 F19～F20 位于第二批。建议 PR03 同步准备中标直申 MR 后补报价的并发防重测试，第二批最先交付标书双路径并补跑端到端。若首批必须独立签收，须前移 F19～F20；路径 4 未通过前首批只能报部分完成。路径 5 在第二批验证 M 的 1/4、过期 3/4 补做与组合双轨，路径 6 在第三批验证两票共用转账、红冲及刷新后余额。
+**验收安排。** 第 1 批 PR01～PR07 覆盖 F01～F18，路径 1～3 必过。第 2 批首项必过路径 4（F19～F20 标书直申 MR 与后补报价并发防重）。路径 5 在第二批验证 M 的 1/4、过期 3/4 补做与组合双轨，路径 6 在第三批验证两票共用转账、红冲及刷新后余额。
 
 每批由 Win/Mac QA 同测同一候选 SHA，使用授权脱敏香港合同样本，记录角色、输入、阻断与解除、状态回写及审计 ID，证据留库外。双端 PASS 后交 Michael 终审，客户签批另记。
-
-## 6. Michael 拍板单
-
-| 决策 | A（推荐） | B 与代价 |
-|---|---|---|
-| ① 技术栈 | Vue 3 + NestJS + PostgreSQL，双端共享类型，单库事务 | Vue 3 + Spring Boot + PostgreSQL，适合已有 Java 团队，需维护跨语言契约 |
-| ② 移动交付 | 独立在线 H5，免安装，现场提交须联网 | 离线 PWA，需追加本机敏感资料保护、同步与冲突测试 |
-| ③ 环境与运维 | 本地 Compose，生产托管数据库与私有对象存储，减少值守 | 客户自托管全套，需落实备份恢复、升级及值守责任 |
