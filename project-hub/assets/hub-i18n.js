@@ -73,6 +73,36 @@
     '怎么建、做到哪：架构规范与代码进度': 'How & progress: ADD/SDD specs, delivery tracking & prototype',
     'ADD / SDD 设计 →': 'ADD / SDD Docs →',
     '开发追踪 ↓': 'Dev Tracking ↓',
+    '大推进清单 ↓': 'Initiatives ↓',
+    '项目大推进清单': 'Project Initiatives',
+    '推进状态筛选': 'Filter by Initiative Status',
+    '全部推进': 'All',
+    '🔥 正在推进': '🔥 Active Initiatives',
+    '○ 后续规划': '○ Planned Roadmap',
+    '✓ 历史已完成大推进': '✓ Completed Milestones',
+    'PR 批次明细表': 'PR Batch Tracker',
+    '第 1～3 批 · PR01～PR12': 'Batches 1–3 · PR01–PR12',
+    '底层登记簿与七组盘点明细': 'Underlying Registry & 7-Group Audit Details',
+    '一期交付盘点 · 2026-12-18 四个里程碑 · 任务管理与历史记录': 'Phase 1 Audit · Dec 18 Milestones · Task & History Logs',
+    '进行中': 'In Progress',
+    '待启动': 'Pending Start',
+    '规划中': 'Planned',
+    '已完成': 'Completed',
+    '一期 · 正式开发': 'Phase 1 · Active Dev',
+    '一期 · 正式工程开发（PR01～PR12 + 原型级前端翻新）': 'Phase 1 · Formal Engineering Delivery (PR01–PR12 + Prototype UI Alignment)',
+    '一期收官': 'Phase 1 Wrap-up',
+    '一期收官 · 阿里云部署、钉钉免登与香港客户终验': 'Phase 1 Go-Live · Alibaba Cloud Deploy, DingTalk SSO & HK Client UAT',
+    '二期规划': 'Phase 2 Roadmap',
+    '二期规划 · 借用 / 吊机 / Peachtree 对接': 'Phase 2 Plan · Equipment Loan / Crane Dispatch / Peachtree Integration',
+    '一期前置 3': 'Pre-Dev 3',
+    '一期前置 3 · 测试用例定版与 ADD/SDD 技术架构落成': 'Pre-Dev 3 · QA Suite v1.4 & ADD/SDD Architecture Baseline',
+    '一期前置 2': 'Pre-Dev 2',
+    '一期前置 2 · PRD V2.0 规格书与交互原型全量整改': 'Pre-Dev 2 · PRD V2.0 Spec & Interactive Prototype Overhaul',
+    '一期前置 1': 'Pre-Dev 1',
+    '一期前置 1 · 一期边界梳理与 10 条核心业务流程图定版': 'Pre-Dev 1 · Phase 1 Scope & 10 Core Business Workflows Locked',
+    '待确认问题 (16) →': 'Open Questions (16) →',
+    'PRD V2 范围边界 →': 'PRD V2 Scope Boundary →',
+    '一期终验后': 'Post Phase-1 UAT',
     '测试与签批': 'QA & Client Sign-off',
     '293 用例 · 16 项': '293 Cases · 16 Open',
     '质量门禁与待香港客户拍板清单': 'Quality gates, test suite & Hong Kong client decision queue',
@@ -285,6 +315,15 @@
     }
     let out = cn;
     // Dynamic UI patterns
+    if (/^● 正在推进 \((\d+)\)$/.test(cn)) {
+      return lead + cn.replace(/^● 正在推进 \((\d+)\)$/, '● Active ($1)') + tail;
+    }
+    if (/^○ 后续规划 \((\d+)\)$/.test(cn)) {
+      return lead + cn.replace(/^○ 后续规划 \((\d+)\)$/, '○ Planned ($1)') + tail;
+    }
+    if (/^✓ 历史已完成 \((\d+)\)$/.test(cn)) {
+      return lead + cn.replace(/^✓ 历史已完成 \((\d+)\)$/, '✓ Completed ($1)') + tail;
+    }
     if (/^共 (\d+) 节 · 点击大标题可单节折叠$/.test(cn)) {
       return lead + cn.replace(/^共 (\d+) 节 · 点击大标题可单节折叠$/, '$1 sections · Click any heading to toggle') + tail;
     }

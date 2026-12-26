@@ -1797,14 +1797,14 @@ details.md-fold:not([open]) > summary.md-fold-summary .md-fold-chevron {
 
 .hub-directory {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
 }
 .dir-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px 18px;
+  gap: 8px;
+  padding: 14px;
   border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--panel);
@@ -1819,7 +1819,8 @@ details.md-fold:not([open]) > summary.md-fold-summary .md-fold-chevron {
 .dir-card-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 7px;
   min-width: 0;
 }
 .dir-icon {
@@ -1827,15 +1828,15 @@ details.md-fold:not([open]) > summary.md-fold-summary .md-fold-chevron {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   border-radius: 8px;
   background: var(--surface-tint);
   color: var(--accent);
 }
 .dir-card-head h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 14.5px;
   line-height: 1.3;
   color: var(--text);
   min-width: 0;
@@ -1843,9 +1844,9 @@ details.md-fold:not([open]) > summary.md-fold-summary .md-fold-chevron {
 .dir-badge {
   margin-left: auto;
   flex: none;
-  padding: 3px 9px;
+  padding: 2px 8px;
   border-radius: 99px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   background: var(--surface-soft);
   color: var(--accent);
@@ -1854,15 +1855,15 @@ details.md-fold:not([open]) > summary.md-fold-summary .md-fold-chevron {
 }
 .dir-desc {
   margin: 0;
-  font-size: 13.5px;
-  line-height: 1.5;
+  font-size: 12.5px;
+  line-height: 1.48;
   color: var(--muted);
 }
 .dir-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin-top: auto;
   padding-top: 4px;
 }
@@ -1870,8 +1871,8 @@ details.md-fold:not([open]) > summary.md-fold-summary .md-fold-chevron {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 12px;
-  font-size: 13px;
+  padding: 5px 9px;
+  font-size: 12px;
   font-weight: 600;
   border-radius: 7px;
   border: 1px solid var(--line);
@@ -2033,7 +2034,13 @@ html[data-theme="dark"] .dir-card:hover {
   box-shadow: 0 4px 16px rgba(0, 0, 0, .35);
 }
 
-@media (max-width: 720px) {
+@media (max-width: 1099px) {
+  .hub-directory {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+@media (max-width: 640px) {
   .hub-directory {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
@@ -2051,4 +2058,346 @@ html[data-theme="dark"] .dir-card:hover {
   }
   .history-archive > summary { padding: 12px 14px; font-size: 14px; }
   .history-archive-body { padding: 0 12px 14px; }
+}
+
+/* ============================================================================
+ * Hub UX-4: Data-Driven Initiatives Board (Bottom Live List)
+ * ========================================================================== */
+.initiatives-board {
+  margin-bottom: 0;
+  padding: 16px 18px 18px;
+  display: grid;
+  gap: 16px;
+  scroll-margin-top: 84px;
+}
+.init-board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.init-board-head h2 {
+  margin: 0;
+  font-size: 17px;
+  color: var(--text);
+}
+.init-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.init-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 12px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--surface-soft);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color .15s ease, background .15s ease, color .15s ease;
+}
+.init-filter-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.init-filter-btn[aria-pressed="true"],
+html[data-theme] .init-filter-btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.init-group {
+  display: grid;
+  gap: 10px;
+}
+.init-group[hidden] { display: none !important; }
+.init-group-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: .02em;
+}
+.init-active-list { display: grid; gap: 12px; }
+.init-card.is-active {
+  border: 1px solid var(--line-strong, var(--line));
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  background: var(--panel);
+  padding: 15px 16px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.init-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.init-card-head h4 {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.4;
+  color: var(--text);
+  min-width: 0;
+}
+.init-phase-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--surface-tint);
+  color: var(--accent);
+  white-space: nowrap;
+}
+.init-status-pill {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.init-status-pill.is-active {
+  background: var(--surface-tint);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+}
+.init-status-pill.is-planned {
+  background: var(--surface-soft);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.init-status-pill.is-done {
+  background: var(--surface-ok, #e6f6f0);
+  color: var(--ok, #067647);
+}
+.init-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.init-progress-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--surface-soft);
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.init-progress-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--accent);
+  transition: width .25s ease;
+}
+.init-progress-num {
+  font: 700 12.5px/1 ui-monospace, monospace;
+  color: var(--accent);
+  min-width: 34px;
+  text-align: right;
+}
+.init-summary {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text);
+}
+.init-deliverables {
+  margin: 0;
+  padding-left: 1.3em;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.init-deliverables li + li { margin-top: 3px; }
+.init-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.init-links .init-link-btn,
+html[data-theme] .init-links .init-link-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--surface-soft);
+  color: var(--accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+.init-links .init-link-btn:hover,
+html[data-theme] .init-links .init-link-btn:hover {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+/* Embedded PR batch tracker inside active initiative card */
+.init-batch-tracker,
+html[data-theme] .init-batch-tracker {
+  margin-top: 4px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.init-batch-tracker > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--surface-soft);
+  list-style: none;
+}
+.init-batch-tracker > summary::-webkit-details-marker { display: none; }
+.init-batch-tracker > summary small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.init-batch-body {
+  padding: 10px 0 0;
+}
+.init-batch-body .phase-filter {
+  margin: 0 12px 10px;
+  flex-wrap: wrap;
+}
+.init-batch-body .phase-filter button {
+  font-size: 12.5px;
+  padding: 6px 12px;
+}
+
+/* Planned initiatives (dashed cards) */
+.init-planned-list {
+  display: grid;
+  gap: 8px;
+}
+.init-planned-item,
+html[data-theme] .init-planned-item {
+  border: 1.5px dashed var(--line-strong, var(--line));
+  border-radius: 9px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.init-planned-item > summary,
+.init-done-item > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 14px;
+  color: var(--text);
+}
+.init-planned-item > summary::-webkit-details-marker,
+.init-done-item > summary::-webkit-details-marker { display: none; }
+.init-planned-item > summary::after,
+.init-done-item > summary::after {
+  content: '⌄';
+  color: var(--muted);
+  margin-left: 4px;
+  transition: transform .18s ease;
+}
+.init-planned-item[open] > summary::after,
+.init-done-item[open] > summary::after { transform: rotate(180deg); }
+.init-item-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  min-width: 0;
+  flex: 1 1 200px;
+}
+.init-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+.init-dot.is-planned {
+  border: 2px solid var(--muted);
+  background: transparent;
+}
+.init-dot.is-done {
+  background: var(--ok, #067647);
+  box-shadow: 0 0 0 3px var(--surface-ok, #e6f6f0);
+}
+.init-detail-body {
+  padding: 0 14px 14px 31px;
+  display: grid;
+  gap: 8px;
+  border-top: 1px dashed var(--line);
+  padding-top: 10px;
+}
+
+/* Completed initiatives (green-dot timeline) */
+.init-done-timeline {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding-left: 14px;
+  border-left: 2px solid var(--line);
+  margin-left: 6px;
+}
+.init-done-item,
+html[data-theme] .init-done-item {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.init-date {
+  font: 600 12px/1 ui-monospace, monospace;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+html[data-theme="dark"] .init-card.is-active {
+  background: var(--panel);
+  border-color: var(--line-strong);
+  border-left-color: var(--accent);
+}
+html[data-theme="dark"] .init-filter-btn:not([aria-pressed="true"]) {
+  background: var(--surface-soft);
+  color: var(--muted);
+  border-color: var(--line);
+}
+
+@media (max-width: 640px) {
+  .initiatives-board { padding: 12px; gap: 12px; }
+  .init-board-head { gap: 8px; }
+  .init-filter-btn { padding: 5px 10px; font-size: 12px; }
+  .init-card.is-active { padding: 12px; }
+  .init-card-head h4 { font-size: 14.5px; }
+  .init-detail-body { padding: 10px 12px 12px; }
+  .init-done-timeline { padding-left: 10px; margin-left: 2px; }
+  .init-planned-item > summary,
+  .init-done-item > summary { padding: 10px 12px; }
 }

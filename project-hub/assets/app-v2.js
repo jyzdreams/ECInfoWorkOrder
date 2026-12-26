@@ -300,22 +300,32 @@
   }
   function archiveStagesHtml() {
     if (!progress) return '';
-    const { completedStages, baseline: b } = progress;
+    const { baseline: b } = progress;
     return `<div class="archive-stages-block">
       <div class="archive-stages-head">
-        <h3>前期已完成阶段（阶段 1～3）</h3>
+        <p class="archive-baseline-note"><strong>工程基线</strong> · ${esc(b.stack)} · ${esc(b.mobileCloud)} · ${esc(b.branchPolicy)}</p>
         <div class="archive-quick-tools">
           <button class="btn" data-list="tasks" aria-haspopup="dialog">任务管理</button>
           <button class="btn" data-list="history" aria-haspopup="dialog">历史记录</button>
         </div>
       </div>
-      <div class="dev-done">${completedStages.map(([title, note], i) => `<details><summary>✓ 阶段 ${i + 1} · ${esc(title)}</summary><p>${esc(note)}</p></details>`).join('')}</div>
-      <p class="archive-baseline-note"><strong>工程基线</strong> · ${esc(b.stack)} · ${esc(b.mobileCloud)} · ${esc(b.branchPolicy)}</p>
     </div>`;
   }
+  function renderInitLinks(links) {
+    if (!links?.length) return '';
+    return `<div class="init-links">${links.map(item => item.href
+      ? `<a class="btn init-link-btn" href="${esc(item.href)}" target="_blank" rel="noopener">${esc(item.label)}</a>`
+      : `<button type="button" class="btn init-link-btn" data-view="${esc(item.view)}"${item.sub ? ` data-sub="${esc(item.sub)}"` : ''}>${esc(item.label)}</button>`
+    ).join('')}</div>`;
+  }
+  function renderInitDeliverables(items) {
+    if (!items?.length) return '';
+    return `<ul class="init-deliverables">${items.map(line => `<li>${esc(line)}</li>`).join('')}</ul>`;
+  }
+  let activeInitFilter = 'all';
   function homeRecords() {
     if (!progress) return '<p id="dev-loading">' + (progressError ? '开发进度加载失败，请通过 HTTP 打开并刷新。' : '正在加载开发进度…') + '</p>';
-    const { batches, decisions, updatedAt } = progress;
+    const { batches, decisions, updatedAt, initiatives = [] } = progress;
     const labels = ['开发自检', 'Mac-QA', 'Win-QA', '分支/审核'];
     const devStageOpen = !matchMedia('(max-width:720px)').matches ? ' open' : '';
     const batchTable = ({ items }, index) => `<div data-batch-panel="${index}" ${index ? 'hidden' : ''}>
@@ -327,6 +337,13 @@
       </tr><tr class="dev-note" ${row.blockers ? '' : 'data-empty'}><td colspan="6">当前透明卡点 · ${esc(row.blockers || '—')}</td></tr>`).join('')}</tbody></table>
       ${items.filter(r => r.blockers).map(r => `<div class="dev-alert">当前透明卡点 · ${esc(r.id)} · ${esc(r.blockers)}</div>`).join('')}
     </div>`;
+    const batchTrackerHtml = () => `<details${devStageOpen} id="dev-stage" class="init-batch-tracker">
+      <summary><span>PR 批次明细表</span><small>第 1～3 批 · PR01～PR12</small></summary>
+      <div class="init-batch-body">
+        <div class="phase-filter">${batches.map((batch, i) => `<button type="button" data-batch="${i}" aria-pressed="${!i}">${esc(batch.label)}</button>`).join('')}</div>
+        ${batches.map(batchTable).join('')}
+      </div>
+    </details>`;
     const categories = [
       {
         id: 'biz', icon: 'flows', title: '业务与需求', badge: '10 流程 · V2.0',
@@ -342,7 +359,7 @@
         desc: '怎么建、做到哪：架构规范与代码进度',
         actions: [
           '<button type="button" class="btn dir-btn dir-btn-primary" data-view="dev-docs">ADD / SDD 设计 →</button>',
-          '<button type="button" class="btn dir-btn" data-dev-focus>开发追踪 ↓</button>',
+          '<button type="button" class="btn dir-btn" data-initiatives-focus>大推进清单 ↓</button>',
           '<a class="btn dir-btn" href="../prototype/index.html" target="_blank" rel="noopener">当前原型 ↗</a>',
         ],
       },
@@ -363,6 +380,10 @@
         ],
       },
     ];
+    const activeItems = initiatives.filter(x => x.status === 'active');
+    const plannedItems = initiatives.filter(x => x.status === 'planned');
+    const doneItems = initiatives.filter(x => x.status === 'done');
+    const showGroup = key => activeInitFilter === 'all' || activeInitFilter === key;
     return `<section class="milestones">
       <section id="decisions" aria-label="待我决策">
         <div class="decisions-head"><strong>⚡ 待我决策</strong><time>${esc(updatedAt)}</time></div>
@@ -379,13 +400,89 @@
           <div class="dir-actions">${cat.actions.join('')}</div>
         </article>`).join('')}
       </section>
-      <details${devStageOpen} id="dev-stage" class="dev-stage-panel"><summary>正式开发追踪 <small>Batch 1～3 · PR01～PR12</small></summary>
-        <div class="phase-filter">${batches.map((batch, i) => `<button type="button" data-batch="${i}" aria-pressed="${!i}">${esc(batch.label)}</button>`).join('')}</div>
-        ${batches.map(batchTable).join('')}
-      </details>
+      <section class="panel initiatives-board" id="initiatives-board" aria-label="项目大推进清单">
+        <header class="init-board-head">
+          <h2>项目大推进清单</h2>
+          <div class="init-filters" role="group" aria-label="推进状态筛选">
+            <button type="button" class="init-filter-btn" data-init-filter="all" aria-pressed="${activeInitFilter === 'all'}">全部推进</button>
+            <button type="button" class="init-filter-btn" data-init-filter="active" aria-pressed="${activeInitFilter === 'active'}">● 正在推进 (${activeItems.length})</button>
+            <button type="button" class="init-filter-btn" data-init-filter="planned" aria-pressed="${activeInitFilter === 'planned'}">○ 后续规划 (${plannedItems.length})</button>
+            <button type="button" class="init-filter-btn" data-init-filter="done" aria-pressed="${activeInitFilter === 'done'}">✓ 历史已完成 (${doneItems.length})</button>
+          </div>
+        </header>
+        ${activeItems.length ? `<div class="init-group" data-group-status="active"${showGroup('active') ? '' : ' hidden'}>
+          <h3 class="init-group-title">🔥 正在推进</h3>
+          <div class="init-active-list">${activeItems.map(item => `<article class="init-card is-active" data-init-id="${esc(item.id)}">
+            <header class="init-card-head">
+              <span class="init-phase-tag">${esc(item.phaseTag)}</span>
+              <h4>${esc(item.title)}</h4>
+              <span class="init-status-pill is-active">${esc(item.progressText || '进行中')}</span>
+            </header>
+            <div class="init-progress-row" aria-label="推进进度">
+              <div class="init-progress-track"><div class="init-progress-fill" style="width:${Math.max(0, Math.min(100, Number(item.progressPercent) || 0))}%"></div></div>
+              <span class="init-progress-num">${Number(item.progressPercent) || 0}%</span>
+            </div>
+            <p class="init-summary">${esc(item.summary)}</p>
+            ${renderInitDeliverables(item.deliverables)}
+            ${renderInitLinks(item.links)}
+            ${item.useBatchTracker ? batchTrackerHtml() : ''}
+          </article>`).join('')}</div>
+        </div>` : ''}
+        ${plannedItems.length ? `<div class="init-group" data-group-status="planned"${showGroup('planned') ? '' : ' hidden'}>
+          <h3 class="init-group-title">○ 后续规划</h3>
+          <div class="init-planned-list">${plannedItems.map(item => `<details class="init-planned-item" data-init-id="${esc(item.id)}">
+            <summary>
+              <span class="init-dot is-planned" aria-hidden="true"></span>
+              <span class="init-phase-tag">${esc(item.phaseTag)}</span>
+              <strong class="init-item-title">${esc(item.title)}</strong>
+              <span class="init-status-pill is-planned">${esc(item.progressText || '规划中')}</span>
+            </summary>
+            <div class="init-detail-body">
+              <p class="init-summary">${esc(item.summary)}</p>
+              ${renderInitDeliverables(item.deliverables)}
+              ${renderInitLinks(item.links)}
+            </div>
+          </details>`).join('')}</div>
+        </div>` : ''}
+        ${doneItems.length ? `<div class="init-group" data-group-status="done"${showGroup('done') ? '' : ' hidden'}>
+          <h3 class="init-group-title">✓ 历史已完成大推进</h3>
+          <div class="init-done-timeline">${doneItems.map(item => `<details class="init-done-item" data-init-id="${esc(item.id)}">
+            <summary>
+              <span class="init-dot is-done" aria-hidden="true"></span>
+              <time class="init-date">${esc(item.date)}</time>
+              <strong class="init-item-title">${esc(item.title)}</strong>
+              <span class="init-status-pill is-done">${esc(item.progressText || '已完成')}</span>
+            </summary>
+            <div class="init-detail-body">
+              <p class="init-summary">${esc(item.summary)}</p>
+              ${renderInitDeliverables(item.deliverables)}
+              ${renderInitLinks(item.links)}
+            </div>
+          </details>`).join('')}</div>
+        </div>` : ''}
+      </section>
     </section>`;
   }
   document.addEventListener('click', e => {
+    const filterBtn = e.target.closest('[data-init-filter]');
+    if (filterBtn) {
+      const next = filterBtn.dataset.initFilter || 'all';
+      activeInitFilter = next;
+      const board = $('#initiatives-board');
+      if (board) {
+        board.querySelectorAll('[data-init-filter]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.initFilter === next)));
+        board.querySelectorAll('.init-group').forEach(g => {
+          g.hidden = next !== 'all' && g.dataset.groupStatus !== next;
+        });
+      }
+      return;
+    }
+    const initFocus = e.target.closest('[data-initiatives-focus]');
+    if (initFocus) {
+      const board = $('#initiatives-board');
+      if (board) board.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     const button = e.target.closest('[data-batch],[data-dev-focus]');
     if (!button) return;
     const stage = $('#dev-stage');
@@ -1134,7 +1231,7 @@
     return `<div class="view hub-dashboard" id="overview" data-ia-version="workbench-v2">
       ${homeRecords(w)}
       <details class="panel history-archive" id="history-archive">
-        <summary><span>历史阶段与里程碑档案</span><small>阶段 1～3 · 一期交付盘点 · 里程碑与快照</small></summary>
+        <summary><span>底层登记簿与七组盘点明细</span><small>一期交付盘点 · 2026-12-18 四个里程碑 · 任务管理与历史记录</small></summary>
         <div class="history-archive-body">
           <div id="archive-stages">${archiveStagesHtml()}</div>
           ${w.attentionReview ? attentionHome(w.attentionReview) : ''}
