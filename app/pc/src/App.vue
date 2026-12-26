@@ -15,6 +15,7 @@ import { api } from "../../shared/api";
 import Registry from "./views/Registry.vue";
 import { simple, t } from "./language";
 import { useSession } from "../../shared/useSession";
+import Warehouse from "./views/Warehouse.vue";
 import Quotes from "./views/Quotes.vue";
 import type { Access } from "./types/quotation";
 const access = ref<Access>(),
@@ -35,7 +36,9 @@ watch(active, async (logged) => {
         ? "registry"
         : access.value.calls
           ? "calls"
-          : "quotes";
+          : access.value.quotes
+            ? "quotes"
+            : "warehouse";
       ready.value = true;
     } catch {
       failed.value = true;
@@ -67,6 +70,12 @@ watch(active, async (logged) => {
             @click="page = 'quotes'"
             >{{ t("报价管理", "報價管理") }}</el-button
           >
+          <el-button
+            v-if="access?.warehouse"
+            :type="page === 'warehouse' ? 'primary' : 'default'"
+            @click="page = 'warehouse'"
+            >{{ t("内部仓库", "內部倉庫") }}</el-button
+          >
         </template>
         <el-button @click="simple = !simple">简 | 繁</el-button>
         <el-button v-if="active" @click="logout">{{
@@ -97,6 +106,10 @@ watch(active, async (logged) => {
           t("登录", "登入")
         }}</el-button>
       </el-form>
+      <Warehouse
+        v-else-if="ready && page === 'warehouse' && access?.warehouse"
+        :write="access.warehouseWrite"
+      />
       <Quotes
         v-else-if="ready && page === 'quotes' && access?.quotes"
         :access="access"

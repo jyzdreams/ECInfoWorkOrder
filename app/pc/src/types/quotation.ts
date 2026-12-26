@@ -4,6 +4,8 @@ export interface Access {
   calls: boolean;
   registry: boolean;
   quotes: boolean;
+  warehouse: boolean;
+  warehouseWrite: boolean;
 }
 export interface Quote {
   id: number;

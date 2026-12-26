@@ -42,7 +42,13 @@ public final class Forms {
   public record ContractOption(long id, String contractNo, String name) {}
 
   public record Access(
-      long actor, boolean write, boolean calls, boolean registry, boolean quotes) {}
+      long actor,
+      boolean write,
+      boolean calls,
+      boolean registry,
+      boolean quotes,
+      boolean warehouse,
+      boolean warehouseWrite) {}
 
   public record Version(
       @com.fasterxml.jackson.annotation.JsonUnwrapped Revision revision,

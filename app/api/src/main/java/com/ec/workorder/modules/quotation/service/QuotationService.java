@@ -40,7 +40,9 @@ public class QuotationService {
         auth.granted(a, "quotes.write"),
         auth.granted(a, "calls.read"),
         auth.granted(a, "calls.write"),
-        auth.granted(a, "quotes.read"));
+        auth.granted(a, "quotes.read"),
+        auth.granted(a, "warehouse.read"),
+        auth.granted(a, "warehouse.write"));
   }
 
   // [F05] 仅返回选约所需字段，不扩展客户档案权限。
