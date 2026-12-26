@@ -2,7 +2,7 @@
   display:inline-flex;
   align-items:center;
   flex:none;
-  gap:5px;
+  gap:4px;
   font:inherit;
   font-size:13px;
   padding:6px 8px;
@@ -11,9 +11,16 @@
   border:1px solid var(--line,#becad4);
   border-radius:7px;
   cursor:pointer;
+  white-space:nowrap;
 }
-#hub-lang span { opacity:.55 }
-#hub-lang[aria-pressed=false] span:first-child,
-#hub-lang[aria-pressed=true] span:last-child { opacity:1; font-weight:700 }
+#hub-lang span { opacity:.55; padding:0 2px; border-radius:4px }
+#hub-lang span:hover { opacity:.9 }
+#hub-lang i { font-style:normal; opacity:.35; pointer-events:none }
+#hub-lang[data-active-lang="zh-CN"] span[data-lang="zh-CN"],
+#hub-lang[data-active-lang="zh-HK"] span[data-lang="zh-HK"],
+#hub-lang[data-active-lang="en"] span[data-lang="en"] {
+  opacity:1;
+  font-weight:700;
+}
 .topbar .global-search { margin-left:auto }
 @media print { #hub-lang { display:none } }

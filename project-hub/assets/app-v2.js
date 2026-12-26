@@ -22,6 +22,21 @@
     { id: 'governance', number: '08', title: '项目规范', children: [] },
   ];
   const sections = Object.fromEntries(primaryIa.map(x => [x.id, x]));
+  const NAV_ICONS = {
+    progress: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+    flows: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.5 6h7M6 8.5V11a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V8.5M12 14v1.5"/>',
+    requirements: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
+    'dev-docs': '<path d="m12 3 9 4.5-9 4.5-9-4.5L12 3z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/>',
+    questions: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.8-2.5 2-2.5 3.5"/><path d="M12 17h.01"/>',
+    qa: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1"/><path d="m9.5 13 1.8 1.8 3.5-3.6"/>',
+    harness: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+    governance: '<path d="M12 3 4.5 6.5v5.5c0 4.5 3.2 8.2 7.5 9 4.3-.8 7.5-4.5 7.5-9V6.5L12 3z"/><path d="m9.5 12.2 1.8 1.8 3.5-3.6"/>',
+    prototype: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+    collapse: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="m16 15-3-3 3-3"/>',
+    expand: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="m13 9 3 3-3 3"/>',
+  };
+  const navSvg = id => `<svg class="sidebar-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_ICONS[id] || NAV_ICONS.requirements}</svg>`;
+  const EN_SOURCE_BANNER = '<div class="en-source-banner" role="note">English UI active · Detailed specification body is maintained in Chinese (Markdown single source).</div>';
   const state = { view: 'progress', sub: '', flow: 'FLOW-MAIN', module: '', factStatus: '', search: '' };
   const statusBadge = (status, delivery = false) => `<span class="badge ${esc(String(status).toLowerCase())} ${delivery ? 'delivery-state' : 'fact-state'}">${esc(status)}</span>`;
   const link = (kind, id, label) => `<button class="inline-link" data-kind="${esc(kind)}" data-id="${esc(id)}">${esc(label ?? id)}</button>`;
@@ -97,7 +112,7 @@
   const deliveryCard = item => `<button class="delivery-card" data-view="design" data-sub="${esc(item.kind)}"><strong>${esc(item.kind)}</strong>${statusBadge(item.status, true)}<small>${item.count} 个文件 · ${item.status === 'MISSING' ? '缺口' : '待内容核验'}</small></button>`;
 
   function nav() {
-    $('#nav').innerHTML = primaryIa.map(section => `<div class="nav-group"><button class="nav-main ${state.view === section.id ? 'active' : ''}" data-view="${section.id}" title="${esc(section.number + ' ' + section.title)}"><span>${section.number}</span><em class="nav-label">${esc(section.title)}</em></button>${state.view === section.id && section.children.length ? `<div class="nav-children">${section.children.map(child => `<button class="nav-child ${state.sub === child || (child==='各业务流程' && state.sub!=='业务全景图') ? 'selected' : ''}" data-view="${section.id}" data-sub="${esc(child)}">${esc(child)}</button>`).join('')}</div>` : ''}</div>`).join('');
+    $('#nav').innerHTML = primaryIa.map(section => `<div class="nav-group"><button class="nav-main ${state.view === section.id ? 'active' : ''}" data-view="${section.id}" title="${esc(section.title)}" data-tooltip="${esc(section.title)}"><span class="nav-icon" aria-hidden="true">${navSvg(section.id)}</span><em class="nav-label">${esc(section.title)}</em></button>${state.view === section.id && section.children.length ? `<div class="nav-children">${section.children.map(child => `<button class="nav-child ${state.sub === child || (child==='各业务流程' && state.sub!=='业务全景图') ? 'selected' : ''}" data-view="${section.id}" data-sub="${esc(child)}">${esc(child)}</button>`).join('')}</div>` : ''}</div>`).join('');
     const requirementPage = state.view === 'requirements' && D.requirementsV1?.pages.find(p => state.sub === 'v1:' + p.id);
     const subtitle = state.sub.startsWith('v2:') || ['governance','dev-docs'].includes(state.view) ? '' : state.view === 'flows' ? (state.sub === '业务全景图' ? '业务全景图' : flowPageLabel()) : requirementPage ? '04-' + requirementPage.id + ' ' + (pageTitles[requirementPage.id] || requirementPage.title) : state.sub;
     $('#compact-page').textContent = state.search ? '全局搜索' : sections[state.view]?.title || '总览看板';
@@ -199,9 +214,10 @@
     if (protoLink) {
       const protoText = protoLink.textContent.trim();
       protoLink.title = protoText;
-      protoLink.innerHTML = `<span class="side-link-icon" aria-hidden="true">↗</span><em class="side-link-label">${esc(protoText)}</em>`;
+      protoLink.setAttribute('data-tooltip', protoText);
+      protoLink.innerHTML = `<span class="side-link-icon" aria-hidden="true">${navSvg('prototype')}</span><em class="side-link-label">${esc(protoText)}</em>`;
     }
-    sideLinks.insertAdjacentHTML('beforeend', '<button type="button" id="sidebar-toggle" class="sidebar-toggle" aria-expanded="true" title="收起侧边栏"><span class="sidebar-toggle-icon" aria-hidden="true">«</span><em class="sidebar-toggle-text">收起侧边栏</em></button>');
+    sideLinks.insertAdjacentHTML('beforeend', `<button type="button" id="sidebar-toggle" class="sidebar-toggle" aria-expanded="true" title="收起侧边栏" data-tooltip="收起侧边栏"><span class="sidebar-toggle-icon" aria-hidden="true">${navSvg('collapse')}</span><em class="sidebar-toggle-text">收起侧边栏</em></button>`);
   }
   const SIDEBAR_KEY = 'ec-hub-sidebar-collapsed';
   const sidebarBtn = $('#sidebar-toggle');
@@ -211,8 +227,9 @@
     sidebarBtn.setAttribute('aria-expanded', String(!collapsed));
     const label = collapsed ? '展开侧边栏' : '收起侧边栏';
     sidebarBtn.title = label;
+    sidebarBtn.setAttribute('data-tooltip', label);
     sidebarBtn.setAttribute('aria-label', label);
-    sidebarBtn.querySelector('.sidebar-toggle-icon').textContent = collapsed ? '»' : '«';
+    sidebarBtn.querySelector('.sidebar-toggle-icon').innerHTML = navSvg(collapsed ? 'expand' : 'collapse');
     sidebarBtn.querySelector('.sidebar-toggle-text').textContent = label;
   }
   try { applySidebar(localStorage.getItem(SIDEBAR_KEY) === '1'); } catch { applySidebar(false); }
@@ -1298,7 +1315,7 @@
         '<p>原始模型未单列此流程图。</p>'}</section>`;
   }
   function overview() {
-    return `<div class="view overview-view overview-flowchart" data-ia-version="flowchart-v1" data-model-version="${esc(D.currentBusinessModel?.version || '')}">${versionedDiagram('overview', currentMap())}</div>`;
+    return `<div class="view overview-view overview-flowchart" data-ia-version="flowchart-v1" data-model-version="${esc(D.currentBusinessModel?.version || '')}">${EN_SOURCE_BANNER}${versionedDiagram('overview', currentMap())}</div>`;
   }
   function currentMap() {
     const nodes = [], paths = [];
@@ -2605,6 +2622,7 @@
       <div class="req-v1-layout"><nav class="req-v1-local-nav" aria-label="规格书章节"><div>${menu}</div>${links}</nav>
       <article><header><h2>${label(current)}</h2><div>${step(chapters[index-1],'← 上一章')}${step(chapters[index+1],'下一章 →')}</div></header>
       <small>${esc(current.sourcePath.split('/').slice(-2).join('/'))}</small>
+      ${EN_SOURCE_BANNER}
       ${reader.render(current)}</article></div>${links}</div>`;
   }
 
@@ -2998,6 +3016,7 @@
     }
     if(source)return `<article class="policy"><small>docs/governance/${esc(selected.file)}</small>${body.join('')}</article>`;
     const panel=`<small>来源 · docs/governance/${esc(selected.file)}</small>
+        ${EN_SOURCE_BANNER}
         ${body.join('')}`;
     if(panelOnly)return panel;
     const {gates}=window.HUB_HOME;
@@ -3040,6 +3059,7 @@
     bar.innerHTML = `<span class="md-fold-meta">共 ${headings.length} 节 · 点击大标题可单节折叠</span><button type="button" class="md-fold-all" data-fold-all aria-pressed="false">全部折叠</button>`;
     let topAnchor = article.querySelector(':scope > header') || article.querySelector(':scope > h2');
     if (topAnchor && topAnchor.nextElementSibling?.tagName === 'SMALL') topAnchor = topAnchor.nextElementSibling;
+    if (topAnchor && topAnchor.nextElementSibling?.classList.contains('en-source-banner')) topAnchor = topAnchor.nextElementSibling;
     if (topAnchor) topAnchor.after(bar);
     else article.prepend(bar);
     for (const heading of headings) {
@@ -3081,7 +3101,7 @@
       panel.innerHTML = `<div class="dev-tabs">${docs.map(d =>
         `<button class="btn" data-view="dev-docs" data-sub="${esc(d.id)}" aria-pressed="${d === doc}">${esc(d.label)}</button>`
       ).join('')}<a href="../${esc(doc.sourcePath)}" target="_blank" rel="noopener">查看 Markdown 原文 ↗</a></div>
-        <article><h2>${esc(doc.title)}</h2>${prdMarkdown(doc)}</article>`;
+        <article><h2>${esc(doc.title)}</h2>${EN_SOURCE_BANNER}${prdMarkdown(doc)}</article>`;
       enableCollapsibleSections(panel.querySelector('article'));
     }).catch(() => {
       devResources = null;
