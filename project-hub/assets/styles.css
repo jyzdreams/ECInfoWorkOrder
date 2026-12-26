@@ -442,3 +442,17 @@ ec-cases :is(small,.badge){font-size:var(--note-size)}
 .business-map .fc-action{cursor:pointer}
 .business-map .fc-action:is(:hover,:focus-visible) rect{stroke:#11998c;stroke-width:3}
 .business-map>button{justify-self:end}
+
+#dev-docs { min-width:0; overflow-wrap:anywhere; }
+#dev-docs .dev-tabs { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding-bottom:16px; border-bottom:1px solid var(--line); }
+#dev-docs .dev-tabs a { margin-left:auto; }
+#dev-docs [aria-pressed=true] { background:var(--accent); color:var(--panel); }
+#dev-docs article { line-height:1.75; }
+#dev-docs h3 { margin-top:28px; color:var(--accent); }
+#dev-docs .table-wrap, #dev-docs pre { max-width:100%; overflow-x:auto; }
+#dev-docs table { min-width:640px; }
+#dev-docs pre { background:var(--bg); padding:12px; }
+
+@media (max-width:900px) {
+  .topbar .compact-title { flex:1 1 0; }
+}

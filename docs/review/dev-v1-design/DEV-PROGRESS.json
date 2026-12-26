@@ -2,7 +2,7 @@
   "updatedAt": "2026-12-26",
   "decisions": [
     "Hub 全套升级已在 t3/ec-working 双端 PASS，待审看。未经明确批准不合入 main。",
-    "PR01 待 Mac-QA 回传后同步到 t3/ec-working 实跑验看，再决定是否批准启动 PR02。"
+    "SDD 编码规范、库表与状态机、API 与错误码三份文档已落成。PR01 候选 b4f5402 待 Mac-QA 回传后同步到 t3/ec-working 实跑验看，再决定是否批准启动 PR02。"
   ],
   "baseline": {
     "stack": "Vue 3 + Spring Boot 3 + MySQL 8",
@@ -42,7 +42,7 @@
           "winQa": "前端过/后端阻",
           "reviewStatus": "隔离分支",
           "branch": "work/dev-xiaoliu-prototype-v1",
-          "sha": "979a564",
+          "sha": "b4f5402",
           "blockers": "Mac 本机 Docker/MinIO BLOCKED；Win 宿主缺 JDK21/MySQL8；钉钉免登与阿里云 OSS 仅预留接口"
         },
         {
