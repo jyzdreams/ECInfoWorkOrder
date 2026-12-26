@@ -16,13 +16,13 @@ public interface AuthMapper {
           + " WHERE user_id=#{uid} AND permission=#{scope})")
   boolean granted(@Param("uid") long uid, @Param("scope") String scope);
 
-  // [F01/F02] 本地初始化客服账号。
-  @Insert("INSERT INTO users(login,password_hash) VALUES ('cs',#{hash})")
-  void seed(String hash);
-
-  // [F01/F02] 本地客服仅绑定 CS 角色。
   @Insert(
-      "INSERT INTO user_roles SELECT u.id,r.id FROM users u CROSS JOIN roles r WHERE u.login='cs'"
-          + " AND r.code='CS'")
-  void bind();
+      "INSERT INTO users(login,password_hash,display_name,region_code) VALUES"
+          + " (#{login},#{hash},#{name},#{region})")
+  void seed(String login, String hash, String name, String region);
+
+  @Insert(
+      "INSERT INTO user_roles SELECT u.id,r.id FROM users u CROSS JOIN roles r WHERE"
+          + " u.login=#{login} AND r.code=#{role}")
+  void bind(String login, String role);
 }

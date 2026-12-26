@@ -15,19 +15,30 @@ export function api<T = void>(
   path: string,
   method?: string,
   body?: unknown,
+  key?: string,
 ): Promise<T>;
 export async function api(
   path: string,
   method = "GET",
   body?: unknown,
+  key?: string,
 ): Promise<unknown> {
   const response = await fetch("/api/v1/" + path, {
     method,
-    headers: { "Content-Type": "application/json", "X-EC-Request": "1" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-EC-Request": "1",
+      ...(key ? { "X-Idempotency-Key": key } : {}),
+    },
     body: JSON.stringify(body),
   });
   if (response.status === 401) window.dispatchEvent(new Event("signed-out"));
-  if (!response.ok) throw new Error(String(response.status));
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw Object.assign(new Error(String(response.status)), {
+      code: error?.code,
+    });
+  }
   const text = await response.text();
   return text ? JSON.parse(text).data : undefined;
 }
