@@ -25,9 +25,17 @@ public class LocalSeedRunner implements CommandLineRunner {
     if (password.length() < 12
         || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72)
       throw new IllegalArgumentException("本地密码至少12字符，最多72字节");
-    if (users.find("cs") == null) {
-      users.seed(encoder.encode(password));
-      users.bind();
+    seed("cs", "客服", "CS", null);
+    seed("sup_hk", "陈主管", "SUPERVISOR", "HK");
+    seed("sup_kln", "林主管", "SUPERVISOR", "KLN");
+    seed("quoter1", "报价员", "QUOTER", null);
+  }
+
+  // [F04] 已有账号保留原密码与授权。
+  private void seed(String login, String name, String role, String region) {
+    if (users.find(login) == null) {
+      users.seed(login, encoder.encode(password), name, region);
+      users.bind(login, role);
     }
   }
 }

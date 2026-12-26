@@ -1,0 +1,374 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, reactive } from "vue";
+import {
+  ElMessage,
+  ElButton,
+  ElTag,
+  ElForm,
+  ElFormItem,
+  ElInput,
+  ElSelect,
+  ElOption,
+  ElCheckbox,
+  ElDialog,
+  ElTable,
+  ElTableColumn,
+  ElRadioGroup,
+  ElRadio,
+} from "element-plus";
+import { t } from "../language";
+import { directory, listCalls, register, routeCall } from "../api/calls";
+import type { Supervisor, CallRow } from "../types";
+import { useSearch } from "../../../shared/useSearch";
+const props = defineProps<{ writable: boolean }>();
+const statuses = computed<Record<string, string>>(() => ({
+  PENDING_ROUTE: "待分流",
+  CLOSED_ON_SPOT: t("即场关闭", "即場關閉"),
+  ROUTED_QUOTE: t("已转报价", "已轉報價"),
+  ROUTED_DISPATCH: t("已转派工", "已轉派工"),
+}));
+const rows = ref<CallRow[]>([]),
+  filters = reactive({ status: "", priority: "", q: "" }),
+  busy = ref(false),
+  loading = ref(false),
+  more = ref(false);
+const ordered = computed(() =>
+  [...rows.value].sort(
+    (a, b) => Number(b.priority === "URGENT") - Number(a.priority === "URGENT"),
+  ),
+);
+const dialog = ref(false),
+  target = ref<CallRow>(),
+  description = ref(""),
+  urgent = ref(false),
+  contract = ref<number>();
+const route = ref("CLOSED_ON_SPOT"),
+  result = ref(""),
+  supervisor = ref<number>(),
+  people = ref<Supervisor[]>([]);
+const search = props.writable ? useSearch() : null;
+const contractRows = computed(() => search?.rows.value ?? []);
+const region = (code: string) =>
+  code === "HK"
+    ? t("港岛区", "港島區")
+    : code === "KLN"
+      ? t("九龙区", "九龍區")
+      : code;
+let seq = 0,
+  lookup = 0,
+  key = "",
+  last = "";
+function report(e: unknown) {
+  const messages: Record<string, string> = {
+    CONTRACT_REQUIRED: t("请选择有效合同", "請選擇有效合同"),
+    RESULT_REQUIRED: t("请填写处理结果", "請填寫處理結果"),
+    CALL_CLOSED: t("该单已分流，请刷新列表", "該單已分流，請重新整理列表"),
+    SUPERVISOR_REQUIRED: t("请选择有效主管", "請選擇有效主管"),
+    ACCESS_DENIED: t("没有操作权限", "沒有操作權限"),
+    IDEMPOTENCY_CONFLICT: t(
+      "提交内容已变更，请重新打开",
+      "提交內容已變更，請重新開啟",
+    ),
+  };
+  ElMessage.error(
+    messages[(e as { code?: string })?.code ?? ""] ??
+      t("操作失败，请重试", "操作失敗，請重試"),
+  );
+}
+async function load(append = false) {
+  const n = ++seq;
+  loading.value = true;
+  if (!append) {
+    rows.value = [];
+    more.value = false;
+  }
+  try {
+    const page = await listCalls({
+      ...filters,
+      ...(append ? { before: String(rows.value.at(-1)?.id) } : {}),
+    });
+    if (n === seq) {
+      rows.value.push(...page);
+      more.value = page.length === 50;
+    }
+  } catch (e) {
+    if (n === seq) report(e);
+  } finally {
+    if (n === seq) loading.value = false;
+  }
+}
+onMounted(() => load());
+async function findPeople(q: string) {
+  const n = ++lookup;
+  try {
+    const list = await directory(q);
+    if (n === lookup) people.value = list;
+  } catch (e) {
+    report(e);
+  }
+}
+function findContracts(q: string) {
+  if (search) {
+    search.q.value = q;
+    search.search();
+  }
+}
+function open(row?: CallRow) {
+  target.value = row;
+  contract.value = supervisor.value = undefined;
+  description.value = result.value = "";
+  urgent.value = false;
+  route.value = "CLOSED_ON_SPOT";
+  last = "";
+  dialog.value = true;
+  if (row) findPeople("");
+  else findContracts("");
+}
+async function submit() {
+  if (busy.value) return;
+  const row = target.value;
+  if (!row && !contract.value) return report({ code: "CONTRACT_REQUIRED" });
+  if (!row && !description.value.trim())
+    return ElMessage.warning(t("请填写问题描述", "請填寫問題描述"));
+  if (row && route.value === "CLOSED_ON_SPOT" && !result.value.trim())
+    return report({ code: "RESULT_REQUIRED" });
+  if (row && route.value === "DISPATCH" && !supervisor.value)
+    return report({ code: "SUPERVISOR_REQUIRED" });
+  const signature = JSON.stringify([
+    contract.value,
+    description.value,
+    urgent.value,
+    route.value,
+    result.value,
+    supervisor.value,
+  ]);
+  if (last !== signature) {
+    key = crypto.randomUUID();
+    last = signature;
+  }
+  busy.value = true;
+  try {
+    if (row)
+      await routeCall(
+        row.id,
+        {
+          routeType: route.value,
+          closeResult:
+            route.value === "CLOSED_ON_SPOT" ? result.value : undefined,
+          supervisorId:
+            route.value === "DISPATCH" ? supervisor.value : undefined,
+        },
+        key,
+      );
+    else
+      await register(
+        {
+          contractId: contract.value!,
+          description: description.value,
+          priority: urgent.value ? "URGENT" : "NORMAL",
+        },
+        key,
+      );
+    dialog.value = false;
+    ElMessage.success(t("已保存", "已儲存"));
+    await load();
+  } catch (e) {
+    report(e);
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+<template>
+  <section>
+    <h2>{{ t("CALL 受理与分流", "CALL 受理與分流") }}</h2>
+    <el-form class="search" @submit.prevent="load()">
+      <el-input
+        v-model="filters.q"
+        clearable
+        :placeholder="t('单号 / 客户 / 描述', '單號 / 客戶 / 描述')"
+        @input="load()"
+      />
+      <el-select
+        v-model="filters.status"
+        clearable
+        :placeholder="t('全部状态', '全部狀態')"
+        @change="load()"
+        ><el-option
+          v-for="(label, value) in statuses"
+          :key="value"
+          :value="value"
+          :label="label"
+      /></el-select>
+      <el-select
+        v-model="filters.priority"
+        clearable
+        :placeholder="t('全部优先级', '全部優先級')"
+        @change="load()"
+        ><el-option value="NORMAL" label="普通" /><el-option
+          value="URGENT"
+          :label="t('紧急', '緊急')"
+      /></el-select>
+      <el-button native-type="submit" :loading="loading">{{
+        t("查询", "查詢")
+      }}</el-button>
+      <el-button v-if="writable" type="primary" @click="open()"
+        >新建 CALL</el-button
+      >
+    </el-form>
+    <el-table :data="ordered" row-key="id">
+      <el-table-column :label="t('客户 / 单号', '客戶 / 單號')" min-width="210"
+        ><template #default="{ row }"
+          ><b>{{ row.customerNameSnap }}</b>
+          <el-tag v-if="row.priority === 'URGENT'" type="danger">{{
+            t("紧急", "緊急")
+          }}</el-tag>
+          <div class="number">{{ row.callNo }}</div></template
+        ></el-table-column
+      >
+      <el-table-column
+        :label="t('联系人 / 地址', '聯絡人 / 地址')"
+        min-width="160"
+        ><template #default="{ row }"
+          >{{ row.contactSnap }} {{ row.phoneSnap }}
+          <div>{{ row.addressSnap }}</div></template
+        ></el-table-column
+      >
+      <el-table-column
+        prop="description"
+        :label="t('问题描述', '問題描述')"
+        min-width="170"
+      />
+      <el-table-column :label="t('状态 / 结果', '狀態 / 結果')" min-width="130"
+        ><template #default="{ row }"
+          >{{ statuses[row.status] }}
+          <div>{{ row.closeResult || region(row.regionCode) }}</div></template
+        ></el-table-column
+      >
+      <el-table-column v-if="writable" label="操作" width="80"
+        ><template #default="{ row, $index }"
+          ><el-button
+            v-if="row.status === 'PENDING_ROUTE'"
+            link
+            type="primary"
+            @click="open(ordered[$index])"
+            >分流</el-button
+          ></template
+        ></el-table-column
+      >
+    </el-table>
+    <el-button v-if="more" :loading="loading" @click="load(true)">{{
+      t("加载更多", "載入更多")
+    }}</el-button>
+  </section>
+  <el-dialog
+    v-model="dialog"
+    width="540px"
+    :title="target ? 'CALL 分流' : '新建 CALL'"
+    :close-on-click-modal="false"
+    :show-close="!busy"
+    :close-on-press-escape="!busy"
+  >
+    <el-form label-position="top" :disabled="busy" @submit.prevent="submit">
+      <template v-if="!target">
+        <el-form-item label="合同" required>
+          <el-select
+            v-model="contract"
+            filterable
+            remote
+            clearable
+            :remote-method="findContracts"
+            :loading="search?.loading.value"
+            :placeholder="
+              t(
+                '合同号 / 客户名 / 政府号 / 历史纸单号',
+                '合同號 / 客戶名 / 政府號 / 歷史紙單號',
+              )
+            "
+          >
+            <el-option
+              v-for="c in contractRows"
+              :key="c.id"
+              :value="c.id"
+              :label="c.contract_no + ' · ' + c.name + ' #' + c.id"
+            />
+            <template #footer v-if="search?.more.value"
+              ><el-button link @click="search.search(true)">{{
+                t("加载更多", "載入更多")
+              }}</el-button></template
+            >
+          </el-select>
+          <span v-if="search?.error.value" role="alert">{{
+            t("查询失败，请重试", "查詢失敗，請重試")
+          }}</span>
+        </el-form-item>
+        <el-form-item required :label="t('问题描述', '問題描述')"
+          ><el-input
+            type="textarea"
+            :rows="4"
+            maxlength="16000"
+            v-model="description"
+        /></el-form-item>
+        <el-checkbox v-model="urgent">{{ t("紧急", "緊急") }}</el-checkbox>
+      </template>
+      <template v-else>
+        <b>{{ target.customerNameSnap }}</b>
+        <p>{{ target.description }}</p>
+        <el-radio-group v-model="route"
+          ><el-radio value="CLOSED_ON_SPOT">{{
+            statuses.CLOSED_ON_SPOT
+          }}</el-radio
+          ><el-radio value="QUOTE_POOL">{{
+            t("转报价公共池", "轉報價公共池")
+          }}</el-radio
+          ><el-radio value="DISPATCH">{{
+            t("转派工", "轉派工")
+          }}</el-radio></el-radio-group
+        >
+        <el-form-item
+          v-if="route === 'CLOSED_ON_SPOT'"
+          required
+          :label="t('处理结果', '處理結果')"
+          ><el-input type="textarea" v-model="result" maxlength="16000"
+        /></el-form-item>
+        <el-form-item
+          v-if="route === 'DISPATCH'"
+          required
+          :label="t('跨区选择主管', '跨區選擇主管')"
+          ><el-select
+            v-model="supervisor"
+            filterable
+            remote
+            :remote-method="findPeople"
+            :placeholder="t('搜索主管姓名或区域代码', '搜尋主管姓名或區域代碼')"
+            ><el-option
+              v-for="p in people"
+              :key="p.id"
+              :value="p.id"
+              :label="
+                p.displayName + '（' + region(p.regionCode) + '）'
+              " /></el-select
+        ></el-form-item>
+      </template>
+    </el-form>
+    <template #footer
+      ><el-button :disabled="busy" @click="dialog = false">取消</el-button
+      ><el-button type="primary" :loading="busy" @click="submit">{{
+        t("确认", "確認")
+      }}</el-button></template
+    >
+  </el-dialog>
+</template>
+<style scoped>
+.number {
+  font-size: 12px;
+  color: #526880;
+  overflow-wrap: anywhere;
+}
+.search {
+  margin-bottom: 16px;
+}
+.el-radio-group {
+  margin: 12px 0;
+}
+</style>

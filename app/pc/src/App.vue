@@ -8,16 +8,50 @@ import {
 } from "element-plus";
 import cn from "element-plus/es/locale/lang/zh-cn";
 import hk from "element-plus/es/locale/lang/zh-tw";
+import { ref, watch } from "vue";
+import Calls from "./views/Calls.vue";
+import { api } from "../../shared/api";
+
 import Registry from "./views/Registry.vue";
 import { simple, t } from "./language";
 import { useSession } from "../../shared/useSession";
+const calls = ref(false),
+  writable = ref(false),
+  ready = ref(false);
 const { login, password, active, failed, busy, submit, logout } = useSession();
+watch(active, async (logged) => {
+  ready.value = false;
+  calls.value = false;
+  writable.value = false;
+  if (logged) {
+    try {
+      writable.value = await api<boolean>("calls/can-write");
+      calls.value = !writable.value;
+      ready.value = true;
+    } catch {
+      failed.value = true;
+    }
+  }
+});
 </script>
 <template>
   <el-config-provider :locale="simple ? cn : hk"
     ><main>
       <header>
         <strong>EC · {{ t("工单系统", "工單系統") }}</strong>
+        <template v-if="active && ready">
+          <el-button
+            v-if="writable"
+            :type="!calls ? 'primary' : 'default'"
+            @click="calls = false"
+            >{{ t("客户与合同建档", "客戶與合同建檔") }}</el-button
+          >
+          <el-button
+            :type="calls ? 'primary' : 'default'"
+            @click="calls = true"
+            >{{ t("CALL 受理与分流", "CALL 受理與分流") }}</el-button
+          >
+        </template>
         <el-button @click="simple = !simple">简 | 繁</el-button>
         <el-button v-if="active" @click="logout">{{
           t("退出", "登出")
@@ -47,6 +81,7 @@ const { login, password, active, failed, busy, submit, logout } = useSession();
           t("登录", "登入")
         }}</el-button>
       </el-form>
-      <Registry v-else /></main
+      <Calls v-else-if="ready && calls" :writable="writable" />
+      <Registry v-else-if="ready && writable" /></main
   ></el-config-provider>
 </template>
