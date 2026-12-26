@@ -1,0 +1,52 @@
+<script setup lang="ts">
+import { useSearch } from "./useSearch";
+import type { Contract } from "./api";
+defineProps<{ simple?: boolean; readonly?: boolean }>();
+const emit = defineEmits<{ select: [contract: Contract] }>();
+const { q, rows, more, error, loading, search } = useSearch();
+</script>
+<template>
+  <section>
+    <h2>查找合同</h2>
+    <form class="search" @submit.prevent="search()">
+      <input
+        type="search"
+        v-model="q"
+        @input="search()"
+        :placeholder="
+          simple
+            ? '合同号/客户名/政府号/历史纸单号'
+            : '合同號/客戶名/政府號/歷史紙單號'
+        "
+        :aria-label="simple ? '合同号/客户名/政府号/历史纸单号' : '合同號/客戶名/政府號/歷史紙單號'"
+      />
+      <button>{{ simple ? "查询" : "查詢" }}</button>
+    </form>
+    <p role="status" v-if="error">
+      {{ simple ? "查询失败，请重试" : "查詢失敗，請重試" }}
+    </p>
+    <p v-else-if="!loading && !rows.length">
+      {{
+        simple ? "没有匹配合同，新客户请先建档" : "沒有匹配合同，新客戶請先建檔"
+      }}
+    </p>
+    <article v-for="r in rows" :key="r.id">
+      <component
+        :is="readonly ? 'div' : 'button'"
+        class="result"
+        @click="!readonly && emit('select', r)"
+      >
+        <strong>{{ r.contract_no }} · {{ r.name }} #{{ r.customer_id }}</strong>
+        <span
+          >ECA/ECB {{ r.eca_code || "—" }} · {{ simple ? "纸单" : "紙單" }}
+          {{ r.legacy_no || "—" }}</span
+        >
+        <span>{{ r.address }} {{ r.contact }} {{ r.phone }}</span>
+      </component>
+      <slot name="actions" :row="r" />
+    </article>
+    <button v-if="more" :disabled="loading" @click="search(true)">
+      {{ simple ? "加载更多" : "載入更多" }}
+    </button>
+  </section>
+</template>

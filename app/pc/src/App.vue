@@ -1,0 +1,52 @@
+<script setup lang="ts">
+import {
+  ElConfigProvider,
+  ElButton,
+  ElForm,
+  ElInput,
+  ElFormItem,
+} from "element-plus";
+import cn from "element-plus/es/locale/lang/zh-cn";
+import hk from "element-plus/es/locale/lang/zh-tw";
+import Registry from "./views/Registry.vue";
+import { simple, t } from "./language";
+import { useSession } from "../../shared/useSession";
+const { login, password, active, failed, busy, submit, logout } = useSession();
+</script>
+<template>
+  <el-config-provider :locale="simple ? cn : hk"
+    ><main>
+      <header>
+        <strong>EC · {{ t("工单系统", "工單系統") }}</strong>
+        <el-button @click="simple = !simple">简 | 繁</el-button>
+        <el-button v-if="active" @click="logout">{{
+          t("退出", "登出")
+        }}</el-button>
+      </header>
+      <p v-if="failed" role="alert">
+        {{ t("操作失败，请重试", "操作失敗，請重試") }}
+      </p>
+      <el-form
+        v-if="!active"
+        class="login"
+        label-position="top"
+        @submit.prevent="submit"
+      >
+        <h2>{{ t("账号登录", "帳號登入") }}</h2>
+        <el-form-item :label="t('账号', '帳號')"
+          ><el-input required autocomplete="username" v-model="login"
+        /></el-form-item>
+        <el-form-item :label="t('密码', '密碼')"
+          ><el-input
+            required
+            type="password"
+            autocomplete="current-password"
+            v-model="password"
+        /></el-form-item>
+        <el-button native-type="submit" type="primary" :loading="busy">{{
+          t("登录", "登入")
+        }}</el-button>
+      </el-form>
+      <Registry v-else /></main
+  ></el-config-provider>
+</template>

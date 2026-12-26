@@ -1,0 +1,23 @@
+package com.ec.workorder.modules.registry.entity;
+
+import com.baomidou.mybatisplus.annotation.*;
+import com.fasterxml.jackson.databind.PropertyNamingStrategies.SnakeCaseStrategy;
+import com.fasterxml.jackson.databind.annotation.JsonNaming;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@JsonNaming(SnakeCaseStrategy.class)
+@TableName("contracts")
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class ContractEntity {
+  @TableId(type = IdType.AUTO)
+  private Long id;
+
+  private Long customerId;
+  private String contractNo;
+  private String ecaCode;
+  private String legacyNo;
+}
