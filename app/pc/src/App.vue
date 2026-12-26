@@ -116,6 +116,7 @@ watch(active, async (logged) => {
       <Dispatch
         v-else-if="ready && page === 'dispatch' && access?.dispatch"
         :write="access.dispatchWrite"
+        :completion="access.completion"
       />
       <Warehouse
         v-else-if="ready && page === 'warehouse' && access?.warehouse"

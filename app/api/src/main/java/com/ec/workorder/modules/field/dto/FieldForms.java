@@ -48,5 +48,7 @@ public class FieldForms {
       LocalDateTime startAt,
       LocalDateTime endAt,
       String status,
-      String blockedReason) {}
+      String blockedReason,
+      String orderType,
+      String orderStatus) {}
 }

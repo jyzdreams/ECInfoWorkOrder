@@ -2,6 +2,8 @@
 import { onMounted, ref } from "vue";
 import { api } from "../shared/api";
 import { today, label, type Task } from "../shared/field";
+import Completion from "./Completion.vue";
+const date = ref(today());
 const props = defineProps<{ simple: boolean }>();
 const t = (a: string, b: string) => (props.simple ? a : b);
 const rows = ref<Task[]>([]),
@@ -28,9 +30,9 @@ async function run(id?: number, action?: "start" | "block") {
       );
       dialog.value?.close();
     }
-    const date = today();
+
     rows.value = await api<Task[]>(
-      "dispatches?dateFrom=" + date + "&dateTo=" + date,
+      "dispatches?dateFrom=" + date.value + "&dateTo=" + date.value,
     );
   } catch (e) {
     error.value = (e as { code: string }).code || "ERROR";
@@ -42,14 +44,20 @@ onMounted(() => run());
 </script>
 <template>
   <div class="line">
-    <strong>{{ today() }}</strong
+    <label
+      >{{ t("任务日期", "任務日期")
+      }}<input
+        type="date"
+        v-model="date"
+        :disabled="busy"
+        @change="date && run()" /></label
     ><button :disabled="busy" @click="run()">
       {{ t("刷新", "重新整理") }}
     </button>
   </div>
   <p role="alert" v-if="error">{{ label(error, simple) }}</p>
   <p v-else-if="!busy && !rows.length">
-    {{ t("今天暂无任务", "今天暫無任務") }}
+    {{ t("当天暂无任务", "當天暫無任務") }}
   </p>
   <section v-for="r in rows" :key="r.id">
     <div class="line">
@@ -91,6 +99,12 @@ onMounted(() => run());
         受阻回排
       </button>
     </div>
+    <Completion
+      v-if="['STARTED', 'SUBMITTED'].includes(r.status)"
+      :task="r"
+      :simple="simple"
+      @saved="run()"
+    />
   </section>
   <dialog ref="dialog" @close="error = ''">
     <form @submit.prevent="run(selected, 'block')">

@@ -9,6 +9,8 @@ export interface Order {
 }
 export interface Task extends Order {
   orderId: number;
+  orderType: string;
+  orderStatus: string;
   technicianId: number;
   technicianName: string;
   customerName: string;
@@ -26,6 +28,22 @@ export function today() {
 }
 export function label(code: string | null, simple: boolean) {
   const labels: Record<string, [string, string]> = {
+    COMPLETED: ["已完工", "已完工"],
+    SCHEDULED: ["待施工", "待施工"],
+    STAGES_OPEN: [
+      "还有施工阶段未完成，请完成全部阶段再交完工纸。",
+      "還有施工階段未完成，請完成全部階段再交完工紙。",
+    ],
+    SIGN_REQUIRED: ["请客户签字或勾选缺签", "請客戶簽字或勾選缺簽"],
+    MISSING_REASON: ["请填写缺签原因", "請填寫缺簽原因"],
+    RECEIPT_REQUIRED: ["出租车必须上传收据", "計程車必須上傳收據"],
+    INVALID_FILE: [
+      "请上传有效图片或收据（不超过 10 MB）",
+      "請上傳有效圖片或收據（不超過 10 MB）",
+    ],
+    SR_EXISTS: ["服务单已提交", "服務單已提交"],
+    CP_EXISTS: ["完工纸已提交", "完工紙已提交"],
+    INVALID_REVISION: ["车资已修订，请重新选择", "車資已修訂，請重新選擇"],
     PLANNED: ["待放行预排", "待放行預排"],
     RELEASED: ["已放行", "已放行"],
     IN_PROGRESS: ["施工中", "施工中"],

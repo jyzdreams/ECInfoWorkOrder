@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from "vue";
 import { api } from "../../../shared/api";
 import { type Task, type Order, today, label } from "../../../shared/field";
 import { simple, t } from "../language";
+import CompletionDetails from "../components/CompletionDetails.vue";
 type Source = {
   callId: number | null;
   mrId: number | null;
@@ -10,7 +11,7 @@ type Source = {
   contractNo: string;
 };
 type Tech = { id: number; displayName: string; regionCode: string };
-const props = defineProps<{ write: boolean }>();
+const props = defineProps<{ write: boolean; completion: boolean }>();
 const sources = ref<Source[]>([]),
   orders = ref<Order[]>([]),
   techs = ref<Tech[]>([]),
@@ -78,6 +79,8 @@ async function refresh(action?: "create" | "schedule") {
       const first = orders.value.find((o) => o.id === created);
       if (first) choice.value = key(first.id, first.stageId);
     }
+    if (!props.write && props.completion)
+      orders.value = await api<Order[]>("work-orders");
     rows.value = await api<Task[]>(
       "dispatches" +
         (date.value ? "?dateFrom=" + date.value + "&dateTo=" + date.value : ""),
@@ -153,6 +156,12 @@ onMounted(() => refresh());
       </button>
     </form>
   </template>
+  <CompletionDetails
+    v-if="completion"
+    :orders="orders"
+    :write="write"
+    @refresh="refresh()"
+  />
   <p role="alert" v-if="error">{{ label(error, simple) }}</p>
   <p role="status" v-if="notice">
     {{

@@ -31,6 +31,7 @@ public class QuotationService {
   private final AuditService audit;
   private final ReplayService replay;
   private final AuthMapper auth;
+  private final com.ec.workorder.modules.field.mapper.DispatchMapper jobs;
   private final ObjectMapper json;
 
   // [F05] 入口按登录人授权独立显示。
@@ -44,7 +45,8 @@ public class QuotationService {
         auth.granted(a, "warehouse.read"),
         auth.granted(a, "warehouse.write"),
         auth.granted(a, "dispatch.read"),
-        auth.granted(a, "dispatch.write"));
+        auth.granted(a, "dispatch.write"),
+        auth.granted(a, "dispatch.write") || jobs.role(a, "FINANCE"));
   }
 
   // [F05] 仅返回选约所需字段，不扩展客户档案权限。

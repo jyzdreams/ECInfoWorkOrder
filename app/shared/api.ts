@@ -26,11 +26,13 @@ export async function api(
   const response = await fetch("/api/v1/" + path, {
     method,
     headers: {
-      "Content-Type": "application/json",
+      ...(body instanceof FormData
+        ? {}
+        : { "Content-Type": "application/json" }),
       "X-EC-Request": "1",
       ...(key ? { "X-Idempotency-Key": key } : {}),
     },
-    body: JSON.stringify(body),
+    body: body instanceof FormData ? body : JSON.stringify(body),
   });
   if (response.status === 401) window.dispatchEvent(new Event("signed-out"));
   if (!response.ok) {

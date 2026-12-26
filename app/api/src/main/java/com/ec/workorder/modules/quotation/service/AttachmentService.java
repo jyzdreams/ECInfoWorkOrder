@@ -21,6 +21,9 @@ public class AttachmentService {
   private final StorageService storage;
   private final StoredFileMapper files;
   private final AuditService audit;
+  private final com.ec.workorder.modules.auth.AuthMapper auth;
+  private final com.ec.workorder.modules.field.mapper.CompletionMapper completion;
+  private final com.ec.workorder.modules.field.service.OrderAccess access;
 
   // [F06] 文件头与扩展名、声明类型必须一致。
   private boolean matches(String name, String mime, byte[] data) {
@@ -36,6 +39,9 @@ public class AttachmentService {
 
   // [F06] 原名仅作展示，物理路径使用独立随机键。
   public Attachment upload(long actor, MultipartFile file) throws IOException {
+    // [F16~F18] 师傅可上传现场附件
+    if (!auth.granted(actor, "quotes.write") && !auth.granted(actor, "field.execute"))
+      throw new BizException(HttpStatus.FORBIDDEN, "ACCESS_DENIED");
     String name = Objects.toString(file.getOriginalFilename(), "");
     String mime = Objects.toString(file.getContentType(), "");
     if (file.isEmpty()
@@ -71,7 +77,13 @@ public class AttachmentService {
   // [F06] 未挂单的文件仅上传者可见。
   public ResponseEntity<byte[]> download(long actor, long id) {
     var f = files.selectById(id);
-    if (f == null || (actor != f.getUploadedBy() && !files.linked(id)))
+    // [F16~F18] 现场附件逐单授权，报价读取权不能用于查看签字
+    var orders = completion.linkedOrders(id);
+    if (f == null
+        || (orders.isEmpty()
+            ? (actor != f.getUploadedBy()
+                && !(auth.granted(actor, "quotes.read") && files.linked(id)))
+            : orders.stream().noneMatch(order -> access.readable(actor, order))))
       throw new BizException(HttpStatus.NOT_FOUND, "FILE_NOT_FOUND");
     return ResponseEntity.ok()
         .header(

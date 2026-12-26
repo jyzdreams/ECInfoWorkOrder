@@ -27,7 +27,7 @@ WHERE r.code='TECHNICIAN' AND u.display_name LIKE CONCAT('%',#{q},'%') ORDER BY 
   @Select(
       """
 SELECT d.id,d.order_id,d.stage_id,d.technician_id,u.display_name technician_name,k.contract_no,c.name customer_name,c.contact,c.phone,c.address,
-o.order_no,s.name stage_name,s.status stage_status,d.start_at,d.end_at,d.status,d.blocked_reason
+o.order_no,s.name stage_name,s.status stage_status,d.start_at,d.end_at,d.status,d.blocked_reason,o.order_type,o.status order_status
 FROM dispatches d JOIN work_orders o ON o.id=d.order_id JOIN contracts k ON k.id=o.contract_id JOIN customers c ON c.id=k.customer_id
 JOIN users u ON u.id=d.technician_id LEFT JOIN work_stages s ON s.id=d.stage_id
 WHERE (#{id} IS NULL OR d.id=#{id}) AND (#{tech} IS NULL OR d.technician_id=#{tech})

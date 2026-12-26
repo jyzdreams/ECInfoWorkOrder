@@ -105,7 +105,7 @@ public class QuotationController {
 
   // [F06] 上传确认件。
   @PostMapping("/files/upload")
-  @Permission("quotes.write")
+  @Permission("session")
   public Result<Attachment> upload(@RequestAttribute long actor, @RequestParam MultipartFile file)
       throws java.io.IOException {
     return Result.ok(attachments.upload(actor, file));
@@ -113,7 +113,7 @@ public class QuotationController {
 
   // [F06] 下载确认件。
   @GetMapping("/files/{id}")
-  @Permission("quotes.read")
+  @Permission("session")
   public ResponseEntity<byte[]> download(@RequestAttribute long actor, @PathVariable long id) {
     return attachments.download(actor, id);
   }
