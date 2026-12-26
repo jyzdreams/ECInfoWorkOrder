@@ -1,0 +1,110 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f1f5fa;
+  color: #19334d;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+}
+main {
+  max-width: 1160px;
+  margin: auto;
+  padding: 16px;
+}
+.mobile {
+  max-width: 430px;
+  padding: 12px;
+}
+header,
+.search,
+article {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+header {
+  margin: 12px 0 24px;
+}
+header strong {
+  margin-right: auto;
+  font-size: 20px;
+}
+.columns {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+section,
+.login {
+  background: white;
+  border: 1px solid #dae3ec;
+  border-radius: 12px;
+  padding: 18px;
+  min-width: 0;
+}
+.login {
+  max-width: 390px;
+  margin: 10vh auto;
+}
+h2 {
+  margin: 0 0 16px;
+  font-size: 20px;
+}
+label {
+  display: block;
+  margin: 10px 0;
+  font-size: 14px;
+}
+input:not(.el-select__input),
+button:not(.el-button) {
+  font: inherit;
+  min-height: 44px;
+  padding: 9px 12px;
+  border-radius: 7px;
+}
+input:not(.el-select__input) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #b6c6d6;
+  font-size: 16px;
+}
+button:not(.el-button) {
+  background: #1462ad;
+  color: white;
+  cursor: pointer;
+  border: none;
+  flex-shrink: 0;
+}
+article {
+  border-bottom: 1px solid #e4ebf3;
+}
+article .result.result {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  background: white;
+  color: #125d94;
+  padding: 16px 0;
+}
+.result span {
+  color: #53687b;
+  font-size: 14px;
+}
+button.result:hover {
+  background: #f4f9ff;
+}
+@media (max-width: 760px) {
+  .columns {
+    grid-template-columns: 1fr;
+  }
+  section {
+    padding: 12px;
+  }
+}

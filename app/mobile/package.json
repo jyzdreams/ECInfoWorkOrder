@@ -1,0 +1,9 @@
+{
+  "name": "ec-mobile",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build"
+  }
+}

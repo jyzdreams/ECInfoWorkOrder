@@ -1,0 +1,20 @@
+{
+  "private": true,
+  "workspaces": [
+    "pc",
+    "mobile"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces"
+  },
+  "devDependencies": {
+    "vite": "^7",
+    "@vitejs/plugin-vue": "^6",
+    "typescript": "~5.9.3",
+    "vue-tsc": "^3",
+    "prettier": "^3"
+  },
+  "dependencies": {
+    "vue": "^3.5"
+  }
+}
