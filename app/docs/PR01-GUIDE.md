@@ -26,7 +26,7 @@ Flyway 首版迁移建表。认证授权使用 `users`、`roles`、`user_roles`�
 | `modules/auth`、`storage` | 处理会话，分别保留钉钉认证和 OSS / MinIO 适配接口。 |
 | `modules/registry/controller`、`dto` | 校验请求并返回强类型结果。 |
 | `modules/registry/service` | 管理事务、加锁、关联校验与审计快照。 |
-| `modules/registry/mapper`、`entity` | 用 MyBatis-Plus BaseMapper 操作单表，三字段联查见 `resources/mapper/ContractMapper.xml`。 |
+| `modules/registry/mapper`、`entity` | 用 MyBatis-Plus BaseMapper 操作单表，合同号、客户名、政府号与历史纸单号四字段联查见 `resources/mapper/ContractMapper.xml`。 |
 
 ## 一键自测
 

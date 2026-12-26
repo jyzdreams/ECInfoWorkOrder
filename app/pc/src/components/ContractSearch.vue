@@ -21,7 +21,7 @@ defineExpose({ search });
         v-model="q"
         @input="search()"
         :placeholder="
-          t('合同编号、客户名称或 ECA/ECB', '合同編號、客戶名稱或 ECA/ECB')
+          t('合同号/客户名/政府号/历史纸单号', '合同號/客戶名/政府號/歷史紙單號')
         "
       />
       <el-button native-type="submit" type="primary">{{

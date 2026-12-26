@@ -15,10 +15,10 @@ const { q, rows, more, error, loading, search } = useSearch();
         @input="search()"
         :placeholder="
           simple
-            ? '合同编号、客户名称或 ECA/ECB'
-            : '合同編號、客戶名稱或 ECA/ECB'
+            ? '合同号/客户名/政府号/历史纸单号'
+            : '合同號/客戶名/政府號/歷史紙單號'
         "
-        aria-label="合同 / ECA / ECB"
+        :aria-label="simple ? '合同号/客户名/政府号/历史纸单号' : '合同號/客戶名/政府號/歷史紙單號'"
       />
       <button>{{ simple ? "查询" : "查詢" }}</button>
     </form>

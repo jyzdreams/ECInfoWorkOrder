@@ -99,6 +99,10 @@ class RegistryTest {
               jsonPath("$.data.length()")
                   .value(term.length() == 1 ? 0 : term.equals("龍中") ? 2 : 1));
     }
+    mvc.perform(get(API + "/contracts/search?q=001234").session(session))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].contract_no").value("HK-501"));
     mvc.perform(get(API + "/contracts/search?q=501").session(session))
         .andExpect(jsonPath("$.data[0].legacy_no").value("001234"));
     mvc.perform(delete(API + "/customers/" + a).session(session)).andExpect(status().isForbidden());

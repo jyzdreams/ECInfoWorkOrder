@@ -9,7 +9,8 @@
     WHERE c.id &lt; #{before}
       AND (c.contract_no LIKE #{term} ESCAPE '!'
         OR u.name LIKE #{term} ESCAPE '!'
-        OR c.eca_code LIKE #{term} ESCAPE '!')
+        OR c.eca_code LIKE #{term} ESCAPE '!'
+        OR c.legacy_no LIKE #{term} ESCAPE '!')
     ORDER BY c.id DESC LIMIT 50
   </select>
 </mapper>

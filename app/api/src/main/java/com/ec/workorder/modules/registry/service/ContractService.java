@@ -20,7 +20,7 @@ public class ContractService {
   private final AuditService audit;
   private final CustomerService customers;
 
-  // [F02] 合同号、客户名和政府号共用关键词，先转义 ESCAPE 字符再转义通配符。
+  // [F02] 合同号、客户名、政府号与历史纸单号四字段共用关键词，先转义 ESCAPE 字符再转义通配符。
   public List<ContractVO> search(String q, long before) {
     String term = "%" + q.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     return mapper.search(term, before);
