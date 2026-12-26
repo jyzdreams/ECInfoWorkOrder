@@ -99,6 +99,7 @@
     $('#nav').innerHTML = primaryIa.map(section => `<div class="nav-group"><button class="nav-main ${state.view === section.id ? 'active' : ''}" data-view="${section.id}"><span>${section.number}</span>${esc(section.title)}</button>${state.view === section.id && section.children.length ? `<div class="nav-children">${section.children.map(child => `<button class="nav-child ${state.sub === child || (child==='各业务流程' && state.sub!=='业务全景图') ? 'selected' : ''}" data-view="${section.id}" data-sub="${esc(child)}">${esc(child)}</button>`).join('')}</div>` : ''}</div>`).join('');
     const requirementPage = state.view === 'requirements' && D.requirementsV1?.pages.find(p => state.sub === 'v1:' + p.id);
     const subtitle = state.sub.startsWith('v2:') || state.view === 'governance' ? '' : state.view === 'flows' ? (state.sub === '业务全景图' ? '业务全景图' : flowPageLabel()) : requirementPage ? '04-' + requirementPage.id + ' ' + (pageTitles[requirementPage.id] || requirementPage.title) : state.sub;
+    $('#compact-page').textContent = state.search ? '全局搜索' : sections[state.view]?.title || '总览看板';
     $('#view-title').textContent = state.search ? '全局搜索' : state.view === 'harness' ? '06｜变更日志' : (sections[state.view]?.title || '总览看板') + (subtitle ? ' / ' + subtitle : '');
   }
   function logList(h){
@@ -169,24 +170,69 @@
       root.querySelector('#log-query').focus();
     }
   });
+  const bar = $('.topbar');
+  bar.insertAdjacentHTML('afterbegin', '<strong class="compact-title"><span class="brand-mark">EC</span><span id="compact-page"></span></strong><button id="search-toggle" aria-label="搜索" aria-controls="global-search" aria-expanded="false">🔍</button>');
+  bar.insertAdjacentHTML('beforeend', '<button id="menu-toggle" aria-controls="nav" aria-expanded="false">菜单 ☰</button>');
+  const compact = matchMedia('(max-width:900px)');
+  function setPanel(name) {
+    for (const key of ['menu','search']) {
+      document.body.classList.toggle(key+'-open', name===key);
+      $('#'+key+'-toggle').setAttribute('aria-expanded', String(name===key));
+    }
+    if (name==='search') $('#global-search').focus();
+  }
+  compact.addEventListener('change',()=>setPanel());
+  document.addEventListener('click', e=>{
+    if (!compact.matches) return;
+    const toggle=e.target.closest('#menu-toggle,#search-toggle');
+    if (toggle) setPanel(toggle.getAttribute('aria-expanded')==='true' ? null : toggle.id.split('-')[0]);
+    else if (e.target.closest('[data-view],.side-links a') || !e.target.closest('.sidebar,.topbar')) setPanel();
+  },true);
+  document.addEventListener('keydown', e=>{
+    if (e.key==='Escape' && compact.matches) setPanel();
+  });
+
   function homeRecords() {
-    const h=window.HUB_HOME || {}, rows=h.rows || [];
-    const current=rows.filter(r=>r[1]==='当前');
-    const active=current.length===1;
-    return `<section class="panel delivery-plan">
-      <div class="plan-title"><h2>${recorded(h.title)}</h2>
+    const phases=[
+      ['done','✓ 已完成','一期范围与 10 条业务流程定版',['12/19 锁定一期范围','10/10 条业务流程分支图通过 Win / Mac 双端 QA']],
+      ['done','✓ 已完成','PRD V2.0 规格书与原型 4 项整改',['7 章规格书统一使用 Markdown 单源维护','原型 D-03～D-06 已修复','全站简繁切换通过双端 QA']],
+      ['active','● 进行中','测试用例 v1.4 与开发筹备',['小李 · 测试用例基线升级至 v1.4，待启动','小刘 · 一期技术架构与 Schema 设计，待启动','全站简繁切换与移动端看板收口验收']],
+      ['future','○ 未开始','分三批正式开发与双端验收',['按 PRD V2.0 分批开发，每批由 Win / Mac 双端验收同一 SHA','第 1 批 F01～F18 → 第 2 批 F19～F28 → 第 3 批 F29～F35']]
+    ];
+    return `<section class="milestones">
+      <div class="kpi-row">
+        <button data-view="flows"><b>10/10</b>业务流程</button>
+        <button data-view="requirements" data-sub="v2:01"><b>V2.0</b>PRD 规格书</button>
+        <button data-review><b>2</b>待我拍板</button>
+        <button data-view="questions"><b>16</b>待客签批</button>
+      </div>
+      <section id="decisions" tabindex="-1"><strong>⚡ 待我决策</strong><time>2026-12-26</time>
+        <ol><li>是否将双端 QA 已通过的 10 条业务流程、PRD V2.0 和全局简繁切换合并到 main？</li>
+        <li>是否启动开发筹备，由小李升级测试用例至 v1.4、小刘设计一期架构与数据表？</li></ol>
+      </section>
+      <div class="phase-tools"><strong>阶段任务</strong>
         <button class="btn" data-list="tasks" aria-haspopup="dialog">任务管理</button>
         <button class="btn" data-list="history" aria-haspopup="dialog">历史记录</button>
       </div>
-      <dl class="stage-goal"><dt>本阶段目标</dt><dd>${recorded(h.goal)}</dd>
-        <dt>交付结果</dt><dd>${recorded(h.deliverable)}</dd></dl>
-      ${active ? '' : '<p role="status">当前标记缺失或重复，无法确定正在推进的部分。</p>'}
-      <div class="plan-row plan-head"><span>共四部分</span><span>已有成果</span><span>还差什么 / 下一步</span></div>
-      ${rows.map(([name,mark,done,next])=>`<div class="plan-row ${active && mark==='当前'?'is-current':''}">
-        <strong>${esc(name)} ${active && mark==='当前'?'<small>当前</small>':''}</strong>
-        <span>${recorded(done)}</span><span>${recorded(next)}</span></div>`).join('')}
+      <div class="phase-filter">${['全部','待我审','进行中','已完成'].map((label,i)=>`<button data-phase-filter="${['all','review','active','done'][i]}" aria-pressed="${!i}">${label}</button>`).join('')}</div>
+      ${phases.map(([key,status,title,items],i)=>`<details data-phase="${key}" ${key==='active'?'open':''}><summary><span>阶段 ${i+1} · ${title}</span><small>${status}</small></summary><ul>${items.map(item=>`<li>${item}</li>`).join('')}</ul></details>`).join('')}
     </section>`;
   }
+  document.addEventListener('click',e=>{
+    const button=e.target.closest('[data-phase-filter],[data-review]');
+    if (!button) return;
+    const filter=button.dataset.phaseFilter || 'review';
+    document.querySelectorAll('[data-phase-filter]').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.phaseFilter===filter)));
+    document.querySelectorAll('[data-phase]').forEach(row=>{
+      row.hidden=filter!=='all' && row.dataset.phase!==filter;
+    });
+    const card=$('#decisions');
+    card.hidden=!['all','review'].includes(filter);
+    if (filter==='review') {
+      card.focus({preventScroll:true});
+      card.scrollIntoView({block:'start'});
+    }
+  });
 
   function taskList(tasks) {
     return `<section class="home-records" id="home-tasks">
@@ -196,7 +242,7 @@
         <button class="btn" id="task-reset">清空筛选</button>
       </div>
       <p role="status" id="task-count"></p>
-      ${table('任务管理',['任务','负责人','状态','卡点','截止'],tasks.map(t=>`<tr><td>${recordButton(t,t.title)}<small>${esc(t.id)}</small></td><td>${recorded(t.owner)}</td><td>${recorded(t.status)}</td><td><div>${recorded(t.blocker)}</div></td><td>${recorded(t.plannedFinish)}</td></tr>`))}
+      ${table('任务管理',['任务','负责人','状态','卡点','截止'],tasks.map(t=>`<tr><td>${recordButton(t,t.title)}<small>${esc(t.id)}</small></td><td><span class="task-field">负责人</span>${recorded(t.owner)}</td><td><span class="task-field">状态</span>${recorded(t.status)}</td><td><span class="task-field">卡点</span><div>${recorded(t.blocker)}</div></td><td><span class="task-field">截止</span>${recorded(t.plannedFinish)}</td></tr>`))}
     </section>`;
   }
   function filterTasks(){

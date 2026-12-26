@@ -1073,3 +1073,63 @@ button.business-node{cursor:pointer}.business-node:hover{border-color:var(--acce
 .spec article summary {cursor:pointer;font-weight:600;color:var(--accent)}
 .spec article .yes {color:var(--ok)}
 .spec article .later {color:var(--muted)}
+
+/* Overview and compact navigation */
+.compact-title,#menu-toggle,#search-toggle,.task-field {display:none}
+.milestones {display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.kpi-row {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.kpi-row button,.phase-filter button,.milestones details {border:1px solid var(--line);background:white;border-radius:12px;color:inherit}
+.kpi-row button {padding:17px 4px;font:inherit;cursor:pointer}
+.kpi-row b {display:block;font-size:28px;line-height:1.3;color:#137357}
+.kpi-row button:nth-child(3) b {color:#ac5900}
+.kpi-row button:last-child b {color:#14596b}
+.kpi-row button:hover,.milestones details[open] {border-color:#62aa9e}
+#decisions {padding:16px 20px;background:#fffaed;border:1px solid #edbd68;border-radius:12px;color:#67400b;scroll-margin-top:95px}
+#decisions time {float:right;font-size:13px}
+.milestones :is(ol,ul) {margin:8px 0 0;padding-left:1.4em;line-height:1.7}
+.phase-tools,.phase-filter,.milestones summary {display:flex;align-items:center;gap:8px}
+.phase-tools strong {margin-right:auto;font-size:17px}
+.phase-filter button {padding:8px 18px;border-radius:24px;cursor:pointer;font:inherit}
+.phase-filter [aria-pressed=true] {background:#12675e;color:white}
+.milestones summary {padding:15px 18px;cursor:pointer;font-weight:600;list-style:none}
+.milestones summary::-webkit-details-marker {display:none}
+.milestones summary:after {content:'⌄';color:#617782}
+.milestones details[open] summary:after {transform:rotate(180deg)}
+.milestones small {margin-left:auto;white-space:nowrap;color:#617782}
+[data-phase=done] small {color:#137357}
+[data-phase=active] small {color:#116798}
+.milestones ul {margin:0 18px 14px;color:#455964}
+@media(max-width:900px) {
+  body main .topbar:has(#menu-toggle) {position:sticky;top:0;z-index:12;min-height:48px;padding:0 10px;gap:6px;background:var(--nav);color:white;border:0}
+  .topbar:has(#menu-toggle)>div,body:not(.search-open) main .topbar:has(#menu-toggle) .global-search {display:none}
+  .compact-title {display:flex;align-items:center;gap:7px;margin-right:auto;min-width:0;font-size:15px}
+  #compact-page {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .compact-title .brand-mark {width:27px;height:27px;font-size:12px;flex:none}
+  #menu-toggle,#search-toggle,.topbar #hub-lang {display:inline-flex;align-items:center;height:34px;padding:0 8px;color:white;background:#ffffff0d;border:1px solid #ffffff42;border-radius:7px;font-size:13px;cursor:pointer}
+  .search-open main .topbar .global-search {order:5;flex:1 0 100%;margin-bottom:8px;color:#243849}
+  .search-open .compact-title {height:48px}
+  body .sidebar:has(#nav) {position:fixed;inset:48px 0 auto;width:100%;max-height:0;visibility:hidden;overflow:auto;padding:0 12px;transition:max-height .22s,visibility .22s}
+  body.menu-open .sidebar:has(#nav) {max-height:calc(100dvh - 48px);visibility:visible}
+  .sidebar:has(#nav) .brand {display:none}
+  body .sidebar #nav {grid-template-columns:1fr;padding-top:8px}
+  body .sidebar #nav .nav-group {display:grid}
+  body .sidebar #nav .nav-main {grid-column:auto;justify-content:flex-start;padding:8px 12px;min-height:44px;font-size:15px}
+  body .sidebar #nav .nav-main span {display:inline}
+  .sidebar:has(#nav) .side-links {display:block;padding:12px}
+}
+@media(max-width:600px) {
+  .milestones {gap:8px}
+  .kpi-row {gap:5px}
+  .kpi-row button {font-size:12px;padding:10px 0;white-space:nowrap}
+  .kpi-row b {font-size:21px}
+  #decisions,.milestones summary {padding:11px}
+  .milestones summary {font-size:14px;gap:5px}
+  .milestones ul {margin:0 10px 10px}
+  .phase-filter button {padding:8px 0;flex:1;font-size:14px}
+  #home-tasks :is(table,tbody,tr:not([hidden]),td) {display:block;width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
+  #home-tasks thead,#home-tasks tr[hidden] {display:none}
+  #home-tasks tr {border:1px solid var(--line);border-radius:10px;margin-bottom:10px;padding:8px}
+  #home-tasks td {padding:5px;border:0}
+  #home-tasks td:not(:first-child) {display:grid;grid-template-columns:4em minmax(0,1fr)}
+  .task-field {display:block;color:var(--muted)}
+}
