@@ -178,7 +178,7 @@ async function dispatch() {
   >
     <el-form label-position="top" :disabled="busy" @submit.prevent>
       <template v-if="!original">
-        <el-form-item label="合同" required
+        <el-form-item :label="t('合同')" required
           ><el-select
             filterable
             remote
@@ -224,7 +224,9 @@ async function dispatch() {
       />
     </el-form>
     <template #footer
-      ><el-button :disabled="busy" @click="dialog = false">取消</el-button>
+      ><el-button :disabled="busy" @click="dialog = false">{{
+        t("取消")
+      }}</el-button>
       <el-button
         type="primary"
         :loading="busy"

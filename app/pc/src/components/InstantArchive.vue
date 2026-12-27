@@ -134,7 +134,7 @@ async function save() {
         :label="t('工单', '工單')"
         min-width="170"
       />
-      <el-table-column prop="contractNo" label="合同" />
+      <el-table-column prop="contractNo" :label="t('合同')" />
       <el-table-column :label="t('现场收款', '現場收款')" min-width="202"
         ><template #default="{ row }"
           ><template v-if="row.paidOnSite"

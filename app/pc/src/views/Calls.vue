@@ -27,7 +27,7 @@ import type { Supervisor, CallRow } from "../types";
 import { useSearch } from "../../../shared/useSearch";
 const props = defineProps<{ writable: boolean }>();
 const statuses = computed<Record<string, string>>(() => ({
-  PENDING_ROUTE: "待分流",
+  PENDING_ROUTE: t("待分流"),
   CLOSED_ON_SPOT: t("即场关闭", "即場關閉"),
   ROUTED_QUOTE: t("已转报价", "已轉報價"),
   ROUTED_DISPATCH: t("已转派工", "已轉派工"),
@@ -73,14 +73,14 @@ const channels = computed<Record<string, string>>(() => ({
   PHONE: t("电话", "電話"),
   WHATSAPP: "WhatsApp",
   EMAIL: t("邮件", "郵件"),
-  OTHER: "其他",
+  OTHER: t("其他"),
 }));
 const kinds = computed<Record<string, string>>(() => ({
   REPAIR: t("维修", "維修"),
   CM: t("紧急维修（CM）", "緊急維修（CM）"),
   INQUIRY: t("咨询", "諮詢"),
   COMPLAINT: t("投诉", "投訴"),
-  OTHER: "其他",
+  OTHER: t("其他"),
 }));
 const profiles = ref<Customer[]>([]),
   profile = ref<Customer>();
@@ -309,7 +309,7 @@ const cards = computed(() =>
     count: rows.value.filter((r) => match(r, code)).length,
     title: [
       t("全部 CALL", "全部 CALL"),
-      "待分流",
+      t("待分流"),
       t("紧急优先", "緊急優先"),
       t("已转单与关闭", "已轉單與關閉"),
     ][i],
@@ -341,16 +341,16 @@ const cards = computed(() =>
         clearable
         :placeholder="t('全部优先级', '全部優先級')"
         @change="load()"
-        ><el-option value="NORMAL" label="普通" /><el-option
+        ><el-option value="NORMAL" :label="t('普通')" /><el-option
           value="URGENT"
           :label="t('紧急', '緊急')"
       /></el-select>
       <el-button native-type="submit" :loading="loading">{{
         t("查询", "查詢")
       }}</el-button>
-      <el-button v-if="writable" class="push" type="primary" @click="open()"
-        >新建 CALL</el-button
-      >
+      <el-button v-if="writable" class="push" type="primary" @click="open()">{{
+        t("新建 CALL")
+      }}</el-button>
       <CsvExport
         name="CALL"
         :rows="ordered"
@@ -387,12 +387,12 @@ const cards = computed(() =>
           <div>{{ row.closeResult || region(row.regionCode) }}</div></template
         ></el-table-column
       >
-      <el-table-column align="right" label="操作" width="128"
+      <el-table-column align="right" :label="t('操作')" width="128"
         ><template #default="{ row }"
           ><el-button link type="primary"
             >{{
               writable && row.status === "PENDING_ROUTE"
-                ? "分流"
+                ? t("分流")
                 : t("查看详情", "查看詳情")
             }}
           </el-button></template
@@ -409,7 +409,7 @@ const cards = computed(() =>
   <el-drawer
     v-model="dialog"
     size="min(720px,100vw)"
-    :title="target ? target.callNo : '新建 CALL'"
+    :title="target ? target.callNo : t('新建 CALL')"
     :close-on-click-modal="false"
     :show-close="!busy"
     :close-on-press-escape="!busy"
@@ -417,7 +417,7 @@ const cards = computed(() =>
     <el-form label-position="top" :disabled="busy" @submit.prevent="submit">
       <template v-if="!target">
         <el-form-item
-          label="合同"
+          :label="t('合同')"
           required
           :error="attempted && !contract ? contractRequired : ''"
         >
@@ -477,18 +477,18 @@ const cards = computed(() =>
             style="grid-column: span 2"
             maxlength="500"
             v-model="snapshot.addressSnap"
-            placeholder="地址"
+            :placeholder="t('地址')"
           />
           <el-select
             v-if="profile?.addresses_json?.length"
             v-model="snapshot.addressSnap"
-            placeholder="选择地址"
+            :placeholder="t('选择地址', '選擇地址')"
             ><el-option
               v-for="a in profile.addresses_json"
               :value="a.address" /></el-select
           ><el-select
             v-if="profile?.contacts_json?.length"
-            placeholder="选择联系人"
+            :placeholder="t('选择联系人', '選擇聯系人')"
             @change="
               (i: number) => {
                 const c = profile!.contacts_json![i];
@@ -501,8 +501,8 @@ const cards = computed(() =>
               :label="c.name + ' ' + c.phone"
               :value="i" /></el-select
           ><strong style="color: #b42318; grid-column: 1/-1" v-if="warning"
-            >不可拍照 · {{ warning.reason }}</strong
-          ><el-select v-model="snapshot.channel" aria-label="来源"
+            >{{ t("不可拍照") }} · {{ warning.reason }}</strong
+          ><el-select v-model="snapshot.channel" :aria-label="t('来源', '來源')"
             ><el-option
               v-for="(label, key) in channels"
               :key="key"
@@ -512,7 +512,7 @@ const cards = computed(() =>
           <el-select
             v-model="snapshot.callType"
             @change="urgent = snapshot.callType === 'CM'"
-            aria-label="类型"
+            :aria-label="t('类型', '類型')"
             ><el-option
               v-for="(label, key) in kinds"
               :key="key"
@@ -611,7 +611,9 @@ const cards = computed(() =>
         ></el-form-item> </template
     ></el-form>
     <template #footer
-      ><el-button :disabled="busy" @click="dialog = false">取消</el-button
+      ><el-button :disabled="busy" @click="dialog = false">{{
+        t("取消")
+      }}</el-button
       ><el-button
         v-if="!target || (writable && target.status === 'PENDING_ROUTE')"
         type="primary"

@@ -1,3 +1,4 @@
+import { t, language } from "./preferences";
 export interface Order {
   customerName?: string;
   operatorName?: string;
@@ -95,6 +96,8 @@ export function label(code: string | null, simple: boolean) {
       "此帳號無任務權限，請切換至合同查約。",
     ],
   };
+  if (language.value === "en")
+    return t(labels[code || "INSPECTION"]?.[0] || "操作失败，请刷新重试");
   return (
     labels[code || "INSPECTION"]?.[simple ? 0 : 1] ??
     (simple ? "操作失败，请刷新重试" : "操作失敗，請重新整理再試")

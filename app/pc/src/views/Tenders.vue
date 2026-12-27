@@ -31,7 +31,7 @@ const labels = computed<Record<string, string>>(() => ({
   SUBMITTED: t("已投标", "已投標"),
   WON: t("中标", "中標"),
   LOST: t("未中标", "未中標"),
-  CANCELLED: "已取消",
+  CANCELLED: t("已取消"),
   NO_BID: t("不投标", "不投標"),
 }));
 const tracks = computed<Record<string, string>>(() => ({
@@ -41,7 +41,7 @@ const tracks = computed<Record<string, string>>(() => ({
   WON: t("已中单", "已中單"),
   LOST_CLOSED: t("已丢单", "已丟單"),
   PLANNED: t("已计划", "已計劃"),
-  DONE: "已完成",
+  DONE: t("已完成"),
 }));
 const rows = ref<Tender[]>([]),
   q = ref(""),
@@ -295,7 +295,11 @@ const cards = computed(() =>
             :id="row.linkedMrId"
             :number="row.mrNo" /></template
       ></el-table-column>
-      <el-table-column fixed="right" width="128" align="right" label="操作"
+      <el-table-column
+        fixed="right"
+        width="128"
+        align="right"
+        :label="t('操作')"
         ><template #default="{ row }"
           ><el-button
             link
@@ -596,7 +600,9 @@ const cards = computed(() =>
       }}</el-checkbox>
     </el-form>
     <template #footer
-      ><el-button :disabled="busy" @click="editing = false">取消</el-button
+      ><el-button :disabled="busy" @click="editing = false">{{
+        t("取消")
+      }}</el-button
       ><el-button
         type="primary"
         :loading="busy"

@@ -63,16 +63,16 @@ const categories = computed<Record<string, string>>(() => ({
   CHANNEL: t("CALL 来源", "CALL 來源"),
   CALL_TYPE: t("CALL 类型", "CALL 類型"),
   SYSTEM: t("系统类别", "系統類別"),
-  PURPOSE: "工作目的",
+  PURPOSE: t("工作目的"),
   TRANSPORT: t("车资交通方式", "車資交通方式"),
   TERMS: t("付款数期", "付款數期"),
-  PAYMENT: "付款方式",
+  PAYMENT: t("付款方式"),
 }));
 const roles = computed<Record<string, string>>(() => ({
   ADMIN: t("管理员", "管理員"),
-  CS: "客服",
+  CS: t("客服"),
   TECHNICIAN: t("师傅", "師傅"),
-  SUPERVISOR: "主管",
+  SUPERVISOR: t("主管"),
   FINANCE: t("财务", "財務"),
   QUOTER: t("报价", "報價"),
   TENDER: t("标书", "標書"),
@@ -180,16 +180,16 @@ async function confirm() {
 const permissionNames = computed<Record<string, string>>(() => ({
   "admin.manage": t("系统设置管理", "系統設定管理"),
   "audit.read": t("审计日志查看", "審計日誌查看"),
-  "calls.read": "CALL 查看",
-  "calls.write": "CALL 受理",
+  "calls.read": t("CALL 查看", "CALL 查看", "View calls"),
+  "calls.write": t("CALL 受理", "CALL 受理", "Handle calls"),
   "changes.read": t("异常变更查看", "異常變更查看"),
   "changes.review": t("异常变更审批", "異常變更審批"),
   "changes.write": t("异常变更申请", "異常變更申請"),
-  "contracts.read": "合同查看",
+  "contracts.read": t("合同查看", "合同查看", "View contracts"),
   "contracts.search": t("合同搜索", "合同搜尋"),
   "contracts.write": t("合同维护", "合同維護"),
-  "dispatch.read": "派工查看",
-  "dispatch.write": "派工管理",
+  "dispatch.read": t("派工查看", "派工查看", "View dispatch"),
+  "dispatch.write": t("派工管理", "派工管理", "Manage dispatch"),
   "field.execute": t("现场作业", "現場作業"),
   "field.reports": t("现场报告查看", "現場報告查看"),
   "finance.read": t("财务查看", "財務查看"),
@@ -204,7 +204,7 @@ const permissionNames = computed<Record<string, string>>(() => ({
   "warehouse.issue": t("仓库发料", "倉庫發料"),
   "warehouse.manual": t("手工材料申请", "手工材料申請"),
   "warehouse.read": t("仓库查看", "倉庫查看"),
-  "warehouse.release": "材料放行",
+  "warehouse.release": t("材料放行", "材料放行", "Release stock"),
   "warehouse.write": t("仓库管理", "倉庫管理"),
 }));
 </script>
@@ -261,7 +261,7 @@ const permissionNames = computed<Record<string, string>>(() => ({
             :label="t('繁体名称', '繁體名稱')"
           /><el-table-column
             prop="sortOrder"
-            label="排序"
+            :label="t('排序')"
             width="85"
           /><el-table-column :label="t('启用', '啟用')" width="90"
             ><template #default="{ row }"
@@ -271,7 +271,7 @@ const permissionNames = computed<Record<string, string>>(() => ({
                 @change="
                   save('dicts', { ...row, enabled: !row.enabled })
                 " /></template></el-table-column
-          ><el-table-column label="操作" align="right" width="85"
+          ><el-table-column :label="t('操作')" align="right" width="85"
             ><template #default="{ row }"
               ><el-button
                 type="primary"
@@ -295,7 +295,7 @@ const permissionNames = computed<Record<string, string>>(() => ({
           v-model="role"
           style="width: 155px"
           clearable
-          placeholder="全部角色"
+          :placeholder="t('全部角色')"
           ><el-option
             v-for="k in data?.roles"
             :value="k"
@@ -307,7 +307,7 @@ const permissionNames = computed<Record<string, string>>(() => ({
           :placeholder="t('全部状态', '全部狀態')"
           ><el-option value="true" :label="t('启用', '啟用')" /><el-option
             value="false"
-            label="停用" /></el-select
+            :label="t('停用')" /></el-select
         ><el-button
           type="primary"
           class="push"
@@ -340,7 +340,7 @@ const permissionNames = computed<Record<string, string>>(() => ({
             ><span class="initial">{{ row.displayName?.slice(0, 1) }}</span
             >{{ row.displayName }}</template
           ></el-table-column
-        ><el-table-column label="角色"
+        ><el-table-column :label="t('角色')"
           ><template #default="{ row }">{{
             roles[row.role] || row.role
           }}</template></el-table-column
@@ -353,7 +353,7 @@ const permissionNames = computed<Record<string, string>>(() => ({
               row.enabled ? t("启用", "啟用") : "停用"
             }}</el-tag></template
           ></el-table-column
-        ><el-table-column align="right" label="操作"
+        ><el-table-column align="right" :label="t('操作')"
           ><template #default
             ><el-button link type="primary">{{
               t("编辑 / 重置密码", "編輯 / 重設密碼")
@@ -458,7 +458,7 @@ const permissionNames = computed<Record<string, string>>(() => ({
         <b
           >{{ t("合法", "有效") }} {{ valid }} · {{ t("错误", "錯誤") }}
           {{ checks.length - valid }}</b
-        ><el-button :disabled="busy" @click="clear">取消</el-button
+        ><el-button :disabled="busy" @click="clear">{{ t("取消") }}</el-button
         ><el-button
           :loading="busy"
           :disabled="!valid || valid !== checks.length || !!error"
@@ -516,7 +516,7 @@ const permissionNames = computed<Record<string, string>>(() => ({
             v-model.trim="dict.nameHk"
             maxlength="100" /></label
         ><label
-          >排序
+          >{{ t("排序") }}
           <el-input-number :precision="0" v-model="dict.sortOrder" /></label
         ><label
           >{{ t("启用", "啟用") }} <el-switch v-model="dict.enabled" /></label
@@ -549,7 +549,8 @@ const permissionNames = computed<Record<string, string>>(() => ({
             required
             maxlength="80" /></label
         ><label
-          >角色<el-select v-model="user.role" :disabled="user.id === actor"
+          >{{ t("角色")
+          }}<el-select v-model="user.role" :disabled="user.id === actor"
             ><el-option
               v-for="r in data?.roles"
               :value="r"

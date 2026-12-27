@@ -50,8 +50,8 @@ const states = computed<Record<string, string>>(() => ({
 }));
 const kinds = computed<Record<string, string>>(() => ({
   CANCEL_ORDER: t("撤单", "撤單"),
-  MATERIAL_CHANGE: "改料",
-  REFUND: "退款",
+  MATERIAL_CHANGE: t("改料"),
+  REFUND: t("退款"),
 }));
 const keys: Key[] = ["quotationId", "mrId", "poId", "workOrderId", "invoiceId"];
 const labels = computed<Record<Key, string>>(() => ({
@@ -130,7 +130,7 @@ const groups = computed(() => {
       name: t("CALL 受理漏斗", "CALL 受理漏斗"),
       items: [
         [t("受理总数", "受理總數"), c.total],
-        ["待分流", c.pending],
+        [t("待分流"), c.pending],
         [t("即场关闭", "即場關閉"), c.closed],
         [t("转报价", "轉報價"), c.quoted],
         [t("转派工", "轉派工"), c.dispatched],
@@ -149,7 +149,7 @@ const groups = computed(() => {
         [t("已投标", "已投標"), b.submitted],
         [t("中标", "中標"), b.won],
         [t("落标", "落標"), b.lost],
-        ["已取消", b.cancelled],
+        [t("已取消"), b.cancelled],
         [t("不投标", "不投標"), b.noBid],
       ],
     });
@@ -161,7 +161,7 @@ const groups = computed(() => {
         ),
       name: t("报价转化", "報價轉化"),
       items: [
-        ["公共池", q.pool],
+        [t("公共池", "公共池", "Pool"), q.pool],
         [t("跟进中", "跟進中"), q.following],
         [t("已中单", "已中單"), q.won],
         [t("丢单", "丟單"), q.lost],
@@ -172,8 +172,8 @@ const groups = computed(() => {
     const personal = !props.access.dispatch;
     const items: [string, number][] = [
       [t("施工中", "施工中"), f.active],
-      ["受阻", f.blocked],
-      [personal ? t("已交单", "已交單") : "已完工", f.completed],
+      [t("受阻", "受阻", "Blocked"), f.blocked],
+      [personal ? t("已交单", "已交單") : t("已完工"), f.completed],
     ];
     if (!personal)
       items.push(
@@ -327,19 +327,19 @@ const auditNames = computed<Record<string, string>>(() => ({
   ALLOCATE: t("分摊收款", "分攤收款"),
   BATCH_IMPORT: t("批量导入", "批量匯入"),
   BILLING_SAVE: t("保存账务资料", "儲存帳務資料"),
-  BLOCK: "阻塞",
+  BLOCK: t("阻塞"),
   CHANGE_REQUEST: t("申请变更", "申請變更"),
   CHANGE_REVIEW: t("审批变更", "審批變更"),
   CM_CONFIRM: t("确认维修", "確認維修"),
   CM_CONFLICT: t("维修冲突", "維修衝突"),
-  CM_DIRECT: "直接派修",
-  CREATE: "新增",
+  CM_DIRECT: t("直接派修"),
+  CREATE: t("新增"),
   CREATE_PO: t("创建采购单", "建立採購單"),
   DELETE: t("删除", "刪除"),
-  DEMAND: "提交需求",
+  DEMAND: t("提交需求"),
   DICT_SAVE: t("保存字典", "儲存字典"),
-  DISPATCH: "派工",
-  GENERATE: "生成",
+  DISPATCH: t("派工"),
+  GENERATE: t("生成"),
   INSTANT_ARCHIVE: t("即时报价归档", "即時報價歸檔"),
   INVOICE_CREATE: t("开具发票", "開具發票"),
   ISSUE: t("发料", "發料"),
@@ -354,23 +354,23 @@ const auditNames = computed<Record<string, string>>(() => ({
   PLAN_CREATE: t("建立计划", "建立計劃"),
   PRINT: t("打印", "列印"),
   RECEIVE: t("收货", "收貨"),
-  RELEASE: "放行",
-  RESCHEDULE: "改期",
+  RELEASE: t("放行"),
+  RESCHEDULE: t("改期"),
   RESERVE: t("预留", "預留"),
-  RETURN: "退料",
+  RETURN: t("退料"),
   REUSE: t("复用", "重用"),
   REVERSE: t("红冲", "紅沖"),
   REVISE: t("修订", "修訂"),
-  REWORK: "返工",
-  ROUTE: "分流",
+  REWORK: t("返工"),
+  ROUTE: t("分流"),
   SR_SUBMIT: t("提交服务单", "提交服務單"),
   START: t("开工", "開工"),
   STOCK: t("库存调整", "庫存調整"),
   TRAVEL: t("交通费登记", "交通費登記"),
-  UPDATE: "更新",
+  UPDATE: t("更新"),
   UPLOAD: t("上传", "上傳"),
   USER_SAVE: t("保存用户", "儲存用戶"),
-  VERSION: "新增版本",
+  VERSION: t("新增版本"),
   VISIT_ASSIGN: t("保养派工", "保養派工"),
   VISIT_DONE: t("完成保养", "完成保養"),
   billing_periods: t("账期", "帳期"),
@@ -378,10 +378,10 @@ const auditNames = computed<Record<string, string>>(() => ({
   calls: t("来电", "來電"),
   change_requests: t("变更申请", "變更申請"),
   completion_papers: t("完工纸", "完工紙"),
-  contracts: "合同",
+  contracts: t("合同"),
   customers: t("客户", "客戶"),
   dispatches: t("派工单", "派工單"),
-  files: "附件",
+  files: t("附件", "附件", "Files"),
   finance_reversals: t("红冲记录", "紅沖記錄"),
   instant_quotes: t("即时报价", "即時報價"),
   invoices: t("发票", "發票"),
@@ -392,12 +392,12 @@ const auditNames = computed<Record<string, string>>(() => ({
   material_returns: t("退料单", "退料單"),
   mr_lines: t("材料明细", "材料明細"),
   payment_allocations: t("收款分摊", "收款分攤"),
-  payments: "收款",
+  payments: t("收款"),
   plan_visits: t("保养安排", "保養安排"),
   purchase_orders: t("采购单", "採購單"),
   quotation_versions: t("报价版本", "報價版本"),
   quotations: t("报价单", "報價單"),
-  roles: "角色",
+  roles: t("角色"),
   service_reports: t("服务单", "服務單"),
   stock_balances: t("库存", "庫存"),
   sys_dicts: t("系统字典", "系統字典"),
@@ -490,7 +490,7 @@ function distributionLabel(kind: string, value: string) {
   const region: Record<string, string> = {
     HK: t("港岛", "港島"),
     KLN: t("九龙", "九龍"),
-    NT: "新界",
+    NT: t("新界"),
   };
   if (kind === "区域")
     return t("区域", "區域") + " · " + (region[value] || t("未分区", "未分區"));
@@ -600,7 +600,12 @@ function distributionLabel(kind: string, value: string) {
           <div style="max-height: 220px; overflow: auto">
             <p v-for="a in info.alerts">
               <el-button link @click="openEntity('dispatch', a.id, 'summary')"
-                >{{ a.number }} · {{ a.status !== "COMPLETED" ? "未完工" : "" }}
+                >{{ a.number }} ·
+                {{
+                  a.status !== "COMPLETED"
+                    ? t("未完工", "未完工", "Incomplete")
+                    : ""
+                }}
                 {{ a.unsignedSr ? t("SR 欠签", "SR 欠簽") : "" }}</el-button
               >
             </p>
@@ -609,7 +614,11 @@ function distributionLabel(kind: string, value: string) {
                 link
                 @click="openEntity('finance', undefined, 'issue:' + p.number)"
                 >{{ p.number }} · {{ t("待开票", "待開票") }}
-                {{ p.missingDocs ? " / 欠文件" : "" }}</el-button
+                {{
+                  p.missingDocs
+                    ? t(" / 欠文件", " / 欠文件", " / Missing files")
+                    : ""
+                }}</el-button
               >
             </p>
             <span v-if="!info.pending.length && !info.alerts.length">{{
@@ -709,7 +718,7 @@ function distributionLabel(kind: string, value: string) {
         ></el-table-column>
         <el-table-column
           prop="summary"
-          label="摘要"
+          :label="t('摘要')"
           min-width="114"
           show-overflow-tooltip
         />
@@ -724,7 +733,7 @@ function distributionLabel(kind: string, value: string) {
               states[row.status]
             }}</StatusTag></template
           ></el-table-column
-        ><el-table-column width="76" label="操作"
+        ><el-table-column width="76" :label="t('操作')"
           ><template #default="{ row }"
             ><el-button
               link
@@ -748,7 +757,7 @@ function distributionLabel(kind: string, value: string) {
       <el-table :data="recent" @row-click="showLog"
         ><el-table-column prop="id" label="ID" width="90" /><el-table-column
           prop="displayName"
-          label="操作人"
+          :label="t('操作人')"
           width="134"
         />
         <el-table-column

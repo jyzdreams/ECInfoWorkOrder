@@ -14,14 +14,17 @@ defineExpose({ search });
 </script>
 <template>
   <section>
-    <h2>查找合同</h2>
+    <h2>{{ t("查找合同") }}</h2>
     <el-form class="search" @submit.prevent="search()">
       <el-input
         clearable
         v-model="q"
         @input="search()"
         :placeholder="
-          t('合同号/客户名/政府号/历史纸单号', '合同號/客戶名/政府號/歷史紙單號')
+          t(
+            '合同号/客户名/政府号/历史纸单号',
+            '合同號/客戶名/政府號/歷史紙單號',
+          )
         "
       />
       <el-button native-type="submit" type="primary">{{
@@ -57,7 +60,7 @@ defineExpose({ search });
           {{ row.address }}</template
         ></el-table-column
       >
-      <el-table-column label="操作" width="80"
+      <el-table-column :label="t('操作')" width="80"
         ><template #default="{ row }"
           ><el-button link type="danger" @click="$emit('remove', row.id)">{{
             t("删除", "刪除")

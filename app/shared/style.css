@@ -40,7 +40,7 @@ header strong {
 }
 section,
 .login {
-  background: white;
+  background: var(--ec-surface);
   border: 1px solid #dae3ec;
   border-radius: 12px;
   padding: 18px;
@@ -69,12 +69,12 @@ article .result.result {
   min-width: 0;
   text-align: left;
   overflow-wrap: anywhere;
-  background: white;
-  color: var(--ec-brand);
+  background: var(--ec-surface);
+  color: var(--ec-brand-text);
   padding: 16px 0;
 }
 .result span {
-  color: #53687b;
+  color: var(--ec-muted);
   font-size: 14px;
 }
 button.result:hover {

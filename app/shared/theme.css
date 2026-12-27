@@ -137,3 +137,73 @@ html.dark .el-button--primary:not(.is-link, .is-text) {
   --el-button-bg-color: #0f6b5e;
   --el-button-text-color: white;
 }
+html[data-theme="teal"] {
+  --ec-brand: #0f6b5e;
+  --ec-brand-hover: #0b564b;
+}
+html[data-theme="slate"] {
+  --ec-sidebar-bg: #0f172a;
+  --ec-brand: #1d4ed8;
+  --ec-brand-hover: #1e40af;
+  --ec-brand-soft: #eff6ff;
+  --ec-brand-text: #1e40af;
+  --ec-canvas: #f1f5f9;
+}
+html[data-theme="warm"] {
+  --ec-sidebar-bg: #26211c;
+  --ec-brand: #9a5b13;
+  --ec-brand-hover: #7c480e;
+  --ec-brand-soft: #fef3c7;
+  --ec-brand-text: #7c480e;
+  --ec-canvas: #f6f1e7;
+  --ec-surface: #fffdf9;
+  --ec-ink: #2b241c;
+  --ec-border: #e5dccb;
+}
+html[data-theme="dark"] {
+  --ec-sidebar-bg: #0b1117;
+  --ec-brand: #0f6b5e;
+  --ec-brand-text: #2dd4bf;
+  --ec-canvas: #111922;
+  --ec-surface: #18232e;
+  --ec-ink: #e2e8f0;
+  --el-color-primary: #2dd4bf;
+}
+html[data-theme]:not(.dark) {
+  --el-color-primary: var(--ec-brand);
+  --el-color-primary-dark-2: var(--ec-brand-hover);
+  --el-color-primary-light-3: var(--ec-brand-hover);
+  --el-color-primary-light-5: color-mix(in srgb, var(--ec-brand) 50%, white);
+  --el-color-primary-light-7: color-mix(in srgb, var(--ec-brand) 30%, white);
+  --el-color-primary-light-8: color-mix(in srgb, var(--ec-brand) 20%, white);
+  --el-color-primary-light-9: var(--ec-brand-soft);
+  --el-bg-color: var(--ec-surface);
+  --el-fill-color-blank: var(--ec-surface);
+  --el-border-color: var(--ec-border);
+  --el-text-color-primary: var(--ec-ink);
+}
+html[data-theme] {
+  --van-primary-color: var(--ec-brand);
+  --van-background: var(--ec-canvas);
+  --van-background-2: var(--ec-surface);
+  --van-text-color: var(--ec-ink);
+  --van-border-color: var(--ec-border);
+  --van-field-input-text-color: var(--ec-ink);
+  --van-tab-active-text-color: var(--ec-brand-text);
+  --van-tabbar-item-active-color: var(--ec-brand-text);
+}
+html.dark .mobile .login img {
+  background: white;
+  border-radius: 6px;
+  padding: 6px;
+}
+html[lang="en"] .el-table .cell {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+html[lang="en"] .work-tools {
+  gap: 6px;
+}
+html[lang="en"] .work-tools > .el-button {
+  padding-inline: 9px;
+}

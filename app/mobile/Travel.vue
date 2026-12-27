@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { t } from "../shared/preferences";
 import { computed, ref, onMounted } from "vue";
 import { api } from "../shared/api";
 import type { Task } from "../shared/field";
 import Completion from "./Completion.vue";
 const props = defineProps<{ simple: boolean }>();
-const t = (a: string, b: string) => (props.simple ? a : b);
+
 type Fare = {
   id: number;
   orderId: number;
@@ -21,10 +22,10 @@ const tab = ref(0),
   account = ref<{ total: number; history: Fare[] }>({ total: 0, history: [] });
 const names = computed<Record<string, string>>(() => ({
   MTR: t("地铁", "地鐵"),
-  BUS: "巴士",
+  BUS: t("巴士"),
   TAXI: t("出租车", "的士"),
   VAN: t("客货车", "客貨車"),
-  OTHER: "其他",
+  OTHER: t("其他"),
 }));
 async function refresh() {
   busy.value = true;
@@ -71,8 +72,8 @@ const entries = computed(() =>
       }}<strong>HK$ {{ account.total.toFixed(2) }}</strong>
     </header>
     <van-tabs v-model:active="tab" color="var(--ec-brand)"
-      ><van-tab title="全部" /><van-tab
-        :title="t('待填报', '待填報')" /><van-tab title="已提交"
+      ><van-tab :title="t('全部')" /><van-tab
+        :title="t('待填报', '待填報')" /><van-tab :title="t('已提交')"
     /></van-tabs>
     <van-button v-if="failed" @click="refresh">{{
       t("重新加载", "重新載入")

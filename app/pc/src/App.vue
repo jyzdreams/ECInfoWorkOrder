@@ -62,7 +62,7 @@ function group(key: string) {
 }
 const modules = computed(() =>
   [
-    { key: "dashboard", title: "工作台", show: true },
+    { key: "dashboard", title: t("工作台"), show: true },
     {
       key: "reports",
       title: t("经营看板与异常", "經營看板與異常"),
@@ -73,7 +73,7 @@ const modules = computed(() =>
       title: t("客户与合同", "客戶與合同"),
       show: access.value?.registryRead,
     },
-    { key: "calls", title: "CALL 受理", show: access.value?.calls },
+    { key: "calls", title: t("CALL 受理"), show: access.value?.calls },
     {
       key: "tenders",
       title: t("标书管理", "標書管理"),
@@ -89,7 +89,7 @@ const modules = computed(() =>
       title: t("内部仓库", "內部倉庫"),
       show: access.value?.warehouse,
     },
-    { key: "dispatch", title: "排期派工", show: access.value?.dispatch },
+    { key: "dispatch", title: t("排期派工"), show: access.value?.dispatch },
     {
       key: "maintenance",
       title: t("保养与 M+P", "保養與 M+P"),
@@ -128,9 +128,8 @@ import {
   Calendar,
   Fold,
   Expand,
-  Moon,
-  Sunny,
-  SwitchButton,
+  Brush,
+  ArrowDown,
   User,
   Lock,
   Menu,
@@ -150,18 +149,25 @@ const icons: Record<string, typeof Box> = {
   dispatch: Calendar,
 };
 const small = ref(localStorage.getItem("ec-mini") === "1"),
-  dark = ref(localStorage.getItem("ec-dark") === "1"),
   menu = ref(false);
 watch(small, (v) => localStorage.setItem("ec-mini", v ? "1" : "0"));
-watch(
-  dark,
-  (v) => {
-    document.documentElement.classList.toggle("dark", v);
-    localStorage.setItem("ec-dark", v ? "1" : "0");
-  },
-  { immediate: true },
-);
-type Profile = { displayName: string; roles: string; regionCode?: string };
+import {
+  ElDropdown,
+  ElDropdownMenu,
+  ElDropdownItem,
+  ElPopover,
+  ElAvatar,
+} from "element-plus";
+import en from "element-plus/es/locale/lang/en";
+import { language, theme, palettes } from "../../shared/preferences";
+import Languages from "../../shared/Languages.vue";
+import type { UserProfile as Profile } from "../../shared/useSession";
+const colors = computed(() => ({
+  teal: t("EC 深青绿", "EC 深青綠", "EC Teal"),
+  slate: t("维港石板蓝", "維港石板藍", "Harbour Slate"),
+  warm: t("暖纸护眼", "暖紙護眼", "Warm Paper"),
+  dark: t("暮夜深色", "暮夜深色", "Midnight"),
+}));
 const profile = ref<Profile>(),
   inbox = ref<InstanceType<typeof Inbox>>(),
   unread = ref(0),
@@ -171,8 +177,8 @@ const profile = ref<Profile>(),
 const identity = computed(() => {
   const roles: Record<string, string> = {
     ADMIN: t("管理员", "管理員"),
-    CS: "客服",
-    SUPERVISOR: "主管",
+    CS: t("客服"),
+    SUPERVISOR: t("主管"),
     TECHNICIAN: t("师傅", "師傅"),
     TENDER: t("标书", "標書"),
     QUOTER: t("报价", "報價"),
@@ -180,7 +186,6 @@ const identity = computed(() => {
     FINANCE: t("财务", "財務"),
   };
   return [
-    profile.value?.displayName,
     profile.value?.roles
       ?.split(",")
       .map((r) => roles[r] || r)
@@ -241,7 +246,7 @@ const features = computed(() => [
 ]);
 </script>
 <template>
-  <el-config-provider :locale="simple ? cn : hk">
+  <el-config-provider :locale="language === 'en' ? en : simple ? cn : hk">
     <main :class="active ? ['workspace', { small, menu }] : 'welcome'">
       <aside v-if="active">
         <strong
@@ -282,11 +287,9 @@ const features = computed(() => [
             @click="small = !small"
             ><el-icon :size="18"
               ><component :is="small ? Expand : Fold" /></el-icon
-            ><b>{{ t("收起侧栏", "收起側欄") }}</b></el-button
-          >
-          <el-button text :title="t('退出', '登出')" @click="logout"
-            ><el-icon :size="18"><SwitchButton /></el-icon
-            ><b>{{ login }} · {{ t("退出", "登出") }}</b></el-button
+            ><b>{{
+              small ? t("展开侧栏", "展開側欄") : t("收起侧栏", "收起側欄")
+            }}</b></el-button
           >
         </footer>
       </aside>
@@ -315,17 +318,63 @@ const features = computed(() => [
           text
           @click="menu = !menu"
         /><strong>{{ modules.find((m) => m.key === page)?.title }}</strong>
-        <small class="identity" v-if="ready">{{ identity }}</small><Inbox
+        <Inbox v-if="ready" ref="inbox" @count="unread = $event" />
+        <el-dropdown trigger="click" @command="theme = $event">
+          <el-button text :aria-label="t('切换主题', '切換主題')"
+            ><el-icon><Brush /></el-icon><el-icon><ArrowDown /></el-icon
+          ></el-button>
+          <template #dropdown
+            ><el-dropdown-menu
+              ><el-dropdown-item
+                v-for="(color, key) in palettes"
+                :key="key"
+                :command="key"
+                ><i class="swatch" :style="{ background: color }" />{{
+                  colors[key]
+                }}
+                {{ theme === key ? "✓" : "" }}</el-dropdown-item
+              ></el-dropdown-menu
+            ></template
+          ></el-dropdown
+        >
+        <Languages />
+        <el-popover
           v-if="ready"
-          ref="inbox"
-          @count="unread = $event"
-        /><el-button text @click="simple = !simple">简 | 繁</el-button
-        ><el-button
-          text
-          :icon="dark ? Sunny : Moon"
-          :aria-label="t('切换主题', '切換主題')"
-          @click="dark = !dark"
-        />
+          trigger="click"
+          placement="bottom-end"
+          :width="260"
+        >
+          <template #reference
+            ><button class="profile">
+              <el-avatar
+                :size="34"
+                :src="profile?.avatarUrl"
+                style="background: var(--ec-brand)"
+                >{{
+                  (profile?.displayName || login).slice(0, 1)
+                }}</el-avatar><span
+                >{{ profile?.displayName || login
+                }}<small>{{ identity }}</small></span
+              ><el-icon><ArrowDown /></el-icon></button
+          ></template>
+          <b>{{ profile?.displayName || login }}</b>
+          <p>{{ t("账号", "帳號") }} · {{ login }}</p>
+          <p>
+            {{ t("角色与区域", "角色與區域", "Role & region") }} ·
+            {{ identity }}
+          </p>
+          <p>
+            {{ t("钉钉账号", "釘釘帳號", "DingTalk") }} ·
+            {{
+              profile?.dingtalkUserId
+                ? t("已绑定", "已綁定", "Linked")
+                : t("待对接 / 未绑定", "待對接 / 未綁定", "Not linked")
+            }}
+          </p>
+          <el-button style="width: 100%" @click="logout">{{
+            t("退出登录", "登出", "Sign Out")
+          }}</el-button></el-popover
+        >
       </header>
       <p v-if="failed && active" role="alert">
         {{ t("操作失败，请重试", "操作失敗，請重試") }}
@@ -467,12 +516,6 @@ const features = computed(() => [
   color: var(--ec-sidebar-text);
   opacity: 0.76;
 }
-.identity {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
 .workspace header {
   gap: 8px;
   flex-wrap: wrap;
@@ -496,7 +539,12 @@ main {
   padding: 8vw;
   color: white;
   position: relative;
-  background: linear-gradient(135deg, #10253a 15%, #10394a 65%, #0f6b5e);
+  background: linear-gradient(
+    135deg,
+    #10253a 15%,
+    var(--ec-sidebar-bg) 65%,
+    var(--ec-brand)
+  );
 }
 .brand img {
   width: min(282px, 100%);
@@ -700,6 +748,49 @@ header .el-button {
   }
   .signin {
     margin: 10px auto;
+  }
+}
+.swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  margin-right: 10px;
+  border: 1px solid var(--ec-border);
+}
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  font-weight: 600;
+}
+.profile > span:nth-child(2) {
+  max-width: 180px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.profile small {
+  display: block;
+  color: var(--ec-muted);
+  font-weight: 400;
+  margin-top: 3px;
+}
+.workspace header strong {
+  margin-right: auto;
+}
+.welcome header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 900px) {
+  .profile > span:nth-child(2) {
+    display: none;
   }
 }
 </style>

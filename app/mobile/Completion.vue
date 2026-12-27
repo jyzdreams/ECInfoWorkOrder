@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from "../shared/preferences";
 import { showToast } from "vant";
 import type { UploaderFileListItem } from "vant";
 import { ref, computed, nextTick, watch, onMounted } from "vue";
@@ -11,7 +12,7 @@ const props = defineProps<{
   revisionId?: number;
 }>();
 const emit = defineEmits(["saved"]);
-const t = (a: string, b: string) => (props.simple ? a : b);
+
 const fareFailed = ref(false);
 const step = ref(0),
   expanded = ref(false),
@@ -97,13 +98,18 @@ const systems = [
   "HVAC",
   "其他",
 ];
-const purposes = computed(() => [
-  t("保养", "保養"),
-  t("维修", "維修"),
-  t("检查", "檢查"),
-  t("安装", "安裝"),
-  t("调试", "調試"),
-]);
+const purposes = computed(() => ({
+  保养: t("保养", "保養"),
+  维修: t("维修", "維修"),
+  检查: t("检查", "檢查"),
+  安装: t("安装", "安裝"),
+  调试: t("调试", "調試"),
+}));
+const ratings = computed(() => ({
+  满意: t("满意", "滿意"),
+  一般: t("一般", "一般", "Fair"),
+  不满意: t("不满意", "不滿意"),
+}));
 const defaultMode = computed(() =>
   props.task.status === "SUBMITTED" || props.task.orderType === "CM"
     ? "completion-paper"
@@ -232,6 +238,20 @@ async function open(action: string) {
       const data = JSON.parse(cached(action)!);
       for (const [k, v] of Object.entries(fields))
         if (k in data) v.value = data[k];
+      const previous: Record<string, string> = {
+        保養: "保养",
+        維修: "维修",
+        檢查: "检查",
+        安裝: "安装",
+        調試: "调试",
+        滿意: "满意",
+        不滿意: "不满意",
+      };
+      form.value.workPurposes = form.value.workPurposes.map(
+        (x) => previous[x] || x,
+      );
+      form.value.satisfaction =
+        previous[form.value.satisfaction] || form.value.satisfaction;
       tip.value = t("已恢复草稿，请补附件和签名", "已恢復草稿，請補附件和簽名");
     } catch {
       tip.value = t("无法恢复草稿", "無法恢復草稿");
@@ -517,12 +537,12 @@ async function submit() {
           @click="expanded = !expanded"
           >{{
             task.visitId
-              ? "第 " + task.visitNo + "/" + task.totalVisits + " 期 · "
+              ? "" + task.visitNo + "/" + task.totalVisits + " · "
               : ""
           }}{{ task.customerName }} · {{ task.orderNo }}</van-button
         >
         <p v-if="expanded">{{ task.contractNo }} · {{ task.address }}</p>
-        <van-steps :active="step" active-color="var(--ec-brand)"
+        <van-steps :active="step" active-color="var(--ec-brand-text)"
           ><van-step>{{ t("施工记录", "施工記錄") }}</van-step
           ><van-step>{{ t("照片与单据", "照片與單據") }}</van-step
           ><van-step>{{ t("签认与提交", "簽認與提交") }}</van-step></van-steps
@@ -543,12 +563,12 @@ async function submit() {
             >{{ t("交通方式", "交通方式")
             }}<van-radio-group direction="horizontal" v-model="transport">
               <van-radio name="MTR">{{ t("地铁", "地鐵") }}</van-radio>
-              <van-radio name="BUS">巴士</van-radio>
+              <van-radio name="BUS">{{ t("巴士") }}</van-radio>
               <van-radio name="TAXI"
                 >{{ t("出租车", "計程車") }} (Taxi)</van-radio
               >
               <van-radio name="VAN">{{ t("客货车", "客貨車") }}</van-radio>
-              <van-radio name="OTHER">其他</van-radio>
+              <van-radio name="OTHER">{{ t("其他") }}</van-radio>
             </van-radio-group></label
           >
           <label
@@ -622,17 +642,17 @@ async function submit() {
                   type="checkbox"
                   v-model="form.systemTypes"
                   :value="s"
-                />{{ s }}</label
+                />{{ s === "其他" ? t(s) : s }}</label
               >
             </div>
-            <h4>工作目的</h4>
+            <h4>{{ t("工作目的") }}</h4>
             <div class="chips">
-              <label v-for="s in purposes" :key="s"
+              <label v-for="(caption, s) in purposes" :key="s"
                 ><input
                   type="checkbox"
                   v-model="form.workPurposes"
                   :value="s"
-                />{{ s }}</label
+                />{{ caption }}</label
               >
             </div>
             <van-field
@@ -668,7 +688,8 @@ async function submit() {
             ></template>
             <div class="photos">
               <label
-                >施工前 · Before<van-uploader
+                >{{ t("施工前 · Before")
+                }}<van-uploader
                   v-model="before"
                   multiple
                   accept="image/png,image/jpeg"
@@ -689,10 +710,12 @@ async function submit() {
                 direction="horizontal"
                 class="methods"
                 ><van-radio name="MTR">{{ t("地铁", "地鐵") }}</van-radio
-                ><van-radio name="BUS">巴士</van-radio
+                ><van-radio name="BUS">{{ t("巴士") }}</van-radio
                 ><van-radio name="TAXI">{{ t("出租车", "計程車") }}</van-radio
                 ><van-radio name="VAN">{{ t("客货车", "客貨車") }}</van-radio
-                ><van-radio name="OTHER">其他</van-radio></van-radio-group
+                ><van-radio name="OTHER">{{
+                  t("其他")
+                }}</van-radio></van-radio-group
               >
               <van-field
                 v-model="fareAmount"
@@ -756,8 +779,8 @@ async function submit() {
                     ><van-radio name="TRANSFER">{{
                       t("转账", "轉帳")
                     }}</van-radio
-                    ><van-radio name="CHEQUE">支票</van-radio
-                    ><van-radio name="OTHER">其他</van-radio>
+                    ><van-radio name="CHEQUE">{{ t("支票") }}</van-radio
+                    ><van-radio name="OTHER">{{ t("其他") }}</van-radio>
                   </van-radio-group>
                   <van-field
                     v-model="note"
@@ -792,7 +815,7 @@ async function submit() {
                     v-model="row.model"
                     :placeholder="t('型号', '型號')"
                   />
-                  <van-field v-model="row.location" placeholder="位置" />
+                  <van-field v-model="row.location" :placeholder="t('位置')" />
                   <van-button
                     type="danger"
                     plain
@@ -819,12 +842,9 @@ async function submit() {
             />
             <h4>{{ t("客户满意度", "客戶滿意度") }}</h4>
             <van-radio-group direction="horizontal" v-model="form.satisfaction"
-              ><van-radio
-                v-for="s in [t('满意', '滿意'), '一般', t('不满意', '不滿意')]"
-                :key="s"
-                :name="s"
-                >{{ s }}</van-radio
-              ></van-radio-group
+              ><van-radio v-for="(caption, s) in ratings" :key="s" :name="s">{{
+                caption
+              }}</van-radio></van-radio-group
             >
             <p v-if="physical">{{ t("已使用实体正本", "已使用實體正本") }}</p>
             <template v-else
@@ -876,13 +896,13 @@ async function submit() {
                 : (dialog = false)
             "
             >{{
-              !travel && step > 0 ? "上一步" : "取消"
+              !travel && step > 0 ? t("上一步") : t("取消")
             }}</van-button><van-button type="primary" native-type="submit">
             {{
               busy
                 ? t("处理中…", "處理中…")
                 : !travel && step < 2
-                  ? "下一步"
+                  ? t("下一步")
                   : t("确认提交", "確認提交")
             }}
           </van-button>
@@ -928,7 +948,7 @@ async function submit() {
   position: sticky;
   bottom: -14px;
   z-index: 4;
-  background: white;
+  background: var(--ec-surface);
   padding: 12px 0;
   border-top: 1px solid var(--ec-border);
 }
@@ -979,7 +999,7 @@ async function submit() {
 }
 .wizard summary {
   min-height: 44px;
-  color: var(--ec-brand);
+  color: var(--ec-brand-text);
 }
 fieldset {
   border: none;

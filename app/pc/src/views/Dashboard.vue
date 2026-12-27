@@ -96,16 +96,16 @@ const jobs = computed(() => {
   function add(code: string, title: string, path: string) {
     permitted.push({ code, title, path, write: true });
   }
-  if (a.callWrite) add("calls:recent", "近期来电", "calls");
-  if (a.write) add("quotes:following", "跟进中", "quotations");
+  if (a.callWrite) add("calls:recent", t("近期来电", "近期來電"), "calls");
+  if (a.write) add("quotes:following", t("跟进中", "跟進中"), "quotations");
   if (a.warehouseWrite) {
-    add("warehouse:low", "低库存预警", "stock");
-    add("warehouse:incoming", "待收货 PO", "stock/incoming");
+    add("warehouse:low", t("低库存预警", "低庫存預警"), "stock");
+    add("warehouse:incoming", t("待收货 PO", "待收貨 PO"), "stock/incoming");
   }
-  if (a.dispatchWrite) add("dispatch:pending", "待派工", "work-orders");
+  if (a.dispatchWrite) add("dispatch:pending", t("待派工"), "work-orders");
   if (a.financeWrite) {
-    add("finance:pending", "待开票", "finance/pending");
-    add("finance:handover", "待交款", "finance/ledger");
+    add("finance:pending", t("待开票", "待開票"), "finance/pending");
+    add("finance:handover", t("待交款"), "finance/ledger");
   }
   return a.audit ? permitted.filter((j) => !j.code.includes(":")) : permitted;
 });
@@ -188,7 +188,8 @@ async function load() {
               .map((p) => ({
                 id: p.original.id,
                 title: p.original.customerName,
-                number: p.original.referenceNo || "收款 #" + p.original.id,
+                number:
+                  p.original.referenceNo || t("收款") + " #" + p.original.id,
                 status: "PENDING",
               }));
             return;
@@ -280,12 +281,12 @@ const activityStates = computed<Record<string, string>>(() => ({
   IN_PROGRESS: t("跟进中", "跟進中"),
   CLIENT_ACCEPTED: t("客户已接受", "客戶已接受"),
   EXPIRED_INCOMPLETE: t("到期未满", "到期未滿"),
-  UNPAID: "未收",
-  PARTIAL: "部分收款",
-  PENDING: "待交款",
-  BLOCKED_REQUEUE: "受阻待回排",
-  SCHEDULED: "待派工",
-  PENDING_ROUTE: "待分流",
+  UNPAID: t("未收"),
+  PARTIAL: t("部分收款"),
+  PENDING: t("待交款"),
+  BLOCKED_REQUEUE: t("受阻待回排"),
+  SCHEDULED: t("待派工"),
+  PENDING_ROUTE: t("待分流"),
   CLOSED_ON_SPOT: t("即场关闭", "即場關閉"),
   ROUTED_QUOTE: t("已转报价", "已轉報價"),
   ROUTED_DISPATCH: t("已转派工", "已轉派工"),
@@ -332,7 +333,7 @@ const role = computed(() =>
 <template>
   <div class="welcome">
     <div>
-      <small>{{ today() }} · 香港</small>
+      <small>{{ today() }} · {{ t("香港") }}</small>
       <h2>{{ t("欢迎回来", "歡迎回來") }}，{{ login }}</h2>
       <span>{{ role }}</span>
     </div>
@@ -428,7 +429,7 @@ const role = computed(() =>
       <el-button
         v-if="access.callWrite"
         @click="openEntity('calls', undefined, 'new')"
-        >新建 CALL</el-button
+        >{{ t("新建 CALL") }}</el-button
       >
       <el-button
         v-if="access.write"
@@ -443,7 +444,7 @@ const role = computed(() =>
       <el-button
         v-if="access.dispatchWrite"
         @click="openEntity('dispatch', undefined, 'cm')"
-        >CM 直派</el-button
+        >{{ t("CM 直派") }}</el-button
       >
       <el-button
         v-if="access.warehouseWrite"
@@ -504,7 +505,7 @@ const role = computed(() =>
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: linear-gradient(110deg, #10293c, #105f56);
+  background: linear-gradient(110deg, var(--ec-sidebar-bg), var(--ec-brand));
   color: white;
   border-radius: 14px;
   padding: 12px 20px;

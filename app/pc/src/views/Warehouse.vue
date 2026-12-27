@@ -71,8 +71,8 @@ const titles = computed<Record<string, string>>(() => ({
   receipts: t("登记到货", "登記到貨"),
 }));
 function state(s: string) {
-  if (s === "PARTIAL_RELEASED") return "部分放行";
-  if (s === "ALL_RELEASED") return "全部放行";
+  if (s === "PARTIAL_RELEASED") return t("部分放行");
+  if (s === "ALL_RELEASED") return t("全部放行");
   if (s === "FULLY_ISSUED") return t("已领完", "已領完");
   return s === "PREPARING"
     ? t("备料中", "備料中")
@@ -591,27 +591,32 @@ const movementRows = computed(() =>
 </script>
 <template>
   <el-tabs v-model="page" @tab-change="() => run(extras)"
-    ><el-tab-pane name="mr" label="MR 材料单" /><el-tab-pane
+    ><el-tab-pane name="mr" :label="t('MR 材料单', 'MR 材料單')" /><el-tab-pane
       name="stock"
-      label="库存与低库存预警" /><el-tab-pane
+      :label="t('库存与低库存预警', '庫存與低庫存預警')" /><el-tab-pane
       v-if="write"
       name="prices"
-      label="供应商价目" /><el-tab-pane
+      :label="t('供应商价目', '供應商價目')" /><el-tab-pane
       name="flow"
-      label="出入库与盘点流水" /><el-tab-pane name="notices" label="放行通知"
+      :label="t('出入库与盘点流水', '出入庫與盤點流水')" /><el-tab-pane
+      name="notices"
+      :label="t('放行通知')"
   /></el-tabs>
-  <el-dialog :model-value="!!pair" @close="pair = undefined" title="配对物料"
+  <el-dialog
+    :model-value="!!pair"
+    @close="pair = undefined"
+    :title="t('配对物料', '配對物料')"
     ><el-select v-model="matchId" filterable
       ><el-option
         v-for="b in stock"
         :value="b.id"
         :label="b.skuCode + ' · ' + b.itemName" /></el-select
-    ><el-button @click="mapLine" :disabled="!matchId"
-      >确认配对</el-button
-    ></el-dialog
+    ><el-button @click="mapLine" :disabled="!matchId">{{
+      t("确认配对", "確認配對")
+    }}</el-button></el-dialog
   >
-  <el-dialog v-model="creating" title="新建 MR"
-    ><el-select v-model="draftMr.contractId" filterable placeholder="合同"
+  <el-dialog v-model="creating" :title="t('新建 MR')"
+    ><el-select v-model="draftMr.contractId" filterable :placeholder="t('合同')"
       ><el-option
         v-for="c in contracts"
         :label="c.contract_no + ' · ' + c.name"
@@ -621,26 +626,31 @@ const movementRows = computed(() =>
     ><el-input
       v-for="(_, i) in draftMr.stages"
       v-model="draftMr.stages[i]"
-      placeholder="阶段名称"
-    /><el-button @click="draftMr.stages.push('')">新增阶段</el-button>
+      :placeholder="t('阶段名称', '階段名稱')"
+    /><el-button @click="draftMr.stages.push('')">{{
+      t("新增阶段", "新增階段")
+    }}</el-button>
     <p style="display: flex" v-for="(l, i) in draftMr.items">
       <el-select v-model="l.stage"
         ><el-option
           v-for="(n, j) in draftMr.stages"
           :value="j + 1"
           :label="n" /></el-select
-      ><el-input v-model="l.itemName" placeholder="品名" /><el-input
+      ><el-input v-model="l.itemName" :placeholder="t('品名')" /><el-input
         v-model="l.model"
-        placeholder="型号"
+        :placeholder="t('型号', '型號')"
       /><el-input-number v-model="l.qty" :min="0.001" /><el-button
         @click="draftMr.items.splice(i, 1)"
-        >删除</el-button
+        >{{ t("删除", "刪除") }}</el-button
       >
     </p>
     <el-button
       @click="draftMr.items.push({ stage: 1, itemName: '', model: '', qty: 1 })"
-      >新增物料</el-button
-    ><el-button type="primary" @click="createMr">建立 MR</el-button></el-dialog
+      >{{ t("新增物料") }}</el-button><el-button
+      type="primary"
+      @click="createMr"
+      >{{ t("建立 MR") }}</el-button
+    ></el-dialog
   >
   <section class="ledger" v-if="page === 'prices'">
     <div class="work-tools">
@@ -651,8 +661,7 @@ const movementRows = computed(() =>
           editingPrice = false;
           priceOpen = true;
         "
-        >{{ t("新增价目", "新增價目") }}</el-button
-      ><CsvExport
+        >{{ t("新增价目", "新增價目") }}</el-button><CsvExport
         name="供应商价目"
         :rows="prices"
         columns="供应商=name 联系人=contact 电话=phone SKU=skuCode 单价=unitPrice"
@@ -682,7 +691,7 @@ const movementRows = computed(() =>
           ><el-input-number v-model="price.unitPrice" :min="0" :precision="2"
         /></el-form-item>
         <el-form-item
-          ><el-button @click="priceOpen = false">取消</el-button
+          ><el-button @click="priceOpen = false">{{ t("取消") }}</el-button
           ><el-button :loading="busy" type="primary" native-type="submit">{{
             t("保存价目", "儲存價目")
           }}</el-button></el-form-item
@@ -698,13 +707,17 @@ const movementRows = computed(() =>
           priceOpen = true;
         }
       "
-      ><el-table-column prop="name" label="供应商" /><el-table-column
+      ><el-table-column
+        prop="name"
+        :label="t('供应商', '供應商')" /><el-table-column
         prop="contact"
-        label="联系人" /><el-table-column
+        :label="t('联系人', '聯系人')" /><el-table-column
         prop="phone"
-        label="电话" /><el-table-column
+        :label="t('电话', '電话')" /><el-table-column
         prop="skuCode"
-        label="SKU" /><el-table-column prop="unitPrice" label="单价 HK$"
+        label="SKU" /><el-table-column
+        prop="unitPrice"
+        :label="t('单价 HK$', '單價 HK$')"
     /></el-table>
   </section>
   <CsvExport
@@ -723,13 +736,13 @@ const movementRows = computed(() =>
         reason: '原因 / GRN',
         actor: '经办人',
       }"
-      :label="n"
+      :label="t(n)"
       :prop="k"
       :formatter="k === 'createdAt' ? formatTime : undefined"
   /></el-table>
   <template v-if="page === 'mr'"
     ><div v-if="incoming.length">
-      待收货 PO
+      {{ t("待收货 PO", "待收貨 PO") }}
       <el-button
         v-for="p in incoming.filter(
           (p) => route().tab !== 'partial' || p.status === 'PARTIAL_LOCKED',
@@ -772,9 +785,9 @@ const movementRows = computed(() =>
         <el-button native-type="submit" type="primary" :loading="busy">{{
           t("查询", "查詢")
         }}</el-button>
-        <el-button type="primary" v-if="manual" @click="newMr"
-          >新建 MR</el-button
-        >
+        <el-button type="primary" v-if="manual" @click="newMr">{{
+          t("新建 MR")
+        }}</el-button>
         <CsvExport
           name="材料单"
           :rows="visible"
@@ -810,7 +823,7 @@ const movementRows = computed(() =>
             }}</StatusTag></template
           ></el-table-column
         >
-        <el-table-column align="right" width="128" label="操作"
+        <el-table-column align="right" width="128" :label="t('操作')"
           ><template #default="{ row }"
             ><el-button
               link
@@ -840,7 +853,7 @@ const movementRows = computed(() =>
       v-model="skuFilter"
       placeholder="SKU"
       style="width: 200px; margin: 0 16px"
-    /><el-checkbox v-model="low">仅低库存</el-checkbox
+    /><el-checkbox v-model="low">{{ t("仅低库存", "僅低庫存") }}</el-checkbox
     ><CsvExport
       name="库存"
       :rows="stockRows"
@@ -862,23 +875,30 @@ const movementRows = computed(() =>
         align="right"
         prop="reservedQty"
         :label="t('已预留', '已預留')"
-      /><el-table-column align="right" prop="availableQty" label="可用量" />
-      <el-table-column prop="category" label="分类" /><el-table-column
+      /><el-table-column
+        align="right"
+        prop="availableQty"
+        :label="t('可用量')"
+      />
+      <el-table-column
+        prop="category"
+        :label="t('分类', '分類')"
+      /><el-table-column
         prop="model"
-        label="型号"
-      /><el-table-column prop="brand" label="品牌" /><el-table-column
+        :label="t('型号', '型號')"
+      /><el-table-column prop="brand" :label="t('品牌')" /><el-table-column
         prop="unit"
-        label="单位"
+        :label="t('单位', '單位')"
       /><el-table-column
         align="right"
         prop="referenceCost"
-        label="参考成本"
-      /><el-table-column label="安全库存"
+        :label="t('参考成本', '參考成本')"
+      /><el-table-column :label="t('安全库存', '安全庫存')"
         ><template #default="{ row }"
           >{{ row.safetyQty }}
-          <el-tag type="danger" v-if="row.availableQty < row.safetyQty"
-            >低库存</el-tag
-          ></template
+          <el-tag type="danger" v-if="row.availableQty < row.safetyQty">{{
+            t("低库存", "低庫存")
+          }}</el-tag></template
         ></el-table-column
       ><el-table-column fixed="right" v-if="write"
         ><template #default="{ row }"
@@ -901,13 +921,15 @@ const movementRows = computed(() =>
       :rows="notices"
       columns="MR=mrNo 阶段=stageName 批次=batchNo 时间=releasedAt 施工范围=scopeNote"
     /><el-table :data="notices"
-      ><el-table-column prop="scopeNote" label="施工范围" /><el-table-column
+      ><el-table-column
+        prop="scopeNote"
+        :label="t('施工范围', '施工范圍')" /><el-table-column
         prop="mrNo"
         :label="t('需求单号', '需求單號')" /><el-table-column
         prop="stageName"
         :label="t('已放行阶段', '已放行階段')" /><el-table-column
         prop="batchNo"
-        label="批次" /><el-table-column
+        :label="t('批次')" /><el-table-column
         prop="releasedAt"
         :formatter="formatTime"
         :label="t('放行时间', '放行時間')"
@@ -980,7 +1002,11 @@ const movementRows = computed(() =>
                   >
                 </div></template
               ></el-table-column
-            ><el-table-column align="right" prop="requiredQty" label="需求量" />
+            ><el-table-column
+              align="right"
+              prop="requiredQty"
+              :label="t('需求量')"
+            />
             <el-table-column align="right" :label="t('已预留', '已預留')"
               ><template #default="{ row }">{{
                 reserved(row.id)
@@ -991,7 +1017,7 @@ const movementRows = computed(() =>
                 ordered(row.id)
               }}</template></el-table-column
             >
-            <el-table-column align="right" label="缺口"
+            <el-table-column align="right" :label="t('缺口')"
               ><template #default="{ row }">{{
                 gap(row as Demand)
               }}</template></el-table-column
@@ -1038,7 +1064,7 @@ const movementRows = computed(() =>
               }}</StatusTag>
             </article>
             <el-table :data="p.lines"
-              ><el-table-column label="物料"
+              ><el-table-column :label="t('物料')"
                 ><template #default="{ row }">{{
                   material(row.mrLineId)
                 }}</template></el-table-column
@@ -1049,7 +1075,7 @@ const movementRows = computed(() =>
               /><el-table-column
                 align="right"
                 prop="receivedQty"
-                label="已到"
+                :label="t('已到')"
               /><el-table-column v-if="write"
                 ><template #default="{ row }"
                   ><el-button
@@ -1093,7 +1119,10 @@ const movementRows = computed(() =>
                       t("未到齐，整单锁定", "未到齊，整單鎖定")
                     }}</StatusTag>
                   </el-checkbox> </el-checkbox-group
-                ><el-input v-model="notes[s.id]" placeholder="施工范围备注" />
+                ><el-input
+                  v-model="notes[s.id]"
+                  :placeholder="t('施工范围备注', '施工范圍備註')"
+                />
                 <el-button
                   type="primary"
                   :loading="busy"
@@ -1276,14 +1305,18 @@ const movementRows = computed(() =>
             :label="b.warehouseCode + ' / ' + b.availableQty" /></el-select
       ></el-form-item>
       <template v-if="mode === 'stock'"
-        ><el-input v-model="extra.category" placeholder="分类" /><el-input
+        ><el-input
+          v-model="extra.category"
+          :placeholder="t('分类', '分類')" /><el-input
           v-model="extra.model"
-          placeholder="型号" /><el-input
+          :placeholder="t('型号', '型號')" /><el-input
           v-model="extra.brand"
-          placeholder="品牌" /><el-input
+          :placeholder="t('品牌')" /><el-input
           v-model="extra.unit"
-          placeholder="单位" />安全库存
-        <el-input-number :min="0" v-model="extra.safetyQty" />参考成本
+          :placeholder="t('单位', '單位')" />{{ t("安全库存", "安全庫存") }}
+        <el-input-number :min="0" v-model="extra.safetyQty" />{{
+          t("参考成本", "參考成本")
+        }}
         <el-input-number :min="0" v-model="extra.referenceCost" /><el-select
           v-model="extra.method"
           @change="qty = 0"
@@ -1291,16 +1324,22 @@ const movementRows = computed(() =>
             v-for="(n, k) in { COUNT: '实盘', GAIN: '盘盈', LOSS: '盘亏' }"
             :value="k"
             :label="n" /></el-select
-        ><el-input required v-model="extra.reason" placeholder="调整原因"
+        ><el-input
+          required
+          v-model="extra.reason"
+          :placeholder="t('调整原因', '調整原因')"
       /></template>
       <template v-if="mode === 'receipts'"
-        ><el-input placeholder="GRN 入库单号" v-model="grn" /><el-button
-          @click="qty = maximum"
-          >一键填满尚欠数</el-button
-        ></template
+        ><el-input
+          :placeholder="t('GRN 入库单号', 'GRN 入庫單號')"
+          v-model="grn"
+        /><el-button @click="qty = maximum">{{
+          t("一键填满尚欠数", "一鍵填滿尚欠數")
+        }}</el-button></template
       >
       <template v-if="mode === 'pos'"
-        >预计到货日 <el-input type="date" v-model="expectedDate" />
+        >{{ t("预计到货日", "預計到貨日") }}
+        <el-input type="date" v-model="expectedDate" />
         <p v-for="i in items">
           {{ material(i.mrLineId) }} · HK$ {{ i.unitPrice }} ×
           {{ i.orderedQty }}

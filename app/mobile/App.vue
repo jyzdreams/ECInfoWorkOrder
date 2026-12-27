@@ -6,17 +6,22 @@ import Travel from "./Travel.vue";
 import Tasks from "./Tasks.vue";
 const tasks = ref(0);
 watch(tasks, () => window.scrollTo(0, 0), { flush: "post" });
-const simple = ref(true);
+import { simple, t, language } from "../shared/preferences";
+import Languages from "../shared/Languages.vue";
+import { Locale } from "vant";
+import hk from "vant/es/locale/lang/zh-HK";
+import cn from "vant/es/locale/lang/zh-CN";
+import en from "vant/es/locale/lang/en-US";
 watchEffect(() => {
-  document.documentElement.lang = simple.value ? "zh-CN" : "zh-HK";
+  if (language.value === "en") Locale.use("en-US", en);
+  else if (simple.value) Locale.use("zh-CN", cn);
+  else Locale.use("zh-HK", hk);
 });
 </script>
 <template>
   <main class="mobile">
     <Session :simple="simple">
-      <template #language
-        ><van-button @click="simple = !simple">简 | 繁</van-button></template
-      >
+      <template #language><Languages /></template>
       <template #default="{ account }">
         <div v-show="tasks === 0">
           <Tasks
@@ -33,14 +38,14 @@ watchEffect(() => {
         <van-tabbar
           v-model="tasks"
           placeholder
-          active-color="var(--ec-brand)"
+          active-color="var(--ec-brand-text)"
           safe-area-inset-bottom
         >
-          <van-tabbar-item icon="wap-home-o">工作台</van-tabbar-item>
+          <van-tabbar-item icon="wap-home-o">{{ t("工作台") }}</van-tabbar-item>
           <van-tabbar-item icon="balance-o">{{
-            simple ? "车资报销" : "車資報銷"
+            t("车资报销", "車資報銷")
           }}</van-tabbar-item><van-tabbar-item icon="records-o">{{
-            simple ? "合同查约" : "合同查約"
+            t("合同查约", "合同查約")
           }}</van-tabbar-item>
         </van-tabbar></template
       ></Session
@@ -59,11 +64,13 @@ main.mobile {
   overflow-wrap: anywhere;
 }
 .mobile .van-nav-bar__left {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
   color: white;
 }
 .mobile .van-nav-bar__right {
+  color: white;
+  padding: 0 8px;
   gap: 6px;
 }
 .mobile .van-nav-bar {

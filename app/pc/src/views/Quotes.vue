@@ -436,7 +436,7 @@ const cards = computed(() =>
             :id="row.mrId"
             :number="row.mrNo" /></template
       ></el-table-column>
-      <el-table-column width="190" align="right" label="操作"
+      <el-table-column width="190" align="right" :label="t('操作')"
         ><template #default="{ row }"
           ><el-button link type="primary" @click.stop="open(row.id)">{{
             t("查看详情", "查看詳情")
@@ -578,7 +578,7 @@ const cards = computed(() =>
                 :label="t('单价', '單價')" /><el-table-column
                 align="right"
                 prop="discount"
-                label="折扣"
+                :label="t('折扣')"
             /></el-table>
             <p>{{ v.remark }}</p>
             <a
@@ -641,7 +641,7 @@ const cards = computed(() =>
                     maxlength="200"
                     :placeholder="t('名称', '名稱')"
                   /><el-select v-model="i.itemType"
-                    ><el-option value="MATERIAL" label="物料" /><el-option
+                    ><el-option value="MATERIAL" :label="t('物料')" /><el-option
                       value="SERVICE"
                       :label="t('服务 / 工时', '服務 / 工時')" /></el-select
                   ><el-input

@@ -205,17 +205,17 @@ function select(code: string) {
 }
 const names = computed<Record<string, string>>(() => ({
   INVOICE: t("发票", "發票"),
-  PAYMENT: "收款",
+  PAYMENT: t("收款"),
   ALLOCATION: t("分摊", "分攤"),
-  UNPAID: "未收",
-  PARTIAL: "部分收款",
+  UNPAID: t("未收"),
+  PARTIAL: t("部分收款"),
   PAID: t("已结清", "已結清"),
   REVERSED: t("已红冲", "已紅沖"),
   BANK: t("银行转账", "銀行轉賬"),
   FIELD: t("现场收款", "現場收款"),
   CASH: t("现金", "現金"),
-  CHEQUE: "支票",
-  PENDING: "待交款",
+  CHEQUE: t("支票"),
+  PENDING: t("待交款"),
   CONFIRMED: t("已确认", "已確認"),
   RECEIVED: t("已交款", "已交款"),
 }));
@@ -693,7 +693,7 @@ const profileRows = computed(() =>
         </p>
         <p>
           {{ focus.original.invoiceDate }} · {{ focus.original.paymentTerms }} ·
-          到期日 {{ focus.original.dueDate }}
+          {{ t("到期日") }} {{ focus.original.dueDate }}
         </p>
         <table>
           <thead>
@@ -927,12 +927,11 @@ const profileRows = computed(() =>
                 :label="n"
                 :value="Number(k)" /></el-select></label
           ><label v-else
-            >到期日<el-input
-              required
-              type="date"
-              v-model="period.dueDate" /></label
+            >{{ t("到期日")
+            }}<el-input required type="date" v-model="period.dueDate" /></label
           ><label
-            >每期金額 HK$<el-input
+            >{{ t("每期金額 HK$")
+            }}<el-input
               required
               type="number"
               min="0.01"
@@ -967,7 +966,7 @@ const profileRows = computed(() =>
           ><template #default="{ row }">{{
             money(row[k])
           }}</template></el-table-column
-        ><el-table-column label="操作" width="100" align="right"
+        ><el-table-column :label="t('操作')" width="100" align="right"
           ><template #default
             ><el-button link type="primary">{{
               write ? t("编辑档案", "編輯檔案") : t("查看", "查看")
@@ -1002,11 +1001,11 @@ const profileRows = computed(() =>
             :label="t('客户', '客戶')"
           /><el-table-column
             prop="seq"
-            label="期次"
+            :label="t('期次')"
             width="62"
           /><el-table-column :label="t('账期', '帳期')" min-width="195"
             ><template #default="{ row }">{{
-              row.id ? row.startDate + " 至 " + row.endDate : "—"
+              row.id ? row.startDate + " " + t("至") + " " + row.endDate : "—"
             }}</template></el-table-column
           ><el-table-column label="HK$" align="right"
             ><template #default="{ row }">{{
@@ -1015,13 +1014,17 @@ const profileRows = computed(() =>
           ><el-table-column
             prop="dueDate"
             width="118"
-            label="到期日"
+            :label="t('到期日')"
           /><el-table-column
             :label="t('开票状态 / 发票号', '開票狀態 / 發票號')"
             ><template #default="{ row }">{{
               row.invoiceNo || (row.id ? t("待开票", "待開票") : "—")
             }}</template></el-table-column
-          ><el-table-column v-if="write" label="操作" width="152" align="right"
+          ><el-table-column
+            v-if="write"
+            :label="t('操作')"
+            width="152"
+            align="right"
             ><template #default="{ row }"
               ><template v-if="!row.invoiceNo"
                 ><el-button link @click="period = { ...row } as Period">{{
@@ -1046,7 +1049,7 @@ const profileRows = computed(() =>
           min-width="185"
         />
         <el-table-column
-          label="合同"
+          :label="t('合同')"
           prop="contractNo"
           min-width="120"
         /><el-table-column
@@ -1077,11 +1080,17 @@ const profileRows = computed(() =>
         <el-table-column :label="t('单证', '單證')" min-width="92"
           ><template #default="{ row }"
             ><el-tag :type="row.missingDocs ? 'warning' : 'success'">{{
-              row.missingDocs ? "欠件" : t("已交单", "已交單")
+              row.missingDocs
+                ? t("欠件", "欠件", "Missing")
+                : t("已交单", "已交單")
             }}</el-tag></template
           ></el-table-column
         >
-        <el-table-column v-if="write" fixed="right" width="108" label="操作"
+        <el-table-column
+          v-if="write"
+          fixed="right"
+          width="108"
+          :label="t('操作')"
           ><template #default="{ row }"
             ><el-button type="primary" link @click="issue(row as Pending)">{{
               t("一键开票", "一鍵開票")
@@ -1199,7 +1208,11 @@ const profileRows = computed(() =>
             }}</StatusTag></template
           ></el-table-column
         >
-        <el-table-column fixed="right" width="94" align="right" label="操作"
+        <el-table-column
+          fixed="right"
+          width="94"
+          align="right"
+          :label="t('操作')"
           ><template #default="{ row }"
             ><el-button
               link
@@ -1236,7 +1249,7 @@ const profileRows = computed(() =>
         >
         <el-table-column
           prop="reason"
-          label="原因"
+          :label="t('原因')"
           min-width="200"
         /><el-table-column
           prop="operatorName"
@@ -1247,7 +1260,11 @@ const profileRows = computed(() =>
           ><template #default="{ row }">{{
             time(row.createdAt)
           }}</template></el-table-column
-        ><el-table-column width="116" fixed="right" align="right" label="操作"
+        ><el-table-column
+          width="116"
+          fixed="right"
+          align="right"
+          :label="t('操作')"
           ><template #default="{ row }"
             ><el-button
               type="primary"
@@ -1280,7 +1297,8 @@ const profileRows = computed(() =>
       <div class="ledger">
         <div class="fields" v-if="mode === 'issue'">
           <label
-            >合同<el-select
+            >{{ t("合同")
+            }}<el-select
               v-model="bill.contractId"
               :disabled="!!source"
               filterable
@@ -1332,9 +1350,8 @@ const profileRows = computed(() =>
             >{{ t("数期", "數期")
             }}<el-input v-model="bill.paymentTerms" maxlength="80" /></label
           ><label
-            >到期日<el-date-picker
-              v-model="bill.dueDate"
-              value-format="YYYY-MM-DD"
+            >{{ t("到期日")
+            }}<el-date-picker v-model="bill.dueDate" value-format="YYYY-MM-DD"
           /></label>
         </div>
         <section v-if="mode === 'issue'">
@@ -1388,7 +1405,9 @@ const profileRows = computed(() =>
                 :value="s"
                 :label="names[s]" /></el-select
           ></label>
-          <label>渠道<el-input v-model="pay.channel" maxlength="64" /></label
+          <label
+            >{{ t("渠道")
+            }}<el-input v-model="pay.channel" maxlength="64" /></label
           ><label
             >{{ t("流水号", "流水號")
             }}<el-input v-model="pay.referenceNo" maxlength="128"

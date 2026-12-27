@@ -38,3 +38,10 @@ export function useSession() {
   }
   return { login, password, active, failed, busy, submit, logout };
 }
+export interface UserProfile {
+  displayName: string;
+  roles: string;
+  regionCode?: string;
+  avatarUrl?: string;
+  dingtalkUserId?: string;
+}

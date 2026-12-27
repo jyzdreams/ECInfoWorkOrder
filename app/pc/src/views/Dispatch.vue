@@ -107,10 +107,10 @@ const cards = computed(() =>
       count: matches.value.filter((o) => match(o, code)).length,
       title: [
         t("全部工单", "全部工單"),
-        "待派工",
+        t("待派工"),
         t("执行中", "執行中"),
-        "受阻待回排",
-        "已完工",
+        t("受阻待回排"),
+        t("已完工"),
       ][i],
     }),
   ),
@@ -316,12 +316,12 @@ syncDrawer("dispatch", panel, () => active.value);
         ><template #default="{ row }"
           ><StatusTag :status="row.status">{{
             match(row as Order, "pending")
-              ? "待派工"
+              ? t("待派工")
               : label(row.status, simple)
           }}</StatusTag></template
         ></el-table-column
       >
-      <el-table-column width="128" align="right" label="操作"
+      <el-table-column width="128" align="right" :label="t('操作')"
         ><template #default
           ><el-button link type="primary">{{
             t("查看详情", "查看詳情")

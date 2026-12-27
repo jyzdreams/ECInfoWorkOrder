@@ -70,12 +70,12 @@ const modes = computed<Record<string, string>>(() => ({
   FPS: t("转数快", "轉數快") + " FPS",
   CASH: t("现金", "現金"),
   TRANSFER: t("转账", "轉帳"),
-  CHEQUE: "支票",
+  CHEQUE: t("支票"),
   MTR: t("地铁", "地鐵"),
   TAXI: t("出租车", "計程車"),
   VAN: t("客货车", "客貨車"),
-  BUS: "巴士",
-  OTHER: "其他",
+  BUS: t("巴士"),
+  OTHER: t("其他"),
 }));
 function body(value: string) {
   const parsed = JSON.parse(value);
@@ -251,7 +251,7 @@ onMounted(() => show(props.orderId));
       v-if="write && summary.order.status === 'COMPLETED'"
       @submit.prevent="rework"
     >
-      <el-form-item label="返修原因" required
+      <el-form-item :label="t('返修原因')" required
         ><el-input v-model.trim="reason" type="textarea" maxlength="500"
       /></el-form-item>
       <el-form-item :label="t('阶段说明', '階段說明')"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from "../shared/preferences";
 import { onMounted, ref, computed } from "vue";
 import { api } from "../shared/api";
 import { today, label, type Task } from "../shared/field";
@@ -6,7 +7,7 @@ import StatusTag from "../shared/StatusTag.vue";
 import Completion from "./Completion.vue";
 const date = ref(today());
 const props = defineProps<{ simple: boolean; account: string }>();
-const t = (a: string, b: string) => (props.simple ? a : b);
+
 const rows = ref<Task[]>([]),
   busy = ref(false),
   error = ref(""),
@@ -65,7 +66,7 @@ const groups = computed(() => [
 const captions = computed(() => [
   date.value === today() ? t("今日", "今日") : t("当日", "當日"),
   t("待办", "待辦"),
-  "已完成",
+  t("已完成"),
 ]);
 </script>
 <template>
@@ -76,7 +77,7 @@ const captions = computed(() => [
           ><van-icon name="user-circle-o" />
           {{ rows[0]?.technicianName || account }}</strong
         ><van-button size="small" @click="calendar = !calendar"
-          >{{ date }} · 香港 <van-icon name="arrow-down"
+          >{{ date }} · {{ t("香港") }} <van-icon name="arrow-down"
         /></van-button>
       </div>
       <div class="counts">
@@ -89,7 +90,7 @@ const captions = computed(() => [
           }}<b>{{ rows.filter((r) => r.status === "STARTED").length }}</b>
         </div>
         <div>
-          已完成<b>{{ complete }}</b>
+          {{ t("已完成") }}<b>{{ complete }}</b>
         </div>
       </div>
       <van-progress
@@ -165,12 +166,9 @@ const captions = computed(() => [
       <h3>{{ r.customerName }}</h3>
       <div v-if="r.visitId">
         <strong
-          >{{ t("保养", "保養") }} · 第 {{ r.visitNo }}/{{
-            r.totalVisits
-          }}
-          期</strong
-        >
-        · 已完成 {{ r.completedVisits }}/{{ r.totalVisits }}<br />{{
+          >{{ t("保养", "保養") }} · {{ r.visitNo }}/{{ r.totalVisits }}
+        </strong>
+        · {{ t("已完成") }} {{ r.completedVisits }}/{{ r.totalVisits }}<br />{{
           t("计划日期", "計劃日期")
         }}
         {{ r.scheduledDate }}
@@ -191,7 +189,7 @@ const captions = computed(() => [
           font-weight: bold;
         "
       >
-        不可拍照 · {{ r.photoWarning }}
+        {{ t("不可拍照") }} · {{ r.photoWarning }}
       </p>
       <p><van-icon name="location-o" /> {{ r.address || "—" }}</p>
       <div>
@@ -245,7 +243,7 @@ const captions = computed(() => [
             dialog = true;
           "
         >
-          受阻回排
+          {{ t("受阻回排") }}
         </van-button>
       </div>
     </section>
@@ -258,7 +256,8 @@ const captions = computed(() => [
   >
     <van-form @submit="run(selected, 'block')">
       <label
-        >受阻原因<van-field
+        >{{ t("受阻原因")
+        }}<van-field
           type="textarea"
           :rules="[{ required: true }]"
           maxlength="4000"
@@ -275,10 +274,12 @@ const captions = computed(() => [
           :disabled="busy"
           @click="dialog = false"
         >
-          取消</van-button
-        ><van-button type="primary" native-type="submit" :disabled="busy">{{
-          t("确认回排", "確認回排")
-        }}</van-button>
+          {{ t("取消") }}</van-button><van-button
+          type="primary"
+          native-type="submit"
+          :disabled="busy"
+          >{{ t("确认回排", "確認回排") }}</van-button
+        >
       </div>
     </van-form>
   </van-popup>
@@ -303,7 +304,7 @@ const captions = computed(() => [
   font-size: 14px;
 }
 .hero {
-  background: linear-gradient(120deg, #112a40, #0e6259);
+  background: linear-gradient(120deg, var(--ec-sidebar-bg), var(--ec-brand));
   padding: 10px 16px 20px;
   border-radius: 16px;
   color: white;
@@ -348,19 +349,19 @@ const captions = computed(() => [
   padding: 12px 0;
 }
 .desk :deep(.van-search__content) {
-  background: white;
+  background: var(--ec-surface);
   border: 1px solid var(--ec-border);
 }
 .desk :deep(.van-tabs__nav) {
   border-radius: 10px;
 }
 .desk :deep(.van-tab--active) {
-  color: var(--ec-brand);
+  color: var(--ec-brand-text);
   font-weight: 700;
 }
 .time {
   font-size: 18px;
-  color: var(--ec-brand);
+  color: var(--ec-brand-text);
   font-variant-numeric: tabular-nums;
 }
 h3 {
@@ -406,7 +407,7 @@ section button {
 a {
   display: inline-block;
   line-height: 44px;
-  color: var(--ec-brand);
+  color: var(--ec-brand-text);
 }
 [role="alert"] {
   color: var(--ec-danger);

@@ -80,7 +80,7 @@ const states = computed<Record<string, string>>(() => ({
   "": t("全部计划", "全部計劃"),
   ACTIVE: t("执行中", "執行中"),
   EXPIRED_INCOMPLETE: t("合约过期 / 服务未全完成", "合約過期 / 服務未全完成"),
-  COMPLETED: "已完成",
+  COMPLETED: t("已完成"),
 }));
 const cards = computed(() =>
   Object.entries(states.value).map(([code, title]) => ({
@@ -335,7 +335,7 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
         prop="customerName"
         :label="t('客户', '客戶')"
         min-width="125"
-      /><el-table-column prop="contractNo" label="合同" min-width="120" />
+      /><el-table-column prop="contractNo" :label="t('合同')" min-width="120" />
       <el-table-column :label="t('类型', '類型')" width="90"
         ><template #default="{ row }">{{
           row.groupId ? "M+P" : "M"
@@ -343,10 +343,10 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
       >
       <el-table-column :label="t('计划周期', '計劃週期')" min-width="184"
         ><template #default="{ row }"
-          >{{ row.startDate }} 至 {{ row.endDate }}</template
+          >{{ row.startDate }} {{ t("至") }} {{ row.endDate }}</template
         ></el-table-column
       >
-      <el-table-column label="已完成" width="94"
+      <el-table-column :label="t('已完成')" width="94"
         ><template #default="{ row }"
           ><b>{{ row.completedVisits }}/{{ row.totalVisits }}</b></template
         ></el-table-column
@@ -358,7 +358,7 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
           }}</StatusTag></template
         ></el-table-column
       >
-      <el-table-column width="116" align="right" label="操作"
+      <el-table-column width="116" align="right" :label="t('操作')"
         ><template #default="{ row }"
           ><el-button link type="primary" @click.stop="show({ id: row.id })">{{
             t("查看详情", "查看詳情")
@@ -424,7 +424,7 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
       <el-table :data="detail.visits"
         ><el-table-column
           prop="visitNo"
-          label="期"
+          :label="t('期')"
           width="52"
         /><el-table-column
           prop="scheduledDate"
@@ -456,7 +456,7 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
               :id="row.quoteId"
               :number="row.quoteNo" /></template
         ></el-table-column>
-        <el-table-column v-if="write" label="操作" width="126"
+        <el-table-column v-if="write" :label="t('操作')" width="126"
           ><template #default="{ row }"
             ><el-button
               link
@@ -466,7 +466,7 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
                 changing = row as Period;
                 newDate = row.scheduledDate;
               "
-              >改期</el-button
+              >{{ t("改期") }}</el-button
             ><el-button
               link
               type="primary"
@@ -477,7 +477,7 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
               @click="assign(row as Period)"
               >{{
                 row.dispatchStatus
-                  ? "回排"
+                  ? t("回排", "回排", "Reschedule")
                   : detail.plan.status === "EXPIRED_INCOMPLETE"
                     ? t("补做派工", "補做派工")
                     : "派工"
@@ -507,11 +507,12 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
           :label="c.contractNo + ' · ' + c.name"
       /></el-select>
       <div>
-        起止日期　<el-date-picker
+        {{ t("起止日期") }}　<el-date-picker
           v-model="form.startDate"
           value-format="YYYY-MM-DD"
         />
-        至 <el-date-picker v-model="form.endDate" value-format="YYYY-MM-DD" />
+        {{ t("至") }}
+        <el-date-picker v-model="form.endDate" value-format="YYYY-MM-DD" />
       </div>
       <div>
         {{ t("总次数", "總次數") }}　<el-input-number
@@ -525,7 +526,9 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
         v-if="form.combined"
         v-model="form.mrId"
         clearable
-        placeholder="留空新建 MR / 关联已有 MR"
+        :placeholder="
+          t('留空新建 MR / 关联已有 MR', '留空新建 MR / 關聯已有 MR')
+        "
         ><el-option v-for="m in mrs" :key="m.id" :value="m.id" :label="m.mrNo"
       /></el-select>
       <el-input

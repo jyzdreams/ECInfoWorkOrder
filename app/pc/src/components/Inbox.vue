@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { english } from "../../../shared/english";
 import { computed, ref, onMounted, onUnmounted } from "vue";
 import {
   ElBadge,
@@ -83,7 +84,11 @@ defineExpose({
       .slice(0, 5)
       .map((n) => ({
         ...n,
-        title: t(n.title, titles[n.eventType] || n.title),
+        title: t(
+          n.title,
+          titles[n.eventType] || n.title,
+          english[titles[n.eventType]],
+        ),
       })),
   ),
 });
@@ -96,11 +101,11 @@ onUnmounted(() => clearInterval(timer));
 </script>
 <template>
   <el-badge :value="count" :hidden="!count" :max="99"
-    ><el-button text :icon="Bell" aria-label="通知" @click="show"
+    ><el-button text :icon="Bell" :aria-label="t('通知')" @click="show"
   /></el-badge>
   <el-drawer
     v-model="visible"
-    title="通知中心"
+    :title="t('通知中心')"
     size="min(480px,100vw)"
     append-to-body
   >
@@ -124,8 +129,14 @@ onUnmounted(() => clearInterval(timer));
         :type="n.isRead ? 'info' : 'primary'"
         @click="read(n, true)"
         >{{ n.isRead ? "" : "● "
-        }}{{ t(n.title, titles[n.eventType] || n.title) }} ·
-        {{ n.body }}</el-button
+        }}{{
+          t(
+            n.title,
+            titles[n.eventType] || n.title,
+            english[titles[n.eventType]],
+          )
+        }}
+        · {{ n.body }}</el-button
       >
       <p>
         {{ n.createdAt.replace("T", " ").slice(0, 16) }}

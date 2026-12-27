@@ -94,7 +94,7 @@ const cards = computed(() => [
     code,
     count: list.length,
     title: [
-      "合同",
+      t("合同"),
       t("含政府号", "含政府號"),
       t("含历史纸单号", "含歷史紙單號"),
     ][i],
@@ -207,20 +207,20 @@ function remove() {
         style="width: 120px"
         clearable
         v-model="kind"
-        placeholder="客户类型"
-        ><el-option label="政府" value="GOVERNMENT" /><el-option
-          label="私人"
+        :placeholder="t('客户类型', '客戶類型')"
+        ><el-option :label="t('政府')" value="GOVERNMENT" /><el-option
+          :label="t('私人')"
           value="PRIVATE" /></el-select
       ><el-select
         style="width: 110px"
         clearable
         v-model="zone"
-        placeholder="区域"
+        :placeholder="t('区域', '區域')"
         ><el-option
           v-for="(n, k) in { HK: '港岛', KLN: '九龙', NT: '新界' }"
           :label="n"
           :value="k" /></el-select
-      ><el-button @click="query = kind = zone = ''">重置</el-button
+      ><el-button @click="query = kind = zone = ''">{{ t("重置") }}</el-button
       ><el-button native-type="submit" :loading="loading">{{
         t("查询", "查詢")
       }}</el-button>
@@ -269,7 +269,7 @@ function remove() {
         prop="address"
         :label="t('地址', '地址')"
       />
-      <el-table-column width="128" align="right" label="操作"
+      <el-table-column width="128" align="right" :label="t('操作')"
         ><template #default
           ><el-button link type="primary"
             >{{ t("查看详情", "查看詳情") }} →</el-button
@@ -303,32 +303,34 @@ function remove() {
         <el-form-item :label="t('默认地址', '預設地址')"
           ><el-input maxlength="500" v-model="customer.address"
         /></el-form-item>
-        <el-form-item label="英文名"
+        <el-form-item :label="t('英文名')"
           ><el-input v-model="customer.name_en"
         /></el-form-item>
-        <el-form-item label="客户类型"
+        <el-form-item :label="t('客户类型', '客戶類型')"
           ><el-select v-model="customer.customer_type"
-            ><el-option label="政府" value="GOVERNMENT" /><el-option
-              label="私人"
+            ><el-option :label="t('政府')" value="GOVERNMENT" /><el-option
+              :label="t('私人')"
               value="PRIVATE" /></el-select
         ></el-form-item>
-        <el-form-item label="区域"
+        <el-form-item :label="t('区域', '區域')"
           ><el-select v-model="customer.region"
             ><el-option
               v-for="(n, k) in { HK: '港岛', KLN: '九龙', NT: '新界' }"
               :label="n"
               :value="k" /></el-select
         ></el-form-item>
-        <el-form-item label="等级"
+        <el-form-item :label="t('等级', '等級')"
           ><el-select v-model="customer.grade"
             ><el-option v-for="k in ['A', 'B', 'C']" :value="k" /></el-select
         ></el-form-item>
-        <el-form-item label="会计部联络人"
+        <el-form-item :label="t('会计部联络人', '會計部聯絡人')"
           ><el-input v-model="customer.accounting_contact" /></el-form-item
         ><el-form-item label="J Number"
           ><el-input v-model="customer.j_number"
         /></el-form-item>
-        <el-checkbox v-model="customer.enabled">启用</el-checkbox>
+        <el-checkbox v-model="customer.enabled">{{
+          t("启用", "啟用")
+        }}</el-checkbox>
         <div style="grid-column: 1/-1">
           <el-button
             @click="
@@ -339,26 +341,33 @@ function remove() {
                 primary: !customer.contacts_json.length,
               })
             "
-            >新增联系人</el-button
+            >{{ t("新增联系人", "新增聯系人") }}</el-button
           >
           <p
             v-for="(c, i) in customer.contacts_json"
             style="display: flex; gap: 6px"
           >
-            <el-input required v-model="c.name" placeholder="姓名" /><el-input
+            <el-input
+              required
+              v-model="c.name"
+              :placeholder="t('姓名')"
+            /><el-input
               v-model="c.position"
-              placeholder="职位"
-            /><el-input v-model="c.phone" placeholder="电话" /><el-checkbox
+              :placeholder="t('职位', '職位')"
+            /><el-input
+              v-model="c.phone"
+              :placeholder="t('电话', '電话')"
+            /><el-checkbox
               v-model="c.primary"
               @change="
                 customer.contacts_json.forEach((x) => {
                   if (x !== c) x.primary = false;
                 })
               "
-              >默认</el-checkbox
-            ><el-button @click="customer.contacts_json.splice(i, 1)"
-              >删除</el-button
-            >
+              >{{ t("默认", "默認") }}</el-checkbox
+            ><el-button @click="customer.contacts_json.splice(i, 1)">{{
+              t("删除", "刪除")
+            }}</el-button>
           </p>
           <el-button
             @click="
@@ -370,7 +379,7 @@ function remove() {
                 reason: '',
               })
             "
-            >新增地址</el-button
+            >{{ t("新增地址") }}</el-button
           >
           <p v-for="(a, i) in customer.addresses_json">
             <el-select v-model="a.region"
@@ -380,18 +389,19 @@ function remove() {
             ><el-input
               required
               v-model="a.address"
-              placeholder="中文地址"
+              :placeholder="t('中文地址')"
             /><el-input
               v-model="a.addressEn"
-              placeholder="英文地址"
-            /><el-checkbox v-model="a.noPhoto">不可拍照</el-checkbox
-            ><el-button @click="customer.addresses_json.splice(i, 1)"
-              >删除</el-button
+              :placeholder="t('英文地址')"
+            /><el-checkbox v-model="a.noPhoto">{{ t("不可拍照") }}</el-checkbox
+            ><el-button @click="customer.addresses_json.splice(i, 1)">{{
+              t("删除", "刪除")
+            }}</el-button
             ><el-input
               v-if="a.noPhoto"
               required
               v-model="a.reason"
-              placeholder="不可拍照原因"
+              :placeholder="t('不可拍照原因')"
             />
           </p>
         </div>
@@ -427,14 +437,16 @@ function remove() {
         :disabled="busy"
         @submit.prevent="submitContract"
       >
-        <h3>新增合同 · {{ customer.name }}</h3>
+        <h3>
+          {{ t("新增合同", "新增合同", "New contract") }} · {{ customer.name }}
+        </h3>
         <el-form-item required :label="t('合同编号', '合同編號')"
           ><el-input
             required
             maxlength="128"
             v-model.trim="contract.contract_no"
         /></el-form-item>
-        <el-form-item label="政府 ECA / ECB"
+        <el-form-item :label="t('政府 ECA / ECB')"
           ><el-input maxlength="128" v-model="contract.eca_code"
         /></el-form-item>
         <el-form-item :label="t('历史纸单编号', '歷史紙單編號')"
@@ -444,21 +456,23 @@ function remove() {
           style="width: 120px"
           clearable
           v-model="kind"
-          placeholder="客户类型"
-          ><el-option label="政府" value="GOVERNMENT" /><el-option
-            label="私人"
+          :placeholder="t('客户类型', '客戶類型')"
+          ><el-option :label="t('政府')" value="GOVERNMENT" /><el-option
+            :label="t('私人')"
             value="PRIVATE" /></el-select
         ><el-select
           style="width: 110px"
           clearable
           v-model="zone"
-          placeholder="区域"
+          :placeholder="t('区域', '區域')"
           ><el-option
             v-for="(n, k) in { HK: '港岛', KLN: '九龙', NT: '新界' }"
             :label="n"
             :value="k" /></el-select
-        ><el-button @click="query = kind = zone = ''">重置</el-button
-        ><el-button native-type="submit" type="primary">建立合同</el-button>
+        ><el-button @click="query = kind = zone = ''">{{ t("重置") }}</el-button
+        ><el-button native-type="submit" type="primary">{{
+          t("建立合同")
+        }}</el-button>
       </el-form>
     </section>
     <section v-if="customer.id" style="margin-top: 14px">
@@ -516,7 +530,7 @@ function remove() {
       }}？
     </p>
     <template #footer
-      ><el-button @click="pending = undefined">取消</el-button
+      ><el-button @click="pending = undefined">{{ t("取消") }}</el-button
       ><el-button type="danger" plain :loading="busy" @click="remove">{{
         t("删除", "刪除")
       }}</el-button></template

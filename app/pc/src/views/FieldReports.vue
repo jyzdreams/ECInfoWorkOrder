@@ -144,7 +144,7 @@ function print() {
         type="danger"
         plain
         >{{ t("SR 欠签名", "SR 欠簽名") }}</el-button
-      ><el-button @click="reset">重置</el-button
+      ><el-button @click="reset">{{ t("重置") }}</el-button
       ><el-button @click="load" :loading="busy">{{
         t("刷新", "重新整理")
       }}</el-button>
@@ -198,7 +198,7 @@ function print() {
           }}</el-tag>
           <div>{{ row.reason }}</div></template
         ></el-table-column
-      ><el-table-column label="操作" align="right" width="110"
+      ><el-table-column :label="t('操作')" align="right" width="110"
         ><template #default
           ><el-button link type="primary">{{
             t("查看详情", "查看詳情")

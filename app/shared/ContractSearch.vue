@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from "../shared/preferences";
 import { useSearch } from "./useSearch";
 import type { Contract } from "./api";
 defineProps<{ simple?: boolean; readonly?: boolean }>();
@@ -14,27 +15,27 @@ const { q, rows, more, error, loading, search } = useSearch();
         v-model="q"
         @update:model-value="search()"
         :placeholder="
-          simple
-            ? '合同号/客户名/政府号/历史纸单号'
-            : '合同號/客戶名/政府號/歷史紙單號'
+          t(
+            '合同号/客户名/政府号/历史纸单号',
+            '合同號/客戶名/政府號/歷史紙單號',
+          )
         "
         :aria-label="
-          simple
-            ? '合同号/客户名/政府号/历史纸单号'
-            : '合同號/客戶名/政府號/歷史紙單號'
+          t(
+            '合同号/客户名/政府号/历史纸单号',
+            '合同號/客戶名/政府號/歷史紙單號',
+          )
         "
       />
       <van-button type="primary" native-type="submit">{{
-        simple ? "查询" : "查詢"
+        t("查询", "查詢")
       }}</van-button>
     </van-form>
     <p role="status" v-if="error">
-      {{ simple ? "查询失败，请重试" : "查詢失敗，請重試" }}
+      {{ t("查询失败，请重试", "查詢失敗，請重試") }}
     </p>
     <p v-else-if="!loading && !rows.length">
-      {{
-        simple ? "没有匹配合同，新客户请先建档" : "沒有匹配合同，新客戶請先建檔"
-      }}
+      {{ t("没有匹配合同，新客户请先建档", "沒有匹配合同，新客戶請先建檔") }}
     </p>
     <article v-for="r in rows" :key="r.id">
       <component
@@ -44,7 +45,7 @@ const { q, rows, more, error, loading, search } = useSearch();
       >
         <strong>{{ r.contract_no }} · {{ r.name }} #{{ r.customer_id }}</strong>
         <span
-          >ECA/ECB {{ r.eca_code || "—" }} · {{ simple ? "纸单" : "紙單" }}
+          >ECA/ECB {{ r.eca_code || "—" }} · {{ t("纸单", "紙單") }}
           {{ r.legacy_no || "—" }}</span
         >
         <span>{{ r.address }} {{ r.contact }} {{ r.phone }}</span>
@@ -57,7 +58,7 @@ const { q, rows, more, error, loading, search } = useSearch();
       :disabled="loading"
       @click="search(true)"
     >
-      {{ simple ? "加载更多" : "載入更多" }}
+      {{ t("加载更多", "載入更多") }}
     </van-button>
   </section>
 </template>
