@@ -10,6 +10,20 @@ if (process.argv.includes('--hub-only') && !process.argv.includes('--check-paths
   require('./build-home.js');
   process.exit(0);
 }
+const prdDir = 'docs/knowledge/04-requirements/prd-v2';
+const prdV2Paths = fs.readdirSync(path.join(root, prdDir)).filter(name => /^0[1-7]-.*\.md$/.test(name))
+  .sort().map(name => prdDir + '/' + name);
+if (prdV2Paths.length !== 7) throw new Error('Expected seven PRD chapters');
+const prdV2 = prdV2Paths.map((sourcePath, index) => {
+  const id = String(index + 1).padStart(2, '0');
+  const markdown = fs.readFileSync(path.join(root, sourcePath), 'utf8');
+  const heading = markdown.match(/^# (\d+)\. (.+)$/m);
+  if (!sourcePath.startsWith(prdDir + '/' + id + '-') || Number(heading?.[1]) !== index + 1)
+    throw new Error('Invalid PRD chapter: ' + sourcePath);
+  const sections = Array.from(markdown.matchAll(/^## (.+)$/gm), ([, title], i) =>
+    ({ title, anchor: 'prd-' + id + '-' + (i + 1) }));
+  return { id, title: heading[2], sections, sourcePath, markdown };
+});
 const workRegister = loadWorkRegister(root);
 const hub = path.join(root, 'project-hub');
 const dataDir = path.join(hub, 'data');
@@ -133,12 +147,50 @@ function readInstantFollowup() {
   return {id:'CONFIRM-10-27-01',sourceId:'SOURCE-039',date:'2026-10-27',authority:'Michael最新人工确认，由用户提供，非客户正式签批',
     sourcePath:businessUpdatePath,anchor:'instant-followup-20261027',sourceHash:crypto.createHash('sha256').update(body).digest('hex'),rules,pending};
 }
+const progressPath = 'docs/review/dev-v1-design/DEV-PROGRESS.json';
+const assetVersion = '20261227-ux7';
+function versionAssets(html) {
+  return html.replace(/((?:href|src)="assets\/(?:styles\.css|architecture\.css|hub-i18n\.css|hub-i18n\.js|app-v2\.js))(?:\?[^"]*)?"/g, '$1?v=' + assetVersion + '"');
+}
+const devSources = [
+  ['add', 'ADD 总体架构', JSON.parse(fs.readFileSync(path.join(root, progressPath), 'utf8')).baseline.designDoc],
+  ['coding', 'SDD 编码规范', 'docs/dev/01-CODING-STANDARDS.md'],
+  ['database', 'SDD 库表与状态机', 'docs/dev/02-DATABASE-SCHEMA.md'],
+  ['api', 'SDD API 与错误码', 'docs/dev/03-API-CONTRACT.md'],
+  ['ui', 'SDD UI 规范 v2.0', 'docs/dev/04-UI-DESIGN-SYSTEM.md'],
+];
+function projectDevDocs() {
+  const docs = devSources.map(([id, label, sourcePath]) => {
+    const markdown = fs.readFileSync(path.join(root, sourcePath), 'utf8');
+    const title = markdown.match(/^# (.+)$/m)[1];
+    const sections = Array.from(markdown.matchAll(/^## (.+)$/gm),
+      ([, title], i) => ({ title, anchor: id + '-' + i }));
+    return { id, label, sourcePath, title, sections, markdown };
+  });
+  fs.writeFileSync(path.join(dataDir, 'dev-docs.json'), JSON.stringify(docs, null, 2) + '\n');
+}
+if (process.argv.includes('--dev-docs-only') && !process.argv.includes('--check-paths')) {
+  projectDevDocs();
+  process.exit(0);
+}
+function projectProgress() {
+  const progress = JSON.parse(fs.readFileSync(path.join(root, progressPath), 'utf8'));
+  if (!fs.existsSync(path.join(root, progress.baseline.designDoc))) throw Error('Missing technical design');
+  fs.writeFileSync(path.join(dataDir, 'dev-progress.json'), JSON.stringify(progress, null, 2) + '\n');
+}
+if (process.argv.includes('--progress-only') && !process.argv.includes('--check-paths')) {
+  projectProgress();
+  const page = path.join(hub, 'index.html');
+  fs.writeFileSync(page, versionAssets(fs.readFileSync(page, 'utf8')));
+  process.exit(0);
+}
 if (process.argv.includes('--check-paths')) {
-  const required = [...Object.values(knowledgePaths), registerPath, decisionPath, regressionPath, internalReviewPath, remediationPath, materialCandidatePath, quotationReviewPath, materialReviewPath, srFinanceReviewPath,
+  const required = [progressPath, ...prdV2Paths, ...Object.values(knowledgePaths), registerPath, decisionPath, regressionPath, internalReviewPath, remediationPath, materialCandidatePath, quotationReviewPath, materialReviewPath, srFinanceReviewPath,
     'docs/governance/FILE-WRITING-RULES.md', 'docs/governance/KNOWLEDGE-SYNC-PROTOCOL.md', userReviewPath];
   if (fs.existsSync(path.join(root, businessModelPath))) { required.push(businessModelPath); readBusinessModel(); }
   if (fs.existsSync(path.join(root, businessUpdatePath))) { required.push(businessUpdatePath); readBusinessUpdate(); }
   if (fs.existsSync(path.join(root, requirementsV1Path))) { required.push(requirementsV1Path); readRequirementsV1(root, workRegister); }
+  required.push(...devSources.map(([, , source]) => source));
   const missing = required.filter(rel => !fs.existsSync(path.join(root, rel)));
   const ids = previousIndex.files.map(file => file.id);
   if (missing.length || new Set(ids).size !== ids.length) {
@@ -162,6 +214,10 @@ if (process.argv.includes('--work-register-only')) {
   console.log(JSON.stringify({mode:'work-register-only', focus:workRegister.taskTree.focus.taskId,
     writes:['project-hub/data/project-status.json','project-hub/index.html'],
     preserves:'all other embedded fields, business facts, requirement wording, FLOWs, page shell and historical snapshots'}));
+  process.exit(0);
+}
+if (process.argv.includes('--prd-v2-only')) {
+  json('prd-v2.json', prdV2);
   process.exit(0);
 }
 if (process.argv.includes('--requirements-v1-only')) {
@@ -333,7 +389,10 @@ function sourceFileIds(sourceIds) { return [...new Set((sourceIds || []).map(id 
 function parseSourceMappings(markdown) {
   return markdown.split('\n').filter(line => /^\|\s*SOURCE-\d{3}\s*\|/.test(line)).map(line => {
     const [sourceId, name, rawPath, typeStatus, associations] = markdownCells(line);
-    const projectPath = rawPath.replace(/`/g, '').trim();
+    const link = name.match(/\]\((\.\.\/[^#)]+)/);
+    const projectPath = link && !typeStatus
+      ? path.posix.join(path.posix.dirname(knowledgePaths.sourceIndex), link[1])
+      : rawPath.replace(/`/g, '').trim();
     const file = fileByPath.get(projectPath);
     if (!file) throw new Error(`SOURCE mapping target missing: ${sourceId} -> ${projectPath}`);
     return { sourceId, fileId: file.id, projectPath, name, typeStatus, associations };
@@ -632,7 +691,7 @@ function parseOpenQuestions(markdown) {
   ]);
   const indexFile = fileByPath.get(knowledgePaths.openQuestions);
   const current = markdown.split('## 历史问题定位')[0].split('## 本轮业务核对补充')[0];
-  if (/^\|\s*C-\d{2}\s*\|/m.test(current)) return current.split('\n').filter(line=>/^\|\s*C-\d{2}\s*\|/.test(line)).map(line=>{
+  if (/^\|\s*C-\d{2}\s*\|/m.test(current)) return current.split('\n').filter(line=>/^\|\s*C-\d{2}\s*\|/.test(line) && markdownCells(line).length >= 10).map(line=>{
     const [id,priority,status,title,impact,reason,evidence,batch,options,blocking]=markdownCells(line);
     const decisionId=id==='C-05'?'PENDING-002':id==='C-06'?'PENDING-001':null;
     const sourceAliases=[...new Set([...(evidence.match(/\bSOURCE-\d{3}\b/g)||[]),...(evidence.includes('S05')?['SOURCE-014']:[]),...(evidence.includes('S06')?['SOURCE-015']:[]),...(decisionId?['SOURCE-001']:[]),'SOURCE-016'])];
@@ -791,6 +850,7 @@ const ia = [
 ];
 
 const model = { generatedAt, ia, workRegister, files, facts, decisions, flows, requirements, pages,
+  prdV2,
   ...(fs.existsSync(path.join(root, requirementsV1Path)) ? {requirementsV1:readRequirementsV1(root, workRegister)} : {}),
   ...(fs.existsSync(path.join(root, businessModelPath)) ? { currentBusinessModel: readBusinessModel() } : {}),
   ...(fs.existsSync(path.join(root, businessUpdatePath)) ? { businessUpdate1026: readBusinessUpdate() } : {}),
@@ -824,6 +884,8 @@ const model = { generatedAt, ia, workRegister, files, facts, decisions, flows, r
     prototypeCurrentVerified:false,scopeApproval:'本期范围待客户确认'},
 };
 function json(name, value) { fs.writeFileSync(path.join(dataDir, name), JSON.stringify(value, null, 2) + '\n', 'utf8'); }
+json('prd-v2.json', prdV2);
+json('hub-data.json', model);
 json('file-index.json', { generatedAt, total: files.length, scanBoundary: originalStatus.scanBoundary, sourceMappings, currentKnowledge, files });
 json('facts.json', { generatedAt, total: facts.length, facts,latestRules });
 json('requirements.json', { generatedAt, total: requirements.length, requirements, pages,preparation:model.preparation });
@@ -857,7 +919,14 @@ json('project-status.json', { ...originalStatus, generatedAt,
   conflicts: conflictRecords, openQuestions: questions,
 });
 
-const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EC 项目推进与业务资料</title><link rel="stylesheet" href="assets/styles.css"><link rel="stylesheet" href="assets/architecture.css?v=20261030-common-requirements-v1"></head><body><aside class="sidebar"><div class="brand"><div class="brand-mark">EC</div><div><strong>Project Hub</strong><span>项目推进与业务知识</span></div></div><nav id="nav"></nav><div class="side-links"><a href="../knowledge-base/index.html">历史知识库 ↗</a><a href="../prototype/index.html">当前原型 ↗</a></div></aside><main><header class="topbar"><div><p class="eyebrow">EC 工单系统 · 项目推进与业务资料</p><h1 id="view-title">当前推进</h1></div><label class="global-search"><span>⌕</span><input id="global-search" type="search" placeholder="搜索业务、需求、问题、文件…"></label></header><div id="content"></div></main><aside id="drawer" class="drawer" aria-hidden="true"><button id="drawer-close" aria-label="关闭">×</button><div id="drawer-content"></div></aside><div id="toast" class="toast" role="status"></div><script>window.HUB_DATA=${JSON.stringify(model).replace(/</g, '\\u003c')};</script><script src="assets/app-v2.js?v=20261030-common-requirements-v1"></script></body></html>\n`;
+// Preserve the current responsive shell, including the language switcher.
+projectProgress();
+projectDevDocs();
+const shell = fs.readFileSync(path.join(hub, 'index.html'), 'utf8');
+const snapshot = /window\.HUB_DATA=[\s\S]*?;<\/script>/;
+if (!snapshot.test(shell)) throw Error('Missing HUB_DATA snapshot');
+const html = versionAssets(shell.replace(snapshot, () =>
+  'window.HUB_DATA=' + JSON.stringify(model).replace(/</g, '\\u003c') + ';</script>'));
 fs.writeFileSync(path.join(hub, 'index.html'), html, 'utf8');
 require('./build-home.js');
 console.log(JSON.stringify(audit.counts, null, 2));
