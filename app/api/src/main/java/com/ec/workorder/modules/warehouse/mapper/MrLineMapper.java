@@ -12,7 +12,7 @@ public interface MrLineMapper extends BaseMapper<MrLine> {
       """
 select c.name customer_name,k.contract_no,u.display_name owner_name
 from material_requests m left join quotations q on q.id=m.quotation_id
-left join tenders t on t.id=m.tender_id left join contracts k on k.id=coalesce(q.contract_id,t.contract_id)
+left join tenders t on t.id=m.tender_id left join contracts k on k.id=coalesce(q.contract_id,t.contract_id,m.manual_contract_id)
 left join customers c on c.id=coalesce(k.customer_id,t.customer_id)
 join users u on u.id=m.created_by where m.id=#{id}
 """)

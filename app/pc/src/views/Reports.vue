@@ -78,6 +78,7 @@ async function load() {
       props.access.audit ? api<Audit[]>("audit-logs") : [],
     ]);
     stats.value = data;
+    info.value = await api("reports/insights");
     rows.value = changes;
     sources.value = options;
     logs.value = recent;
@@ -114,9 +115,17 @@ const groups = computed(() => {
     finance: m,
     changes: x,
   } = stats.value;
-  const result: { name: string; items: [string, number | string][] }[] = [];
+  const result: {
+    links: string[];
+    name: string;
+    items: [string, number | string][];
+  }[] = [];
   if (c)
     result.push({
+      links:
+        "calls calls/PENDING_ROUTE calls/CLOSED_ON_SPOT calls/ROUTED_QUOTE calls/ROUTED_DISPATCH calls/urgent".split(
+          " ",
+        ),
       name: t("CALL 受理漏斗", "CALL 受理漏斗"),
       items: [
         [t("受理总数", "受理總數"), c.total],
@@ -129,6 +138,10 @@ const groups = computed(() => {
     });
   if (b)
     result.push({
+      links:
+        "tenders/PENDING_BID tenders/SUBMITTED tenders/WON tenders/LOST tenders/CANCELLED tenders/NO_BID".split(
+          " ",
+        ),
       name: t("标书进度", "標書進度"),
       items: [
         [t("待投标", "待投標"), b.pending],
@@ -141,6 +154,10 @@ const groups = computed(() => {
     });
   if (q)
     result.push({
+      links:
+        "quotes/OPEN_POOL quotes/following quotes/WON quotes/LOST_CLOSED".split(
+          " ",
+        ),
       name: t("报价转化", "報價轉化"),
       items: [
         ["公共池", q.pool],
@@ -163,6 +180,11 @@ const groups = computed(() => {
         [t("合约过期 / 服务未全完成", "合約過期 / 服務未全完成"), f.expired],
       );
     result.push({
+      links: personal
+        ? []
+        : "dispatch/IN_PROGRESS dispatch/BLOCKED_REQUEUE dispatch/COMPLETED maintenance/ACTIVE maintenance/EXPIRED_INCOMPLETE".split(
+            " ",
+          ),
       name: personal
         ? t("我的派工", "我的派工")
         : t("工程与保养", "工程與保養"),
@@ -171,6 +193,10 @@ const groups = computed(() => {
   }
   if (w)
     result.push({
+      links:
+        "warehouse/PENDING_CHECK warehouse/PREPARING warehouse/partial warehouse/notices warehouse/returns".split(
+          " ",
+        ),
       name: t("内部仓库", "內部倉庫"),
       items: [
         [t("待核库 MR", "待核庫 MR"), w.pending],
@@ -182,6 +208,9 @@ const groups = computed(() => {
     });
   if (m)
     result.push({
+      links: "finance/invoices finance/payments finance/due finance/red".split(
+        " ",
+      ),
       name: t("财务 · HK$", "財務 · HK$"),
       items: [
         [t("开票净额", "開票淨額"), money(m.invoiced)],
@@ -192,6 +221,7 @@ const groups = computed(() => {
     });
   if (x)
     result.push({
+      links: "changes/pending changes/closed".split(" "),
       name: t("异常处理", "異常處理"),
       items: [
         [t("待处理", "待處理"), x.pending],
@@ -215,9 +245,39 @@ function jump(code: string) {
     s.items.some(([name]) => name === cards.value[Number(code)].title),
   );
   if (group)
-    document
-      .getElementById("report-" + groups.value.indexOf(group))
-      ?.scrollIntoView({ block: "nearest" });
+    drill(
+      group,
+      group.items.findIndex((x) => x[0] === cards.value[Number(code)].title),
+    );
+}
+function drill(g: { links: string[] }, i: number) {
+  const link = g.links[i];
+  if (!link) return;
+  const [module, filter] = link.split("/");
+  if (module === "changes") {
+    tab.value = "changes";
+    status.value = filter;
+    return;
+  }
+  openEntity(module, undefined, filter);
+}
+const info = ref<{
+  trend: { dt: string; calls: number; orders: number }[];
+  distribution: { kind: string; label: string; total: number }[];
+  alerts: { id: number; number: string; unsignedSr: number; status: string }[];
+  conversion: { name: string; won: number; decided: number; rate: number }[];
+  pending: { number: string; missingDocs: boolean }[];
+}>();
+const peak = computed(() =>
+  Math.max(1, ...(info.value?.trend.flatMap((d) => [d.calls, d.orders]) || [])),
+);
+function share(kind: string, n: number) {
+  return Math.round(
+    (n * 100) /
+      (info.value?.distribution
+        .filter((x) => x.kind === kind)
+        .reduce((s, x) => s + x.total, 0) || 1),
+  );
 }
 const sourceKey = (s: Source) => s.kind + "-" + s.id;
 const options = computed(() =>
@@ -246,7 +306,11 @@ function matches(text: string) {
 const filtered = computed(() =>
   rows.value.filter(
     (c) =>
-      (!status.value || status.value === c.status) &&
+      (status.value === "pending"
+        ? ["PENDING", "APPROVED"].includes(c.status)
+        : status.value === "closed"
+          ? ["CLOSED", "REJECTED"].includes(c.status)
+          : !status.value || status.value === c.status) &&
       matches([c.requestNo, c.summary, refs(c)].join(" ")),
   ),
 );
@@ -339,6 +403,86 @@ async function save() {
     </div>
     <template v-if="tab === 'stats'">
       <Metrics :items="cards" @update:model-value="jump" />
+      <div class="grid" v-if="info">
+        <section v-if="info.trend.length" class="work-list">
+          <h3>
+            最近 7 天 · <span style="color: #1261ba">新建工单</span> /
+            <span style="color: #098877">CALL</span>
+          </h3>
+          <div style="display: flex; justify-content: space-around">
+            <div v-for="d in info.trend" style="text-align: center">
+              <div
+                style="height: 116px; display: flex; align-items: end; gap: 4px"
+              >
+                <div
+                  v-for="k in ['orders', 'calls'] as const"
+                  :style="{
+                    width: '21px',
+                    height: 22 + (88 * d[k]) / peak + 'px',
+                    background: k === 'orders' ? '#1261ba' : '#098877',
+                    color: 'white',
+                    borderRadius: '4px 4px 0 0',
+                  }"
+                >
+                  {{ d[k] }}
+                </div>
+              </div>
+              {{ d.dt.slice(5) }}
+            </div>
+          </div>
+        </section>
+        <section v-if="info.distribution.length" class="work-list">
+          <h3>工单分布</h3>
+          <div
+            v-for="x in info.distribution"
+            style="
+              display: grid;
+              grid-template-columns: 1fr 35% 70px;
+              align-items: center;
+              gap: 8px;
+            "
+          >
+            {{ x.kind }} · {{ x.label
+            }}<progress
+              :value="share(x.kind, x.total)"
+              max="100"
+              style="width: 100%"
+            />{{ x.total }} · {{ share(x.kind, x.total) }}%
+          </div>
+        </section>
+        <section class="work-list" v-if="stats.quotes">
+          <h3>客户报价转化率 · 仅计已决</h3>
+          <el-table :data="info.conversion"
+            ><el-table-column prop="name" label="客户" /><el-table-column
+              prop="won"
+              label="中单" /><el-table-column
+              prop="decided"
+              label="已决" /><el-table-column prop="rate" label="转化率 %"
+          /></el-table>
+        </section>
+        <section class="work-list" v-if="access.dispatch || stats.finance">
+          <h3>Outstanding · 专项提醒</h3>
+          <div style="max-height: 220px; overflow: auto">
+            <p v-for="a in info.alerts">
+              <el-button link @click="openEntity('dispatch', a.id, 'summary')"
+                >{{ a.number }} · {{ a.status !== "COMPLETED" ? "未完工" : "" }}
+                {{ a.unsignedSr ? "SR 欠签" : "" }}</el-button
+              >
+            </p>
+            <p v-for="p in info.pending">
+              <el-button
+                link
+                @click="openEntity('finance', undefined, 'issue:' + p.number)"
+                >{{ p.number }} · 待开票
+                {{ p.missingDocs ? " / 欠文件" : "" }}</el-button
+              >
+            </p>
+            <span v-if="!info.pending.length && !info.alerts.length"
+              >暂无提醒</span
+            >
+          </div>
+        </section>
+      </div>
       <div class="grid">
         <section
           v-for="(g, i) in groups"
@@ -347,7 +491,15 @@ async function save() {
           class="work-list"
         >
           <h3>{{ g.name }}</h3>
-          <div class="stat" v-for="[name, value] in g.items" :key="name">
+          <div
+            class="stat"
+            :style="{ cursor: g.links[j] ? 'pointer' : 'default' }"
+            :tabindex="g.links[j] ? 0 : -1"
+            @keydown.enter="drill(g, j)"
+            @click="drill(g, j)"
+            v-for="([name, value], j) in g.items"
+            :key="name"
+          >
             <span>{{ name }}</span><b
               :class="{
                 attention:

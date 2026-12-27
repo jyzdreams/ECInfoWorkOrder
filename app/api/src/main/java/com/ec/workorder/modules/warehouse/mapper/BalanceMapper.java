@@ -10,6 +10,50 @@ public interface BalanceMapper extends BaseMapper<Balance> {
   @Select("SELECT * FROM stock_balances WHERE id=#{id} FOR UPDATE")
   Balance lock(long id);
 
+  @Select("select id from contracts where id=#{id} for share")
+  Long contract(long id);
+
+  @Select(
+      "select exists(select 1 from stock_reservations where mr_line_id=#{id}) or exists(select 1"
+          + " from po_lines where mr_line_id=#{id})")
+  boolean committed(long id);
+
+  @Insert(
+      "insert into stock_movements(sku_code,location,kind,qty,reason,actor)"
+          + " values(#{sku},#{location},#{kind},#{qty},#{reason},#{actor})")
+  void movement(
+      String sku,
+      String location,
+      String kind,
+      java.math.BigDecimal qty,
+      String reason,
+      long actor);
+
+  @Select(
+      "select s.sku_code,s.location,s.kind,s.qty,s.reason,u.display_name actor,s.created_at from"
+          + " stock_movements s join users u on u.id=s.actor order by s.id desc")
+  java.util.List<Movement> movements();
+
+  @Select(
+      "select p.id,p.mr_id,p.po_no,p.supplier_name,p.status,p.expected_date from purchase_orders p"
+          + " where status!='COMPLETED' order by p.id desc")
+  java.util.List<Incoming> incoming();
+
+  @Insert(
+      "insert into suppliers(name,contact,phone) values(#{name},#{contact},#{phone}) on duplicate"
+          + " key update contact=#{contact},phone=#{phone}")
+  void vendor(Price f);
+
+  @Insert(
+      "insert into supplier_prices select id,#{skuCode},#{unitPrice} from suppliers where"
+          + " name=#{name} on duplicate key update unit_price=#{unitPrice}")
+  void price(Price f);
+
+  @Select(
+      "select s.name,s.contact,s.phone,p.sku_code,p.unit_price from suppliers s join"
+          + " supplier_prices p on p.supplier_id=s.id order by s.name,p.sku_code")
+  java.util.List<Price> prices();
+
   @Select("SELECT * FROM stock_balances WHERE id < #{before} ORDER BY id DESC LIMIT 50")
   java.util.List<Balance> page(long before);
 

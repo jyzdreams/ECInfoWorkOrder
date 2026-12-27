@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import { computed, onMounted, ref, type Component } from "vue";
-import { ElButton, ElIcon, ElEmpty } from "element-plus";
+import { ElInput, ElButton, ElIcon, ElEmpty } from "element-plus";
 import { ArrowRight, Refresh } from "@element-plus/icons-vue";
 import { type Ledger, money, cents } from "../types/finance";
 import Metrics from "../components/Metrics.vue";
@@ -92,9 +92,59 @@ const jobs = computed(() => {
       },
     );
   }
-  return permitted;
+  function add(code: string, title: string, path: string) {
+    permitted.push({ code, title, path, write: true });
+  }
+  if (a.callWrite) add("calls:recent", "近期来电", "calls");
+  if (a.write) add("quotes:following", "跟进中", "quotations");
+  if (a.warehouseWrite) {
+    add("warehouse:low", "低库存预警", "stock");
+    add("warehouse:incoming", "待收货 PO", "stock/incoming");
+  }
+  if (a.dispatchWrite) add("dispatch:pending", "待派工", "work-orders");
+  if (a.financeWrite) {
+    add("finance:pending", "待开票", "finance/pending");
+    add("finance:handover", "待交款", "finance/ledger");
+  }
+  return a.audit ? permitted.filter((j) => !j.code.includes(":")) : permitted;
 });
+const quick = ref("");
+function go(code: string, row?: Row) {
+  const [module, k] = code.split(":");
+  if (k === "pending" && module === "finance" && row?.number)
+    return openEntity("finance", undefined, "issue:" + row.number);
+  if (k === "low" && row?.number)
+    return openEntity("warehouse", undefined, "low:" + row.number);
+  const filter: Record<string, string> = {
+    finance: "due",
+    maintenance: "EXPIRED_INCOMPLETE",
+    calls: "PENDING_ROUTE",
+    quotes: "OPEN_POOL",
+    tenders: "PENDING_BID",
+    warehouse: "PENDING_CHECK",
+    dispatch: "BLOCKED_REQUEUE",
+    submitted: "SUBMITTED",
+    won: "WON",
+    recent: "",
+  };
+  openEntity(
+    module,
+    row?.id,
+    row?.id
+      ? k === "handover"
+        ? "payments"
+        : undefined
+      : (filter[k || module] ?? k),
+  );
+}
 type Row = {
+  mrId?: number;
+  poNo?: string;
+  skuCode?: string;
+  availableQty?: number;
+  safetyQty?: number;
+  number?: string;
+  createdAt?: string;
   id: number;
   status: string;
   invoiceNo?: string;
@@ -131,7 +181,45 @@ async function load() {
               }));
             return;
           }
+          if (j.code === "finance:handover") {
+            results.value[j.code] = (await api<Ledger>(j.path)).payments
+              .filter((p) => p.original.handoverStatus === "PENDING")
+              .map((p) => ({
+                id: p.original.id,
+                title: p.original.customerName,
+                number: p.original.referenceNo || "收款 #" + p.original.id,
+                status: "PENDING",
+              }));
+            return;
+          }
           let rows = await api<Row[]>(j.path);
+          if (j.code === "warehouse:low")
+            rows = rows
+              .filter((x) => x.availableQty! < x.safetyQty!)
+              .map((x) => ({ ...x, id: 0, number: x.skuCode }));
+          if (j.code === "warehouse:incoming")
+            rows = rows.map((x) => ({ ...x, id: x.mrId!, number: x.poNo }));
+          if (j.code === "quotes:following")
+            rows = rows.filter((x) =>
+              ["IN_PROGRESS", "CLIENT_ACCEPTED"].includes(x.status),
+            );
+          if (j.code === "dispatch:pending") {
+            const tasks =
+              await api<{ orderId: number; status: string }[]>("dispatches");
+            rows = Array.from(
+              new Map(
+                rows
+                  .filter(
+                    (o) =>
+                      o.status === "SCHEDULED" &&
+                      !tasks.some(
+                        (d) => d.orderId === o.id && d.status === "ASSIGNED",
+                      ),
+                  )
+                  .map((o) => [o.id, o]),
+              ).values(),
+            );
+          }
           if (j.code === "maintenance")
             rows = rows.filter((r) => r.status === "EXPIRED_INCOMPLETE");
           if (j.code === "dispatch")
@@ -162,11 +250,21 @@ const cards = computed(() =>
 );
 const todo = computed(() =>
   jobs.value
-    .filter((j) => j.code !== "tenders:won")
+    .filter((j) => j.code !== "tenders:won" && j.code !== "calls:recent")
     .flatMap((j) =>
       (results.value[j.code] || []).slice(0, 3).map((row) => ({ ...j, row })),
     )
     .slice(0, 9),
+);
+const activity = computed(() =>
+  jobs.value
+    .flatMap((j) =>
+      (results.value[j.code] || []).map((row) => ({ row, code: j.code })),
+    )
+    .sort((a, b) =>
+      (b.row.createdAt || "").localeCompare(a.row.createdAt || ""),
+    )
+    .slice(0, 6),
 );
 const role = computed(() =>
   props.access.audit
@@ -202,10 +300,7 @@ const role = computed(() =>
       >{{ t("未读通知", "未讀通知") }} · {{ unread }}</el-button
     >
   </div>
-  <Metrics
-    :items="cards.slice(0, 4)"
-    @update:model-value="$emit('navigate', $event.split(':')[0])"
-  />
+  <Metrics :items="cards" @update:model-value="go($event)" />
   <div class="desk">
     <section>
       <h3>{{ t("待办事项", "待辦事項") }}</h3>
@@ -232,11 +327,12 @@ const role = computed(() =>
         text
         class="task"
         v-for="{ row, code, title } in todo"
-        :key="code + row.id"
-        @click="$emit('navigate', code.split(':')[0], row.id)"
+        :key="code + (row.number || row.id)"
+        @click="go(code, row)"
         ><em>{{ title }}</em>
         <div class="reference">
           <b>{{
+            row.number ||
             row.invoiceNo ||
             row.planNo ||
             row.callNo ||
@@ -252,6 +348,38 @@ const role = computed(() =>
       ></el-button>
     </section>
     <section>
+      <h3 v-if="access.audit">
+        全局经营概览
+        <el-button link @click="openEntity('reports')"
+          >查看经营看板 →</el-button
+        >
+      </h3>
+      <form
+        v-if="access.callWrite"
+        @submit.prevent="openEntity('registry', undefined, 'search:' + quick)"
+      >
+        <el-input v-model="quick" placeholder="合同快查 · 客户 / 合同号"
+          ><template #append
+            ><el-button native-type="submit">查询</el-button></template
+          ></el-input
+        >
+      </form>
+      <h3>近期业务动态</h3>
+      <p v-for="{ row, code } in activity">
+        <el-button link @click="go(code, row)"
+          >{{
+            row.number ||
+            row.invoiceNo ||
+            row.planNo ||
+            row.callNo ||
+            row.quoteNo ||
+            row.tenderNo ||
+            row.mrNo ||
+            row.orderNo
+          }}
+          · {{ row.status || row.contractNo }}</el-button
+        >
+      </p>
       <h3>{{ t("快捷操作", "快捷操作") }}</h3>
       <el-button
         v-if="access.callWrite"

@@ -8,6 +8,8 @@ public class PoLine {
   @TableId(type = IdType.AUTO)
   private Long id;
 
+  private java.math.BigDecimal unitPrice;
+
   private Long poId;
   private Long mrLineId;
   private java.math.BigDecimal orderedQty;

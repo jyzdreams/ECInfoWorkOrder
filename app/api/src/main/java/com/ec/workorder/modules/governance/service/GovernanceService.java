@@ -170,4 +170,20 @@ public class GovernanceService {
         money,
         auth.granted(a, "changes.read") ? changes.counts(a, all, sup, jobs.scope(a)) : null);
   }
+
+  public java.util.Map<String, Object> insights(long a) {
+    boolean all = admin(a), field = all || supervisor(a), cs = all || jobs.role(a, "CS");
+    String region = jobs.scope(a);
+    return java.util.Map.of(
+        "trend",
+        field || cs ? reports.trend(cs, field, all, region) : List.of(),
+        "distribution",
+        field ? reports.distribution(all, region) : List.of(),
+        "alerts",
+        field ? reports.alerts(all, region) : List.of(),
+        "conversion",
+        all || jobs.role(a, "QUOTER") ? reports.conversion(all, a) : List.of(),
+        "pending",
+        auth.granted(a, "finance.read") ? finance.pending() : List.of());
+  }
 }

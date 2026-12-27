@@ -69,5 +69,6 @@ public class FieldForms {
       Integer completedVisits,
       String planNo,
       LocalDate scheduledDate,
-      String operatorName) {}
+      String operatorName,
+      String photoWarning) {}
 }

@@ -232,6 +232,9 @@ const list = computed(
     )?.filter(
       (i) =>
         inRange(i) &&
+        (route().tab !== "handover" ||
+          tab.value !== "PAYMENT" ||
+          i.original.handoverStatus === "PENDING") &&
         has(
           [
             i.original.invoiceNo,
@@ -314,7 +317,15 @@ async function load() {
 onMounted(async () => {
   await load();
   const { tab: t, id } = route();
+  if (t?.startsWith("issue:")) {
+    const entry = pending.value.find((p) => p.number === t.slice(6));
+    if (entry && props.write) await issue(entry);
+    else query.value = t.slice(6);
+  }
   if (t === "invoices" || id) tab.value = "INVOICE";
+  if (t === "due") select("DUE");
+  if (t === "red") select("RED");
+  if (t === "handover") select("PAYMENT");
   if (t === "payments") tab.value = "PAYMENT";
   const item = (
     t === "payments" ? ledger.value?.payments : ledger.value?.invoices
@@ -984,8 +995,9 @@ const splitState = computed<Record<string, string>>(() => ({
         <section v-if="mode === 'issue'">
           <h3>{{ source?.customerName }} · {{ t("发票明细", "發票明細") }}</h3>
           <div class="invline">
-            <span>{{ t("名称", "名稱") }}</span
-            ><span>{{ t("型号", "型號") }}</span
+            <span>{{ t("名称", "名稱") }}</span><span>{{
+              t("型号", "型號")
+            }}</span
             ><span>{{ t("数量", "數量") }}</span
             ><span>{{ t("单位", "單位") }}</span
             ><span>{{ t("单价", "單價") }}</span

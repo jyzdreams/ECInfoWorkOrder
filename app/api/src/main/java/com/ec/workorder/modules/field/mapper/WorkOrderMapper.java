@@ -18,7 +18,7 @@ WHERE (#{region} IS NULL OR c.region_code=#{region}) AND c.status='ROUTED_DISPAT
 UNION ALL
 SELECT NULL,m.id,m.mr_no,k.contract_no FROM material_requests m LEFT JOIN quotations q ON q.id=m.quotation_id AND q.won_version_id=m.won_version_id
 LEFT JOIN tenders t ON t.id=m.tender_id AND t.status='WON'
-JOIN contracts k ON k.id=coalesce(t.contract_id,q.contract_id) WHERE (q.status='WON' OR t.id IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM work_orders WHERE mr_id=m.id AND parent_order_id IS NULL)
+JOIN contracts k ON k.id=coalesce(t.contract_id,q.contract_id,m.manual_contract_id) WHERE (q.status='WON' OR t.id IS NOT NULL OR m.manual_contract_id is not null) AND NOT EXISTS(SELECT 1 FROM work_orders WHERE mr_id=m.id AND parent_order_id IS NULL)
 """)
   List<Option> sources(String region);
 
@@ -29,10 +29,10 @@ JOIN contracts k ON k.id=coalesce(t.contract_id,q.contract_id) WHERE (q.status='
 
   @Select(
       """
-SELECT coalesce(t.contract_id,q.contract_id) contract_id,NULL region_code FROM material_requests m
+SELECT coalesce(t.contract_id,q.contract_id,m.manual_contract_id) contract_id,NULL region_code FROM material_requests m
 LEFT JOIN tenders t ON t.id=m.tender_id AND t.status='WON'
 LEFT JOIN quotations q ON m.quotation_id=q.id AND m.won_version_id=q.won_version_id
-WHERE m.id=#{id} AND (t.contract_id IS NOT NULL OR q.status='WON') FOR UPDATE OF m
+WHERE m.id=#{id} AND (t.contract_id IS NOT NULL OR q.status='WON' OR m.manual_contract_id is not null) FOR UPDATE OF m
 """)
   Origin mr(long id);
 

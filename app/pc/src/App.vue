@@ -384,6 +384,7 @@ const features = computed(() => [
         :completion="access.completion"
       />
       <Warehouse
+        :manual="access!.warehouseWrite || access!.dispatchWrite"
         :key="routeKey"
         v-else-if="ready && page === 'warehouse' && access?.warehouse"
         :write="access.warehouseWrite"

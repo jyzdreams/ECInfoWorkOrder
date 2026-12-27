@@ -123,6 +123,7 @@ public class ReleaseService {
     batch.setStageId(stage);
     batch.setBatchNo(Long.toString(batches.next(stage)));
     batch.setReleasedBy(actor);
+    batch.setScopeNote(form.scopeNote());
     batches.insert(batch);
     for (var item : form.items()) {
       var demand = require(demands.lock(item.mrLineId(), mr.id()));
@@ -177,6 +178,13 @@ public class ReleaseService {
       i.setIssuedTo(form.issuedTo());
       i.setIssuedBy(actor);
       issues.insert(i);
+      balances.movement(
+          demands.selectById(l.getMrLineId()).getSkuCode(),
+          mr.mrNo(),
+          "ISSUE",
+          item.qty().negate(),
+          "批次 " + batch,
+          actor);
       ids.add(i.getId());
       audit.append(actor, "ISSUE", "material_issues", i.getId(), null, i);
     }
@@ -219,6 +227,13 @@ public class ReleaseService {
     r.setReturnedQty(form.qty());
     r.setReturnedBy(actor);
     returns.insert(r);
+    balances.movement(
+        b.getSkuCode(),
+        b.getWarehouseCode(),
+        "RETURN",
+        form.qty(),
+        Objects.requireNonNullElse(form.remark(), "退仓"),
+        actor);
     audit.append(actor, "RETURN", "material_returns", r.getId(), i, form);
     return r.getId();
   }

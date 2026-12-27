@@ -13,6 +13,51 @@ import org.springframework.web.bind.annotation.*;
 public class WarehouseController {
   private final WarehouseService service;
 
+  @PostMapping("/mrs")
+  @Permission("warehouse.manual")
+  public Result<Long> manual(
+      @RequestAttribute long actor,
+      @Valid @RequestBody Manual f,
+      @RequestHeader(value = "X-Idempotency-Key", required = false) String key) {
+    return Result.ok(service.manual(actor, f, key));
+  }
+
+  @PostMapping("/mrs/{mr}/lines/{line}/pair")
+  @Permission("warehouse.write")
+  public Result<Void> pair(
+      @RequestAttribute long actor,
+      @PathVariable long mr,
+      @PathVariable long line,
+      @Valid @RequestBody Pair f) {
+    service.pair(actor, mr, line, f);
+    return Result.ok();
+  }
+
+  @GetMapping("/stock/prices")
+  @Permission("warehouse.write")
+  public Result<List<Price>> prices() {
+    return Result.ok(service.prices());
+  }
+
+  @PostMapping("/stock/prices")
+  @Permission("warehouse.write")
+  public Result<Void> price(@RequestAttribute long actor, @Valid @RequestBody Price f) {
+    service.price(actor, f);
+    return Result.ok();
+  }
+
+  @GetMapping("/stock/movements")
+  @Permission("warehouse.read")
+  public Result<List<Movement>> movements() {
+    return Result.ok(service.movements());
+  }
+
+  @GetMapping("/stock/incoming")
+  @Permission("warehouse.read")
+  public Result<List<Incoming>> incoming() {
+    return Result.ok(service.incoming());
+  }
+
   // [F09] 库存台账。
   @GetMapping("/stock")
   @Permission("warehouse.read")

@@ -71,4 +71,10 @@ public class GovernanceController {
       @RequestHeader(value = "X-Idempotency-Key", required = false) String key) {
     return Result.ok(service.review(actor, id, f, key));
   }
+
+  @GetMapping("/reports/insights")
+  @Permission("reports.read")
+  public Result<java.util.Map<String, Object>> insights(@RequestAttribute long actor) {
+    return Result.ok(service.insights(actor));
+  }
 }

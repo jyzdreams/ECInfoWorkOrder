@@ -67,4 +67,37 @@ case when a.entity='change_requests' then coalesce(a.after_data->>'$.resolutionN
 FROM audit_logs a JOIN users u on u.id=a.user_id ORDER BY a.id DESC LIMIT 100
 """)
   List<Audit> audit();
+
+  @Select(
+      """
+WITH RECURSIVE days AS (SELECT date(utc_timestamp()+interval 8 hour)-interval 6 day dt,0 n UNION ALL SELECT dt+interval 1 day,n+1 FROM days WHERE n<6)
+SELECT cast(dt as char) dt,
+(select count(*) from calls where #{cs} and created_at>=dt and created_at<dt+interval 1 day) calls,
+(select count(*) from work_orders o join order_regions g on g.id=o.id where #{field} and (#{all} or g.region_code=#{region}) and o.created_at>=dt and o.created_at<dt+interval 1 day) orders from days order by dt
+""")
+  List<java.util.Map<String, Object>> trend(boolean cs, boolean field, boolean all, String region);
+
+  @Select(
+      """
+WITH scoped AS (select o.id,o.status,o.order_type,g.region_code from work_orders o join order_regions g on g.id=o.id where #{all} or g.region_code=#{region})
+select '状态' kind,status label,count(*) total from scoped group by status
+union all select '类型',order_type,count(*) from scoped group by order_type
+union all select '区域',coalesce(region_code,'—'),count(*) from scoped group by region_code
+""")
+  List<java.util.Map<String, Object>> distribution(boolean all, String region);
+
+  @Select(
+      """
+select distinct o.id,o.order_no number,o.status,exists(select 1 from dispatches d join service_reports s on s.dispatch_id=d.id where d.order_id=o.id and s.missing_signature) unsignedSr
+from work_orders o join order_regions g on g.id=o.id where #{all} or g.region_code=#{region} having status<>'COMPLETED' or unsignedSr
+""")
+  List<java.util.Map<String, Object>> alerts(boolean all, String region);
+
+  @Select(
+      """
+select c.name,count(*) decided,sum(q.status='WON') won,round(avg(q.status='WON')*100,2) rate
+from quotations q join contracts k on k.id=q.contract_id join customers c on c.id=k.customer_id
+where (#{all} or q.owner_id=#{actor}) and q.status in ('WON','LOST_CLOSED') group by c.id,c.name
+""")
+  List<java.util.Map<String, Object>> conversion(boolean all, long actor);
 }

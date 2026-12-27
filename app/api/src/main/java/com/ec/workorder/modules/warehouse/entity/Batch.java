@@ -8,6 +8,8 @@ public class Batch {
   @TableId(type = IdType.AUTO)
   private Long id;
 
+  private String scopeNote;
+
   private Long stageId;
   private String batchNo;
   private Long releasedBy;

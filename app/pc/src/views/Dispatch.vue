@@ -52,7 +52,9 @@ const selected = computed(() =>
 );
 const creating = ref(false),
   panel = ref(false),
-  metric = ref(""),
+  metric = ref(
+    /^[A-Z_]+$|^pending$/.test(route().tab || "") ? route().tab! : "",
+  ),
   pane = ref("history"),
   active = ref<number>(),
   query = ref("");
@@ -269,17 +271,13 @@ syncDrawer("dispatch", panel, () => active.value);
     <el-table :data="filtered" @row-click="inspect">
       <el-table-column
         prop="orderNo"
-        min-width="190"
+        min-width="165"
         :label="t('工单号', '工單號')"
       />
       <el-table-column
         prop="customerName"
         :label="t('客户', '客戶')"
         min-width="140"
-      /><el-table-column
-        prop="operatorName"
-        :label="t('建单人', '建單人')"
-        width="110"
       />
       <el-table-column
         prop="contractNo"

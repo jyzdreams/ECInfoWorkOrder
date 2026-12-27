@@ -9,7 +9,8 @@ public class MaterialRequest {
   @TableId(type = IdType.AUTO)
   private Long id;
 
-  private String mrNo;
+  private String mrNo, manualType;
+  private Long manualContractId;
   private Long tenderId;
   private Long quotationId;
   private Long wonVersionId;

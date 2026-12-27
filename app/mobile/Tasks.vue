@@ -182,6 +182,17 @@ const captions = computed(() => [
           t("已现场收款 · 免二次收款", "已現場收款 · 免二次收款")
         }}</StatusTag>
       </p>
+      <p
+        v-if="r.photoWarning"
+        style="
+          background: #fff0ed;
+          color: #b42318;
+          padding: 10px;
+          font-weight: bold;
+        "
+      >
+        不可拍照 · {{ r.photoWarning }}
+      </p>
       <p><van-icon name="location-o" /> {{ r.address || "—" }}</p>
       <div>
         {{ r.contact }}

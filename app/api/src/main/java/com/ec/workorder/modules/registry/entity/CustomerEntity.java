@@ -16,7 +16,19 @@ public class CustomerEntity {
   @TableId(type = IdType.AUTO)
   private Long id;
 
-  private String name;
+  private String name,
+      nameEn,
+      customerType,
+      grade,
+      accountingContact,
+      jNumber,
+      contactsJson,
+      addressesJson;
+
+  @TableField(updateStrategy = FieldStrategy.ALWAYS)
+  private String region;
+
+  private Boolean enabled;
 
   @TableField(updateStrategy = FieldStrategy.ALWAYS)
   private String contact;

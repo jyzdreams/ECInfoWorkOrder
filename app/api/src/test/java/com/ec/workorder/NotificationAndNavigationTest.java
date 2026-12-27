@@ -227,4 +227,140 @@ class NotificationAndNavigationTest {
     assertEquals(
         3, lookup("select required_qty from mr_lines where mr_id=?", mr.get("mrId").asLong()));
   }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void manualStockFlow() throws Exception {
+    login("sup_hk");
+    long mr =
+        data(write(
+                    "/mrs",
+                    Map.of(
+                        "contractId",
+                        contract,
+                        "type",
+                        "M",
+                        "stages",
+                        java.util.List.of("安装"),
+                        "items",
+                        java.util.List.of(Map.of("stage", 1, "itemName", "锁", "qty", 3))))
+                .header("X-Idempotency-Key", java.util.UUID.randomUUID().toString()))
+            .asLong();
+    login("warehouse1");
+    String path = "/mrs/" + mr;
+    var line = read(path).required("mrLines").get(0);
+    assertTrue(line.path("skuCode").asText().startsWith("TMP-"));
+    long id = line.required("id").asLong();
+    long balance =
+        create(
+            "/stock",
+            Map.of(
+                "warehouseCode",
+                "HK",
+                "skuCode",
+                "LOCK16",
+                "itemName",
+                "锁",
+                "onHandQty",
+                5,
+                "safetyQty",
+                8));
+    create(
+        "/stock",
+        Map.of(
+            "warehouseCode",
+            "HK",
+            "skuCode",
+            "LOCK16",
+            "itemName",
+            "锁",
+            "onHandQty",
+            2,
+            "method",
+            "LOSS",
+            "reason",
+            "损坏"));
+    assertEquals(3, read("/stock").get(0).path("onHandQty").asInt());
+    mvc.perform(write(path + "/lines/" + id + "/pair", Map.of("balanceId", balance)))
+        .andExpect(status().isOk());
+    mvc.perform(write("/stock/prices", Map.of("name", "五金", "skuCode", "LOCK16", "unitPrice", 8)))
+        .andExpect(status().isOk());
+    assertEquals(8, read("/stock/prices").get(0).path("unitPrice").asInt());
+    long po =
+        data(write(
+                    path + "/pos",
+                    Map.of(
+                        "supplierName",
+                        "五金",
+                        "expectedDate",
+                        "2027-01-01",
+                        "lines",
+                        java.util.List.of(Map.of("mrLineId", id, "orderedQty", 3, "unitPrice", 8))))
+                .header("X-Idempotency-Key", java.util.UUID.randomUUID().toString()))
+            .asLong();
+    mvc.perform(write(path + "/lines/" + id + "/pair", Map.of("balanceId", balance)))
+        .andExpect(status().isConflict());
+    var pl = read(path).path("pos").get(0).path("lines").get(0);
+    data(
+        write(
+            "/pos/" + po + "/receipts",
+            Map.of(
+                "grn",
+                "GRN16",
+                "lines",
+                java.util.List.of(Map.of("poLineId", pl.path("id").asLong(), "receivedQty", 3)))));
+    assertTrue(read("/stock/movements").toString().contains("GRN16"));
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void profileAndReports() throws Exception {
+    long c =
+        create(
+            "/customers",
+            Map.of(
+                "name",
+                "机关",
+                "contacts_json",
+                java.util.List.of(Map.of("name", "林", "primary", true), Map.of("name", "陈")),
+                "addresses_json",
+                java.util.List.of(Map.of("address", "禁区", "noPhoto", true, "reason", "保密"))));
+    assertTrue(read("/customers").toString().contains("保密"));
+    assertEquals(
+        1,
+        lookup(
+            "select count(*) from customers where id=? and contact='林' and"
+                + " json_length(contacts_json)=2",
+            c));
+
+    long k = create("/contracts", Map.of("customer_id", c, "contract_no", "PR16-" + c));
+    long call = create("/calls", Map.of("contractId", k, "description", "检查", "addressSnap", "禁区"));
+    data(
+        write(
+            "/calls/" + call + "/route",
+            Map.of("routeType", "DISPATCH", "supervisorId", supervisor)));
+    login("sup_hk");
+    long order = create("/work-orders", Map.of("callId", call));
+    create(
+        "/work-orders/" + order + "/dispatches",
+        Map.of("technicianId", tech, "startAt", "2027-04-03T11:00", "endAt", "2027-04-03T12:00"));
+    login("tech1");
+    assertTrue(read("/dispatches?dateFrom=2027-04-03&dateTo=2027-04-03").toString().contains("保密"));
+    for (String state : java.util.List.of("WON", "LOST_CLOSED", "OPEN_POOL"))
+      db.update(
+          "insert into quotations(quote_no,contract_id,source_type,status) values(?,?,'DIRECT',?)",
+          "PR16-" + state,
+          k,
+          state);
+    login("admin1");
+    var report = read("/reports/insights");
+    assertEquals(7, report.required("trend").size());
+    assertTrue(
+        java.util.stream.StreamSupport.stream(report.required("conversion").spliterator(), false)
+            .anyMatch(
+                x ->
+                    x.path("name").asText().equals("机关")
+                        && x.path("decided").asInt() == 2
+                        && x.path("rate").asInt() == 50));
+  }
 }

@@ -59,11 +59,13 @@ WHERE r.code='TECHNICIAN' AND u.display_name LIKE CONCAT('%',#{q},'%') ORDER BY 
 
   @Select(
       """
-SELECT d.id,d.order_id,d.stage_id,d.technician_id,u.display_name technician_name,k.contract_no,c.name customer_name,c.contact,c.phone,c.address,
+SELECT d.id,d.order_id,d.stage_id,d.technician_id,u.display_name technician_name,k.contract_no,c.name customer_name,coalesce(ca.contact_snap,c.contact),coalesce(ca.phone_snap,c.phone),coalesce(ca.address_snap,c.address),
 o.order_no,s.name stage_name,s.status stage_status,d.start_at,d.end_at,d.status,d.blocked_reason,o.order_type,o.status order_status,o.problem,if(o.urgent,'URGENT','NORMAL') priority,coalesce(sr.paid_on_site,0) paid_on_site,o.parent_order_id,d.visit_id,v.visit_no,p.total_visits,
-(select count(*) from plan_visits pv where pv.plan_id=p.id and pv.service_report_id is not null) completed_visits,p.plan_no,v.scheduled_date,(select display_name from users where id=d.supervisor_id) operator_name
+(select count(*) from plan_visits pv where pv.plan_id=p.id and pv.service_report_id is not null) completed_visits,p.plan_no,v.scheduled_date,(select display_name from users where id=d.supervisor_id) operator_name,
+ (select max(a.reason) from json_table(c.addresses_json,'$[*]' columns(addr varchar(500) path '$.address',en varchar(500) path '$.addressEn',blocked boolean path '$.noPhoto',reason varchar(500) path '$.reason')) a
+ where a.blocked=1 and trim(coalesce(ca.address_snap,c.address)) in (trim(a.addr),nullif(trim(a.en),''))) photo_warning
 FROM dispatches d JOIN work_orders o ON o.id=d.order_id JOIN contracts k ON k.id=o.contract_id JOIN customers c ON c.id=k.customer_id
-JOIN users u ON u.id=d.technician_id LEFT JOIN work_stages s ON s.id=d.stage_id
+LEFT JOIN calls ca ON ca.id=o.call_id JOIN users u ON u.id=d.technician_id LEFT JOIN work_stages s ON s.id=d.stage_id
 LEFT JOIN plan_visits v ON v.id=d.visit_id LEFT JOIN maintenance_plans p ON p.id=v.plan_id
 LEFT JOIN service_reports sr ON sr.dispatch_id=d.id
 WHERE (#{region} IS NULL OR o.id IN (SELECT id FROM order_regions WHERE region_code=#{region})) AND (#{id} IS NULL OR d.id=#{id}) AND (#{tech} IS NULL OR d.technician_id=#{tech})

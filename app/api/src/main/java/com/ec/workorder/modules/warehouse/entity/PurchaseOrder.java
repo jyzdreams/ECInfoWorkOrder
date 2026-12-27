@@ -8,6 +8,8 @@ public class PurchaseOrder {
   @TableId(type = IdType.AUTO)
   private Long id;
 
+  private java.time.LocalDate expectedDate;
+
   private String poNo;
   private Long mrId;
   private String supplierName;

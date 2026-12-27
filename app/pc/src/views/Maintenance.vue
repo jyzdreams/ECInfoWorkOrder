@@ -68,7 +68,9 @@ const root = "maintenance-plans",
   rows = ref<Plan[]>([]),
   detail = ref<Detail>(),
   drawer = ref(false),
-  metric = ref(""),
+  metric = ref(
+    /^[A-Z_]+$|^pending$/.test(route().tab || "") ? route().tab! : "",
+  ),
   query = ref(""),
   busy = ref(false),
   creating = ref(false),
@@ -264,23 +266,19 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
       <el-table-column
         prop="planNo"
         :label="t('计划编号', '計劃編號')"
-        min-width="200"
+        min-width="165"
       />
       <el-table-column
         prop="customerName"
         :label="t('客户', '客戶')"
-        min-width="145"
-      /><el-table-column
-        prop="operatorName"
-        :label="t('建单人', '建單人')"
-        width="104"
-      /><el-table-column prop="contractNo" label="合同" min-width="140" />
+        min-width="125"
+      /><el-table-column prop="contractNo" label="合同" min-width="120" />
       <el-table-column :label="t('类型', '類型')" width="90"
         ><template #default="{ row }">{{
           row.groupId ? "M+P" : "M"
         }}</template></el-table-column
       >
-      <el-table-column :label="t('计划周期', '計劃週期')" min-width="208"
+      <el-table-column :label="t('计划周期', '計劃週期')" min-width="184"
         ><template #default="{ row }"
           >{{ row.startDate }} 至 {{ row.endDate }}</template
         ></el-table-column
@@ -290,14 +288,14 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
           ><b>{{ row.completedVisits }}/{{ row.totalVisits }}</b></template
         ></el-table-column
       >
-      <el-table-column :label="t('保养状态', '保養狀態')" min-width="230"
+      <el-table-column :label="t('保养状态', '保養狀態')" min-width="205"
         ><template #default="{ row }"
           ><StatusTag :status="row.status">{{
             states[row.status]
           }}</StatusTag></template
         ></el-table-column
       >
-      <el-table-column fixed="right" width="116" align="right" label="操作"
+      <el-table-column width="116" align="right" label="操作"
         ><template #default="{ row }"
           ><el-button link type="primary" @click.stop="show({ id: row.id })">{{
             t("查看详情", "查看詳情")
@@ -384,7 +382,7 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
         >
         <el-table-column
           :label="t('实交 SR / 报价', '實交 SR / 報價')"
-          min-width="190"
+          min-width="165"
           ><template #default="{ row }"
             >{{ time(row.submittedAt) }}<br />{{
               row.serviceReportId ? "SR #" + row.serviceReportId : ""

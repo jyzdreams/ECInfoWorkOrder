@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { route, openEntity, syncDrawer, type Related } from "../navigation";
+import { ElSelect, ElOption, ElCheckbox } from "element-plus";
 import Metrics from "../components/Metrics.vue";
 import { ref, computed, onMounted } from "vue";
 import {
@@ -20,7 +21,22 @@ import { t } from "../language";
 defineProps<{ write: boolean }>();
 const related = ref<Related[]>([]);
 const customers = ref<Customer[]>([]);
-const blank = () => ({ id: 0, name: "", contact: "", phone: "", address: "" });
+const blank = () => ({
+  contacts_json: [] as NonNullable<Customer["contacts_json"]>,
+  addresses_json: [] as NonNullable<Customer["addresses_json"]>,
+  name_en: "",
+  customer_type: "PRIVATE",
+  region: undefined as string | undefined,
+  grade: "B",
+  enabled: true,
+  accounting_contact: "",
+  j_number: "",
+  id: 0,
+  name: "",
+  contact: "",
+  phone: "",
+  address: "",
+});
 const emptyContract = () => ({ contract_no: "", eca_code: "", legacy_no: "" });
 const customer = ref(blank()),
   contract = ref(emptyContract());
@@ -29,7 +45,15 @@ const contracts = ref<Contract[]>([]),
   metric = ref("contracts"),
   loading = ref(false);
 const fields = ["name", "contract_no", "eca_code", "legacy_no"] as const;
-const query = ref("");
+const query = ref(route().tab?.slice(7) || ""),
+  kind = ref(""),
+  zone = ref("");
+function fits(c?: Customer) {
+  return (
+    (!kind.value || c?.customer_type === kind.value) &&
+    (!zone.value || c?.region === zone.value)
+  );
+}
 const labels = computed(() => [
   t("客户名称", "客戶名稱"),
   t("合同号", "合同號"),
@@ -37,19 +61,23 @@ const labels = computed(() => [
   t("历史纸单号", "歷史紙單號"),
 ]);
 const matches = computed(() =>
-  contracts.value.filter((c) =>
-    fields.some((k) =>
-      (c[k] || "").toLowerCase().includes(query.value.trim().toLowerCase()),
-    ),
+  contracts.value.filter(
+    (c) =>
+      fits(customers.value.find((x) => x.id === c.customer_id)) &&
+      fields.some((k) =>
+        (c[k] || "").toLowerCase().includes(query.value.trim().toLowerCase()),
+      ),
   ),
 );
 const people = computed(() => {
   const ids = new Set(matches.value.map((c) => c.customer_id));
-  return customers.value.filter(
-    (c) =>
-      c.name.toLowerCase().includes(query.value.trim().toLowerCase()) ||
-      ids.has(c.id),
-  );
+  return customers.value
+    .filter(fits)
+    .filter(
+      (c) =>
+        c.name.toLowerCase().includes(query.value.trim().toLowerCase()) ||
+        ids.has(c.id),
+    );
 });
 const own = computed(() =>
   contracts.value.filter((c) => c.customer_id === customer.value.id),
@@ -116,7 +144,9 @@ onMounted(async () => {
 syncDrawer("registry", panel, () => customer.value.id);
 function choose(id?: number) {
   if (!id) related.value = [];
-  customer.value = { ...(customers.value.find((c) => c.id === id) ?? blank()) };
+  customer.value = JSON.parse(
+    JSON.stringify({ ...blank(), ...customers.value.find((c) => c.id === id) }),
+  );
   contract.value = emptyContract();
 }
 async function save(action: () => Promise<void>) {
@@ -173,7 +203,25 @@ function remove() {
         v-model="query"
         :placeholder="labels.join(' / ')"
       />
-      <el-button native-type="submit" :loading="loading">{{
+      <el-select
+        style="width: 120px"
+        clearable
+        v-model="kind"
+        placeholder="客户类型"
+        ><el-option label="政府" value="GOVERNMENT" /><el-option
+          label="私人"
+          value="PRIVATE" /></el-select
+      ><el-select
+        style="width: 110px"
+        clearable
+        v-model="zone"
+        placeholder="区域"
+        ><el-option
+          v-for="(n, k) in { HK: '港岛', KLN: '九龙', NT: '新界' }"
+          :label="n"
+          :value="k" /></el-select
+      ><el-button @click="query = kind = zone = ''">重置</el-button
+      ><el-button native-type="submit" :loading="loading">{{
         t("查询", "查詢")
       }}</el-button>
       <el-button
@@ -246,6 +294,98 @@ function remove() {
         <el-form-item :label="t('默认地址', '預設地址')"
           ><el-input maxlength="500" v-model="customer.address"
         /></el-form-item>
+        <el-form-item label="英文名"
+          ><el-input v-model="customer.name_en"
+        /></el-form-item>
+        <el-form-item label="客户类型"
+          ><el-select v-model="customer.customer_type"
+            ><el-option label="政府" value="GOVERNMENT" /><el-option
+              label="私人"
+              value="PRIVATE" /></el-select
+        ></el-form-item>
+        <el-form-item label="区域"
+          ><el-select v-model="customer.region"
+            ><el-option
+              v-for="(n, k) in { HK: '港岛', KLN: '九龙', NT: '新界' }"
+              :label="n"
+              :value="k" /></el-select
+        ></el-form-item>
+        <el-form-item label="等级"
+          ><el-select v-model="customer.grade"
+            ><el-option v-for="k in ['A', 'B', 'C']" :value="k" /></el-select
+        ></el-form-item>
+        <el-form-item label="会计部联络人"
+          ><el-input v-model="customer.accounting_contact" /></el-form-item
+        ><el-form-item label="J Number"
+          ><el-input v-model="customer.j_number"
+        /></el-form-item>
+        <el-checkbox v-model="customer.enabled">启用</el-checkbox>
+        <div style="grid-column: 1/-1">
+          <el-button
+            @click="
+              customer.contacts_json.push({
+                name: '',
+                position: '',
+                phone: '',
+                primary: !customer.contacts_json.length,
+              })
+            "
+            >新增联系人</el-button
+          >
+          <p
+            v-for="(c, i) in customer.contacts_json"
+            style="display: flex; gap: 6px"
+          >
+            <el-input required v-model="c.name" placeholder="姓名" /><el-input
+              v-model="c.position"
+              placeholder="职位"
+            /><el-input v-model="c.phone" placeholder="电话" /><el-checkbox
+              v-model="c.primary"
+              @change="
+                customer.contacts_json.forEach((x) => {
+                  if (x !== c) x.primary = false;
+                })
+              "
+              >默认</el-checkbox
+            ><el-button @click="customer.contacts_json.splice(i, 1)"
+              >删除</el-button
+            >
+          </p>
+          <el-button
+            @click="
+              customer.addresses_json.push({
+                region: customer.region || 'HK',
+                address: '',
+                addressEn: '',
+                noPhoto: false,
+                reason: '',
+              })
+            "
+            >新增地址</el-button
+          >
+          <p v-for="(a, i) in customer.addresses_json">
+            <el-select v-model="a.region"
+              ><el-option
+                v-for="k in ['HK', 'KLN', 'NT']"
+                :value="k" /></el-select
+            ><el-input
+              required
+              v-model="a.address"
+              placeholder="中文地址"
+            /><el-input
+              v-model="a.addressEn"
+              placeholder="英文地址"
+            /><el-checkbox v-model="a.noPhoto">不可拍照</el-checkbox
+            ><el-button @click="customer.addresses_json.splice(i, 1)"
+              >删除</el-button
+            ><el-input
+              v-if="a.noPhoto"
+              required
+              v-model="a.reason"
+              placeholder="不可拍照原因"
+            />
+          </p>
+        </div>
         <el-button v-if="write" type="primary" native-type="submit">{{
           customer.id ? t("更新客户", "更新客戶") : t("建立客户", "建立客戶")
         }}</el-button>
@@ -279,7 +419,25 @@ function remove() {
         <el-form-item :label="t('历史纸单编号', '歷史紙單編號')"
           ><el-input maxlength="128" v-model="contract.legacy_no"
         /></el-form-item>
-        <el-button native-type="submit" type="primary">建立合同</el-button>
+        <el-select
+          style="width: 120px"
+          clearable
+          v-model="kind"
+          placeholder="客户类型"
+          ><el-option label="政府" value="GOVERNMENT" /><el-option
+            label="私人"
+            value="PRIVATE" /></el-select
+        ><el-select
+          style="width: 110px"
+          clearable
+          v-model="zone"
+          placeholder="区域"
+          ><el-option
+            v-for="(n, k) in { HK: '港岛', KLN: '九龙', NT: '新界' }"
+            :label="n"
+            :value="k" /></el-select
+        ><el-button @click="query = kind = zone = ''">重置</el-button
+        ><el-button native-type="submit" type="primary">建立合同</el-button>
       </el-form>
     </section>
     <section v-if="customer.id" style="margin-top: 14px">

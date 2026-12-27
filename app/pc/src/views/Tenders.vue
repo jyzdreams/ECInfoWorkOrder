@@ -44,7 +44,7 @@ const tracks = computed<Record<string, string>>(() => ({
 }));
 const rows = ref<Tender[]>([]),
   q = ref(""),
-  status = ref(""),
+  status = ref(/^[A-Z_]+$/.test(route().tab || "") ? route().tab! : ""),
   more = ref(false),
   busy = ref(false),
   loading = ref(false);

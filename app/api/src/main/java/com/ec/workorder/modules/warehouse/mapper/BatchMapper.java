@@ -63,7 +63,7 @@ ELSE (SELECT COALESCE(SUM(released_qty),0) FROM release_lines WHERE mr_line_id=m
 
   @Select(
       """
-SELECT r.id AS release_id,m.id AS mr_id,m.mr_no,s.name AS stage_name,r.batch_no,r.released_at FROM material_releases r
+SELECT r.id AS release_id,m.id AS mr_id,m.mr_no,s.name AS stage_name,r.batch_no,r.released_at,r.scope_note FROM material_releases r
 JOIN work_stages s ON s.id=r.stage_id JOIN material_requests m ON m.id=s.mr_id
 ORDER BY r.id DESC
 """)

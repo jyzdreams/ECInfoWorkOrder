@@ -31,6 +31,78 @@ public class WarehouseService {
   private final AuditService audit;
   private final ReplayService replay;
 
+  private final com.ec.workorder.modules.quotation.mapper.MaterialRequestMapper requests;
+  private final com.ec.workorder.modules.quotation.mapper.StageMapper stages;
+
+  public long manual(long actor, Manual f, String key) {
+    return replay.once(
+        actor,
+        "MANUAL_MR",
+        key,
+        f,
+        Long.class,
+        () -> {
+          required(balances.contract(f.contractId()));
+          var mr = new com.ec.workorder.modules.quotation.entity.MaterialRequest();
+          mr.setMrNo(
+              "MR-"
+                  + LocalDate.now(ZoneId.of("Asia/Hong_Kong"))
+                      .format(DateTimeFormatter.BASIC_ISO_DATE)
+                  + "-"
+                  + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT));
+          mr.setCreatedBy(actor);
+          mr.setManualContractId(f.contractId());
+          mr.setManualType(f.type());
+          requests.insert(mr);
+          var ids = new ArrayList<Long>();
+          for (var name : f.stages()) {
+            var stage = new com.ec.workorder.modules.quotation.entity.Stage();
+            stage.setMrId(mr.getId());
+            stage.setSeq(ids.size() + 1);
+            stage.setName(name.strip());
+            stages.insert(stage);
+            ids.add(stage.getId());
+          }
+          for (var l : f.items()) {
+            if (l.stage() > ids.size()) throw new BizException(BAD_REQUEST, "INVALID_STAGE");
+            add(
+                actor,
+                mr.getId(),
+                new Demand(ids.get(l.stage() - 1), l.skuCode(), l.itemName(), l.model(), l.qty()));
+          }
+          audit.append(actor, "MANUAL_MR", "material_requests", mr.getId(), null, f);
+          return mr.getId();
+        });
+  }
+
+  public void pair(long actor, long mr, long id, Pair f) {
+    lock(mr);
+    var l = required(demands.lock(id, mr));
+    if (balances.committed(id)) throw new BizException(CONFLICT, "PAIR_LOCKED");
+    var b = required(balances.lock(f.balanceId()));
+    String old = l.getSkuCode();
+    l.setSkuCode(b.getSkuCode());
+    demands.updateById(l);
+    audit.append(actor, "PAIR", "mr_lines", id, old, b.getSkuCode());
+  }
+
+  public List<Price> prices() {
+    return balances.prices();
+  }
+
+  public List<Movement> movements() {
+    return balances.movements();
+  }
+
+  public List<Incoming> incoming() {
+    return balances.incoming();
+  }
+
+  public void price(long actor, Price f) {
+    balances.vendor(f);
+    balances.price(f);
+  }
+
   // [F09] 可用量扣除所有已预留旧货。
   public List<Inventory> stock(long before) {
     return balances.page(before).stream()
@@ -40,13 +112,37 @@ public class WarehouseService {
 
   // [F09] 以库位和 SKU 唯一键串行维护实存量。
   public long save(long actor, Stock input) {
+    var prior = balances.byKey(input.warehouseCode(), input.skuCode());
+    if ((prior != null || input.method() != null)
+        && (input.method() == null || input.reason() == null || input.reason().isBlank()))
+      throw new BizException(BAD_REQUEST, "COUNT_REASON");
     balances.ensure(input);
     var b = balances.byKey(input.warehouseCode(), input.skuCode());
     // [F09] 盘点不能冲掉现有预留。
-    if (input.onHandQty().compareTo(b.getReservedQty()) < 0)
+    var method = Objects.requireNonNullElse(input.method(), "OPEN");
+    var next =
+        switch (method) {
+          case "GAIN" -> b.getOnHandQty().add(input.onHandQty());
+          case "LOSS" -> b.getOnHandQty().subtract(input.onHandQty());
+          default -> input.onHandQty();
+        };
+    if (next.compareTo(b.getReservedQty()) < 0)
       throw new BizException(CONFLICT, "STOCK_INSUFFICIENT");
     var before = balances.selectById(b.getId());
-    b.setOnHandQty(input.onHandQty());
+    balances.movement(
+        b.getSkuCode(),
+        b.getWarehouseCode(),
+        method,
+        next.subtract(b.getOnHandQty()),
+        Objects.requireNonNullElse(input.reason(), "期初"),
+        actor);
+    b.setOnHandQty(next);
+    b.setCategory(input.category());
+    b.setBrand(input.brand());
+    b.setModel(input.model());
+    b.setUnit(input.unit());
+    b.setReferenceCost(input.referenceCost());
+    if (input.safetyQty() != null) b.setSafetyQty(input.safetyQty());
     b.setItemName(input.itemName());
     balances.updateById(b);
     audit.append(actor, "STOCK", "stock_balances", b.getId(), before, b);
@@ -112,7 +208,10 @@ public class WarehouseService {
     var line = new MrLine();
     line.setMrId(id);
     line.setStageId(input.stageId());
-    line.setSkuCode(input.skuCode().strip());
+    line.setSkuCode(
+        input.skuCode() == null || input.skuCode().isBlank()
+            ? "TMP-" + UUID.randomUUID()
+            : input.skuCode().strip());
     line.setItemName(input.itemName());
     line.setModel(input.model());
     line.setRequiredQty(input.requiredQty());
@@ -179,6 +278,7 @@ public class WarehouseService {
     p.setStatus("PENDING_ARRIVAL");
     p.setSupplierName(input.supplierName());
     p.setClientPoRef(input.clientPoRef());
+    p.setExpectedDate(input.expectedDate());
     p.setCreatedBy(actor);
     orders.advance(prefix);
     int seq = orders.nextNumber(prefix);
@@ -193,6 +293,7 @@ public class WarehouseService {
       line.setPoId(p.getId());
       line.setMrLineId(i.mrLineId());
       line.setOrderedQty(i.orderedQty());
+      line.setUnitPrice(i.unitPrice());
       line.setReceivedQty(BigDecimal.ZERO);
       lines.insert(line);
     }
@@ -237,6 +338,14 @@ public class WarehouseService {
       r.setPoLineId(line.getId());
       r.setReceivedQty(item.receivedQty());
       r.setReceivedBy(actor);
+      r.setGrn(input.grn());
+      balances.movement(
+          demands.selectById(line.getMrLineId()).getSkuCode(),
+          po.getPoNo(),
+          "RECEIVE",
+          item.receivedQty(),
+          Objects.requireNonNullElse(input.grn(), po.getSupplierName()),
+          actor);
       receipts.insert(r);
       line.setReceivedQty(total);
       lines.updateById(line);

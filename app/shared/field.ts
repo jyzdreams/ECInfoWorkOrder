@@ -15,6 +15,7 @@ export interface Order {
   status: string;
 }
 export interface Task extends Order {
+  photoWarning?: string;
   visitId?: number;
   visitNo?: number;
   scheduledDate?: string;

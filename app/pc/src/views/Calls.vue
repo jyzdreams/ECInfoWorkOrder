@@ -32,7 +32,13 @@ const statuses = computed<Record<string, string>>(() => ({
   ROUTED_DISPATCH: t("已转派工", "已轉派工"),
 }));
 const rows = ref<CallRow[]>([]),
-  filters = reactive({ status: "", priority: "", q: "" }),
+  filters = reactive({
+    status: /^[A-Z_]+$/.test(currentRoute().tab || "")
+      ? currentRoute().tab!
+      : "",
+    priority: currentRoute().tab === "urgent" ? "URGENT" : "",
+    q: "",
+  }),
   busy = ref(false),
   loading = ref(false),
   more = ref(false);
@@ -75,8 +81,19 @@ const kinds = computed<Record<string, string>>(() => ({
   COMPLAINT: t("投诉", "投訴"),
   OTHER: "其他",
 }));
+const profiles = ref<Customer[]>([]),
+  profile = ref<Customer>();
+const warning = computed(() =>
+  profile.value?.addresses_json?.find(
+    (a) =>
+      a.noPhoto &&
+      snapshot.value.addressSnap.trim() &&
+      [a.address, a.addressEn].includes(snapshot.value.addressSnap.trim()),
+  ),
+);
 function autofill(id: number) {
   const c = contractRows.value.find((x) => x.id === id);
+  profile.value = profiles.value.find((x) => x.id === c?.customer_id);
   Object.assign(snapshot.value, {
     addressSnap: c?.address ?? "",
     contactSnap: c?.contact ?? "",
@@ -144,7 +161,7 @@ async function load(append = false) {
     if (n === seq) loading.value = false;
   }
 }
-import { api } from "../../../shared/api";
+import { api, type Customer } from "../../../shared/api";
 onMounted(async () => {
   load();
   if (currentRoute().tab === "new" && props.writable) open();
@@ -174,6 +191,14 @@ function findContracts(q: string) {
 function open(row?: CallRow) {
   attempted.value = false;
   target.value = row;
+  profile.value = undefined;
+  if (!row)
+    api<Customer[]>("customers")
+      .then((x) => {
+        profiles.value = x;
+        if (contract.value) autofill(contract.value);
+      })
+      .catch(report);
   if (row && !row.history)
     api<CallRow>("calls/" + row.id)
       .then((full) => {
@@ -450,7 +475,30 @@ const cards = computed(() =>
             v-model="snapshot.addressSnap"
             placeholder="地址"
           />
-          <el-select v-model="snapshot.channel" aria-label="来源"
+          <el-select
+            v-if="profile?.addresses_json?.length"
+            v-model="snapshot.addressSnap"
+            placeholder="选择地址"
+            ><el-option
+              v-for="a in profile.addresses_json"
+              :value="a.address" /></el-select
+          ><el-select
+            v-if="profile?.contacts_json?.length"
+            placeholder="选择联系人"
+            @change="
+              (i: number) => {
+                const c = profile!.contacts_json![i];
+                snapshot.contactSnap = c.name;
+                snapshot.phoneSnap = c.phone;
+              }
+            "
+            ><el-option
+              v-for="(c, i) in profile.contacts_json"
+              :label="c.name + ' ' + c.phone"
+              :value="i" /></el-select
+          ><strong style="color: #b42318; grid-column: 1/-1" v-if="warning"
+            >不可拍照 · {{ warning.reason }}</strong
+          ><el-select v-model="snapshot.channel" aria-label="来源"
             ><el-option
               v-for="(label, key) in channels"
               :key="key"

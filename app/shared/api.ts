@@ -1,4 +1,24 @@
 export interface Customer {
+  name_en?: string;
+  customer_type?: string;
+  region?: string;
+  grade?: string;
+  enabled?: boolean;
+  accounting_contact?: string;
+  j_number?: string;
+  contacts_json?: {
+    name: string;
+    position: string;
+    phone: string;
+    primary: boolean;
+  }[];
+  addresses_json?: {
+    region: string;
+    address: string;
+    addressEn: string;
+    noPhoto: boolean;
+    reason: string;
+  }[];
   id: number;
   name: string;
   address: string;

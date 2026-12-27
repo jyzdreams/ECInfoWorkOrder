@@ -1,4 +1,10 @@
 export interface Balance {
+  category: string;
+  model: string;
+  brand: string;
+  unit: string;
+  safetyQty: number;
+  referenceCost: number;
   id: number;
   warehouseCode: string;
   skuCode: string;
@@ -44,6 +50,7 @@ export interface Detail extends Mr {
     id: number;
     poNo: string;
     supplierName: string;
+    expectedDate?: string;
     clientPoRef: string;
     status: string;
     progress: string;

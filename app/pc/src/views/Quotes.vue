@@ -47,7 +47,7 @@ const creating = ref(false),
   pane = ref("versions"),
   scope = ref("all"),
   q = ref(""),
-  status = ref(""),
+  status = ref(/^[A-Z_]+$/.test(route().tab || "") ? route().tab! : ""),
   rows = ref<Quote[]>([]),
   more = ref(false),
   busy = ref(false),
@@ -281,7 +281,12 @@ const sources = computed<Record<string, string>>(() => ({
 }));
 const metric = ref("");
 const filtered = computed(() =>
-  rows.value.filter((r) => !metric.value || r.status === metric.value),
+  rows.value.filter(
+    (r) =>
+      (route().tab !== "following" ||
+        ["IN_PROGRESS", "CLIENT_ACCEPTED"].includes(r.status)) &&
+      (!metric.value || r.status === metric.value),
+  ),
 );
 const cards = computed(() =>
   ["", "OPEN_POOL", "IN_PROGRESS", "WON"].map((code) => ({
@@ -669,9 +674,7 @@ const cards = computed(() =>
                 </div> </template
               ><span
                 >{{ t("行合计", "行合計") }} HK$
-                {{
-                  items.reduce((sum, i) => sum + subtotal(i), 0).toFixed(2)
-                }}
+                {{ items.reduce((sum, i) => sum + subtotal(i), 0).toFixed(2) }}
                 · </span
               ><strong
                 >{{ t("合计", "合計") }} HK$
@@ -685,8 +688,7 @@ const cards = computed(() =>
               <div class="bar">
                 <el-button @click="items.push(line())">{{
                   t("添加明细", "新增明細")
-                }}</el-button
-                >{{ t("整单折扣金额", "整單折扣金額")
+                }}</el-button>{{ t("整单折扣金额", "整單折扣金額")
                 }}<el-input-number v-model="discount" :min="0" :precision="2" />
               </div>
               <el-input v-model="remark" :placeholder="t('备注', '備註')" />
