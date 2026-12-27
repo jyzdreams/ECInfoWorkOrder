@@ -18,6 +18,15 @@ FROM contracts k JOIN customers c ON c.id=k.customer_id WHERE k.id=#{id} FOR SHA
 """)
   CallEntity snapshot(long id);
 
+  @Select(
+      """
+select u.display_name actor,a.action,a.created_at,
+  case when a.action='CREATE' then a.after_data->>'$.description' else coalesce(nullif(a.after_data->>'$.closeResult','null'),a.after_data->>'$.routeType') end note
+from audit_logs a join users u on u.id=a.user_id
+where a.entity='calls' and a.entity_id=#{id} order by a.id
+""")
+  List<CallEntity.Event> history(long id);
+
   String DIRECTORY =
       """
       SELECT u.id,u.display_name,u.region_code FROM users u
@@ -53,6 +62,9 @@ FROM contracts k JOIN customers c ON c.id=k.customer_id WHERE k.id=#{id} FOR SHA
             """)
   List<CallEntity> search(long actor, String status, String priority, String term, long before);
 
-  @Select("SELECT c.* FROM calls c WHERE c.id=#{id} AND " + VISIBLE)
+  @Select(
+      "SELECT c.*, k.contract_no FROM calls c join contracts k on k.id=c.contract_id WHERE"
+          + " c.id=#{id} AND "
+          + VISIBLE)
   CallEntity visible(long actor, long id);
 }

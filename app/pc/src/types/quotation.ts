@@ -23,6 +23,18 @@ export interface Access {
   completion: boolean;
 }
 export interface Quote {
+  customerName: string;
+  createdAt: string;
+  sourceOrderId?: number;
+  sourceSrId?: number;
+  sourceOrderNo?: string;
+  sourceSubmittedAt?: string;
+  customerAcceptedAt?: string;
+  customerPoNo?: string;
+  acceptanceNote?: string;
+  serviceEveryMonths?: number;
+  contractStart?: string;
+  contractEnd?: string;
   id: number;
   quoteNo: string;
   contractNo: string;
@@ -39,6 +51,9 @@ export interface Quote {
   rejectReason: string;
 }
 export interface Item {
+  itemName: string;
+  itemType: string;
+  unit: string;
   model: string;
   qty: number;
   unitPrice: number;

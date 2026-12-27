@@ -10,7 +10,22 @@ public class Quotation {
   @TableId(type = IdType.AUTO)
   private Long id;
 
-  private String quoteNo;
+  private String quoteNo, acceptanceNote, customerPoNo;
+  private Integer serviceEveryMonths;
+  private java.time.LocalDate contractStart, contractEnd, customerAcceptedAt;
+
+  @TableField(exist = false)
+  private String customerName;
+
+  @TableField(exist = false)
+  private Long sourceOrderId;
+
+  @TableField(exist = false)
+  private LocalDateTime sourceSubmittedAt;
+
+  @TableField(exist = false)
+  private String sourceOrderNo;
+
   private Long contractId;
   private String sourceType;
   private Long sourceCallId;

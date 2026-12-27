@@ -445,7 +445,9 @@ function search() {
       @click="filter = m.code"
     >
       <el-icon :size="22"><component :is="m.icon" /></el-icon>{{ m.title
-      }}<strong>{{ m.count }}</strong>
+      }}<strong :class="{ risk: m.code === states[0] && m.count > 0 }">{{
+        m.count
+      }}</strong>
     </el-card>
   </div>
   <section class="ledger">
@@ -516,7 +518,7 @@ function search() {
             type="primary"
             :disabled="busy"
             @click.stop="inspect(row as Mr)"
-            >{{ t("查看详情", "查看詳情") }} →</el-button
+            >{{ t("查看详情", "查看詳情") }}</el-button
           ></template
         ></el-table-column
       ></el-table
@@ -604,15 +606,22 @@ function search() {
       /></el-table>
     </div>
     <template v-else-if="mr"
-      ><EntityLink
-        v-if="mr.tenderId"
-        module="tenders"
-        :id="mr.tenderId"
-      /><EntityLink
-        v-if="mr.quotationId"
-        module="quotes"
-        :id="mr.quotationId"
-      />
+      ><div class="doc-summary">
+        <b>{{ mr.header?.customerName }}</b> ·
+        {{ mr.header?.contractNo || "—" }} · {{ mr.header?.ownerName }} ·
+        {{ mr.createdAt?.replace("T", " ") }}
+        <p>
+          <EntityLink
+            v-if="mr.tenderId"
+            module="tenders"
+            :id="mr.tenderId"
+          /><EntityLink
+            v-if="mr.quotationId"
+            module="quotes"
+            :id="mr.quotationId"
+          />
+        </p>
+      </div>
       <StatusTag :status="mr.status">{{ state(mr.status) }}</StatusTag> ·
       {{ mr.stages.map((s) => s.name).join(" / ") }}
       <el-tabs v-model="tab">
@@ -623,18 +632,14 @@ function search() {
                 phase(row.stageId)
               }}</template></el-table-column
             >
-            <el-table-column prop="skuCode" label="SKU" /><el-table-column
-              prop="itemName"
-              min-width="110"
-              label="物料"
-            /><el-table-column
-              prop="model"
-              :label="t('型号', '型號')"
-            /><el-table-column
-              align="right"
-              prop="requiredQty"
-              label="需求量"
-            />
+            <el-table-column
+              :label="t('物料 / 型号 / SKU', '物料 / 型號 / SKU')"
+              min-width="175"
+              ><template #default="{ row }"
+                ><b>{{ row.itemName }}</b>
+                <div>{{ row.model }} · {{ row.skuCode }}</div></template
+              ></el-table-column
+            ><el-table-column align="right" prop="requiredQty" label="需求量" />
             <el-table-column align="right" :label="t('已预留', '已預留')"
               ><template #default="{ row }">{{
                 reserved(row.id)
@@ -988,6 +993,9 @@ function search() {
   </el-dialog>
 </template>
 <style scoped>
+.kpis strong.risk {
+  color: var(--el-color-danger);
+}
 .kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

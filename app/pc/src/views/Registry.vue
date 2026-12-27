@@ -29,7 +29,7 @@ const contracts = ref<Contract[]>([]),
   metric = ref("contracts"),
   loading = ref(false);
 const fields = ["name", "contract_no", "eca_code", "legacy_no"] as const;
-const query = ref({ name: "", contract_no: "", eca_code: "", legacy_no: "" });
+const query = ref("");
 const labels = computed(() => [
   t("客户名称", "客戶名稱"),
   t("合同号", "合同號"),
@@ -38,8 +38,8 @@ const labels = computed(() => [
 ]);
 const matches = computed(() =>
   contracts.value.filter((c) =>
-    fields.every((k) =>
-      (c[k] || "").toLowerCase().includes(query.value[k].trim().toLowerCase()),
+    fields.some((k) =>
+      (c[k] || "").toLowerCase().includes(query.value.trim().toLowerCase()),
     ),
   ),
 );
@@ -47,8 +47,8 @@ const people = computed(() => {
   const ids = new Set(matches.value.map((c) => c.customer_id));
   return customers.value.filter(
     (c) =>
-      c.name.toLowerCase().includes(query.value.name.trim().toLowerCase()) &&
-      (!fields.slice(1).some((k) => query.value[k].trim()) || ids.has(c.id)),
+      c.name.toLowerCase().includes(query.value.trim().toLowerCase()) ||
+      ids.has(c.id),
   );
 });
 const own = computed(() =>
@@ -168,12 +168,10 @@ function remove() {
   <section class="work-list">
     <el-form class="work-tools" @submit.prevent="reload">
       <el-input
-        v-for="(k, i) in fields"
-        :key="k"
-        style="width: 16%"
+        style="width: min(440px, 100%)"
         clearable
-        v-model="query[k]"
-        :placeholder="labels[i]"
+        v-model="query"
+        :placeholder="labels.join(' / ')"
       />
       <el-button native-type="submit" :loading="loading">{{
         t("查询", "查詢")
@@ -320,8 +318,10 @@ function remove() {
         v-for="item in related.filter((x) => x.module === key)"
         :key="item.id"
         @click="openEntity(key, item.id)"
-        >{{ item.number }}</el-button
-      ><span v-if="!related.some((x) => x.module === key)">—</span>
+        >{{ item.number }}</el-button><span
+        v-if="!related.some((x) => x.module === key)"
+        >—</span
+      >
     </section></el-drawer
   >
   <el-dialog

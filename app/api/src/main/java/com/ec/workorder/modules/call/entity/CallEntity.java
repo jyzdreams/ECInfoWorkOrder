@@ -12,8 +12,16 @@ public class CallEntity {
 
   @TableField(exist = false)
   private Long quoteId, orderId;
+  private String callNo, channel, callType;
 
-  private String callNo;
+  @TableField(exist = false)
+  private String contractNo;
+
+  @TableField(exist = false)
+  private java.util.List<Event> history;
+
+  public record Event(String actor, String action, LocalDateTime createdAt, String note) {}
+
   private Long contractId;
   private String customerNameSnap;
   private String addressSnap;

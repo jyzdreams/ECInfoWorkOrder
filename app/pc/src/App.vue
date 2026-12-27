@@ -51,6 +51,12 @@ watch(active, async (logged) => {
     }
   }
 });
+function group(key: string) {
+  if (["dashboard", "reports"].includes(key)) return t("总览", "總覽");
+  if (["calls", "registry", "tenders", "quotes"].includes(key))
+    return t("商机与受理", "商機與受理");
+  return key === "finance" ? t("财务", "財務") : t("备料与履约", "備料與履約");
+}
 const modules = computed(() =>
   [
     { key: "dashboard", title: "工作台", show: true },
@@ -80,6 +86,7 @@ const modules = computed(() =>
       title: t("内部仓库", "內部倉庫"),
       show: access.value?.warehouse,
     },
+    { key: "dispatch", title: "排期派工", show: access.value?.dispatch },
     {
       key: "maintenance",
       title: t("保养与 M+P", "保養與 M+P"),
@@ -90,7 +97,6 @@ const modules = computed(() =>
       title: t("财务管理", "財務管理"),
       show: access.value?.finance,
     },
-    { key: "dispatch", title: "排期派工", show: access.value?.dispatch },
   ].filter((m) => m.show),
 );
 
@@ -228,25 +234,29 @@ const features = computed(() => [
           ><span>EC {{ t("工单系统", "工單系統") }}</span></strong
         >
         <nav>
-          <el-tooltip
-            v-for="m in modules"
-            :key="m.key"
-            :content="m.title"
-            placement="right"
-            :disabled="!small"
-          >
-            <el-button
-              text
-              :aria-label="m.title"
-              :aria-current="page === m.key ? 'page' : undefined"
-              @click="
-                openEntity(m.key);
-                menu = false;
+          <template v-for="(m, i) in modules" :key="m.key"
+            ><div
+              class="group"
+              v-if="
+                !small && (!i || group(modules[i - 1].key) !== group(m.key))
               "
-              ><el-icon :size="18"><component :is="icons[m.key]" /></el-icon
-              ><b>{{ m.title }}</b></el-button
             >
-          </el-tooltip>
+              {{ group(m.key) }}
+            </div>
+            <el-tooltip :content="m.title" placement="right" :disabled="!small">
+              <el-button
+                text
+                :aria-label="m.title"
+                :aria-current="page === m.key ? 'page' : undefined"
+                @click="
+                  openEntity(m.key);
+                  menu = false;
+                "
+                ><el-icon :size="18"><component :is="icons[m.key]" /></el-icon
+                ><b>{{ m.title }}</b></el-button
+              >
+            </el-tooltip></template
+          >
         </nav>
         <footer>
           <el-button
@@ -300,9 +310,7 @@ const features = computed(() => [
           :icon="dark ? Sunny : Moon"
           :aria-label="t('切换主题', '切換主題')"
           @click="dark = !dark"
-        /><el-button v-if="active" text @click="logout">{{
-          t("退出", "登出")
-        }}</el-button>
+        />
       </header>
       <p v-if="failed && active" role="alert">
         {{ t("操作失败，请重试", "操作失敗，請重試") }}
@@ -342,6 +350,8 @@ const features = computed(() => [
         }}</el-button></el-form
       >
       <Dashboard
+        :latest="inbox?.latest || []"
+        @read="inbox?.read($event, true)"
         :key="routeKey"
         v-else-if="ready && page === 'dashboard' && access"
         :access="access"
@@ -412,7 +422,27 @@ const features = computed(() => [
   >
 </template>
 
+<style>
+.doc-summary {
+  background: var(--ec-brand-soft);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.doc-summary p {
+  margin: 5px 0 0;
+}
+</style>
 <style scoped>
+.group {
+  font-size: 12px;
+  letter-spacing: 1px;
+  margin: 12px 13px 4px;
+  color: var(--ec-sidebar-text);
+  opacity: 0.76;
+}
 .identity {
   overflow: hidden;
   text-overflow: ellipsis;

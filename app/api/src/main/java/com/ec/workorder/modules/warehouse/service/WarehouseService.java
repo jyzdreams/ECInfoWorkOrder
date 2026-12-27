@@ -85,6 +85,7 @@ public class WarehouseService {
                 .eq(PurchaseOrder::getMrId, id)
                 .orderByAsc(PurchaseOrder::getId));
     return new Detail(
+        demands.header(id),
         mr,
         demands.stages(id),
         demands.selectList(

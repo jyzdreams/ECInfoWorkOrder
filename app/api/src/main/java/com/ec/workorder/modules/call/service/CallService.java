@@ -48,6 +48,7 @@ public class CallService {
   public CallEntity detail(long actor, long id) {
     var row = calls.visible(actor, id);
     if (row == null) throw new BizException(FORBIDDEN, "FORBIDDEN");
+    row.setHistory(calls.history(id));
     row.setQuoteId(notices.quote(id));
     row.setOrderId(notices.downstream(actor, id));
     return row;
@@ -66,16 +67,27 @@ public class CallService {
             : null;
     if (row == null) throw new BizException(BAD_REQUEST, "CONTRACT_REQUIRED");
     row.setContractId(input.contractId());
-    row.setCallNo("CALL-" + UUID.randomUUID());
+    row.setCallNo(
+        "CALL-"
+            + java.time.LocalDate.now(java.time.ZoneId.of("Asia/Hong_Kong"))
+                .format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
+            + "-"
+            + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT));
     row.setCreatedBy(actor);
+    row.setChannel(input.channel());
+    row.setCallType(input.callType());
     row.setStatus("PENDING_ROUTE");
     row.setDescription(input.description().strip());
-    row.setPriority(Objects.requireNonNullElse(input.priority(), "NORMAL"));
+    row.setPriority(
+        "CM".equals(input.callType())
+            ? "URGENT"
+            : Objects.requireNonNullElse(input.priority(), "NORMAL"));
     if (input.contactSnap() != null) row.setContactSnap(input.contactSnap());
     if (input.addressSnap() != null) row.setAddressSnap(input.addressSnap());
     if (input.phoneSnap() != null) row.setPhoneSnap(input.phoneSnap());
     calls.insert(row);
     audit.append(actor, "CREATE", "calls", row.getId(), null, calls.selectById(row.getId()));
+    if (input.route() != null) advance(actor, row.getId(), input.route());
     return row.getId();
   }
 

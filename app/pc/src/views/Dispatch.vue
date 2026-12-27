@@ -205,8 +205,12 @@ function requeue(r: Task) {
 }
 onMounted(async () => {
   await refresh();
+  if (route().tab === "cm") cm.value?.open();
   const row = orders.value.find((o) => o.id === route().id);
-  if (row) inspect(row);
+  if (row) {
+    inspect(row);
+    if (props.completion && route().tab === "summary") pane.value = "summary";
+  }
 });
 syncDrawer("dispatch", panel, () => active.value);
 </script>
@@ -315,9 +319,9 @@ syncDrawer("dispatch", panel, () => active.value);
       >
       <el-table-column width="128" align="right" label="操作"
         ><template #default
-          ><el-button link type="primary"
-            >{{ t("查看详情", "查看詳情") }} →</el-button
-          ></template
+          ><el-button link type="primary">{{
+            t("查看详情", "查看詳情")
+          }}</el-button></template
         ></el-table-column
       >
     </el-table>

@@ -153,4 +153,78 @@ class NotificationAndNavigationTest {
     assertEquals(cr, read("/notifications").at("/items/0/targetId").asLong());
     assertEquals("陈主管", read("/change-requests").at("/0/requesterName").asText());
   }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void oneStepQuoteAndMaterials() throws Exception {
+    var call =
+        create(
+            "/calls",
+            Map.of(
+                "contractId",
+                contract,
+                "description",
+                "检修",
+                "contactSnap",
+                "现场联系人",
+                "channel",
+                "EMAIL",
+                "route",
+                Map.of("routeType", "QUOTE_POOL")));
+    var detail = read("/calls/" + call);
+    assertTrue(detail.get("callNo").asText().matches("CALL-[0-9]{8}-[A-F0-9]{8}"));
+    assertEquals("现场联系人", detail.get("contactSnap").asText());
+    assertEquals(2, detail.get("history").size());
+    assertEquals("检修", detail.get("history").get(0).get("note").asText());
+    String path = "/quotations/" + detail.get("quoteId").asLong();
+    login("quoter1");
+    data(write(path + "/claim", Map.of()));
+    var items =
+        java.util.List.of(
+            Map.of("itemName", "设备", "qty", 2, "unitPrice", 10),
+            Map.of("itemName", "工时", "itemType", "SERVICE", "qty", 1, "unitPrice", 25));
+    var version = data(write(path + "/versions", Map.of("items", items)));
+    assertEquals(45, version.get("totalAmount").asInt());
+    var id = version.get("id").asLong();
+    data(write(path + "/accept", Map.of("versionId", id)));
+    var won =
+        data(
+            write(
+                path + "/win",
+                Map.of(
+                    "versionId", id, "stages", java.util.List.of("施工"), "customerPoNo", "PO14")));
+    assertEquals("PO14", read(path).get("customerPoNo").asText());
+    assertEquals(
+        1, lookup("select count(*) from mr_lines where mr_id=?", won.get("mrId").asLong()));
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void tenderMaterials() throws Exception {
+    login("tender1");
+    var form =
+        Map.of(
+            "customerId",
+            lookup("select customer_id from contracts where id=?", contract),
+            "contractId",
+            contract,
+            "title",
+            "招标",
+            "deadlineAt",
+            "2035-01-01T10:00:00",
+            "tenderAmount",
+            500);
+    var tender = data(write("/tenders", form));
+    assertFalse(tender.hasNonNull("ownerUserId"));
+    String path = "/tenders/" + tender.get("id").asLong();
+    data(write(path + "/submit", Map.of()));
+    data(write(path + "/decide", Map.of("status", "WON", "winCategory", "P")));
+    var mr =
+        data(
+            write(
+                path + "/mr",
+                Map.of("items", java.util.List.of(Map.of("itemName", "设备", "qty", 3)))));
+    assertEquals(
+        3, lookup("select required_qty from mr_lines where mr_id=?", mr.get("mrId").asLong()));
+  }
 }

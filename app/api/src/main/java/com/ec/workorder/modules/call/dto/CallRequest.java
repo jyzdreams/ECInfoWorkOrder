@@ -8,4 +8,7 @@ public record CallRequest(
     @Pattern(regexp = "NORMAL|URGENT") String priority,
     @Size(max = 500) String addressSnap,
     @Size(max = 100) String contactSnap,
-    @Size(max = 40) String phoneSnap) {}
+    @Size(max = 40) String phoneSnap,
+    @Pattern(regexp = "PHONE|WHATSAPP|EMAIL|OTHER") String channel,
+    @Size(max = 40) String callType,
+    @jakarta.validation.Valid RouteRequest route) {}

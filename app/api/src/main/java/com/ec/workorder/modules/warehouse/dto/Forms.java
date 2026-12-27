@@ -64,7 +64,10 @@ public class Forms {
   public record PoView(
       @JsonUnwrapped PurchaseOrder po, List<PoLine> lines, boolean locked, String progress) {}
 
+  public record Header(String customerName, String contractNo, String ownerName) {}
+
   public record Detail(
+      Header header,
       @JsonUnwrapped Mr mr,
       List<Phase> stages,
       List<MrLine> mrLines,

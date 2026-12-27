@@ -13,25 +13,46 @@ public final class Forms {
       @Positive Long sourceCallId,
       @Positive Long sourceSrId,
       @Positive Long sourceTenderId,
-      @Pattern(regexp = "P|M|MP") String category) {}
+      @Pattern(regexp = "P|M|MP") String category,
+      @Min(1) @Max(120) Integer serviceEveryMonths,
+      java.time.LocalDate contractStart,
+      java.time.LocalDate contractEnd) {
+    public Create(Long c, String s, Long call, Long sr, Long tender, String category) {
+      this(c, s, call, sr, tender, category, null, null, null);
+    }
+  }
 
   public record Item(
-      @NotBlank @Size(max = 120) String model,
+      @Size(max = 120) String model,
+      @Size(max = 200) String itemName,
+      @Pattern(regexp = "MATERIAL|SERVICE") String itemType,
+      @Size(max = 30) String unit,
       @NotNull @Positive @Digits(integer = 9, fraction = 3) BigDecimal qty,
       @NotNull @PositiveOrZero @Digits(integer = 16, fraction = 2) BigDecimal unitPrice,
-      @PositiveOrZero @Digits(integer = 16, fraction = 2) BigDecimal discount) {}
+      @PositiveOrZero @Digits(integer = 16, fraction = 2) BigDecimal discount) {
+    public Item {
+      if (itemType == null) itemType = "MATERIAL";
+      if (itemName == null || itemName.isBlank()) itemName = model;
+    }
+  }
 
   public record Add(
       @NotEmpty @Size(max = 500) List<@Valid @NotNull Item> items,
       @PositiveOrZero @Digits(integer = 16, fraction = 2) BigDecimal discount,
       @Size(max = 4000) String remark,
-      List<@NotNull @Positive Long> attachmentFileIds) {}
+      List<@NotNull @Positive Long> attachmentFileIds,
+      @Min(1) @Max(120) Integer serviceEveryMonths,
+      java.time.LocalDate contractStart,
+      java.time.LocalDate contractEnd) {}
 
   public record Accept(@NotNull Long versionId) {}
 
   public record Win(
       @NotNull Long versionId,
-      @NotEmpty @Size(max = 100) List<@NotBlank @Size(max = 120) String> stages) {}
+      @NotEmpty @Size(max = 100) List<@NotBlank @Size(max = 120) String> stages,
+      java.time.LocalDate customerAcceptedAt,
+      @Size(max = 500) String acceptanceNote,
+      @Size(max = 128) String customerPoNo) {}
 
   public record Reject(@NotBlank @Size(max = 500) String reason) {}
 

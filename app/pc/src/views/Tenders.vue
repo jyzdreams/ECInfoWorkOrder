@@ -5,6 +5,7 @@ import Metrics from "../components/Metrics.vue";
 import { computed, onMounted, ref } from "vue";
 import {
   ElAlert,
+  ElInputNumber,
   ElButton,
   ElCheckbox,
   ElDatePicker,
@@ -23,7 +24,7 @@ import StatusTag from "../../../shared/StatusTag.vue";
 import { t } from "../language";
 import { detail, list, options, save } from "../api/tender";
 import type { Option, Tender, TenderDetail } from "../types/tender";
-defineProps<{ write: boolean }>();
+const props = defineProps<{ write: boolean }>();
 const labels = computed<Record<string, string>>(() => ({
   PENDING_BID: t("待投标", "待投標"),
   SUBMITTED: t("已投标", "已投標"),
@@ -101,6 +102,7 @@ async function load(append = false) {
 }
 onMounted(() => {
   load();
+  if (props.write && route().tab === "new") edit();
   if (route().id) open(route().id);
 });
 syncDrawer("tenders", panel, () => active.value?.id);
@@ -117,7 +119,21 @@ async function find(term: string, byCustomer = false) {
     report(e);
   }
 }
+import { api } from "../../../shared/api";
+const owners = ref<Option[]>([]),
+  ownerUserId = ref<number>(),
+  tenderAmount = ref<number>(),
+  submissionNote = ref("");
+const materials = ref<
+  { itemName: string; model: string; skuCode: string; qty: number }[]
+>([]);
 function edit(row?: Tender) {
+  api<Option[]>("tenders/owners")
+    .then((data) => (owners.value = data))
+    .catch(report);
+  ownerUserId.value = row?.ownerUserId;
+  tenderAmount.value = row?.tenderAmount;
+  submissionNote.value = row?.submissionNote || "";
   customer.value = row?.customerId;
   contract.value = row?.contractId;
   title.value = row?.title ?? "";
@@ -133,6 +149,7 @@ async function open(id: number) {
   busy.value = true;
   try {
     active.value = await detail(id);
+    materials.value = [];
     outcome.value = category.value = reason.value = plan.value = "";
     panel.value = true;
   } catch (e) {
@@ -156,6 +173,7 @@ async function act(action: string, body?: unknown) {
     await load();
     if (id) {
       active.value = await detail(id);
+      materials.value = [];
       outcome.value = category.value = reason.value = "";
     }
   } catch (e) {
@@ -171,6 +189,15 @@ function submit() {
     title: title.value.trim(),
     isGovernment: government.value,
     deadlineAt: deadline.value,
+    ...(active.value
+      ? {
+          clearOwner: !ownerUserId.value,
+          clearAmount: tenderAmount.value == null,
+        }
+      : {}),
+    ownerUserId: ownerUserId.value,
+    tenderAmount: tenderAmount.value,
+    submissionNote: submissionNote.value,
   });
 }
 const names = computed(() =>
@@ -269,7 +296,7 @@ const cards = computed(() =>
             type="primary"
             :disabled="busy"
             @click.stop="open(row.id)"
-            >{{ t("详情", "詳情") }}</el-button
+            >{{ t("查看详情", "查看詳情") }}</el-button
           ></template
         ></el-table-column
       >
@@ -291,7 +318,16 @@ const cards = computed(() =>
       }
     "
   >
-    <template v-if="active">
+    <template v-if="active"
+      ><div class="doc-summary">
+        <b>{{ active.customerName }}</b> · {{ active.contractNo || "—" }} ·
+        {{ active.ownerName || t("未指定", "未指定") }} ·
+        {{ active.createdAt?.replace("T", " ") }}
+        <p>
+          {{ active.tenderNo }} · HK$ {{ active.tenderAmount ?? "—" }} ·
+          {{ active.submissionNote }}
+        </p>
+      </div>
       <h3>
         {{ active.title }}
         <StatusTag tender :status="active.status">{{
@@ -419,6 +455,36 @@ const cards = computed(() =>
               )
             "
           />
+          <template v-if="!active.mrNo"
+            ><div class="material" v-for="(line, i) in materials" :key="i">
+              <el-input
+                v-model="line.itemName"
+                maxlength="200"
+                :placeholder="t('物料名称', '物料名稱')"
+              />
+              <el-input
+                v-model="line.model"
+                maxlength="120"
+                :placeholder="t('型号', '型號')"
+              /><el-input
+                v-model="line.skuCode"
+                maxlength="80"
+                placeholder="SKU"
+              />
+              <el-input-number
+                v-model="line.qty"
+                :min="0.001"
+                :precision="3"
+                :controls="false"
+              /><el-button @click="materials.splice(i, 1)">−</el-button>
+            </div>
+            <el-button
+              @click="
+                materials.push({ itemName: '', model: '', skuCode: '', qty: 1 })
+              "
+              >{{ t("添加物料", "新增物料") }}</el-button
+            ></template
+          >
           <p v-if="!active.contractId">
             {{
               t(
@@ -431,7 +497,13 @@ const cards = computed(() =>
             v-if="!active.mrNo"
             type="primary"
             :loading="busy"
-            @click="act('mr', { stages: names.length ? names : ['施工'] })"
+            :disabled="materials.some((l) => !l.itemName.trim() || !l.qty)"
+            @click="
+              act('mr', {
+                items: materials,
+                stages: names.length ? names : ['施工'],
+              })
+            "
             >{{ t("直申材料单 MR", "直申材料單 MR") }}</el-button
           >
           <el-button
@@ -485,6 +557,24 @@ const cards = computed(() =>
             :value="x.id"
             :label="x.name" /></el-select
       ></el-form-item>
+      <el-form-item :label="t('EC 负责人', 'EC 負責人')"
+        ><el-select filterable clearable v-model="ownerUserId"
+          ><el-option
+            v-for="o in owners"
+            :key="o.id"
+            :value="o.id"
+            :label="o.name" /></el-select
+      ></el-form-item>
+      <el-form-item :label="t('标书金额 HK$', '標書金額 HK$')"
+        ><el-input-number
+          v-model="tenderAmount"
+          :min="0"
+          :precision="2"
+          :controls="false"
+      /></el-form-item>
+      <el-form-item :label="t('回标方式 / 备注', '回標方式 / 備註')"
+        ><el-input v-model="submissionNote" maxlength="500"
+      /></el-form-item>
       <el-form-item required :label="t('标题', '標題')"
         ><el-input v-model="title" maxlength="200"
       /></el-form-item>
@@ -512,6 +602,15 @@ const cards = computed(() =>
   </el-dialog>
 </template>
 <style scoped>
+.material {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr auto;
+  gap: 8px;
+  margin: 12px 0;
+}
+.material :deep(.el-input-number) {
+  width: 100%;
+}
 .tools {
   display: flex;
   gap: 12px;

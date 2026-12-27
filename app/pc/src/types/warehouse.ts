@@ -29,6 +29,8 @@ export interface PoLine {
   receivedQty: number;
 }
 export interface Detail extends Mr {
+  createdAt: string;
+  header?: { customerName: string; contractNo: string; ownerName: string };
   stages: { id: number; name: string }[];
   mrLines: Demand[];
   releases: Batch[];

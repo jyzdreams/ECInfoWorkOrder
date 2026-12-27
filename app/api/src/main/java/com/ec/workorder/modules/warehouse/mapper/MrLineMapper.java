@@ -8,6 +8,21 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface MrLineMapper extends BaseMapper<MrLine> {
+  @Select(
+      """
+select c.name customer_name,k.contract_no,u.display_name owner_name
+from material_requests m left join quotations q on q.id=m.quotation_id
+left join tenders t on t.id=m.tender_id left join contracts k on k.id=coalesce(q.contract_id,t.contract_id)
+left join customers c on c.id=coalesce(k.customer_id,t.customer_id)
+join users u on u.id=m.created_by where m.id=#{id}
+""")
+  Header header(long id);
+
+  @Select(
+      "select exists(select 1 from material_requests m where id=#{id} and status='PENDING_CHECK'"
+          + " and not exists(select 1 from mr_lines l where l.mr_id=m.id))")
+  boolean emptyPending(long id);
+
   @Select("SELECT * FROM mr_lines WHERE id=#{id} AND mr_id=#{mr} FOR UPDATE")
   MrLine lock(long id, long mr);
 

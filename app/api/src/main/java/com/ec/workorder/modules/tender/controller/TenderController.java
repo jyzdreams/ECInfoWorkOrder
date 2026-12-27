@@ -17,6 +17,12 @@ import org.springframework.web.bind.annotation.*;
 public class TenderController {
   private final TenderService service;
 
+  @GetMapping("/owners")
+  @Permission("tenders.write")
+  public Result<List<Option>> owners() {
+    return Result.ok(service.owners());
+  }
+
   // [F19] 客户与合同候选。
   @GetMapping("/options")
   @Permission("tenders.write")

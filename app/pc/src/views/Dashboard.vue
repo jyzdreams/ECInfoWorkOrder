@@ -10,13 +10,20 @@ import { today } from "../../../shared/field";
 import type { Access } from "../types/quotation";
 import { t } from "../language";
 const props = defineProps<{
+  latest: InstanceType<
+    typeof import("../components/Inbox.vue").default
+  >["latest"];
   unread: number;
   login: string;
   access: Access;
   modules: { key: string; title: string }[];
   icons: Record<string, Component>;
 }>();
-defineEmits<{ navigate: [key: string, id?: number]; inbox: [] }>();
+defineEmits<{
+  read: [item: (typeof props.latest)[number]];
+  navigate: [key: string, id?: number];
+  inbox: [];
+}>();
 const jobs = computed(() => {
   const a = props.access;
   const permitted = [
@@ -193,13 +200,6 @@ const role = computed(() =>
   <div class="work-tools">
     <el-button type="primary" text @click="$emit('inbox')"
       >{{ t("未读通知", "未讀通知") }} · {{ unread }}</el-button
-    ><el-button
-      v-for="j in jobs
-        .filter((x) => x.write && !x.code.includes(':'))
-        .slice(0, 3)"
-      :key="j.code"
-      @click="$emit('navigate', j.code)"
-      >{{ modules.find((m) => m.key === j.code)?.title }}</el-button
     >
   </div>
   <Metrics
@@ -234,35 +234,97 @@ const role = computed(() =>
         v-for="{ row, code, title } in todo"
         :key="code + row.id"
         @click="$emit('navigate', code.split(':')[0], row.id)"
-        ><em>{{ title }}</em
-        ><b>{{
-          row.invoiceNo ||
-          row.planNo ||
-          row.callNo ||
-          row.quoteNo ||
-          row.tenderNo ||
-          row.mrNo ||
-          row.orderNo
-        }}</b
-        ><span>{{ row.title || row.customerNameSnap || row.contractNo }}</span
-        ><el-icon><ArrowRight /></el-icon
+        ><em>{{ title }}</em>
+        <div class="reference">
+          <b>{{
+            row.invoiceNo ||
+            row.planNo ||
+            row.callNo ||
+            row.quoteNo ||
+            row.tenderNo ||
+            row.mrNo ||
+            row.orderNo
+          }}</b
+          ><span>{{
+            row.title || row.customerNameSnap || row.contractNo
+          }}</span>
+        </div>
+        <el-icon><ArrowRight /></el-icon
       ></el-button>
     </section>
     <section>
-      <h3>快捷入口</h3>
+      <h3>{{ t("快捷操作", "快捷操作") }}</h3>
       <el-button
+        v-if="access.callWrite"
+        @click="openEntity('calls', undefined, 'new')"
+        >新建 CALL</el-button
+      >
+      <el-button
+        v-if="access.write"
+        @click="openEntity('quotes', undefined, 'new')"
+        >{{ t("新建报价", "新增報價") }}</el-button
+      >
+      <el-button
+        v-if="access.tenderWrite"
+        @click="openEntity('tenders', undefined, 'new')"
+        >{{ t("新建标书", "新增標書") }}</el-button
+      >
+      <el-button
+        v-if="access.dispatchWrite"
+        @click="openEntity('dispatch', undefined, 'cm')"
+        >CM 直派</el-button
+      >
+      <el-button
+        v-if="access.warehouseWrite"
+        @click="openEntity('warehouse')"
+        >{{ t("核对备料", "核對備料") }}</el-button
+      >
+      <el-button
+        v-if="access.financeWrite"
+        @click="openEntity('finance', undefined, 'payments')"
+        >{{ t("核对收款", "核對收款") }}</el-button
+      >
+      <h3 style="margin-top: 24px">{{ t("最新未读通知", "最新未讀通知") }}</h3>
+      <p v-if="!latest.length">{{ t("暂无未读通知", "暫無未讀通知") }}</p>
+      <el-button
+        class="news"
         text
-        class="task"
-        v-for="m in modules"
-        :key="m.key"
-        @click="$emit('navigate', m.key)"
-        ><el-icon :size="20"><component :is="icons[m.key]" /></el-icon
-        >{{ m.title }}<el-icon><ArrowRight /></el-icon
-      ></el-button>
+        v-for="n in latest"
+        :key="n.id"
+        @click="$emit('read', n)"
+        >{{ n.title }} · {{ n.body }}</el-button
+      >
     </section>
   </div>
 </template>
 <style scoped>
+.reference {
+  text-align: left;
+  min-width: 0;
+}
+.reference b,
+.reference span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reference b {
+  font-family: ui-monospace, monospace;
+}
+.welcome .el-button {
+  color: #10433e;
+  background: white;
+}
+.news {
+  margin: 0;
+  width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  justify-content: start;
+  text-align: left;
+}
 .welcome {
   display: flex;
   justify-content: space-between;
@@ -307,7 +369,8 @@ h3 {
 }
 .task :deep(> span) {
   width: 100%;
-  display: flex;
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) 18px;
   gap: 14px;
   align-items: center;
 }

@@ -10,7 +10,16 @@ public class Tender {
   @TableId(type = IdType.AUTO)
   private Long id;
 
-  private String tenderNo;
+  private String tenderNo, submissionNote;
+  private java.math.BigDecimal tenderAmount;
+
+  @TableField(exist = false)
+  private String ownerName;
+
+  public Long getOwnerUserId() {
+    return ownerId;
+  }
+
   private Long customerId, contractId, ownerId, createdBy;
   private Boolean isGovernment;
   private String title, status, winCategory, closeReason;

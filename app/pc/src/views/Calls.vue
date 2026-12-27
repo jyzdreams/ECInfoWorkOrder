@@ -54,6 +54,35 @@ const route = ref("CLOSED_ON_SPOT"),
   supervisor = ref<number>(),
   people = ref<Supervisor[]>([]);
 const search = props.writable ? useSearch() : null;
+const blank = () => ({
+  addressSnap: "",
+  contactSnap: "",
+  phoneSnap: "",
+  channel: "PHONE",
+  callType: "REPAIR",
+});
+const snapshot = ref(blank());
+const channels = computed<Record<string, string>>(() => ({
+  PHONE: t("电话", "電話"),
+  WHATSAPP: "WhatsApp",
+  EMAIL: t("邮件", "郵件"),
+  OTHER: "其他",
+}));
+const kinds = computed<Record<string, string>>(() => ({
+  REPAIR: t("维修", "維修"),
+  CM: t("紧急维修（CM）", "緊急維修（CM）"),
+  INQUIRY: t("咨询", "諮詢"),
+  COMPLAINT: t("投诉", "投訴"),
+  OTHER: "其他",
+}));
+function autofill(id: number) {
+  const c = contractRows.value.find((x) => x.id === id);
+  Object.assign(snapshot.value, {
+    addressSnap: c?.address ?? "",
+    contactSnap: c?.contact ?? "",
+    phoneSnap: c?.phone ?? "",
+  });
+}
 const contractRows = computed(() => search?.rows.value ?? []);
 const region = (code: string) =>
   code === "HK"
@@ -118,6 +147,7 @@ async function load(append = false) {
 import { api } from "../../../shared/api";
 onMounted(async () => {
   load();
+  if (currentRoute().tab === "new" && props.writable) open();
   if (currentRoute().id)
     try {
       open(await api<CallRow>("calls/" + currentRoute().id));
@@ -144,7 +174,7 @@ function findContracts(q: string) {
 function open(row?: CallRow) {
   attempted.value = false;
   target.value = row;
-  if (row && row.status.startsWith("ROUTED_") && !row.orderId && !row.quoteId)
+  if (row && !row.history)
     api<CallRow>("calls/" + row.id)
       .then((full) => {
         if (target.value?.id === row.id) target.value = full;
@@ -153,11 +183,15 @@ function open(row?: CallRow) {
   contract.value = supervisor.value = undefined;
   description.value = result.value = "";
   urgent.value = false;
-  route.value = "CLOSED_ON_SPOT";
+  route.value = row ? "CLOSED_ON_SPOT" : "";
+  snapshot.value = blank();
   last = "";
   dialog.value = true;
   if (row && props.writable && row.status === "PENDING_ROUTE") findPeople("");
-  else if (!row) findContracts("");
+  else if (!row) {
+    findContracts("");
+    findPeople("");
+  }
 }
 async function submit() {
   if (
@@ -173,11 +207,12 @@ async function submit() {
     if (!description.value.trim())
       return ElMessage.warning(descriptionRequired.value);
   }
-  if (row && route.value === "CLOSED_ON_SPOT" && !result.value.trim())
+  if (route.value === "CLOSED_ON_SPOT" && !result.value.trim())
     return report({ code: "RESULT_REQUIRED" });
-  if (row && route.value === "DISPATCH" && !supervisor.value)
+  if (route.value === "DISPATCH" && !supervisor.value)
     return report({ code: "SUPERVISOR_REQUIRED" });
   const signature = JSON.stringify([
+    snapshot.value,
     contract.value,
     description.value,
     urgent.value,
@@ -207,6 +242,16 @@ async function submit() {
       await register(
         {
           contractId: contract.value!,
+          ...snapshot.value,
+          route: route.value
+            ? {
+                routeType: route.value,
+                closeResult:
+                  route.value === "CLOSED_ON_SPOT" ? result.value : undefined,
+                supervisorId:
+                  route.value === "DISPATCH" ? supervisor.value : undefined,
+              }
+            : undefined,
           description: description.value,
           priority: urgent.value ? "URGENT" : "NORMAL",
         },
@@ -321,8 +366,7 @@ const cards = computed(() =>
                 ? "分流"
                 : t("查看详情", "查看詳情")
             }}
-            →</el-button
-          ></template
+          </el-button></template
         ></el-table-column
       >
     </el-table>
@@ -350,6 +394,7 @@ const cards = computed(() =>
         >
           <el-select
             v-model="contract"
+            @change="autofill"
             filterable
             remote
             clearable
@@ -366,7 +411,7 @@ const cards = computed(() =>
               v-for="c in contractRows"
               :key="c.id"
               :value="c.id"
-              :label="c.contract_no + ' · ' + c.name + ' #' + c.id"
+              :label="c.contract_no + ' · ' + c.name"
             />
             <template #footer v-if="search?.more.value"
               ><el-button link @click="search.search(true)">{{
@@ -388,17 +433,63 @@ const cards = computed(() =>
             maxlength="16000"
             v-model="description"
         /></el-form-item>
-        <el-checkbox v-model="urgent">{{ t("紧急", "緊急") }}</el-checkbox>
+        <div class="pair">
+          <el-input
+            v-model="snapshot.contactSnap"
+            maxlength="100"
+            :placeholder="t('联系人', '聯絡人')"
+          />
+          <el-input
+            v-model="snapshot.phoneSnap"
+            maxlength="40"
+            :placeholder="t('电话', '電話')"
+          />
+          <el-input
+            style="grid-column: span 2"
+            maxlength="500"
+            v-model="snapshot.addressSnap"
+            placeholder="地址"
+          />
+          <el-select v-model="snapshot.channel" aria-label="来源"
+            ><el-option
+              v-for="(label, key) in channels"
+              :key="key"
+              :value="key"
+              :label="label"
+          /></el-select>
+          <el-select
+            v-model="snapshot.callType"
+            @change="urgent = snapshot.callType === 'CM'"
+            aria-label="类型"
+            ><el-option
+              v-for="(label, key) in kinds"
+              :key="key"
+              :value="key"
+              :label="label"
+          /></el-select>
+        </div>
+        <el-checkbox v-model="urgent" :disabled="snapshot.callType === 'CM'">{{
+          t("紧急", "緊急")
+        }}</el-checkbox>
       </template>
       <template v-else>
-        <b>{{ target.customerNameSnap }}</b>
-        <EntityLink
-          v-if="target.quoteId"
-          module="quotes"
-          :id="target.quoteId" /><EntityLink
-          v-if="target.orderId"
-          module="dispatch"
-          :id="target.orderId" />
+        <div class="doc-summary">
+          <b>{{ target.customerNameSnap }}</b> · {{ target.contractNo }} ·
+          {{ channels[target.channel] }} · {{ kinds[target.callType] }}
+          <p>
+            {{ target.createdAt?.replace("T", " ") }} ·
+            {{ target.history?.[0]?.actor }}
+          </p>
+          <EntityLink
+            v-if="target.quoteId"
+            module="quotes"
+            :id="target.quoteId"
+          /><EntityLink
+            v-if="target.orderId"
+            module="dispatch"
+            :id="target.orderId"
+          />
+        </div>
         <p>{{ target.contactSnap }} · {{ target.phoneSnap }}</p>
         <p>{{ target.addressSnap }}</p>
         <p>{{ target.description }}</p>
@@ -406,44 +497,63 @@ const cards = computed(() =>
           statuses[target.status]
         }}</StatusTag>
         <p>{{ target.closeResult || region(target.regionCode || "") }}</p>
-        <template v-if="writable && target.status === 'PENDING_ROUTE'">
-          <el-radio-group v-model="route"
-            ><el-radio value="CLOSED_ON_SPOT">{{
-              statuses.CLOSED_ON_SPOT
-            }}</el-radio
-            ><el-radio value="QUOTE_POOL">{{
-              t("转报价公共池", "轉報價公共池")
-            }}</el-radio
-            ><el-radio value="DISPATCH">{{
-              t("转派工", "轉派工")
-            }}</el-radio></el-radio-group
-          >
-          <el-form-item
-            v-if="route === 'CLOSED_ON_SPOT'"
-            required
-            :label="t('处理结果', '處理結果')"
-            ><el-input type="textarea" v-model="result" maxlength="16000"
-          /></el-form-item>
-          <el-form-item
-            v-if="route === 'DISPATCH'"
-            required
-            :label="t('跨区选择主管', '跨區選擇主管')"
-            ><el-select
-              v-model="supervisor"
-              filterable
-              remote
-              :remote-method="findPeople"
-              :placeholder="
-                t('搜索主管姓名或区域代码', '搜尋主管姓名或區域代碼')
-              "
-              ><el-option
-                v-for="p in people"
-                :key="p.id"
-                :value="p.id"
-                :label="
-                  p.displayName + '（' + region(p.regionCode) + '）'
-                " /></el-select
-          ></el-form-item> </template></template
+        <h3>{{ t("处理记录", "處理記錄") }}</h3>
+        <ol class="history">
+          <li v-for="e in target.history" :key="e.action">
+            {{ e.createdAt.replace("T", " ") }} · {{ e.actor }} ·
+            {{ e.action === "CREATE" ? t("建单", "建單") : t("分流", "分流") }}
+            <p>
+              {{
+                e.note === "QUOTE_POOL"
+                  ? t("转报价公共池", "轉報價公共池")
+                  : e.note === "DISPATCH"
+                    ? t("指派主管上门", "指派主管上門")
+                    : e.note
+              }}
+            </p>
+          </li>
+        </ol> </template
+      ><template
+        v-if="writable && (!target || target.status === 'PENDING_ROUTE')"
+      >
+        <el-radio-group v-model="route"
+          ><el-radio v-if="!target" value="">{{
+            t("仅登记待分流", "僅登記待分流")
+          }}</el-radio
+          ><el-radio value="CLOSED_ON_SPOT">{{
+            statuses.CLOSED_ON_SPOT
+          }}</el-radio
+          ><el-radio value="QUOTE_POOL">{{
+            t("转报价公共池", "轉報價公共池")
+          }}</el-radio
+          ><el-radio value="DISPATCH">{{
+            t("转派工", "轉派工")
+          }}</el-radio></el-radio-group
+        >
+        <el-form-item
+          v-if="route === 'CLOSED_ON_SPOT'"
+          required
+          :label="t('处理结果', '處理結果')"
+          ><el-input type="textarea" v-model="result" maxlength="16000"
+        /></el-form-item>
+        <el-form-item
+          v-if="route === 'DISPATCH'"
+          required
+          :label="t('跨区选择主管', '跨區選擇主管')"
+          ><el-select
+            v-model="supervisor"
+            filterable
+            remote
+            :remote-method="findPeople"
+            :placeholder="t('搜索主管姓名或区域代码', '搜尋主管姓名或區域代碼')"
+            ><el-option
+              v-for="p in people"
+              :key="p.id"
+              :value="p.id"
+              :label="
+                p.displayName + '（' + region(p.regionCode) + '）'
+              " /></el-select
+        ></el-form-item> </template
     ></el-form>
     <template #footer
       ><el-button :disabled="busy" @click="dialog = false">取消</el-button
@@ -458,6 +568,23 @@ const cards = computed(() =>
   </el-drawer>
 </template>
 <style scoped>
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0;
+}
+.history {
+  border-left: 2px solid var(--ec-brand);
+  padding-left: 24px;
+  overflow-wrap: anywhere;
+}
+.history li {
+  color: var(--ec-muted);
+}
+.history p {
+  color: var(--ec-ink);
+}
 .number {
   font-size: 12px;
   color: var(--ec-muted);

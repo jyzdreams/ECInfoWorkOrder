@@ -56,7 +56,38 @@ const creating = ref(false),
 const contracts = ref<Awaited<ReturnType<typeof options>>>([]),
   contractId = ref<number>(),
   category = ref("P");
-const line = (): Item => ({ model: "", qty: 1, unitPrice: 0, discount: 0 });
+const sourceVisible = ref(false);
+const fresh = () => ({
+  serviceEveryMonths: undefined as number | undefined,
+  contractStart: "",
+  contractEnd: "",
+});
+const initial = ref(fresh()),
+  period = ref(fresh());
+const acceptance = ref({
+  customerAcceptedAt: "",
+  customerPoNo: "",
+  acceptanceNote: "",
+});
+function subtotal(i: Item) {
+  return (
+    (Math.round(
+      (Math.round((i.qty || 0) * 1000) * Math.round((i.unitPrice || 0) * 100)) /
+        1000,
+    ) -
+      Math.round((i.discount || 0) * 100)) /
+    100
+  );
+}
+const line = (): Item => ({
+  itemName: "",
+  itemType: "MATERIAL",
+  unit: "",
+  model: "",
+  qty: 1,
+  unitPrice: 0,
+  discount: 0,
+});
 const items = ref([line()]),
   discount = ref(0),
   remark = ref(""),
@@ -68,6 +99,10 @@ const owner = computed(
 );
 function message(e: unknown) {
   const errors: Record<string, string> = {
+    INVALID_PERIOD: t(
+      "请填写周期及完整合约日期，结束日不可早于开始日",
+      "請填寫週期及完整合約日期，結束日不可早於開始日",
+    ),
     MR_EXISTS: t("原材料单已关联其他中单报价", "原材料單已關聯其他中單報價"),
     OWNER_ONLY: t("仅当前接手人可操作此报价", "僅當前接手人可操作此報價"),
     QUOTE_ALREADY_CLAIMED: t(
@@ -111,11 +146,25 @@ async function refresh(append = false) {
 }
 onMounted(() => {
   refresh();
+  if (route().tab === "new" && props.access.write) {
+    creating.value = true;
+    search("");
+  }
   if (route().id) open(route().id);
 });
 syncDrawer("quotes", visible, () => current.value?.id);
 function reset() {
   items.value = [line()];
+  period.value = {
+    serviceEveryMonths: current.value?.serviceEveryMonths,
+    contractStart: current.value?.contractStart || "",
+    contractEnd: current.value?.contractEnd || "",
+  };
+  acceptance.value = {
+    customerAcceptedAt: "",
+    customerPoNo: "",
+    acceptanceNote: "",
+  };
   discount.value = 0;
   remark.value = "";
   files.value = [];
@@ -153,6 +202,7 @@ async function submit(
         if (f.raw) attachmentFileIds.push((await upload(f.raw)).id);
       body = {
         items: items.value,
+        ...(current.value?.category === "P" ? {} : period.value),
         discount: discount.value,
         remark: remark.value,
         attachmentFileIds,
@@ -182,9 +232,10 @@ async function submit(
       status.value = "";
     }
     if (action === "claim") scope.value = "mine";
-    reset();
     await refresh();
     current.value = await detail(action ? id! : result.id);
+    reset();
+    initial.value = fresh();
     visible.value = true;
   } catch (e) {
     message(e);
@@ -267,10 +318,34 @@ const cards = computed(() =>
         <el-select v-model="category" style="width: 100px"
           ><el-option v-for="v in ['P', 'M', 'MP']" :key="v" :value="v"
         /></el-select>
+        <div class="period" v-if="category !== 'P'">
+          <label
+            >{{ t("周期（月）", "週期（月）")
+            }}<el-input-number
+              :min="1"
+              :max="120"
+              :precision="0"
+              v-model="initial.serviceEveryMonths"
+          /></label>
+          <label
+            >{{ t("合约开始", "合約開始")
+            }}<el-input type="date" v-model="initial.contractStart"
+          /></label>
+          <label
+            >{{ t("合约结束", "合約結束")
+            }}<el-input type="date" v-model="initial.contractEnd"
+          /></label>
+        </div>
         <el-button
           type="primary"
           :disabled="busy || !contractId"
-          @click="submit('', { contractId, category }, undefined)"
+          @click="
+            submit(
+              '',
+              { contractId, category, ...(category === 'P' ? {} : initial) },
+              undefined,
+            )
+          "
           >{{ t("新建报价", "新建報價") }}</el-button
         >
       </el-form>
@@ -350,10 +425,10 @@ const cards = computed(() =>
             :id="row.mrId"
             :number="row.mrNo" /></template
       ></el-table-column>
-      <el-table-column width="155" align="right" label="操作"
+      <el-table-column width="190" align="right" label="操作"
         ><template #default="{ row }"
           ><el-button link type="primary" @click.stop="open(row.id)">{{
-            t("详情", "詳情")
+            t("查看详情", "查看詳情")
           }}</el-button
           ><el-button
             v-if="access.write && row.status === 'OPEN_POOL'"
@@ -380,15 +455,59 @@ const cards = computed(() =>
     :close-on-press-escape="!busy"
   >
     <template v-if="current"
-      ><EntityLink
-        v-if="current.sourceCallId"
-        module="calls"
-        :id="current.sourceCallId"
-      /><EntityLink
-        v-if="current.sourceTenderId"
-        module="tenders"
-        :id="current.sourceTenderId"
-      />
+      ><div class="doc-summary">
+        <b>{{ current.customerName }}</b> · {{ current.contractNo }} ·
+        {{ current.ownerName || t("未认领", "未認領") }} ·
+        {{ current.createdAt?.replace("T", " ") }}
+        <p>
+          {{ t("来源", "來源") }} · {{ sources[current.sourceType] }}
+          <el-button
+            v-if="current.sourceSrId"
+            link
+            type="primary"
+            @click="sourceVisible = true"
+            >SR-{{ current.sourceSrId }}</el-button
+          >
+          <el-dialog
+            v-model="sourceVisible"
+            append-to-body
+            :title="
+              t('来源服务报告', '來源服務報告') + ' · SR-' + current.sourceSrId
+            "
+            width="460px"
+          >
+            <p>{{ current.customerName }} · {{ current.contractNo }}</p>
+            <p>
+              {{ t("提交时间", "提交時間") }} ·
+              {{ current.sourceSubmittedAt?.replace("T", " ") }}
+            </p>
+            <EntityLink
+              v-if="access.dispatch"
+              module="dispatch"
+              tab="summary"
+              :id="current.sourceOrderId"
+              :number="current.sourceOrderNo"
+            /><span v-else>{{ current.sourceOrderNo }}</span></el-dialog
+          >
+          <EntityLink
+            v-if="current.sourceCallId"
+            module="calls"
+            :id="current.sourceCallId"
+          /><EntityLink
+            v-if="current.sourceTenderId"
+            module="tenders"
+            :id="current.sourceTenderId"
+          />
+        </p>
+        <p v-if="current.serviceEveryMonths">
+          {{ current.contractStart }} — {{ current.contractEnd }} · 每
+          {{ current.serviceEveryMonths }} 月
+        </p>
+        <p v-if="current.status === 'WON'">
+          {{ t("客户接受", "客戶接受") }} {{ current.customerAcceptedAt }} · PO
+          {{ current.customerPoNo || "—" }} · {{ current.acceptanceNote }}
+        </p>
+      </div>
       <strong
         >{{ current.category }} ·
         <StatusTag :status="current.status">{{
@@ -427,7 +546,15 @@ const cards = computed(() =>
               {{ v.totalAmount }} · {{ t("整单折扣", "整單折扣") }}
               {{ v.discount }}</b
             >
-            <el-table :data="JSON.parse(v.itemsJson)"
+            <el-table :data="JSON.parse(v.itemsJson)">
+              <el-table-column
+                :label="t('名称 / 类型', '名稱 / 類型')"
+                min-width="125"
+                ><template #default="{ row }"
+                  >{{ row.itemName || row.model }} ·
+                  {{ row.itemType === "SERVICE" ? t("服务", "服務") : "物料" }}
+                  {{ row.unit }}</template
+                ></el-table-column
               ><el-table-column
                 prop="model"
                 :label="t('型号', '型號')" /><el-table-column
@@ -477,37 +604,89 @@ const cards = computed(() =>
                   current.versions.length + 1
                 }}
               </h3>
-              <div class="lines">
-                {{ t("型号", "型號") }}<span>{{ t("数量", "數量") }}</span
-                ><span>{{ t("单价", "單價") }}</span
-                ><span>{{ t("行折扣金额", "行折扣金額") }}</span>
+              <div class="period" v-if="current.category !== 'P'">
+                <label
+                  >{{ t("周期（月）", "週期（月）")
+                  }}<el-input-number
+                    :min="1"
+                    :max="120"
+                    :precision="0"
+                    v-model="period.serviceEveryMonths"
+                /></label>
+                <label
+                  >{{ t("合约开始", "合約開始")
+                  }}<el-input type="date" v-model="period.contractStart"
+                /></label>
+                <label
+                  >{{ t("合约结束", "合約結束")
+                  }}<el-input type="date" v-model="period.contractEnd"
+                /></label>
               </div>
-              <div class="lines" v-for="(i, k) in items" :key="k">
-                <el-input v-model="i.model" maxlength="120" /><el-input-number
-                  v-model="i.qty"
-                  :min="0.001"
-                  :precision="3"
-                  :controls="false"
-                /><el-input-number
-                  v-model="i.unitPrice"
-                  :min="0"
-                  :precision="2"
-                  :controls="false"
-                /><el-input-number
-                  v-model="i.discount"
-                  :min="0"
-                  :precision="2"
-                  :controls="false"
-                /><el-button
-                  :disabled="items.length === 1"
-                  @click="items.splice(k, 1)"
-                  >−</el-button
-                >
-              </div>
+              <template v-for="(i, k) in items" :key="k">
+                <div class="item">
+                  <el-input
+                    v-model="i.itemName"
+                    maxlength="200"
+                    :placeholder="t('名称', '名稱')"
+                  /><el-select v-model="i.itemType"
+                    ><el-option value="MATERIAL" label="物料" /><el-option
+                      value="SERVICE"
+                      :label="t('服务 / 工时', '服務 / 工時')" /></el-select
+                  ><el-input
+                    v-model="i.unit"
+                    maxlength="30"
+                    :placeholder="t('单位', '單位')"
+                  /><b
+                    >{{ t("小计", "小計") }} HK$ {{ subtotal(i).toFixed(2) }}</b
+                  >
+                </div>
+                <div class="lines">
+                  {{ t("型号", "型號") }}<span>{{ t("数量", "數量") }}</span
+                  ><span>{{ t("单价", "單價") }}</span
+                  ><span>{{ t("行折扣金额", "行折扣金額") }}</span>
+                </div>
+                <div class="lines">
+                  <el-input v-model="i.model" maxlength="120" /><el-input-number
+                    v-model="i.qty"
+                    :min="0.001"
+                    :precision="3"
+                    :controls="false"
+                  /><el-input-number
+                    v-model="i.unitPrice"
+                    :min="0"
+                    :precision="2"
+                    :controls="false"
+                  /><el-input-number
+                    v-model="i.discount"
+                    :min="0"
+                    :precision="2"
+                    :controls="false"
+                  /><el-button
+                    :disabled="items.length === 1"
+                    @click="items.splice(k, 1)"
+                    >−</el-button
+                  >
+                </div> </template
+              ><span
+                >{{ t("行合计", "行合計") }} HK$
+                {{
+                  items.reduce((sum, i) => sum + subtotal(i), 0).toFixed(2)
+                }}
+                · </span
+              ><strong
+                >{{ t("合计", "合計") }} HK$
+                {{
+                  (
+                    items.reduce((sum, i) => sum + subtotal(i), 0) -
+                    (discount || 0)
+                  ).toFixed(2)
+                }}</strong
+              >
               <div class="bar">
                 <el-button @click="items.push(line())">{{
                   t("添加明细", "新增明細")
-                }}</el-button>{{ t("整单折扣金额", "整單折扣金額")
+                }}</el-button
+                >{{ t("整单折扣金额", "整單折扣金額")
                 }}<el-input-number v-model="discount" :min="0" :precision="2" />
               </div>
               <el-input v-model="remark" :placeholder="t('备注', '備註')" />
@@ -524,14 +703,27 @@ const cards = computed(() =>
                 type="primary"
                 :disabled="
                   items.some(
-                    (i) => !i.model.trim() || !i.qty || i.unitPrice == null,
+                    (i) => !i.itemName.trim() || !i.qty || i.unitPrice == null,
                   )
                 "
                 @click="submit('versions')"
                 >{{ t("保存新版本", "儲存新版本") }}</el-button
               >
             </template>
-            <template v-if="current.status === 'CLIENT_ACCEPTED'">
+            <template v-if="current.status === 'CLIENT_ACCEPTED'"
+              ><label
+                >{{ t("客户接受日期", "客戶接受日期")
+                }}<el-input type="date" v-model="acceptance.customerAcceptedAt"
+              /></label>
+              <el-input
+                :placeholder="t('客户 PO', '客戶 PO')"
+                maxlength="128"
+                v-model="acceptance.customerPoNo"
+              /><el-input
+                :placeholder="t('接受依据说明', '接受依據說明')"
+                maxlength="500"
+                v-model="acceptance.acceptanceNote"
+              />
               <el-input
                 type="textarea"
                 v-model="plan"
@@ -543,6 +735,7 @@ const cards = computed(() =>
                 @click="
                   confirmAction('win', {
                     versionId: current.acceptedVersionId,
+                    ...acceptance,
                     stages,
                   })
                 "
@@ -572,6 +765,21 @@ const cards = computed(() =>
   </el-drawer>
 </template>
 <style scoped>
+.period,
+.item {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+  width: 100%;
+  align-items: center;
+}
+.item {
+  grid-template-columns: 2fr 1.4fr 1fr 1.6fr;
+}
+.period :deep(.el-input-number) {
+  width: 100%;
+}
 .bar,
 .lines {
   display: flex;

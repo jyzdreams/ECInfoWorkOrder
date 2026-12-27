@@ -74,7 +74,19 @@ function show() {
   visible.value = true;
   load();
 }
-defineExpose({ show });
+defineExpose({
+  show,
+  read,
+  latest: computed(() =>
+    items.value
+      .filter((n) => !n.isRead)
+      .slice(0, 5)
+      .map((n) => ({
+        ...n,
+        title: t(n.title, titles[n.eventType] || n.title),
+      })),
+  ),
+});
 let timer: number;
 onMounted(() => {
   load();

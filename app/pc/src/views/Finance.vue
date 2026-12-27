@@ -33,6 +33,8 @@ import Metrics from "../components/Metrics.vue";
 import CompletionDetails from "../components/CompletionDetails.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 const props = defineProps<{ write: boolean }>();
+const reversal = ref<Ledger["reversals"][number]>();
+const showReversal = ref(false);
 const ledger = ref<Ledger>(),
   busy = ref(false),
   loading = ref(false),
@@ -535,7 +537,17 @@ const splitState = computed<Record<string, string>>(() => ({
             }}</StatusTag></template
           ></el-table-column
         >
-      </el-table>
+        <el-table-column fixed="right" width="116" align="right" label="操作"
+          ><template #default="{ row }"
+            ><el-button
+              link
+              type="primary"
+              @click.stop="inspect(row as Entry)"
+              >{{ t("查看详情", "查看詳情") }}</el-button
+            ></template
+          ></el-table-column
+        ></el-table
+      >
       <el-table v-else :data="reversals">
         <el-table-column :label="t('红冲对象', '紅沖對象')" min-width="190"
           ><template #default="{ row }"
@@ -573,9 +585,29 @@ const splitState = computed<Record<string, string>>(() => ({
           ><template #default="{ row }">{{
             time(row.createdAt)
           }}</template></el-table-column
+        ><el-table-column width="116" fixed="right" align="right" label="操作"
+          ><template #default="{ row }"
+            ><el-button
+              type="primary"
+              link
+              @click="
+                reversal = row as Ledger['reversals'][number];
+                showReversal = true;
+              "
+              >{{ t("查看详情", "查看詳情") }}</el-button
+            ></template
+          ></el-table-column
         ></el-table
       >
     </section>
+    <el-drawer v-model="showReversal" :title="t('红冲详情', '紅沖詳情')">
+      <template v-if="reversal"
+        ><h3>{{ reversal.customerName }} · {{ names[reversal.targetType] }}</h3>
+        <p>{{ reversal.operatorName }} · {{ time(reversal.createdAt) }}</p>
+        <b class="negative">−HK$ {{ money(reversal.amount) }}</b>
+        <p>{{ reversal.reason }}</p></template
+      ></el-drawer
+    >
     <el-drawer
       v-model="open"
       :title="title"
@@ -901,7 +933,7 @@ const splitState = computed<Record<string, string>>(() => ({
   font-variant-numeric: tabular-nums;
 }
 .finance :deep(.metrics strong) {
-  text-align: right;
+  text-align: left;
   font-size: clamp(18px, 1.65vw, 27px);
   clear: both;
   overflow-wrap: anywhere;

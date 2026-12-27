@@ -25,9 +25,17 @@ public interface TenderMapper extends BaseMapper<Tender> {
           + " instr(contract_no,#{q})>0 order by id desc limit 100")
   List<Option> contracts(long customer, String q);
 
+  @Select(
+      "select id, display_name name from users where display_name is not null order by"
+          + " display_name")
+  List<Option> owners();
+
+  @Update("update tenders set owner_id=#{owner},tender_amount=#{amount} where id=#{id}")
+  void assign(long id, Long owner, java.math.BigDecimal amount);
+
   String VIEW =
       """
-select t.*,c.name customer_name,k.contract_no,m.mr_no,m.id linked_mr_id from tenders t
+select t.*,u.display_name owner_name,c.name customer_name,k.contract_no,m.mr_no,m.id linked_mr_id from tenders t left join users u on u.id=t.owner_id
 join customers c on c.id=t.customer_id left join contracts k on k.id=t.contract_id
 left join material_requests m on m.tender_id=t.id
 """;

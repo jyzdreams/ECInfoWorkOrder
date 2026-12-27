@@ -20,6 +20,15 @@ public interface QuotationMapper extends BaseMapper<Quotation> {
       """)
   java.util.List<com.ec.workorder.modules.quotation.dto.Forms.ContractOption> options(String term);
 
+  @Select(
+      """
+select q.*, k.contract_no,c.name customer_name,u.display_name owner_name,d.order_id source_order_id,s.submitted_at source_submitted_at,o.order_no source_order_no
+from quotations q join contracts k on k.id=q.contract_id join customers c on c.id=k.customer_id
+left join users u on u.id=q.owner_id left join service_reports s on s.id=q.source_sr_id
+left join dispatches d on d.id=s.dispatch_id left join work_orders o on o.id=d.order_id where q.id=#{id}
+""")
+  Quotation detail(long id);
+
   @Select("select * from quotations where id=#{id} for update")
   Quotation lock(long id);
 

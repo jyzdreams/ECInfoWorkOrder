@@ -5,7 +5,12 @@ export const directory = (q: string) =>
 export const listCalls = (filters: Record<string, string>) =>
   api<CallRow[]>("calls?" + new URLSearchParams(filters));
 export const register = (
-  body: { contractId: number; description: string; priority: string },
+  body: {
+    [key: string]: unknown;
+    contractId: number;
+    description: string;
+    priority: string;
+  },
   key: string,
 ) => api<number>("calls", "POST", body, key);
 export const routeCall = (

@@ -81,7 +81,7 @@ public class QuotationService {
 
   // [F06] 查看全部历史及每版确认附件。
   public Detail detail(long id) {
-    var row = required(quotes.selectById(id));
+    var row = required(quotes.detail(id));
     var mr =
         requests.selectOne(
             lambdaQuery(MaterialRequest.class).eq(MaterialRequest::getQuotationId, id));
@@ -152,7 +152,19 @@ public class QuotationService {
         + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
   }
 
-  // [F05] 所有来源统一入池。
+  // 保养周期与合约日期成组维护。
+  private void period(Quotation row, Integer months, LocalDate start, LocalDate end) {
+    if (months == null && start == null && end == null) return;
+    if ("P".equals(row.getCategory())
+        || months == null
+        || start == null
+        || end == null
+        || start.isAfter(end)) throw new BizException(BAD_REQUEST, "INVALID_PERIOD");
+    row.setServiceEveryMonths(months);
+    row.setContractStart(start);
+    row.setContractEnd(end);
+  }
+
   private Quotation insert(long a, Create input) {
     var row = new Quotation();
     row.setContractId(input.contractId());
@@ -162,6 +174,7 @@ public class QuotationService {
     row.setSourceSrId(input.sourceSrId());
     row.setSourceTenderId(input.sourceTenderId());
     row.setCategory(Objects.requireNonNullElse(input.category(), "P"));
+    period(row, input.serviceEveryMonths(), input.contractStart(), input.contractEnd());
     row.setStatus("OPEN_POOL");
     try {
       quotes.insert(row);
@@ -221,6 +234,12 @@ public class QuotationService {
   public Revision add(long a, long id, Add input) {
     var row = owned(a, id);
     check(row, "IN_PROGRESS");
+    if (input.serviceEveryMonths() != null
+        || input.contractStart() != null
+        || input.contractEnd() != null) {
+      period(row, input.serviceEveryMonths(), input.contractStart(), input.contractEnd());
+      quotes.updateById(row);
+    }
     var v = new Revision();
     v.setQuotationId(id);
     v.setCreatedBy(a);
@@ -232,6 +251,8 @@ public class QuotationService {
                 .intValue());
     BigDecimal sum = BigDecimal.ZERO;
     for (var item : input.items()) {
+      if (item.itemName() == null || item.itemName().isBlank())
+        throw new BizException(BAD_REQUEST, "ITEM_REQUIRED");
       var net =
           item.qty()
               .multiply(item.unitPrice())
@@ -300,9 +321,25 @@ public class QuotationService {
             throw new BizException(CONFLICT, "INVALID_VERSION");
           var patch = new Quotation();
           patch.setWonVersionId(input.versionId());
+          patch.setCustomerAcceptedAt(input.customerAcceptedAt());
+          patch.setAcceptanceNote(input.acceptanceNote());
+          patch.setCustomerPoNo(input.customerPoNo());
           change(a, row, patch, "WON", "WIN");
           notices.publish("WIN", id);
-          return material(a, source, id, input.versionId(), input.stages());
+          var result = material(a, source, id, input.versionId(), input.stages());
+          // 标书复用先前空 MR 时仍补入成交物料，已有备料不得重复写入。
+          if (!result.reused() || lines.emptyPending(result.mrId())) {
+            try {
+              for (var item :
+                  json.readValue(
+                      versions.selectById(input.versionId()).getItemsJson(), Item[].class))
+                if ("MATERIAL".equals(item.itemType()))
+                  demand(result.mrId(), item.itemName(), item.model(), null, item.qty());
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+              throw new IllegalStateException(e);
+            }
+          }
+          return result;
         });
   }
 
@@ -312,6 +349,25 @@ public class QuotationService {
   }
 
   // [F19~F21/门禁4] 调用方已锁来源，直申和报价共用唯一 MR 与原计划。
+  private final com.ec.workorder.modules.warehouse.mapper.MrLineMapper lines;
+
+  public void demand(long mr, String name, String model, String sku, BigDecimal qty) {
+    var stage =
+        stages.selectOne(lambdaQuery(Stage.class).eq(Stage::getMrId, mr).eq(Stage::getSeq, 1));
+    var line = new com.ec.workorder.modules.warehouse.entity.MrLine();
+    line.setMrId(mr);
+    line.setStageId(stage.getId());
+    line.setItemName(name.strip());
+    line.setModel(model);
+    var code = sku == null || sku.isBlank() ? model : sku;
+    line.setSkuCode(
+        code == null || code.isBlank() || code.length() > 80
+            ? "TMP-" + UUID.randomUUID()
+            : code.strip());
+    line.setRequiredQty(qty);
+    lines.insert(line);
+  }
+
   public Won material(long actor, Long tender, Long quote, Long version, List<String> plan) {
     var original =
         tender == null

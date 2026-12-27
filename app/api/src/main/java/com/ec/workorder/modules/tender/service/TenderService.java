@@ -31,6 +31,16 @@ public class TenderService {
   private static final ZoneId HK = ZoneId.of("Asia/Hong_Kong");
 
   // [F19] 仅提供选项所需编号和名称。
+  public List<Option> owners() {
+    return mapper.owners();
+  }
+
+  private Long owner(Long id) {
+    if (id != null && owners().stream().noneMatch(o -> o.id() == id))
+      throw new BizException(BAD_REQUEST, "INVALID_OWNER");
+    return id;
+  }
+
   public List<Option> options(Long customer, String q) {
     return customer == null ? mapper.customers(q) : mapper.contracts(customer, q);
   }
@@ -77,7 +87,9 @@ public class TenderService {
             + "-"
             + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT));
     row.setCreatedBy(actor);
-    row.setOwnerId(actor);
+    row.setOwnerId(owner(f.ownerUserId()));
+    row.setTenderAmount(f.tenderAmount());
+    row.setSubmissionNote(f.submissionNote());
     row.setCustomerId(f.customerId());
     row.setContractId(f.contractId());
     row.setTitle(f.title().strip());
@@ -111,9 +123,22 @@ public class TenderService {
         || f.title() == null
             && f.contractId() == null
             && f.deadlineAt() == null
-            && f.isGovernment() == null) throw new BizException(BAD_REQUEST, "INVALID_EDIT");
+            && f.isGovernment() == null
+            && f.submissionNote() == null
+            && f.tenderAmount() == null
+            && f.ownerUserId() == null
+            && !f.clearOwner()
+            && !f.clearAmount()) throw new BizException(BAD_REQUEST, "INVALID_EDIT");
     var patch = new Tender();
     patch.setContractId(f.contractId());
+    if (f.clearOwner() || f.clearAmount())
+      mapper.assign(
+          id,
+          f.clearOwner() ? null : row.getOwnerId(),
+          f.clearAmount() ? null : row.getTenderAmount());
+    patch.setOwnerId(owner(f.ownerUserId()));
+    patch.setTenderAmount(f.tenderAmount());
+    patch.setSubmissionNote(f.submissionNote());
     patch.setTitle(f.title() == null ? null : f.title().strip());
     patch.setDeadlineAt(f.deadlineAt());
     patch.setIsGovernment(f.isGovernment());
@@ -161,9 +186,16 @@ public class TenderService {
         actor,
         "TENDER_MR",
         key,
-        List.of(id, names),
+        List.of(id, names, plan == null || plan.items() == null ? List.of() : plan.items()),
         Won.class,
-        () -> quotes.material(actor, id, null, null, names));
+        () -> {
+          var result = quotes.material(actor, id, null, null, names);
+          if (!result.reused() && plan != null && plan.items() != null)
+            for (var item : plan.items())
+              quotes.demand(
+                  result.mrId(), item.itemName(), item.model(), item.skuCode(), item.qty());
+          return result;
+        });
   }
 
   // [F21] 中标后按合同发起报价。

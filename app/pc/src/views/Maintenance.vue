@@ -297,7 +297,14 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
           }}</StatusTag></template
         ></el-table-column
       >
-    </el-table>
+      <el-table-column fixed="right" width="116" align="right" label="操作"
+        ><template #default="{ row }"
+          ><el-button link type="primary" @click.stop="show({ id: row.id })">{{
+            t("查看详情", "查看詳情")
+          }}</el-button></template
+        ></el-table-column
+      ></el-table
+    >
   </section>
   <el-drawer
     v-model="drawer"

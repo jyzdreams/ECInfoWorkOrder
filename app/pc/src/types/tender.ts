@@ -3,6 +3,11 @@ export interface Option {
   name: string;
 }
 export interface Tender {
+  ownerUserId?: number;
+  ownerName?: string;
+  tenderAmount?: number;
+  submissionNote?: string;
+  createdAt: string;
   id: number;
   tenderNo: string;
   title: string;
