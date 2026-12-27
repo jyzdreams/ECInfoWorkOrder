@@ -408,7 +408,7 @@
         ],
       },
       {
-        id: 'dev', icon: 'dev-docs', title: '架构与开发', badge: '5 文档 · PR15/18',
+        id: 'dev', icon: 'dev-docs', title: '架构与开发', badge: '5 文档 · PR18/18',
         desc: '怎么建、做到哪：架构规范与代码进度',
         actions: [
           '<button type="button" class="btn dir-btn dir-btn-primary" data-view="dev-docs">ADD / SDD 设计 →</button>',
