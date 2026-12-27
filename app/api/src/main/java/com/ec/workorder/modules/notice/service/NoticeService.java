@@ -15,6 +15,7 @@ public class NoticeService {
   public void publish(String action, long id) {
     switch (action) {
       case "ROUTE" -> mapper.route(id);
+      case "TENDER_WON", "TENDER_QUOTE" -> mapper.tender(action, id);
       case "WIN" -> mapper.win(id);
       case "RELEASE" -> mapper.release(id);
       case "CHANGE_REQUEST" -> mapper.change(id);

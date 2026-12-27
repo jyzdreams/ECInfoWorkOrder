@@ -44,8 +44,24 @@ select ur.user_id,r.code,'CALL_QUOTE','新报价待认领',q.quote_no,'quotes',q
           + "select ur.user_id,min(r.code),'WIN','报价已中单',q.quote_no,'quotes',q.id from quotations q"
           + " "
           + USERS
-          + " where q.id=#{id} and r.code in ('WAREHOUSE','FINANCE') group by ur.user_id,q.id")
+          + " join contracts k on k.id=q.contract_id join customers c on c.id=k.customer_id join"
+          + " users u on u.id=ur.user_id left join calls ca on ca.id=q.source_call_id left join"
+          + " tenders t on t.id=q.source_tender_id where q.id=#{id} and u.enabled and (r.code in"
+          + " ('WAREHOUSE','FINANCE','CS') or (r.code='SUPERVISOR' and"
+          + " u.region_code=coalesce(ca.region_code,t.region_code,c.region))) group by"
+          + " ur.user_id,q.id")
   void win(long id);
+
+  @Insert(
+      ADD
+          + """
+select ur.user_id,min(r.code),#{event},if(#{event}='TENDER_WON','标书已中标','中标报价待认领'),coalesce(q.quote_no,t.tender_no),if(q.id is null,'tenders','quotes'),#{id}
+from tenders t join customers c on c.id=t.customer_id left join quotations q on #{event}='TENDER_QUOTE' and q.id=#{id} and q.source_tender_id=t.id
+join user_roles ur on true join users u on u.id=ur.user_id join roles r on r.id=ur.role_id
+where ((#{event}='TENDER_WON' and t.id=#{id}) or q.id is not null) and u.enabled and (r.code='QUOTER' or (r.code='SUPERVISOR' and u.region_code=coalesce(t.region_code,c.region)))
+group by ur.user_id,t.id,q.id,q.quote_no
+""")
+  void tender(String event, long id);
 
   @Insert(
       ADD

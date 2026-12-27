@@ -783,14 +783,25 @@ const cards = computed(() =>
             }}</StatusTag>
             <p>{{ target.closeResult || region(target.regionCode || "") }}</p>
             <p>
-              {{ target.customerType }} · {{ target.customerRegion }} ·
-              {{ target.priority }} · {{ target.supervisorName || "—" }}
+              {{
+                target.customerType === "GOVERNMENT"
+                  ? t("政府", "政府", "Government")
+                  : t("私人", "私人", "Private")
+              }}
+              · {{ target.customerRegion || "—" }} ·
+              {{
+                target.priority === "URGENT"
+                  ? t("紧急", "緊急", "Urgent")
+                  : t("普通", "普通", "Normal")
+              }}
+              · {{ target.supervisorName || "—" }}
             </p>
             <el-tag type="danger" v-if="target.noPhoto">{{
               t("不可拍照")
             }}</el-tag>
             <p v-if="target.callCode || target.jNumber">
-              Call · {{ target.callCode }} / J Number · {{ target.jNumber }}
+              <span v-if="target.callCode">Call · {{ target.callCode }}</span>
+              <span v-if="target.jNumber">J Number · {{ target.jNumber }}</span>
             </p>
             <h4>{{ t("附件") }}</h4>
             <div v-for="a in files" :key="a.id">

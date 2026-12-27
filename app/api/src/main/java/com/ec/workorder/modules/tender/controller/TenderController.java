@@ -66,8 +66,11 @@ public class TenderController {
   // [F20] 提交投标。
   @PostMapping("/{id}/submit")
   @Permission("tenders.write")
-  public Result<Tender> submit(@RequestAttribute long actor, @PathVariable long id) {
-    return Result.ok(service.submit(actor, id));
+  public Result<Tender> submit(
+      @RequestAttribute long actor,
+      @PathVariable long id,
+      @Valid @RequestBody(required = false) Submission body) {
+    return Result.ok(service.submit(actor, id, body));
   }
 
   // [F20] 登记结果。

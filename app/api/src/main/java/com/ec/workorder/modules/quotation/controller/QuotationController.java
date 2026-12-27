@@ -51,6 +51,23 @@ public class QuotationController {
     return Result.ok(service.detail(id));
   }
 
+  private final com.ec.workorder.modules.registry.service.CustomerService customers;
+
+  @PostMapping("/quotations/customers")
+  @Permission("quotes.write")
+  public Result<?> customer(
+      @RequestAttribute long actor,
+      @Valid @RequestBody com.ec.workorder.modules.registry.dto.CustomerRequest body) {
+    return Result.ok(customers.createWithContract(actor, body));
+  }
+
+  @PutMapping("/quotations/{id}")
+  @Permission("quotes.write")
+  public Result<?> edit(
+      @RequestAttribute long actor, @PathVariable long id, @Valid @RequestBody Terms terms) {
+    return Result.ok(service.edit(actor, id, terms));
+  }
+
   // [F05~F08/门禁3] 认领
   @PostMapping("/quotations/{id}/claim")
   @Permission("quotes.write")

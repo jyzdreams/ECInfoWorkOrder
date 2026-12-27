@@ -15,6 +15,13 @@ public final class TenderForms {
       @NotNull LocalDateTime deadlineAt,
       @Positive Long ownerUserId,
       @PositiveOrZero @Digits(integer = 16, fraction = 2) java.math.BigDecimal tenderAmount,
+      @Pattern(regexp = "M|P|MP") String tenderCategory,
+      java.time.LocalDate receivedDate,
+      @Size(max = 64) String tenderSource,
+      @Size(max = 64) String replyMethod,
+      @Size(max = 32) String regionCode,
+      @Size(max = 1000) String remark,
+      @Size(max = 30) List<@NotNull Long> fileIds,
       @Size(max = 500) String submissionNote) {}
 
   public record Edit(
@@ -24,9 +31,21 @@ public final class TenderForms {
       LocalDateTime deadlineAt,
       @Positive Long ownerUserId,
       @PositiveOrZero @Digits(integer = 16, fraction = 2) java.math.BigDecimal tenderAmount,
+      @Pattern(regexp = "M|P|MP") String tenderCategory,
+      java.time.LocalDate receivedDate,
+      @Size(max = 64) String tenderSource,
+      @Size(max = 64) String replyMethod,
+      @Size(max = 32) String regionCode,
+      @Size(max = 1000) String remark,
+      @Size(max = 30) List<@NotNull Long> fileIds,
       @Size(max = 500) String submissionNote,
       boolean clearOwner,
       boolean clearAmount) {}
+
+  public record Submission(
+      @PositiveOrZero @Digits(integer = 12, fraction = 2) java.math.BigDecimal submittedAmount,
+      @Size(max = 80) String receiptNo,
+      @Size(max = 500) String submissionNote) {}
 
   public record Decision(
       @NotNull @Pattern(regexp = "WON|LOST|CANCELLED|NO_BID") String status,

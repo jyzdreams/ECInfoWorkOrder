@@ -16,11 +16,28 @@ public final class Forms {
       @Pattern(regexp = "P|M|MP") String category,
       @Min(1) @Max(120) Integer serviceEveryMonths,
       java.time.LocalDate contractStart,
-      java.time.LocalDate contractEnd) {
+      java.time.LocalDate contractEnd,
+      @Size(max = 200) String title,
+      java.time.LocalDate validUntil,
+      @Size(max = 80) String leadTime,
+      @Size(max = 120) String paymentTerms,
+      @Size(max = 80) String warrantyPeriod,
+      @Size(max = 1000) String remark) {
     public Create(Long c, String s, Long call, Long sr, Long tender, String category) {
-      this(c, s, call, sr, tender, category, null, null, null);
+      this(c, s, call, sr, tender, category, null, null, null, null, null, null, null, null, null);
     }
   }
+
+  public record Terms(
+      @Size(max = 200) String title,
+      java.time.LocalDate validUntil,
+      @Size(max = 80) String leadTime,
+      @Size(max = 120) String paymentTerms,
+      @Size(max = 80) String warrantyPeriod,
+      @Size(max = 1000) String remark,
+      @Min(1) @Max(120) Integer serviceEveryMonths,
+      java.time.LocalDate contractStart,
+      java.time.LocalDate contractEnd) {}
 
   public record Item(
       @Size(max = 120) String model,
@@ -49,14 +66,15 @@ public final class Forms {
 
   public record Win(
       @NotNull Long versionId,
-      @NotEmpty @Size(max = 100) List<@NotBlank @Size(max = 120) String> stages,
+      @Size(max = 100) List<@NotBlank @Size(max = 120) String> stages,
       java.time.LocalDate customerAcceptedAt,
       @Size(max = 500) String acceptanceNote,
-      @Size(max = 128) String customerPoNo) {}
+      @Size(max = 128) String customerPoNo,
+      @Size(max = 30) List<@Positive @NotNull Long> confirmFileIds) {}
 
   public record Reject(@NotBlank @Size(max = 500) String reason) {}
 
-  public record Won(Long quotationId, long mrId, String mrNo, boolean reused) {}
+  public record Won(Long quotationId, Long mrId, String mrNo, boolean reused) {}
 
   public record Attachment(Long id, String originalName) {}
 

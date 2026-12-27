@@ -233,4 +233,56 @@ class QuotationTest {
       db.update("delete from customers where name=?", tag);
     }
   }
+
+  @Test
+  void serviceOnly() throws Exception {
+    login("cs");
+    long c = create("/customers", Map.of("name", "PR24客户"));
+    long k = create("/contracts", Map.of("customer_id", c, "contract_no", "P24-" + c));
+    login("quoter1");
+    long id =
+        data(write("/quotations", Map.of("contractId", k, "title", "PR24服务"))).get("id").asLong();
+    String p = "/quotations/" + id;
+    assertEquals(
+        "PR24客户",
+        data(get(API + "/quotations?q=PR24客户").session(session))
+            .get(0)
+            .path("customerName")
+            .asText());
+    assertEquals(
+        "月结",
+        data(put(API + p)
+                .session(session)
+                .header("X-EC-Request", "1")
+                .contentType("application/json")
+                .content("{\"paymentTerms\":\"月结\"}"))
+            .path("paymentTerms")
+            .asText());
+    data(write(p + "/claim", Map.of()));
+    long version =
+        data(write(
+                p + "/versions",
+                Map.of(
+                    "items",
+                    java.util.List.of(
+                        Map.of(
+                            "itemName", "工时", "itemType", "SERVICE", "qty", 1, "unitPrice", 55)))))
+            .get("id")
+            .asLong();
+    data(write(p + "/accept", Map.of("versionId", version)));
+    long file = upload("win.pdf");
+    assertTrue(
+        data(write(
+                p + "/win",
+                Map.of("versionId", version, "confirmFileIds", java.util.List.of(file))))
+            .path("mrId")
+            .isNull());
+    var detail = data(get(API + p).session(session));
+    assertEquals("WON", detail.path("status").asText());
+    assertEquals(file, detail.at("/versions/0/attachments/0/id").asLong());
+    assertEquals(
+        0,
+        db.queryForObject(
+            "select count(*) from material_requests where quotation_id=?", Integer.class, id));
+  }
 }

@@ -3,6 +3,16 @@ export interface Option {
   name: string;
 }
 export interface Tender {
+  linkedMrId?: number;
+  quoteNo?: string;
+  tenderCategory?: string;
+  receivedDate?: string;
+  tenderSource?: string;
+  replyMethod?: string;
+  regionCode?: string;
+  submittedAmount?: number;
+  receiptNo?: string;
+  remark?: string;
   ownerUserId?: number;
   ownerName?: string;
   tenderAmount?: number;

@@ -13,9 +13,14 @@ public class Quotation {
   private String callSummary, quoteNo, acceptanceNote, customerPoNo;
   private Integer serviceEveryMonths;
   private java.time.LocalDate contractStart, contractEnd, customerAcceptedAt;
+  @TableField(exist = false)
+  private String customerName, customerType, region, callNo;
 
   @TableField(exist = false)
-  private String customerName;
+  private java.math.BigDecimal latestAmount;
+
+  private String title, leadTime, paymentTerms, warrantyPeriod, remark;
+  private java.time.LocalDate validUntil;
 
   @TableField(exist = false)
   private Long sourceOrderId;

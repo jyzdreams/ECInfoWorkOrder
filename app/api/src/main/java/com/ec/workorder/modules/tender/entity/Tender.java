@@ -10,6 +10,13 @@ public class Tender {
   @TableId(type = IdType.AUTO)
   private Long id;
 
+  private String tenderCategory, tenderSource, replyMethod, regionCode, receiptNo, remark;
+  private java.time.LocalDate receivedDate;
+  private java.math.BigDecimal submittedAmount;
+
+  @TableField(exist = false)
+  private String quoteNo;
+
   private String tenderNo, submissionNote;
   private java.math.BigDecimal tenderAmount;
 

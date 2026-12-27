@@ -18,6 +18,7 @@ import { saveCustomer } from "../api";
 import { t } from "../language";
 const props = defineProps<{
   source?: Customer;
+  create?: (data: Customer) => Promise<number>;
   areas: string[];
   finance: string[];
 }>();
@@ -162,7 +163,7 @@ async function submit() {
         gov_contract_no: "",
         j_number: "",
       });
-    const id = await saveCustomer(data as Customer);
+    const id = await (props.create || saveCustomer)(data as Customer);
     emit("saved", id);
   } catch {
     ElMessage.error(t("操作失败，请核对资料", "操作失敗，請核對資料"));

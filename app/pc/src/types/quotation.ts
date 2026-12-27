@@ -25,6 +25,15 @@ export interface Access {
   settings: boolean;
 }
 export interface Quote {
+  title?: string;
+  validUntil?: string;
+  leadTime?: string;
+  paymentTerms?: string;
+  warrantyPeriod?: string;
+  remark?: string;
+  callNo?: string;
+  latestAmount?: number;
+  callSummary?: string;
   customerName: string;
   createdAt: string;
   sourceOrderId?: number;

@@ -35,7 +35,7 @@ public interface TenderMapper extends BaseMapper<Tender> {
 
   String VIEW =
       """
-select t.*,u.display_name owner_name,c.name customer_name,k.contract_no,m.mr_no,m.id linked_mr_id from tenders t left join users u on u.id=t.owner_id
+select t.*,(select quote_no from quotations where source_tender_id=t.id order by id desc limit 1) quote_no,u.display_name owner_name,c.name customer_name,k.contract_no,m.mr_no,m.id linked_mr_id from tenders t left join users u on u.id=t.owner_id
 join customers c on c.id=t.customer_id left join contracts k on k.id=t.contract_id
 left join material_requests m on m.tender_id=t.id
 """;
@@ -47,7 +47,7 @@ left join material_requests m on m.tender_id=t.id
       VIEW
           + """
 where t.id < #{before} and (#{status}='' or t.status=#{status})
-and (instr(t.title,#{q}) or instr(c.name,#{q}) or instr(t.tender_no,#{q}) or #{q}='')
+and (instr(u.display_name,#{q}) or instr(t.title,#{q}) or instr(c.name,#{q}) or instr(t.tender_no,#{q}) or #{q}='')
 order by t.id desc limit 50
 """)
   List<Tender> search(String status, String q, long before);

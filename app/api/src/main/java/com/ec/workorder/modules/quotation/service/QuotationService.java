@@ -193,6 +193,18 @@ public class QuotationService {
     row.setSourceType(Objects.requireNonNullElse(input.sourceType(), "DIRECT"));
     row.setSourceCallId(input.sourceCallId());
     row.setCallSummary(summary);
+    org.springframework.beans.BeanUtils.copyProperties(
+        input,
+        row,
+        "contractId",
+        "category",
+        "sourceType",
+        "sourceCallId",
+        "sourceTenderId",
+        "sourceSrId",
+        "serviceEveryMonths",
+        "contractStart",
+        "contractEnd");
     row.setSourceSrId(input.sourceSrId());
     row.setSourceTenderId(input.sourceTenderId());
     row.setCategory(Objects.requireNonNullElse(input.category(), "P"));
@@ -211,6 +223,18 @@ public class QuotationService {
   private Quotation required(Quotation row) {
     if (row == null) throw new BizException(NOT_FOUND, "QUOTE_NOT_FOUND");
     return row;
+  }
+
+  public Quotation edit(long a, long id, Terms terms) {
+    var row = required(quotes.lock(id));
+    check(row, "OPEN_POOL", "IN_PROGRESS");
+    if ("IN_PROGRESS".equals(row.getStatus()) && !Objects.equals(row.getOwnerId(), a))
+      throw new BizException(FORBIDDEN, "OWNER_ONLY");
+    var patch = new Quotation();
+    patch.setCategory(row.getCategory());
+    org.springframework.beans.BeanUtils.copyProperties(terms, patch);
+    period(patch, terms.serviceEveryMonths(), terms.contractStart(), terms.contractEnd());
+    return change(a, row, patch, row.getStatus(), "UPDATE");
   }
 
   // [F05] 锁后双检，只有首位认领者成功。
@@ -294,8 +318,14 @@ public class QuotationService {
       throw new IllegalStateException(ex);
     }
     versions.insert(v);
-    if (input.attachmentFileIds() != null)
-      for (Long file : new LinkedHashSet<>(input.attachmentFileIds())) {
+    linkFiles(a, v, input.attachmentFileIds());
+    audit.append(a, "VERSION", "quotation_versions", v.getId(), null, v);
+    return v;
+  }
+
+  private void linkFiles(long a, Revision v, List<Long> ids) {
+    if (ids != null)
+      for (Long file : new LinkedHashSet<>(ids)) {
         var f = files.selectById(file);
         // [F06] 禁止猜测他人的未绑定附件编号。
         if (f == null || f.getUploadedBy() != a)
@@ -307,8 +337,6 @@ public class QuotationService {
         l.setFileId(file);
         links.insert(l);
       }
-    audit.append(a, "VERSION", "quotation_versions", v.getId(), null, v);
-    return v;
   }
 
   // [F07] 保存客户选定的本单版本。
@@ -346,21 +374,26 @@ public class QuotationService {
           patch.setCustomerAcceptedAt(input.customerAcceptedAt());
           patch.setAcceptanceNote(input.acceptanceNote());
           patch.setCustomerPoNo(input.customerPoNo());
+          var version = versions.selectById(input.versionId());
+          List<Item> materials;
+          try {
+            materials =
+                Arrays.stream(json.readValue(version.getItemsJson(), Item[].class))
+                    .filter(i -> "MATERIAL".equals(i.itemType()))
+                    .toList();
+          } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException(e);
+          }
+          if (!materials.isEmpty() && (input.stages() == null || input.stages().isEmpty()))
+            throw new BizException(BAD_REQUEST, "STAGES_REQUIRED");
+          linkFiles(a, version, input.confirmFileIds());
           change(a, row, patch, "WON", "WIN");
           notices.publish("WIN", id);
+          if (materials.isEmpty()) return new Won(id, null, null, false);
           var result = material(a, source, id, input.versionId(), input.stages());
-          // 标书复用先前空 MR 时仍补入成交物料，已有备料不得重复写入。
-          if (!result.reused() || lines.emptyPending(result.mrId())) {
-            try {
-              for (var item :
-                  json.readValue(
-                      versions.selectById(input.versionId()).getItemsJson(), Item[].class))
-                if ("MATERIAL".equals(item.itemType()))
-                  demand(result.mrId(), item.itemName(), item.model(), null, item.qty());
-            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
-              throw new IllegalStateException(e);
-            }
-          }
+          if (!result.reused() || lines.emptyPending(result.mrId()))
+            for (var item : materials)
+              demand(result.mrId(), item.itemName(), item.model(), null, item.qty());
           return result;
         });
   }

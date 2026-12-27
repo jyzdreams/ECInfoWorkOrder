@@ -23,6 +23,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 @RequiredArgsConstructor
 public class TenderService {
+  private final com.ec.workorder.modules.notice.service.NoticeService notices;
+  private final com.ec.workorder.modules.quotation.mapper.StoredFileMapper files;
+
+  private void attach(long actor, long id, List<Long> ids) {
+    if (ids != null)
+      for (long file : new LinkedHashSet<>(ids))
+        if (files.linkTender(actor, id, file) != 1)
+          throw new BizException(FORBIDDEN, "INVALID_ATTACHMENT");
+  }
+
   private final TenderMapper mapper;
   private final MaterialRequestMapper requests;
   private final QuotationService quotes;
@@ -89,6 +99,12 @@ public class TenderService {
     row.setCreatedBy(actor);
     row.setOwnerId(owner(f.ownerUserId()));
     row.setTenderAmount(f.tenderAmount());
+    row.setTenderCategory(f.tenderCategory());
+    row.setTenderSource(f.tenderSource());
+    row.setReplyMethod(f.replyMethod());
+    row.setReceivedDate(f.receivedDate());
+    row.setRegionCode(f.regionCode());
+    row.setRemark(f.remark());
     row.setSubmissionNote(f.submissionNote());
     row.setCustomerId(f.customerId());
     row.setContractId(f.contractId());
@@ -97,6 +113,7 @@ public class TenderService {
     row.setDeadlineAt(f.deadlineAt());
     row.setStatus("PENDING_BID");
     mapper.insert(row);
+    attach(actor, row.getId(), f.fileIds());
     audit.append(actor, "CREATE", "tenders", row.getId(), null, row);
     return row;
   }
@@ -127,9 +144,17 @@ public class TenderService {
             && f.submissionNote() == null
             && f.tenderAmount() == null
             && f.ownerUserId() == null
+            && f.tenderCategory() == null
+            && f.tenderSource() == null
+            && f.replyMethod() == null
+            && f.receivedDate() == null
+            && f.regionCode() == null
+            && f.remark() == null
+            && (f.fileIds() == null || f.fileIds().isEmpty())
             && !f.clearOwner()
             && !f.clearAmount()) throw new BizException(BAD_REQUEST, "INVALID_EDIT");
     var patch = new Tender();
+    attach(actor, id, f.fileIds());
     patch.setContractId(f.contractId());
     if (f.clearOwner() || f.clearAmount())
       mapper.assign(
@@ -138,6 +163,12 @@ public class TenderService {
           f.clearAmount() ? null : row.getTenderAmount());
     patch.setOwnerId(owner(f.ownerUserId()));
     patch.setTenderAmount(f.tenderAmount());
+    patch.setTenderCategory(f.tenderCategory());
+    patch.setTenderSource(f.tenderSource());
+    patch.setReplyMethod(f.replyMethod());
+    patch.setReceivedDate(f.receivedDate());
+    patch.setRegionCode(f.regionCode());
+    patch.setRemark(f.remark());
     patch.setSubmissionNote(f.submissionNote());
     patch.setTitle(f.title() == null ? null : f.title().strip());
     patch.setDeadlineAt(f.deadlineAt());
@@ -146,10 +177,15 @@ public class TenderService {
   }
 
   // [F20] 投标时间取香港时间。
-  public Tender submit(long actor, long id) {
+  public Tender submit(long actor, long id, Submission body) {
     var row = required(mapper.lock(id));
     if (!"PENDING_BID".equals(row.getStatus())) throw new BizException(CONFLICT, "TENDER_STATE");
     var patch = new Tender();
+    if (body != null) {
+      patch.setSubmittedAmount(body.submittedAmount());
+      patch.setReceiptNo(body.receiptNo());
+      patch.setSubmissionNote(body.submissionNote());
+    }
     patch.setSubmittedAt(LocalDateTime.now(HK));
     patch.setStatus("SUBMITTED");
     return save(actor, row, patch, "SUBMIT");
@@ -168,7 +204,9 @@ public class TenderService {
     patch.setStatus(f.status());
     patch.setWinCategory(won ? f.winCategory() : null);
     patch.setCloseReason(won ? null : f.closeReason());
-    return save(actor, row, patch, "DECIDE");
+    var result = save(actor, row, patch, "DECIDE");
+    if (won) notices.publish("TENDER_WON", id);
+    return result;
   }
 
   // [门禁4] 两条路径均从标书行锁开始。
@@ -181,16 +219,18 @@ public class TenderService {
   // [F21/门禁4] 无报价直申。
   public Won mr(long actor, long id, String key, Plan plan) {
     won(id);
-    var names = plan == null || plan.stages() == null ? List.of("施工") : plan.stages();
+    if (plan == null || plan.items() == null || plan.items().isEmpty())
+      throw new BizException(BAD_REQUEST, "MATERIAL_REQUIRED");
+    var names = plan.stages() == null ? List.of("施工") : plan.stages();
     return replay.once(
         actor,
         "TENDER_MR",
         key,
-        List.of(id, names, plan == null || plan.items() == null ? List.of() : plan.items()),
+        List.of(id, names, plan.items()),
         Won.class,
         () -> {
           var result = quotes.material(actor, id, null, null, names);
-          if (!result.reused() && plan != null && plan.items() != null)
+          if (!result.reused())
             for (var item : plan.items())
               quotes.demand(
                   result.mrId(), item.itemName(), item.model(), item.skuCode(), item.qty());
@@ -202,6 +242,8 @@ public class TenderService {
   public Quotation quote(long actor, long id) {
     var row = won(id);
     if (row.getContractId() == null) throw new BizException(CONFLICT, "CONTRACT_REQUIRED");
-    return quotes.fromTender(actor, row.getContractId(), id, row.getWinCategory());
+    var quote = quotes.fromTender(actor, row.getContractId(), id, row.getWinCategory());
+    notices.publish("TENDER_QUOTE", quote.getId());
+    return quote;
   }
 }

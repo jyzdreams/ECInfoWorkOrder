@@ -137,11 +137,20 @@ class TenderTest {
 
   String win() throws Exception {
     String p = start();
-    var submitted = data(write(p + "/submit", Map.of()));
+    var submitted = data(write(p + "/submit", Map.of("submittedAmount", 123, "receiptNo", "R24")));
+    assertEquals(123, submitted.path("submittedAmount").asInt());
+    assertEquals("R24", submitted.path("receiptNo").asText());
     assertEquals("SUBMITTED", submitted.get("status").asText());
     assertTrue(submitted.hasNonNull("submittedAt"));
     mvc.perform(write(p + "/decide", Map.of("status", "WON"))).andExpect(status().isBadRequest());
     data(write(p + "/decide", Map.of("status", "WON", "winCategory", "MP")));
+    assertTrue(
+        db.queryForObject(
+                "select count(*) from notifications where event_type='TENDER_WON' and target_id=?",
+                Integer.class,
+                view(p).get("id").asLong())
+            > 0);
+    mvc.perform(write(p + "/mr", Map.of())).andExpect(status().isBadRequest());
     conflict(p + "/quote", Map.of(), "CONTRACT_REQUIRED");
     data(
         put(API + p)
@@ -170,7 +179,8 @@ class TenderTest {
   @Test
   void directAndBackfill() throws Exception {
     String p = win();
-    var plan = Map.of("stages", List.of("布线", "安装"));
+    var plan =
+        Map.of("items", List.of(Map.of("itemName", "设备", "qty", 1)), "stages", List.of("布线", "安装"));
     var direct = race(p + "/mr", plan, null);
     assertNotEquals(direct.get(0).get("reused"), direct.get(1).get("reused"));
     long mr = direct.get(0).get("mrId").asLong();
@@ -229,7 +239,7 @@ class TenderTest {
   void noQuoteOrder() throws Exception {
     String p = win();
     long mr =
-        data(post(API + p + "/mr").session(session).header("X-EC-Request", "1"))
+        data(write(p + "/mr", Map.of("items", List.of(Map.of("itemName", "设备", "qty", 1)))))
             .get("mrId")
             .asLong();
     login("sup_hk");
@@ -240,6 +250,7 @@ class TenderTest {
 
   Accepted acceptQuote(String p, long id) throws Exception {
     var quote = data(write(p + "/quote", Map.of()));
+    view("/quotations/" + quote.get("id").asLong());
     assertEquals("TENDER", quote.get("sourceType").asText());
     assertEquals(id, quote.get("sourceTenderId").asLong());
     login("quoter1");
@@ -278,7 +289,8 @@ class TenderTest {
                 Map.of("versionId", accepted.version(), "stages", List.of("调试"))));
     assertFalse(won.get("reused").asBoolean());
     login("tender1");
-    var again = data(write(p + "/mr", Map.of()));
+    var again =
+        data(write(p + "/mr", Map.of("items", List.of(Map.of("itemName", "设备", "qty", 1)))));
     assertTrue(again.get("reused").asBoolean());
     assertEquals(won.get("mrId"), again.get("mrId"));
     assertEquals("调试", view(p).get("stages").get(0).get("name").asText());

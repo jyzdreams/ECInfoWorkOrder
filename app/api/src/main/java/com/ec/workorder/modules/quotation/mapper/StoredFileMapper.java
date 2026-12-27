@@ -16,6 +16,14 @@ public interface StoredFileMapper extends BaseMapper<StoredFile> {
           + " file_id=#{id})")
   boolean linked(long id);
 
+  @Insert(
+      "insert into file_links(entity_type,entity_id,category,file_id) select"
+          + " 'tenders',#{id},'TENDER',id from files where id=#{file} and uploaded_by=#{actor}")
+  int linkTender(long actor, long id, long file);
+
+  @Select("select exists(select 1 from file_links where entity_type='tenders' and file_id=#{id})")
+  boolean tenderFile(long id);
+
   @Select(
       "select exists(select 1 from file_links l join calls c on c.id=l.entity_id where"
           + " l.entity_type='calls' and l.file_id=#{id} and "
