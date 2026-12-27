@@ -491,13 +491,18 @@ const page = ref(
   }),
   expectedDate = ref(""),
   grn = ref("");
-const price = ref({
+const formatTime = (_: unknown, __: unknown, s: string) =>
+  s?.slice(0, 16).replace("T", " ") || "—";
+const priceOpen = ref(false),
+  editingPrice = ref(false);
+const emptyPrice = () => ({
     name: "",
     phone: "",
     contact: "",
     skuCode: "",
     unitPrice: 0,
   }),
+  price = ref(emptyPrice()),
   prices = ref<(typeof price.value)[]>([]),
   flow = ref<{ kind: string }[]>([]),
   incoming = ref<
@@ -512,6 +517,7 @@ async function extras() {
 function savePrice() {
   run(async () => {
     await api("stock/prices", "POST", price.value);
+    priceOpen.value = false;
     await extras();
     ElMessage.success("已保存");
   });
@@ -637,26 +643,61 @@ const movementRows = computed(() =>
     ><el-button type="primary" @click="createMr">建立 MR</el-button></el-dialog
   >
   <section class="ledger" v-if="page === 'prices'">
-    <el-form class="tools" @submit.prevent="savePrice"
-      ><el-input required placeholder="供应商" v-model="price.name" /><el-input
-        placeholder="联系人"
-        v-model="price.contact"
-      /><el-input placeholder="电话" v-model="price.phone" /><el-input
-        required
-        placeholder="SKU"
-        v-model="price.skuCode"
-      /><el-input-number
-        v-model="price.unitPrice"
-        :min="0"
-        :precision="2"
-      /><el-button type="primary" native-type="submit"
-        >保存价目</el-button
-      ></el-form
-    ><CsvExport
-      name="供应商价目"
-      :rows="prices"
-      columns="供应商=name 联系人=contact 电话=phone SKU=skuCode 单价=unitPrice"
-    /><el-table :data="prices" @row-click="(r) => (price = { ...r })"
+    <div class="work-tools">
+      <el-button
+        type="primary"
+        @click="
+          price = emptyPrice();
+          editingPrice = false;
+          priceOpen = true;
+        "
+        >{{ t("新增价目", "新增價目") }}</el-button
+      ><CsvExport
+        name="供应商价目"
+        :rows="prices"
+        columns="供应商=name 联系人=contact 电话=phone SKU=skuCode 单价=unitPrice"
+      />
+    </div>
+    <el-dialog
+      width="440px"
+      v-model="priceOpen"
+      :title="
+        editingPrice ? t('编辑价目', '編輯價目') : t('新增价目', '新增價目')
+      "
+    >
+      <el-form label-width="100px" @submit.prevent="savePrice">
+        <el-form-item :label="t('供应商', '供應商')" required
+          ><el-input required v-model.trim="price.name"
+        /></el-form-item>
+        <el-form-item :label="t('联系人', '聯絡人')"
+          ><el-input v-model.trim="price.contact"
+        /></el-form-item>
+        <el-form-item :label="t('电话', '電話')"
+          ><el-input v-model.trim="price.phone"
+        /></el-form-item>
+        <el-form-item label="SKU" required
+          ><el-input required v-model.trim="price.skuCode"
+        /></el-form-item>
+        <el-form-item :label="t('单价 HK$', '單價 HK$')" required
+          ><el-input-number v-model="price.unitPrice" :min="0" :precision="2"
+        /></el-form-item>
+        <el-form-item
+          ><el-button @click="priceOpen = false">取消</el-button
+          ><el-button :loading="busy" type="primary" native-type="submit">{{
+            t("保存价目", "儲存價目")
+          }}</el-button></el-form-item
+        >
+      </el-form></el-dialog
+    >
+    <el-table
+      :data="prices"
+      @row-click="
+        (r) => {
+          price = { ...r };
+          editingPrice = true;
+          priceOpen = true;
+        }
+      "
       ><el-table-column prop="name" label="供应商" /><el-table-column
         prop="contact"
         label="联系人" /><el-table-column
@@ -684,6 +725,7 @@ const movementRows = computed(() =>
       }"
       :label="n"
       :prop="k"
+      :formatter="k === 'createdAt' ? formatTime : undefined"
   /></el-table>
   <template v-if="page === 'mr'"
     ><div v-if="incoming.length">
@@ -720,8 +762,7 @@ const movementRows = computed(() =>
           v-model="draft"
           :prefix-icon="Search"
           @clear="search"
-          :placeholder="t('搜索 MR 单号', '搜尋 MR 單號')"
-        />
+          :placeholder="t('搜索 MR 单号', '搜尋 MR 單號')" />
         <el-select
           v-model="filter"
           clearable
@@ -734,12 +775,12 @@ const movementRows = computed(() =>
         <el-button type="primary" v-if="manual" @click="newMr"
           >新建 MR</el-button
         >
-      </el-form>
-      <CsvExport
-        name="材料单"
-        :rows="visible"
-        columns="MR=mrNo 来源报价=quotationId 标书=tenderId 手工类型=manualType 创建时间=createdAt 状态=status"
-      /><el-table :data="visible" @row-click="inspect" highlight-current-row>
+        <CsvExport
+          name="材料单"
+          :rows="visible"
+          columns="MR=mrNo 来源报价=quotationId 标书=tenderId 手工类型=manualType 创建时间=createdAt 状态=status"
+      /></el-form>
+      <el-table :data="visible" @row-click="inspect" highlight-current-row>
         <el-table-column
           prop="mrNo"
           min-width="195"
@@ -868,6 +909,7 @@ const movementRows = computed(() =>
         prop="batchNo"
         label="批次" /><el-table-column
         prop="releasedAt"
+        :formatter="formatTime"
         :label="t('放行时间', '放行時間')"
     /></el-table>
   </div>
@@ -894,7 +936,7 @@ const movementRows = computed(() =>
       ><div class="doc-summary">
         <b>{{ mr.header?.customerName }}</b> ·
         {{ mr.header?.contractNo || "—" }} · {{ mr.header?.ownerName }} ·
-        {{ mr.createdAt?.replace("T", " ") }}
+        {{ mr.createdAt?.replace("T", " ").slice(0, 16) }}
         <p>
           <EntityLink
             v-if="mr.tenderId"
@@ -1093,7 +1135,7 @@ const movementRows = computed(() =>
                   b.batchNo
                 }}</strong
               >
-              · {{ b.releasedAt.replace("T", " ") }}
+              · {{ b.releasedAt.replace("T", " ").slice(0, 16) }}
               <div v-for="l in b.lines" :key="l.id">
                 <article>
                   {{ material(l.mrLineId) }} · {{ t("已放行", "已放行") }}
@@ -1126,7 +1168,7 @@ const movementRows = computed(() =>
                 </article>
                 <div v-for="i in l.issues" :key="i.id">
                   <article>
-                    {{ i.issuedAt.replace("T", " ") }} ·
+                    {{ i.issuedAt.replace("T", " ").slice(0, 16) }} ·
                     {{ t("领料人", "領料人") }}
                     {{ recipients.find((r) => r.id === i.issuedTo)?.name }} #{{
                       i.issuedTo
@@ -1151,7 +1193,7 @@ const movementRows = computed(() =>
                     </template>
                   </article>
                   <p v-for="r in i.returns" :key="r.id">
-                    {{ r.returnedAt.replace("T", " ") }} ·
+                    {{ r.returnedAt.replace("T", " ").slice(0, 16) }} ·
                     {{ t("已退仓", "已退倉") }} {{ r.returnedQty }}
                   </p>
                 </div>

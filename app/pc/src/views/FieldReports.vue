@@ -114,27 +114,27 @@ function print() {
       <el-input
         clearable
         v-model="q"
-        style="width: 230px"
+        style="width: 185px"
         :placeholder="
           t('报告 / 工单 / 合同 / 客户', '報告 / 工單 / 合同 / 客戶')
         "
       /><el-select
         clearable
         v-model="kind"
-        style="width: 145px"
+        style="width: 120px"
         :placeholder="t('全部类型', '全部類型')"
         ><el-option v-for="(v, k) in types" :value="k" :label="v" /></el-select
       ><el-select
         clearable
         v-model="sign"
-        style="width: 125px"
+        style="width: 112px"
         :placeholder="t('签署状态', '簽署狀態')"
         ><el-option v-for="(v, k) in signs" :value="k" :label="v" /></el-select
       ><el-date-picker
         type="daterange"
         value-format="YYYY-MM-DD"
         v-model="dates"
-        style="max-width: 260px"
+        style="max-width: 235px"
       /><el-button
         @click="
           reset();
@@ -148,12 +148,13 @@ function print() {
       ><el-button @click="load" :loading="busy">{{
         t("刷新", "重新整理")
       }}</el-button>
+      <CsvExport
+        name="报告"
+        :rows="filtered"
+        columns="报告编号=number 纸单号=body.paperNo 类型=kind 工单=orderNo 合同=contractNo 客户=name 师傅=technician 提交时间=submittedAt 签署=signature 缺签原因=reason"
+      />
     </div>
-    <CsvExport
-      name="报告"
-      :rows="filtered"
-      columns="报告编号=number 纸单号=body.paperNo 类型=kind 工单=orderNo 合同=contractNo 客户=name 师傅=technician 提交时间=submittedAt 签署=signature 缺签原因=reason"
-    /><el-table :data="filtered" @row-click="(r) => (active = r)"
+    <el-table :data="filtered" @row-click="(r) => (active = r)"
       ><el-table-column
         :label="t('报告 / 纸单号', '報告 / 紙單號')"
         min-width="124"
@@ -184,6 +185,10 @@ function print() {
         :label="t('师傅', '師傅')"
       /><el-table-column
         prop="submittedAt"
+        :formatter="
+          (_row: unknown, _col: unknown, s: string) =>
+            s?.slice(0, 16).replace('T', ' ')
+        "
         width="158"
         :label="t('提交时间', '提交時間')"
       /><el-table-column :label="t('签署状态', '簽署狀態')"
@@ -229,7 +234,8 @@ function print() {
         <b>{{ active.name }}</b>
         <p>{{ active.contractNo }} · {{ active.orderNo }}</p>
         <p>
-          {{ active.technician }} · {{ active.submittedAt }} ·
+          {{ active.technician }} ·
+          {{ active.submittedAt?.slice(0, 16).replace("T", " ") }} ·
           {{ signs[active.signature] }} {{ active.reason }}
         </p>
         <dl>

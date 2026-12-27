@@ -216,6 +216,7 @@ const names = computed<Record<string, string>>(() => ({
   CASH: t("现金", "現金"),
   CHEQUE: "支票",
   PENDING: "待交款",
+  CONFIRMED: t("已确认", "已確認"),
   RECEIVED: t("已交款", "已交款"),
 }));
 const exempt = computed(() =>
@@ -820,38 +821,39 @@ const profileRows = computed(() =>
               : t("＋ 登记收款", "＋ 登記收款")
           }}</el-button
         >
+        <CsvExport
+          name="会计客户"
+          :rows="profileRows"
+          columns="客户=name 抬头=billTo 数期=paymentTerms 联系人=billingContact 电话=billingPhone 邮箱=billingEmail 开票净额=invoiced 已收净额=received 应收余额=outstanding"
+          v-if="tab === 'PROFILE'"
+        /><CsvExport
+          name="合约账期"
+          :rows="visiblePeriods"
+          columns="合同=contractNo 保养计划=planNo 客户=name 期次=seq 开始=startDate 结束=endDate 金额=amount 到期日=dueDate 发票=invoiceNo"
+          v-if="tab === 'PERIOD'"
+        /><CsvExport
+          name="待开票"
+          :rows="filtered"
+          columns="单号=number 合同=contractNo 客户=customerName 来源=source 参考金额=referenceAmount 已开票=issued 待开票=remaining"
+          v-if="tab === 'PENDING'"
+        /><CsvExport
+          name="发票"
+          :rows="list"
+          columns="发票=original.invoiceNo 客户=original.customerName 日期=original.invoiceDate 到期日=original.dueDate 净额=totals.net 余额=totals.balance 状态=totals.status"
+          v-if="tab === 'INVOICE'"
+        /><CsvExport
+          name="收款"
+          :rows="list"
+          columns="流水号=original.referenceNo 客户=original.customerName 渠道=original.channel 时间=original.receivedAt 净额=totals.net 已分摊=totals.allocated 余额=totals.balance"
+          v-if="tab === 'PAYMENT'"
+        /><CsvExport
+          name="红冲"
+          :rows="reversals"
+          columns="类型=targetType 单据=targetId 金额=amount 原因=reason 经办人=operatorName 时间=createdAt"
+          v-if="tab === 'RED'"
+        />
       </div>
-      <CsvExport
-        name="会计客户"
-        :rows="profileRows"
-        columns="客户=name 抬头=billTo 数期=paymentTerms 联系人=billingContact 电话=billingPhone 邮箱=billingEmail 开票净额=invoiced 已收净额=received 应收余额=outstanding"
-        v-if="tab === 'PROFILE'"
-      /><CsvExport
-        name="合约账期"
-        :rows="visiblePeriods"
-        columns="合同=contractNo 保养计划=planNo 客户=name 期次=seq 开始=startDate 结束=endDate 金额=amount 到期日=dueDate 发票=invoiceNo"
-        v-if="tab === 'PERIOD'"
-      /><CsvExport
-        name="待开票"
-        :rows="filtered"
-        columns="单号=number 合同=contractNo 客户=customerName 来源=source 参考金额=referenceAmount 已开票=issued 待开票=remaining"
-        v-if="tab === 'PENDING'"
-      /><CsvExport
-        name="发票"
-        :rows="list"
-        columns="发票=original.invoiceNo 客户=original.customerName 日期=original.invoiceDate 到期日=original.dueDate 净额=totals.net 余额=totals.balance 状态=totals.status"
-        v-if="tab === 'INVOICE'"
-      /><CsvExport
-        name="收款"
-        :rows="list"
-        columns="流水号=original.referenceNo 客户=original.customerName 渠道=original.channel 时间=original.receivedAt 净额=totals.net 已分摊=totals.allocated 余额=totals.balance"
-        v-if="tab === 'PAYMENT'"
-      /><CsvExport
-        name="红冲"
-        :rows="reversals"
-        columns="类型=targetType 单据=targetId 金额=amount 原因=reason 经办人=operatorName 时间=createdAt"
-        v-if="tab === 'RED'"
-      /><el-drawer
+      <el-drawer
         :model-value="!!profile"
         @close="profile = undefined"
         :title="t('客户档案', '客戶檔案')"
@@ -1099,7 +1101,7 @@ const profileRows = computed(() =>
               ? t('发票号', '發票號')
               : t('渠道 / 流水号', '渠道 / 流水號')
           "
-          min-width="190"
+          min-width="164"
           ><template #default="{ row }"
             ><b>{{ numberOf(tab, row.original.id) }}</b>
             <div>
@@ -1118,29 +1120,29 @@ const profileRows = computed(() =>
           v-if="tab === 'INVOICE'"
           prop="original.customerName"
           :label="t('客户名称', '客戶名稱')"
-          min-width="130"
-        />
-        <el-table-column
-          v-if="tab === 'INVOICE'"
-          prop="original.invoiceDate"
-          :label="t('开票日期', '開票日期')"
-          min-width="125"
+          min-width="112"
         />
         <el-table-column
           :label="
             tab === 'INVOICE'
-              ? t('到期日', '到期日')
+              ? t('开票 / 到期', '開票 / 到期')
               : t('收款时间', '收款時間')
           "
-          min-width="150"
-          ><template #default="{ row }">{{
-            row.original.dueDate || time(row.original.receivedAt)
-          }}</template></el-table-column
+          min-width="122"
+          ><template #default="{ row }"
+            ><template v-if="tab === 'INVOICE'"
+              >{{ row.original.invoiceDate }}<br />{{
+                row.original.dueDate || "—"
+              }}</template
+            ><template v-else>{{
+              time(row.original.receivedAt)
+            }}</template></template
+          ></el-table-column
         >
         <el-table-column
           :label="t('原额 (HK$)', '原額 (HK$)')"
           align="right"
-          min-width="115"
+          min-width="108"
           ><template #default="{ row }">{{
             money(row.original.amount)
           }}</template></el-table-column
@@ -1148,7 +1150,7 @@ const profileRows = computed(() =>
         <el-table-column
           :label="t('净额 (HK$)', '淨額 (HK$)')"
           align="right"
-          min-width="115"
+          min-width="108"
           ><template #default="{ row }">{{
             money(row.totals.net)
           }}</template></el-table-column
@@ -1156,7 +1158,7 @@ const profileRows = computed(() =>
         <el-table-column
           :label="t('净分摊 (HK$)', '淨分攤 (HK$)')"
           align="right"
-          min-width="115"
+          min-width="108"
           ><template #default="{ row }">{{
             money(row.totals.allocated)
           }}</template></el-table-column
@@ -1179,7 +1181,7 @@ const profileRows = computed(() =>
           width="112"
           ><template #default="{ row }"
             ><StatusTag :status="row.original.handoverStatus">{{
-              names[row.original.handoverStatus] || row.original.handoverStatus
+              names[row.original.handoverStatus] || "—"
             }}</StatusTag></template
           ></el-table-column
         >
@@ -1187,7 +1189,7 @@ const profileRows = computed(() =>
           :label="
             tab === 'PAYMENT' ? t('分摊状态', '分攤狀態') : t('状态', '狀態')
           "
-          width="134"
+          width="116"
           align="center"
           ><template #default="{ row }"
             ><StatusTag :status="row.totals.status">{{
@@ -1197,7 +1199,7 @@ const profileRows = computed(() =>
             }}</StatusTag></template
           ></el-table-column
         >
-        <el-table-column fixed="right" width="116" align="right" label="操作"
+        <el-table-column fixed="right" width="94" align="right" label="操作"
           ><template #default="{ row }"
             ><el-button
               link
@@ -1415,7 +1417,12 @@ const profileRows = computed(() =>
               t("打印预览", "列印預覽")
             }}</el-button>
             {{ t("已打印", "已列印") }} {{ focus.original.printCount || 0 }} 次
-            · {{ focus.original.billTo }} · {{ focus.original.paymentTerms }}
+            {{
+              [focus.original.billTo, focus.original.paymentTerms]
+                .filter((x) => x?.trim())
+                .map((x) => " · " + x)
+                .join("")
+            }}
           </p>
           <div class="note">
             {{ t("原额", "原額") }} HK$ {{ money(focus.original.amount) }}　{{

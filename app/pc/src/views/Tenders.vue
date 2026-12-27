@@ -252,12 +252,13 @@ const cards = computed(() =>
         @click="edit()"
         >{{ t("新建标书", "新建標書") }}</el-button
       >
+      <CsvExport
+        name="标书"
+        :rows="filtered"
+        columns="标书号=tenderNo 标题=title 客户=customerName 合同=contractNo 负责人=ownerName 截止=deadlineAt 金额=tenderAmount 状态=status"
+      />
     </div>
-    <CsvExport
-      name="标书"
-      :rows="filtered"
-      columns="标书号=tenderNo 标题=title 客户=customerName 合同=contractNo 负责人=ownerName 截止=deadlineAt 金额=tenderAmount 状态=status"
-    /><el-table :data="filtered" @row-click="(row: Tender) => open(row.id)">
+    <el-table :data="filtered" @row-click="(row: Tender) => open(row.id)">
       <el-table-column
         prop="tenderNo"
         :label="t('标书编号', '標書編號')"
@@ -327,7 +328,7 @@ const cards = computed(() =>
       ><div class="doc-summary">
         <b>{{ active.customerName }}</b> · {{ active.contractNo || "—" }} ·
         {{ active.ownerName || t("未指定", "未指定") }} ·
-        {{ active.createdAt?.replace("T", " ") }}
+        {{ active.createdAt?.replace("T", " ").slice(0, 16) }}
         <p>
           {{ active.tenderNo }} · HK$ {{ active.tenderAmount ?? "—" }} ·
           {{ active.submissionNote }}

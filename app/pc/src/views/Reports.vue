@@ -315,9 +315,112 @@ const filtered = computed(() =>
       matches([c.requestNo, c.summary, refs(c)].join(" ")),
   ),
 );
+const auditNames = computed<Record<string, string>>(() => ({
+  EDIT: t("编辑标书", "編輯標書"),
+  SUBMIT: t("提交标书", "提交標書"),
+  DECIDE: t("登记投标结果", "登記投標結果"),
+  CLAIM: t("认领报价", "認領報價"),
+  ACCEPT: t("客户接受", "客戶接受"),
+  WIN: t("报价成交", "報價成交"),
+  REJECT: t("报价未成交", "報價未成交"),
+  stock: t("库存", "庫存"),
+  ALLOCATE: t("分摊收款", "分攤收款"),
+  BATCH_IMPORT: t("批量导入", "批量匯入"),
+  BILLING_SAVE: t("保存账务资料", "儲存帳務資料"),
+  BLOCK: "阻塞",
+  CHANGE_REQUEST: t("申请变更", "申請變更"),
+  CHANGE_REVIEW: t("审批变更", "審批變更"),
+  CM_CONFIRM: t("确认维修", "確認維修"),
+  CM_CONFLICT: t("维修冲突", "維修衝突"),
+  CM_DIRECT: "直接派修",
+  CREATE: "新增",
+  CREATE_PO: t("创建采购单", "建立採購單"),
+  DELETE: t("删除", "刪除"),
+  DEMAND: "提交需求",
+  DICT_SAVE: t("保存字典", "儲存字典"),
+  DISPATCH: "派工",
+  GENERATE: "生成",
+  INSTANT_ARCHIVE: t("即时报价归档", "即時報價歸檔"),
+  INVOICE_CREATE: t("开具发票", "開具發票"),
+  ISSUE: t("发料", "發料"),
+  MANUAL_MR: t("手工建单", "手工建單"),
+  MP_LINK: t("关联保养", "關聯保養"),
+  ORDER_CREATE: t("建立工单", "建立工單"),
+  PAIR: t("配对", "配對"),
+  PAPER_SUBMIT: t("提交完工纸", "提交完工紙"),
+  PASSWORD_RESET: t("重置密码", "重設密碼"),
+  PAYMENT_CREATE: t("登记收款", "登記收款"),
+  PERMISSIONS: t("调整权限", "調整權限"),
+  PLAN_CREATE: t("建立计划", "建立計劃"),
+  PRINT: t("打印", "列印"),
+  RECEIVE: t("收货", "收貨"),
+  RELEASE: "放行",
+  RESCHEDULE: "改期",
+  RESERVE: t("预留", "預留"),
+  RETURN: "退料",
+  REUSE: t("复用", "重用"),
+  REVERSE: t("红冲", "紅沖"),
+  REVISE: t("修订", "修訂"),
+  REWORK: "返工",
+  ROUTE: "分流",
+  SR_SUBMIT: t("提交服务单", "提交服務單"),
+  START: t("开工", "開工"),
+  STOCK: t("库存调整", "庫存調整"),
+  TRAVEL: t("交通费登记", "交通費登記"),
+  UPDATE: "更新",
+  UPLOAD: t("上传", "上傳"),
+  USER_SAVE: t("保存用户", "儲存用戶"),
+  VERSION: "新增版本",
+  VISIT_ASSIGN: t("保养派工", "保養派工"),
+  VISIT_DONE: t("完成保养", "完成保養"),
+  billing_periods: t("账期", "帳期"),
+  billing_profiles: t("账务档案", "帳務檔案"),
+  calls: t("来电", "來電"),
+  change_requests: t("变更申请", "變更申請"),
+  completion_papers: t("完工纸", "完工紙"),
+  contracts: "合同",
+  customers: t("客户", "客戶"),
+  dispatches: t("派工单", "派工單"),
+  files: "附件",
+  finance_reversals: t("红冲记录", "紅沖記錄"),
+  instant_quotes: t("即时报价", "即時報價"),
+  invoices: t("发票", "發票"),
+  maintenance_plans: t("保养计划", "保養計劃"),
+  material_issues: t("发料单", "發料單"),
+  material_releases: t("放行记录", "放行記錄"),
+  material_requests: t("材料需求单", "材料需求單"),
+  material_returns: t("退料单", "退料單"),
+  mr_lines: t("材料明细", "材料明細"),
+  payment_allocations: t("收款分摊", "收款分攤"),
+  payments: "收款",
+  plan_visits: t("保养安排", "保養安排"),
+  purchase_orders: t("采购单", "採購單"),
+  quotation_versions: t("报价版本", "報價版本"),
+  quotations: t("报价单", "報價單"),
+  roles: "角色",
+  service_reports: t("服务单", "服務單"),
+  stock_balances: t("库存", "庫存"),
+  sys_dicts: t("系统字典", "系統字典"),
+  tenders: t("标书", "標書"),
+  travel_expenses: t("交通费", "交通費"),
+  users: t("用户", "用戶"),
+  work_orders: t("工单", "工單"),
+}));
+const auditSummary = (s?: string) =>
+  !s?.trim() || s.trim() === "null" ? "—" : s;
 const recent = computed(() =>
   logs.value.filter((l) =>
-    matches([l.displayName, l.action, l.entity, l.entityId, l.note].join(" ")),
+    matches(
+      [
+        l.displayName,
+        auditNames.value[l.action],
+        auditNames.value[l.entity],
+        l.action,
+        l.entity,
+        l.entityId,
+        l.note,
+      ].join(" "),
+    ),
   ),
 );
 const canReview = computed(() => {
@@ -573,15 +676,17 @@ function distributionLabel(kind: string, value: string) {
         ><el-table-column
           prop="customerName"
           :label="t('客户', '客戶')"
-          min-width="145"
+          min-width="118"
+          show-overflow-tooltip
         /><el-table-column
           prop="requesterName"
           :label="t('申请人', '申請人')"
-          width="110"
+          width="88"
         /><el-table-column
           prop="requestNo"
           :label="t('变更编号', '變更編號')"
-          min-width="200"
+          min-width="164"
+          show-overflow-tooltip
         />
         <el-table-column :label="t('类型', '類型')" width="95"
           ><template #default="{ row }">{{
@@ -590,7 +695,7 @@ function distributionLabel(kind: string, value: string) {
         >
         <el-table-column
           :label="t('关联原单', '關聯原單')"
-          min-width="192"
+          min-width="152"
           show-overflow-tooltip
           ><template #default="{ row }"
             ><template v-for="k in keys" :key="k"
@@ -605,7 +710,7 @@ function distributionLabel(kind: string, value: string) {
         <el-table-column
           prop="summary"
           label="摘要"
-          min-width="180"
+          min-width="114"
           show-overflow-tooltip
         />
         <el-table-column :label="t('申请时间', '申請時間')" width="162"
@@ -613,11 +718,20 @@ function distributionLabel(kind: string, value: string) {
             time(row.createdAt)
           }}</template></el-table-column
         >
-        <el-table-column :label="t('状态', '狀態')" width="112"
+        <el-table-column :label="t('状态', '狀態')" width="100"
           ><template #default="{ row }"
             ><StatusTag :status="row.status">{{
               states[row.status]
             }}</StatusTag></template
+          ></el-table-column
+        ><el-table-column width="76" label="操作"
+          ><template #default="{ row }"
+            ><el-button
+              link
+              type="primary"
+              @click.stop="inspect(row as Change)"
+              >{{ t("查看", "查看") }}</el-button
+            ></template
           ></el-table-column
         ></el-table
       >
@@ -638,16 +752,18 @@ function distributionLabel(kind: string, value: string) {
           width="134"
         />
         <el-table-column
-          prop="action"
+          :formatter="(r: Audit) => auditNames[r.action] || r.action"
           :label="t('动作', '動作')"
           min-width="185"
         /><el-table-column :label="t('对象', '對象')" min-width="185"
           ><template #default="{ row }"
-            >{{ row.entity }} #{{ row.entityId }}</template
+            >{{ auditNames[row.entity] || row.entity }} #{{
+              row.entityId
+            }}</template
           ></el-table-column
         >
         <el-table-column
-          prop="note"
+          :formatter="(r: Audit) => auditSummary(r.note)"
           :label="t('变更摘要', '變更摘要')"
           min-width="165"
           show-overflow-tooltip
@@ -672,10 +788,16 @@ function distributionLabel(kind: string, value: string) {
     >
       <div class="form">
         <template v-if="audit"
-          ><h3>{{ audit.action }} · #{{ audit.id }}</h3>
+          ><h3>
+            {{ auditNames[audit.action] || audit.action }} · #{{ audit.id }}
+          </h3>
           <p>{{ audit.displayName }} · {{ time(audit.createdAt) }}</p>
-          <b>{{ audit.entity }} #{{ audit.entityId }}</b>
-          <p>{{ audit.note || "—" }}</p></template
+          <b
+            >{{ auditNames[audit.entity] || audit.entity }} #{{
+              audit.entityId
+            }}</b
+          >
+          <p>{{ auditSummary(audit.note) }}</p></template
         >
         <template v-else>
           <p class="hint">

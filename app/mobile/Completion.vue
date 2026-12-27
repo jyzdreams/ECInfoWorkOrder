@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { showToast } from "vant";
 import type { UploaderFileListItem } from "vant";
 import { ref, computed, nextTick, watch, onMounted } from "vue";
 import { api } from "../shared/api";
@@ -292,11 +293,21 @@ async function upload(file: File, prefix = "") {
 let last = "",
   key = "";
 // [F16~F18] 同一份请求重试沿用幂等键
+const workField = ref<HTMLLabelElement>();
 async function submit() {
   if (busy.value) return;
   if (!travel.value && step.value < 2) {
     if (step.value === 0 && (!day.value || !content.value.trim())) {
       error.value = "WORK_REQUIRED";
+      if (!content.value.trim()) {
+        showToast({
+          message: t("请填写工作内容", "請填寫工作內容"),
+          zIndex: 99999,
+        });
+        await nextTick();
+        workField.value?.querySelector("textarea")?.focus();
+        workField.value?.scrollIntoView({ block: "center" });
+      }
       return;
     }
     if (step.value === 1 && physical.value && !original.value[0]?.file) {
@@ -591,11 +602,15 @@ async function submit() {
               required
               :label="t('施工日期', '施工日期')"
             />
-            <label
+            <label ref="workField"
               >{{ t("工作内容", "工作內容")
               }}<van-field
                 type="textarea"
-                :rules="[{ required: true }]"
+                :error-message="
+                  error === 'WORK_REQUIRED' && !content.trim()
+                    ? t('请填写工作内容', '請填寫工作內容')
+                    : ''
+                "
                 rows="3"
                 v-model.trim="content"
               />

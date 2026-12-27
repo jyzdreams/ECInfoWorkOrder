@@ -399,12 +399,13 @@ const cards = computed(() =>
         "
         >{{ t("新建报价", "新建報價") }}</el-button
       >
+      <CsvExport
+        name="报价"
+        :rows="filtered"
+        columns="报价号=quoteNo 客户=customerName 合同=contractNo 来源=sourceType 接手人=ownerName 状态=status MR=mrNo"
+      />
     </div>
-    <CsvExport
-      name="报价"
-      :rows="filtered"
-      columns="报价号=quoteNo 客户=customerName 合同=contractNo 来源=sourceType 接手人=ownerName 状态=status MR=mrNo"
-    /><el-table :data="filtered" @row-click="(row: Quote) => open(row.id)">
+    <el-table :data="filtered" @row-click="(row: Quote) => open(row.id)">
       <el-table-column
         prop="quoteNo"
         :label="t('报价号', '報價號')"
@@ -468,7 +469,7 @@ const cards = computed(() =>
       ><div class="doc-summary">
         <b>{{ current.customerName }}</b> · {{ current.contractNo }} ·
         {{ current.ownerName || t("未认领", "未認領") }} ·
-        {{ current.createdAt?.replace("T", " ") }}
+        {{ current.createdAt?.replace("T", " ").slice(0, 16) }}
         <p>
           {{ t("来源", "來源") }} · {{ sources[current.sourceType] }}
           <el-button
@@ -489,7 +490,7 @@ const cards = computed(() =>
             <p>{{ current.customerName }} · {{ current.contractNo }}</p>
             <p>
               {{ t("提交时间", "提交時間") }} ·
-              {{ current.sourceSubmittedAt?.replace("T", " ") }}
+              {{ current.sourceSubmittedAt?.replace("T", " ").slice(0, 16) }}
             </p>
             <EntityLink
               v-if="access.dispatch"
@@ -514,7 +515,8 @@ const cards = computed(() =>
           {{ current.serviceEveryMonths }} 月
         </p>
         <p v-if="current.status === 'WON'">
-          {{ t("客户接受", "客戶接受") }} {{ current.customerAcceptedAt }} · PO
+          {{ t("客户接受", "客戶接受") }}
+          {{ current.customerAcceptedAt?.slice(0, 16).replace("T", " ") }} · PO
           {{ current.customerPoNo || "—" }} · {{ current.acceptanceNote }}
         </p>
       </div>

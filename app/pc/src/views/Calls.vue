@@ -324,8 +324,7 @@ const cards = computed(() =>
         v-model="filters.q"
         clearable
         :placeholder="t('单号 / 客户 / 描述', '單號 / 客戶 / 描述')"
-        @input="load()"
-      />
+        @input="load()" />
       <el-select
         v-model="filters.status"
         clearable
@@ -352,12 +351,12 @@ const cards = computed(() =>
       <el-button v-if="writable" class="push" type="primary" @click="open()"
         >新建 CALL</el-button
       >
-    </el-form>
-    <CsvExport
-      name="CALL"
-      :rows="ordered"
-      columns="单号=callNo 客户=customerNameSnap 联系人=contactSnap 电话=phoneSnap 地址=addressSnap 问题描述=description 优先级=priority 状态=status 结果=closeResult"
-    /><el-table :data="ordered" @row-click="open" row-key="id">
+      <CsvExport
+        name="CALL"
+        :rows="ordered"
+        columns="单号=callNo 客户=customerNameSnap 联系人=contactSnap 电话=phoneSnap 地址=addressSnap 问题描述=description 优先级=priority 状态=status 结果=closeResult"
+    /></el-form>
+    <el-table :data="ordered" @row-click="open" row-key="id">
       <el-table-column :label="t('客户 / 单号', '客戶 / 單號')" min-width="210"
         ><template #default="{ row }"
           ><b>{{ row.customerNameSnap }}</b>
@@ -521,16 +520,19 @@ const cards = computed(() =>
               :label="label"
           /></el-select>
         </div>
-        <el-checkbox v-model="urgent" :disabled="snapshot.callType === 'CM'">{{
-          t("紧急", "緊急")
-        }}</el-checkbox>
+        <el-checkbox
+          style="display: flex; margin-bottom: 12px"
+          v-model="urgent"
+          :disabled="snapshot.callType === 'CM'"
+          >{{ t("紧急", "緊急") }}</el-checkbox
+        >
       </template>
       <template v-else>
         <div class="doc-summary">
           <b>{{ target.customerNameSnap }}</b> · {{ target.contractNo }} ·
           {{ channels[target.channel] }} · {{ kinds[target.callType] }}
           <p>
-            {{ target.createdAt?.replace("T", " ") }} ·
+            {{ target.createdAt?.replace("T", " ").slice(0, 16) }} ·
             {{ target.history?.[0]?.actor }}
           </p>
           <EntityLink
@@ -553,7 +555,7 @@ const cards = computed(() =>
         <h3>{{ t("处理记录", "處理記錄") }}</h3>
         <ol class="history">
           <li v-for="e in target.history" :key="e.action">
-            {{ e.createdAt.replace("T", " ") }} · {{ e.actor }} ·
+            {{ e.createdAt.replace("T", " ").slice(0, 16) }} · {{ e.actor }} ·
             {{ e.action === "CREATE" ? t("建单", "建單") : t("分流", "分流") }}
             <p>
               {{

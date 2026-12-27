@@ -290,8 +290,9 @@ const activityStates = computed<Record<string, string>>(() => ({
   ROUTED_QUOTE: t("已转报价", "已轉報價"),
   ROUTED_DISPATCH: t("已转派工", "已轉派工"),
 }));
-const activity = computed(() =>
-  jobs.value
+const activity = computed(() => {
+  const seen = new Set<string>();
+  return jobs.value
     .flatMap((j) =>
       (results.value[j.code] || []).map((row) => ({
         row,
@@ -302,8 +303,14 @@ const activity = computed(() =>
     .sort((a, b) =>
       (b.row.createdAt || "").localeCompare(a.row.createdAt || ""),
     )
-    .slice(0, 6),
-);
+    .filter(({ row, code }) => {
+      const key = code.split(":")[0] + ":" + (reference(row) || row.id);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, 6);
+});
 const role = computed(() =>
   props.access.audit
     ? t("系统管理", "系統管理")

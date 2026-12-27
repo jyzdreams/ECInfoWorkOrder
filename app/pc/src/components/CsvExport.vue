@@ -31,8 +31,9 @@ function save() {
 </template>
 <style scoped>
 .export-row {
-  display: flex;
+  display: inline-flex;
+  vertical-align: middle;
   justify-content: flex-end;
-  margin: 5px 0 9px;
+  margin-inline-start: 8px;
 }
 </style>

@@ -179,7 +179,7 @@ onMounted(() => show(props.orderId));
         }}
         #{{ doc.id }}</strong
       >
-      · {{ (doc.submittedAt || "").replace("T", " ") }}
+      · {{ (doc.submittedAt || "").replace("T", " ").slice(0, 16) }}
       <p style="white-space: pre-line; overflow-wrap: anywhere">
         {{ body(doc.contentJson) }}
       </p>

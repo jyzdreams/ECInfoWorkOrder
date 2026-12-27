@@ -260,6 +260,11 @@ syncDrawer("dispatch", panel, () => active.value);
           }
         "
       />
+      <CsvExport
+        name="排期派工"
+        :rows="filtered"
+        columns="工单号=orderNo 客户=customerName 合同=contractNo 类型=orderType 状态=status 建单人=operatorName"
+      />
     </div>
     <p role="alert" v-if="error">{{ label(error, simple) }}</p>
     <p role="status" v-if="notice">
@@ -269,11 +274,7 @@ syncDrawer("dispatch", panel, () => active.value);
           : t("派工已保存", "派工已儲存")
       }}
     </p>
-    <CsvExport
-      name="排期派工"
-      :rows="filtered"
-      columns="工单号=orderNo 客户=customerName 合同=contractNo 类型=orderType 状态=status 建单人=operatorName"
-    /><el-table :data="filtered" @row-click="inspect">
+    <el-table :data="filtered" @row-click="inspect">
       <el-table-column
         prop="orderNo"
         min-width="165"

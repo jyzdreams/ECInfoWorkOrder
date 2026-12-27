@@ -97,7 +97,15 @@ main.mobile {
   min-width: 0;
   border-radius: 8px;
 }
+.mobile .login .van-field {
+  border: 1px solid #b7c7da;
+  margin: 6px 0 16px;
+}
+.mobile .login .van-field:focus-within {
+  border-color: #1677cf;
+}
 .mobile .login {
+  box-shadow: 0 8px 32px #17396312;
   margin: 10vh 16px;
 }
 .mobile .van-cell-group {

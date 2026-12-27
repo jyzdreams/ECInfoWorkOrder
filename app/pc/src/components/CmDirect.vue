@@ -101,9 +101,9 @@ async function dispatch() {
               " · " +
               label(c.orderType, simple.value) +
               " · " +
-              c.startAt.replace("T", " ") +
+              c.startAt.replace("T", " ").slice(0, 16) +
               " – " +
-              c.endAt.replace("T", " "),
+              c.endAt.replace("T", " ").slice(0, 16),
           )
           .join("\n");
       try {

@@ -42,6 +42,7 @@ const groups = {
     "PARTIAL_RELEASED",
     "CLOSED",
     "RECEIVED",
+    "CONFIRMED",
     "PAID",
     "ALL_RELEASED",
     "RELEASED",

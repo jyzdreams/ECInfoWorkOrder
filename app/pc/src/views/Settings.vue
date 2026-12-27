@@ -177,6 +177,36 @@ async function confirm() {
     busy.value = false;
   }
 }
+const permissionNames = computed<Record<string, string>>(() => ({
+  "admin.manage": t("系统设置管理", "系統設定管理"),
+  "audit.read": t("审计日志查看", "審計日誌查看"),
+  "calls.read": "CALL 查看",
+  "calls.write": "CALL 受理",
+  "changes.read": t("异常变更查看", "異常變更查看"),
+  "changes.review": t("异常变更审批", "異常變更審批"),
+  "changes.write": t("异常变更申请", "異常變更申請"),
+  "contracts.read": "合同查看",
+  "contracts.search": t("合同搜索", "合同搜尋"),
+  "contracts.write": t("合同维护", "合同維護"),
+  "dispatch.read": "派工查看",
+  "dispatch.write": "派工管理",
+  "field.execute": t("现场作业", "現場作業"),
+  "field.reports": t("现场报告查看", "現場報告查看"),
+  "finance.read": t("财务查看", "財務查看"),
+  "finance.write": t("财务管理", "財務管理"),
+  "maintenance.read": t("保养查看", "保養查看"),
+  "maintenance.write": t("保养管理", "保養管理"),
+  "quotes.read": t("报价查看", "報價查看"),
+  "quotes.write": t("报价管理", "報價管理"),
+  "reports.read": t("报表查看", "報表查看"),
+  "tenders.read": t("标书查看", "標書查看"),
+  "tenders.write": t("标书管理", "標書管理"),
+  "warehouse.issue": t("仓库发料", "倉庫發料"),
+  "warehouse.manual": t("手工材料申请", "手工材料申請"),
+  "warehouse.read": t("仓库查看", "倉庫查看"),
+  "warehouse.release": "材料放行",
+  "warehouse.write": t("仓库管理", "倉庫管理"),
+}));
 </script>
 <template>
   <section class="work-list settings">
@@ -293,12 +323,12 @@ async function confirm() {
           "
           >{{ t("新建用户", "新增用戶") }}</el-button
         >
+        <CsvExport
+          :rows="users"
+          name="用户"
+          columns="账号=login 姓名=displayName 角色=role 区域=regionCode 启用=enabled"
+        />
       </div>
-      <CsvExport
-        :rows="users"
-        name="用户"
-        columns="账号=login 姓名=displayName 角色=role 区域=regionCode 启用=enabled"
-      />
       <el-table
         :data="users"
         @row-click="(r) => (user = { ...r, password: '' })"
@@ -356,9 +386,13 @@ async function confirm() {
           >{{ t("保存权限", "儲存權限") }}</el-button
         >
       </div>
-      <el-table :data="data.permissions.map((p) => ({ p }))" max-height="580"
+      <el-table
+        :data="
+          data.permissions.map((p) => ({ p, label: permissionNames[p] || p }))
+        "
+        max-height="580"
         ><el-table-column
-          prop="p"
+          prop="label"
           :label="t('权限点', '權限點')"
           width="225" /><el-table-column
           v-for="r in data.roles"

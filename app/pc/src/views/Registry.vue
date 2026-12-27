@@ -202,8 +202,7 @@ function remove() {
         style="width: min(440px, 100%)"
         clearable
         v-model="query"
-        :placeholder="labels.join(' / ')"
-      />
+        :placeholder="labels.join(' / ')" />
       <el-select
         style="width: 120px"
         clearable
@@ -233,18 +232,17 @@ function remove() {
         @click="inspect()"
         >{{ t("新建客户", "新建客戶") }}</el-button
       >
-    </el-form>
-    <CsvExport
-      name="客户"
-      :rows="people"
-      columns="客户名称=name 英文名=name_en 联系人=contact 电话=phone 地址=address 类型=customer_type 区域=region 等级=grade 启用=enabled"
-      v-if="metric === 'people'"
-    /><CsvExport
-      name="合同"
-      :rows="sets[metric]"
-      columns="客户名称=name 联系人=contact 电话=phone 地址=address 合同号=contract_no 政府号=eca_code 历史纸单号=legacy_no"
-      v-else
-    /><el-table
+      <CsvExport
+        name="客户"
+        :rows="people"
+        columns="客户名称=name 英文名=name_en 联系人=contact 电话=phone 地址=address 类型=customer_type 区域=region 等级=grade 启用=enabled"
+        v-if="metric === 'people'" /><CsvExport
+        name="合同"
+        :rows="sets[metric]"
+        columns="客户名称=name 联系人=contact 电话=phone 地址=address 合同号=contract_no 政府号=eca_code 历史纸单号=legacy_no"
+        v-else
+    /></el-form>
+    <el-table
       :data="metric === 'people' ? people : sets[metric]"
       @row-click="
         (row: Customer) => inspect((row as Contract).customer_id ?? row.id)
@@ -397,18 +395,30 @@ function remove() {
             />
           </p>
         </div>
-        <el-button v-if="write" type="primary" native-type="submit">{{
-          customer.id ? t("更新客户", "更新客戶") : t("建立客户", "建立客戶")
-        }}</el-button>
-        <template v-if="write && customer.id">
-          <el-button @click="choose()">{{ t("新客户", "新客戶") }}</el-button>
-          <el-button
-            type="danger"
-            plain
-            @click="pending = { table: 'customers', id: customer.id }"
-            >{{ t("删除", "刪除") }}</el-button
-          >
-        </template>
+        <div
+          v-if="write"
+          style="
+            display: flex;
+            align-items: center;
+            grid-column: 1/-1;
+            gap: 12px;
+          "
+        >
+          <el-button type="primary" native-type="submit">{{
+            customer.id ? t("更新客户", "更新客戶") : t("建立客户", "建立客戶")
+          }}</el-button>
+          <template v-if="customer.id">
+            <el-button style="margin-left: auto" @click="choose()">{{
+              t("新客户", "新客戶")
+            }}</el-button>
+            <el-button
+              type="danger"
+              plain
+              @click="pending = { table: 'customers', id: customer.id }"
+              >{{ t("删除", "刪除") }}</el-button
+            >
+          </template>
+        </div>
       </el-form>
       <el-form
         class="pair"
