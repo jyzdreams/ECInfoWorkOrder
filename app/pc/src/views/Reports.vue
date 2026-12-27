@@ -348,7 +348,15 @@ async function save() {
         >
           <h3>{{ g.name }}</h3>
           <div class="stat" v-for="[name, value] in g.items" :key="name">
-            <span>{{ name }}</span><b>{{ value }}</b>
+            <span>{{ name }}</span><b
+              :class="{
+                attention:
+                  /待|過期|过期|逾期|紧急|緊急|受阻|风险|風險|锁定|鎖定|公共池|應收|应收/.test(
+                    String(name),
+                  ) && Number(String(value).replaceAll(',', '')) > 0,
+              }"
+              >{{ value }}</b
+            >
           </div>
         </section>
       </div>
@@ -603,6 +611,9 @@ async function save() {
   </div>
 </template>
 <style scoped>
+.grid .stat b.attention {
+  color: var(--el-color-danger);
+}
 .reports {
   font-variant-numeric: tabular-nums;
 }

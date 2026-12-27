@@ -273,4 +273,71 @@ class FinanceTest {
       assertEquals(
           60, lookup("select sum(amount) from payment_allocations where invoice_id=?", id));
   }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void pendingAndPrint() throws Exception {
+    prepare();
+    db.update("update work_orders set status='COMPLETED' where id=?", order);
+    var rows = data(get(API + "/finance/pending").session(session));
+    assertTrue(rows.findValuesAsText("orderId").contains("" + order));
+    var form = new java.util.HashMap<String, Object>();
+    form.put("contractId", contract);
+    form.put("orderId", order);
+    form.put("invoiceNo", "PRINT-" + order);
+    form.put("invoiceDate", "2026-12-27");
+    form.put("dueDate", "2027-01-26");
+    form.put("billTo", "客户");
+    form.put("paymentTerms", "30 天");
+    form.put("items", java.util.List.of(Map.of("name", "门禁", "unitPrice", "12.35", "qty", "2")));
+    form.put("amount", "24.71");
+    reject(write("/invoices", form), 400, "INVALID_AMOUNT");
+    form.put("amount", "24.70");
+    long id = create("/invoices", form);
+    for (int n = 1; n <= 2; n++)
+      assertEquals(n, data(write("/invoices/" + id + "/print", Map.of())).asInt());
+    assertEquals(2470, lookup("select amount*100 from invoices where id=?", id));
+    assertEquals(2, lookup("select print_count from invoices where id=?", id));
+    assertFalse(
+        data(get(API + "/finance/pending").session(session))
+            .findValuesAsText("orderId")
+            .contains("" + order));
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void pendingQuote() throws Exception {
+    login("quoter1");
+    long quote = data(write("/quotations", Map.of("contractId", contract))).get("id").asLong();
+    String path = "/quotations/" + quote;
+    data(write(path + "/claim", Map.of()));
+    var items =
+        java.util.List.of(
+            Map.of("itemName", "服务", "itemType", "SERVICE", "unitPrice", 100, "qty", 3));
+    long version = data(write(path + "/versions", Map.of("items", items))).get("id").asLong();
+    data(write(path + "/accept", Map.of("versionId", version)));
+    data(write(path + "/win", Map.of("versionId", version, "stages", java.util.List.of("施工"))));
+    login("finance1");
+    var form = new java.util.HashMap<String, Object>();
+    form.put("contractId", contract);
+    form.put("quotationId", quote);
+    form.put("invoiceNo", "Q-" + quote);
+    form.put("fromPending", true);
+    form.put("amount", "120");
+    form.put("dueDate", "2027-01-26");
+    reject(write("/invoices", form), 400, "WAIVER_REQUIRED");
+    form.put("missingDocs", true);
+    form.put("waiverReason", "提前开票");
+    create("/invoices", form);
+    var rows = data(get(API + "/finance/pending").session(session));
+    var row =
+        java.util.stream.StreamSupport.stream(rows.spliterator(), false)
+            .filter(e -> e.path("quotationId").asLong() == quote)
+            .findFirst()
+            .orElseThrow();
+    assertEquals("180.00", row.get("remaining").asText());
+    form.put("invoiceNo", "Q2-" + quote);
+    form.put("amount", "181");
+    reject(write("/invoices", form), 409, "INVOICE_LIMIT");
+  }
 }

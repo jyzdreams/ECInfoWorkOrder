@@ -18,7 +18,39 @@ public final class FinanceForms {
       @NotNull LocalDate dueDate,
       boolean missingDocs,
       @Size(max = 500) String missingDescription,
-      @Size(max = 500) String waiverReason) {}
+      @Size(max = 500) String waiverReason,
+      LocalDate invoiceDate,
+      @Size(max = 200) String billTo,
+      boolean fromPending,
+      @Size(max = 80) String paymentTerms,
+      @Size(min = 1, max = 500) List<@Valid @NotNull Item> items) {}
+
+  public record Item(
+      @NotBlank @Size(max = 200) String name,
+      @Size(max = 120) String model,
+      @Size(max = 30) String unit,
+      @NotNull @Positive @Digits(integer = 9, fraction = 3) BigDecimal qty,
+      @NotNull @PositiveOrZero @Digits(integer = 16, fraction = 2) BigDecimal unitPrice) {
+    @com.fasterxml.jackson.annotation.JsonProperty(
+        access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    public BigDecimal getSubtotal() {
+      return qty.multiply(unitPrice).setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+  }
+
+  public record Pending(
+      long contractId,
+      String contractNo,
+      String customerName,
+      Long quotationId,
+      Long orderId,
+      String number,
+      String source,
+      @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal referenceAmount,
+      @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal issued,
+      @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal remaining,
+      boolean missingDocs,
+      String itemsJson) {}
 
   public record Receipt(
       @NotBlank @Size(max = 64) String channel,

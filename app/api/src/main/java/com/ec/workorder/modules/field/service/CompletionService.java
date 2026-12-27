@@ -51,6 +51,16 @@ public class CompletionService {
 
   // [门禁8] 签字与缺签严格互斥
   private String reason(Document f) {
+    if (f.content().isObject()
+        && (f.content().has("paperMode") || f.content().has("work"))
+        && f.content().path("work").asText().isBlank())
+      throw new BizException(BAD_REQUEST, "CONTENT_REQUIRED");
+    if ("PHYSICAL".equals(f.content().path("paperMode").asText())) {
+      if (f.originalFileId() == null || f.missingSignature() || f.signatureFileId() != null)
+        throw new BizException(BAD_REQUEST, "ORIGINAL_REQUIRED");
+      return null;
+    }
+    if (f.originalFileId() != null) throw new BizException(BAD_REQUEST, "INVALID_FILE");
     if (f.missingSignature() == (f.signatureFileId() != null))
       throw new BizException(BAD_REQUEST, "SIGN_REQUIRED");
     if (f.missingSignature() && (f.missingReason() == null || f.missingReason().isBlank()))
@@ -145,6 +155,7 @@ public class CompletionService {
                   > 0) throw new BizException(CONFLICT, "SR_EXISTS");
           if (!"STARTED".equals(d.getStatus())) throw new BizException(CONFLICT, "INVALID_STATUS");
           var r = new ServiceReport();
+          if (f.originalFileId() != null) throw new BizException(BAD_REQUEST, "INVALID_FILE");
           r.setMissingReason(reason(f));
           r.setMissingSignature(f.missingSignature());
           verify(actor, f.signatureFileId(), true);
@@ -205,6 +216,7 @@ public class CompletionService {
           if (papers.selectCount(
                   lambdaQuery(CompletionPaper.class).eq(CompletionPaper::getOrderId, id))
               > 0) throw new BizException(CONFLICT, "CP_EXISTS");
+          Dispatch cmDispatch = null;
           // [F23] 锁工单后只允许已开工 CM 交一张单据。
           if ("CM".equals(o.getOrderType())) {
             if ("COMPLETED".equals(o.getStatus()))
@@ -217,8 +229,7 @@ public class CompletionService {
                         .last("FOR UPDATE"));
             if (current == null || actor != current.getTechnicianId() && !jobs.role(actor, "ADMIN"))
               throw new BizException(CONFLICT, "INVALID_STATUS");
-            current.setStatus("SUBMITTED");
-            jobs.updateById(current);
+            cmDispatch = current;
           }
           if (f.instantRepair()
               || f.paidOnSite()
@@ -238,6 +249,7 @@ public class CompletionService {
                   == 0) throw new BizException(CONFLICT, "STAGES_OPEN");
           var p = new CompletionPaper();
           p.setMissingReason(reason(f));
+          verify(actor, f.originalFileId(), true);
           p.setMissingSignature(f.missingSignature());
           verify(actor, f.signatureFileId(), true);
           p.setSignatureFileId(f.signatureFileId());
@@ -245,14 +257,35 @@ public class CompletionService {
           p.setContentJson(f.content().toString());
           p.setSubmittedBy(actor);
           p.setSubmittedAt(LocalDateTime.now(ZoneId.of("Asia/Hong_Kong")));
+          if (cmDispatch != null) {
+            cmDispatch.setStatus("SUBMITTED");
+            jobs.updateById(cmDispatch);
+          }
           papers.insert(p);
           bind(actor, "completion_papers", p.getId(), f);
+          link("completion_papers", p.getId(), "ORIGINAL", f.originalFileId());
           o.setStatus("COMPLETED");
           orders.updateById(o);
           notices.completed("PAPER_SUBMIT", o.getId());
           audit.append(actor, "PAPER_SUBMIT", "completion_papers", p.getId(), null, p);
           return p.getId();
         });
+  }
+
+  public Travel travel(long actor) {
+    var rows = detail.expenses(actor);
+    var replaced = new HashSet<Long>();
+    rows.forEach(row -> replaced.add(row.getPrevId()));
+    var month = YearMonth.now(ZoneId.of("Asia/Hong_Kong"));
+    var total =
+        rows.stream()
+            .filter(
+                row ->
+                    !replaced.contains(row.getId())
+                        && month.equals(YearMonth.from(row.getCreatedAt())))
+            .map(TravelExpense::getAmount)
+            .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+    return new Travel(total, rows);
   }
 
   // [F18] 仅允许在本单本人车资末端追加修订
@@ -337,6 +370,7 @@ public class CompletionService {
                 .eq(TravelExpense::getOrderId, id)
                 .orderByAsc(TravelExpense::getId)),
         detail.attachments(id),
+        o.getMrId() == null ? List.of() : detail.materials(o.getMrId()),
         orders.selectList(lambdaQuery(WorkOrder.class).eq(WorkOrder::getParentOrderId, id)).stream()
             .filter(child -> access.readable(actor, child.getId()))
             .toList());

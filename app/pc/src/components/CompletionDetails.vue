@@ -67,6 +67,7 @@ const documents = computed(() =>
     : [],
 );
 const modes = computed<Record<string, string>>(() => ({
+  FPS: t("转数快", "轉數快") + " FPS",
   CASH: t("现金", "現金"),
   TRANSFER: t("转账", "轉帳"),
   CHEQUE: "支票",
@@ -78,7 +79,27 @@ const modes = computed<Record<string, string>>(() => ({
 }));
 function body(value: string) {
   const parsed = JSON.parse(value);
-  return typeof parsed === "string" ? parsed : JSON.stringify(parsed);
+  if (typeof parsed === "string") return parsed;
+  if (!parsed?.work) return JSON.stringify(parsed);
+  return [
+    [t("施工日期", "施工日期"), parsed.day],
+    [t("纸单号", "紙單號"), parsed.paperNo],
+    ["系統", parsed.systemTypes?.join(" / ")],
+    [t("工作目的", "工作目的"), parsed.workPurposes?.join(" / ")],
+    [t("工作内容", "工作內容"), parsed.work],
+    [t("需跟进事项", "需跟進事項"), parsed.followUpNote],
+    [t("材料使用备注", "材料使用備註"), parsed.materialUsedNote],
+    [t("签署人", "簽署人"), parsed.signerName],
+    [t("满意度", "滿意度"), parsed.satisfaction],
+    [
+      t("签交方式", "簽交方式"),
+      parsed.paperMode === "PHYSICAL"
+        ? t("实体正本", "實體正本")
+        : t("电子", "電子"),
+    ],
+  ]
+    .map(([k, v]) => k + " · " + (v || "—"))
+    .join("\n");
 }
 // [F16~F18] 读取原始签交记录及关联附件
 async function show(id: number) {
@@ -159,7 +180,9 @@ onMounted(() => show(props.orderId));
         #{{ doc.id }}</strong
       >
       · {{ (doc.submittedAt || "").replace("T", " ") }}
-      <p>{{ body(doc.contentJson) }}</p>
+      <p style="white-space: pre-line; overflow-wrap: anywhere">
+        {{ body(doc.contentJson) }}
+      </p>
       <p v-if="doc.paidOnSite">
         <StatusTag status="COMPLETED">{{
           t("已现场收款 · 免二次收款", "已現場收款 · 免二次收款")
@@ -190,9 +213,11 @@ onMounted(() => show(props.orderId));
         />{{
           f.category === "PAYMENT"
             ? t("收款凭证", "收款憑證")
-            : f.category === "PHOTO"
-              ? "照片"
-              : t("签字", "簽字")
+            : f.category === "ORIGINAL"
+              ? t("已签署正本", "已簽署正本")
+              : f.category === "PHOTO"
+                ? "照片"
+                : t("签字", "簽字")
         }}
         · {{ f.originalName }}</a
       >

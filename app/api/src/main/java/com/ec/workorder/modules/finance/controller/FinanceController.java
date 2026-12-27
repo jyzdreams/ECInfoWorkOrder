@@ -44,6 +44,18 @@ public class FinanceController {
     return Result.ok(service.docs(contractId, orderId));
   }
 
+  @GetMapping("/finance/pending")
+  @Permission("finance.read")
+  public Result<List<Pending>> pending() {
+    return Result.ok(service.pending());
+  }
+
+  @PostMapping("/invoices/{id}/print")
+  @Permission("finance.write")
+  public Result<Integer> print(@RequestAttribute long actor, @PathVariable long id) {
+    return Result.ok(service.printed(actor, id));
+  }
+
   @PostMapping("/invoices")
   @Permission("finance.write")
   public Result<Long> issue(

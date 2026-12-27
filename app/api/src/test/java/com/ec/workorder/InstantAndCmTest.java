@@ -162,7 +162,7 @@ class InstantAndCmTest {
     var form =
         Map.of(
             "content",
-            "已修复",
+            Map.of("work", "已修复", "systemTypes", java.util.List.of("CCTV"), "signerName", "陈先生"),
             "missingSignature",
             true,
             "missingReason",
@@ -174,7 +174,7 @@ class InstantAndCmTest {
             "paymentAmount",
             128.50,
             "paymentMethod",
-            "TRANSFER",
+            "FPS",
             "paymentNote",
             "已到账",
             "paymentFileId",
@@ -185,6 +185,12 @@ class InstantAndCmTest {
     var summary = data(get(API + "/work-orders/" + order + "/summary").session(session));
     assertEquals("COMPLETED", summary.at("/order/status").asText());
     assertEquals("P_INSTANT", summary.at("/order/orderType").asText());
+    assertEquals("FPS", summary.at("/serviceReports/0/paymentMethod").asText());
+    assertEquals(
+        "CCTV",
+        json.readTree(summary.at("/serviceReports/0/contentJson").asText())
+            .at("/systemTypes/0")
+            .asText());
     assertEquals(128.5, summary.at("/serviceReports/0/paymentAmount").asDouble());
     assertEquals("PAYMENT", summary.at("/files/0/category").asText());
     String path = "/instant-repairs/" + sr + "/quote";
@@ -335,5 +341,45 @@ class InstantAndCmTest {
                 "select count(*) from service_reports s join dispatches d on s.dispatch_id=d.id"
                     + " where d.order_id=?",
                 id));
+  }
+
+  long image() throws Exception {
+    return data(multipart(API + "/files/upload")
+            .file(
+                new org.springframework.mock.web.MockMultipartFile(
+                    "file",
+                    "photo.png",
+                    "image/png",
+                    java.util.HexFormat.of().parseHex("89504e470d0a1a0a")))
+            .session(session)
+            .header("X-EC-Request", "1"))
+        .get("id")
+        .asLong();
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void originalAndExpense() throws Exception {
+    login("sup_hk");
+    var result = data(write(cm, direct("2028-08-15", false)));
+    var base = "/work-orders/" + result.get("orderId").asLong();
+    login("tech1");
+    data(write("/dispatches/" + result.get("dispatchId").asLong() + "/start", Map.of()));
+    var content = Map.of("paperMode", "PHYSICAL", "paperNo", "PR15", "work", "修复");
+    mvc.perform(write(base + "/completion-paper", Map.of("content", content)))
+        .andExpect(status().isBadRequest());
+    create(base + "/completion-paper", Map.of("content", content, "originalFileId", image()));
+    var summary = data(get(API + base + "/summary").session(session));
+    assertEquals(
+        "PR15",
+        json.readTree(summary.at("/completionPaper/contentJson").asText()).get("paperNo").asText());
+    var before = data(get(API + "/travel-expenses/mine").session(session)).get("total").asDouble();
+    var first = create(base + "/travel-expenses", Map.of("transportMode", "BUS", "amount", 20));
+    create(
+        base + "/travel-expenses", Map.of("transportMode", "BUS", "amount", 12, "prevId", first));
+    assertEquals(
+        before + 12,
+        data(get(API + "/travel-expenses/mine").session(session)).get("total").asDouble(),
+        0.001);
   }
 }

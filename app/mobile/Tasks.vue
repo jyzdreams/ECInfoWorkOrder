@@ -42,22 +42,19 @@ async function run(id?: number, action?: "start" | "block") {
   }
 }
 onMounted(() => run());
-defineEmits(["contracts"]);
+defineEmits(["contracts", "travel"]);
 const query = ref(""),
   tab = ref(0),
-  expense = ref(false),
   calendar = ref(false);
 const done = (r: Task) =>
   r.status === "SUBMITTED" || r.orderStatus === "COMPLETED";
 const complete = computed(() => rows.value.filter(done).length);
 const matches = computed(() =>
-  rows.value.filter(
-    (r) =>
-      (!expense.value || ["STARTED", "SUBMITTED"].includes(r.status)) &&
-      [r.customerName, r.contractNo, r.orderNo, r.address]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.value.trim().toLowerCase()),
+  rows.value.filter((r) =>
+    [r.customerName, r.contractNo, r.orderNo, r.address]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.value.trim().toLowerCase()),
   ),
 );
 const groups = computed(() => [
@@ -127,14 +124,9 @@ const captions = computed(() => [
     <div class="quick">
       <van-button icon="records-o" @click="$emit('contracts')">{{
         t("合同查约", "合同查約")
-      }}</van-button><van-button
-        icon="balance-o"
-        :type="expense ? 'primary' : 'default'"
-        @click="
-          expense = !expense;
-          tab = 0;
-        "
-        >{{ t("车资记录", "車資記錄") }}</van-button
+      }}</van-button><van-button icon="balance-o" @click="$emit('travel')">{{
+        t("车资记录", "車資記錄")
+      }}</van-button
       ><van-button icon="replay" :loading="busy" @click="run()">{{
         t("刷新", "重新整理")
       }}</van-button>
@@ -145,9 +137,6 @@ const captions = computed(() => [
         :key="i"
         :title="name + ' (' + groups[i].length + ')'"
     /></van-tabs>
-    <p v-if="expense">
-      {{ t("选择工单登记或修订车资", "選擇工單登記或修訂車資") }}
-    </p>
     <p role="alert" v-if="error">{{ label(error, simple) }}</p>
     <p v-else-if="!busy && !groups[tab].length">
       {{ t("当天暂无任务", "當天暫無任務") }}
@@ -215,7 +204,17 @@ const captions = computed(() => [
         <StatusTag :status="r.status">{{ label(r.status, simple) }}</StatusTag>
       </p>
       <p v-if="r.blockedReason">{{ r.blockedReason }}</p>
-      <div class="line" v-if="['ASSIGNED', 'STARTED'].includes(r.status)">
+      <div
+        class="pair"
+        :class="{ single: r.status === 'SUBMITTED' }"
+        v-if="['ASSIGNED', 'STARTED', 'SUBMITTED'].includes(r.status)"
+      >
+        <Completion
+          v-if="r.status !== 'ASSIGNED'"
+          :task="r"
+          :simple="simple"
+          @saved="run()"
+        />
         <van-button
           type="primary"
           v-if="r.status === 'ASSIGNED'"
@@ -225,6 +224,7 @@ const captions = computed(() => [
           {{ t("开工", "開工") }}
         </van-button>
         <van-button
+          v-if="r.status !== 'SUBMITTED'"
           type="default"
           :disabled="busy"
           @click="
@@ -237,12 +237,6 @@ const captions = computed(() => [
           受阻回排
         </van-button>
       </div>
-      <Completion
-        v-if="['STARTED', 'SUBMITTED'].includes(r.status)"
-        :task="r"
-        :simple="simple"
-        @saved="run()"
-      />
     </section>
   </div>
   <van-popup
@@ -279,6 +273,20 @@ const captions = computed(() => [
   </van-popup>
 </template>
 <style scoped>
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+  align-items: start;
+}
+.pair.single {
+  grid-template-columns: 1fr;
+}
+.pair :deep(.van-button) {
+  padding: 0 6px;
+  min-width: 0;
+}
 .desk {
   padding: 14px;
   font-size: 14px;

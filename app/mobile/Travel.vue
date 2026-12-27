@@ -1,0 +1,128 @@
+<script setup lang="ts">
+import { computed, ref, onMounted } from "vue";
+import { api } from "../shared/api";
+import type { Task } from "../shared/field";
+import Completion from "./Completion.vue";
+const props = defineProps<{ simple: boolean }>();
+const t = (a: string, b: string) => (props.simple ? a : b);
+type Fare = {
+  id: number;
+  orderId: number;
+  prevId?: number;
+  createdAt: string;
+  amount: number;
+  transportMode: string;
+  remark?: string;
+};
+const tab = ref(0),
+  busy = ref(false),
+  failed = ref(false),
+  tasks = ref<Task[]>([]),
+  account = ref<{ total: number; history: Fare[] }>({ total: 0, history: [] });
+const names = computed<Record<string, string>>(() => ({
+  MTR: t("地铁", "地鐵"),
+  BUS: "巴士",
+  TAXI: t("出租车", "的士"),
+  VAN: t("客货车", "客貨車"),
+  OTHER: "其他",
+}));
+async function refresh() {
+  busy.value = true;
+  failed.value = false;
+  try {
+    const [rows, data] = await Promise.all([
+      api<Task[]>("dispatches"),
+      api<typeof account.value>("travel-expenses/mine"),
+    ]);
+    const own = rows.filter((r) => ["STARTED", "SUBMITTED"].includes(r.status));
+    tasks.value = Array.from(
+      new Map(own.map((r) => [r.orderId, r])).values(),
+    ).reverse();
+    account.value = data;
+  } catch {
+    failed.value = true;
+  } finally {
+    busy.value = false;
+  }
+}
+onMounted(refresh);
+const entries = computed(() =>
+  tasks.value
+    .map((task) => {
+      const history = account.value.history.filter(
+        (e) => e.orderId === task.orderId,
+      );
+      const last = history.filter(
+        (e) => !history.some((h) => h.prevId === e.id),
+      );
+      return { task, history, last };
+    })
+    .filter(
+      (e) =>
+        tab.value === 0 ||
+        (tab.value === 1 ? !e.history.length : e.history.length),
+    ),
+);
+</script>
+<template>
+  <section class="travel">
+    <header>
+      {{ t("本月车资", "本月車資")
+      }}<strong>HK$ {{ account.total.toFixed(2) }}</strong>
+    </header>
+    <van-tabs v-model:active="tab" color="var(--ec-brand)"
+      ><van-tab title="全部" /><van-tab
+        :title="t('待填报', '待填報')" /><van-tab title="已提交"
+    /></van-tabs>
+    <van-button v-if="failed" @click="refresh">{{
+      t("重新加载", "重新載入")
+    }}</van-button>
+    <p v-else-if="!entries.length && !busy">{{ t("暂无记录", "暫無紀錄") }}</p>
+    <article v-for="{ task, history, last } in entries" :key="task.orderId">
+      <b>{{ task.customerName }}</b>
+      <p>{{ task.orderNo }} · {{ task.startAt?.slice(0, 10) }}</p>
+      <p v-for="e in history" :key="e.id" :class="{ old: !last.includes(e) }">
+        {{ e.createdAt.slice(0, 10) }} · {{ names[e.transportMode] }} · HK$
+        {{ e.amount.toFixed(2) }}
+        {{ !last.includes(e) ? t("已修订", "已修訂") : "" }} {{ e.remark }}
+      </p>
+      <Completion
+        expense-only
+        :task="task"
+        :revision-id="last[0]?.id"
+        :simple="simple"
+        @saved="refresh"
+      />
+    </article>
+  </section>
+</template>
+<style scoped>
+.travel {
+  padding: 14px 14px 80px;
+}
+header,
+article {
+  display: block;
+  border-radius: 16px;
+  padding: 18px;
+  margin: 12px 0;
+  background: white;
+  box-shadow: 0 2px 10px #163c3210;
+}
+header {
+  background: linear-gradient(120deg, #10293c, #0f6b5e);
+  color: white;
+}
+strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 28px;
+}
+p {
+  font-size: 14px;
+  color: var(--ec-muted);
+}
+.old {
+  text-decoration: line-through;
+}
+</style>

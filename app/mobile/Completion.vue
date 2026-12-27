@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import type { UploaderFileListItem } from "vant";
-import { ref, computed, nextTick } from "vue";
+import { ref, computed, nextTick, watch, onMounted } from "vue";
 import { api } from "../shared/api";
 import { today, label, type Task } from "../shared/field";
-const props = defineProps<{ simple: boolean; task: Task }>();
+const props = defineProps<{
+  simple: boolean;
+  task: Task;
+  expenseOnly?: boolean;
+  revisionId?: number;
+}>();
 const emit = defineEmits(["saved"]);
 const t = (a: string, b: string) => (props.simple ? a : b);
 const fareFailed = ref(false);
@@ -45,6 +50,8 @@ type Expense = {
   prevId: number | null;
   amount: number;
   createdBy: number;
+  transportMode: string;
+  remark?: string;
 };
 const revisions = ref<Expense[]>([]),
   prevId = ref<number>(),
@@ -63,7 +70,132 @@ const title = computed(() =>
 function validAmount(value: string) {
   return Number(value) > 0 && /^\d*(\.\d{0,2})?$/.test(value);
 }
+const empty = () => ({
+  paperNo: "",
+  systemTypes: [] as string[],
+  workPurposes: [] as string[],
+  followUpNote: "",
+  materialUsedNote: "",
+  signerName: "",
+  satisfaction: "",
+  paperMode: "ELECTRONIC",
+});
+const form = ref(empty()),
+  original = ref<UploaderFileListItem[]>([]),
+  materials = ref<{ name: string; model: string; qty: number }[]>([]);
+const physical = computed(
+  () =>
+    mode.value === "completion-paper" && form.value.paperMode === "PHYSICAL",
+);
+const systems = [
+  "Access Control",
+  "CCTV",
+  "PA",
+  "Intercom",
+  "Fire",
+  "HVAC",
+  "其他",
+];
+const purposes = computed(() => [
+  t("保养", "保養"),
+  t("维修", "維修"),
+  t("检查", "檢查"),
+  t("安装", "安裝"),
+  t("调试", "調試"),
+]);
+const defaultMode = computed(() =>
+  props.task.status === "SUBMITTED" || props.task.orderType === "CM"
+    ? "completion-paper"
+    : "sr",
+);
+const allowed = computed(
+  () =>
+    props.expenseOnly ||
+    props.task.status === "STARTED" ||
+    (props.task.orderStatus !== "COMPLETED" &&
+      ["P_NORMAL", "P_INSTANT"].includes(props.task.orderType)),
+);
+const draftKey = (action: string) =>
+  [
+    "ec15",
+    props.task.technicianId,
+    props.task.orderNo,
+    props.task.id,
+    action,
+  ].join(":");
+function cached(action: string) {
+  try {
+    return localStorage.getItem(draftKey(action));
+  } catch {
+    return null;
+  }
+}
+const draft = ref(""),
+  tip = ref("");
+function scan() {
+  draft.value =
+    [defaultMode.value, "sr", "completion-paper"].find((a) => cached(a)) || "";
+}
+onMounted(scan);
+watch(
+  original,
+  (photos) => {
+    if (photos.length && error.value === "ORIGINAL_REQUIRED") error.value = "";
+  },
+  { deep: true },
+);
+watch(prevId, (id) => {
+  if (!travel.value || !id) return;
+  const entry = revisions.value.find((e) => e.id === id);
+  if (entry) {
+    amount.value = String(entry.amount);
+    transport.value = entry.transportMode;
+    content.value = entry.remark || "";
+  }
+});
+const fields = {
+  form,
+  day,
+  content,
+  missing,
+  reason,
+  quote,
+  items,
+  instant,
+  paid,
+  amount,
+  method,
+  note,
+  fare,
+  fareType,
+  fareAmount,
+};
+function persist(manual = false) {
+  if (!dialog.value || !mode.value || travel.value || busy.value) return;
+  const data = Object.fromEntries(
+    Object.entries(fields).map(([k, v]) => [k, v.value]),
+  );
+  try {
+    localStorage.setItem(draftKey(mode.value), JSON.stringify(data));
+    scan();
+    if (manual)
+      tip.value = t(
+        "草稿已暂存，重新打开请补附件和签名",
+        "草稿已暫存，重新開啟請補附件和簽名",
+      );
+  } catch {
+    tip.value = t("暂存失败，请勿离开", "暫存失敗，請勿離開");
+  }
+}
+watch(Object.values(fields), () => persist(), { deep: true, flush: "sync" });
+let ink = "";
 async function open(action: string) {
+  dialog.value = false;
+  ink = "";
+  form.value = empty();
+  original.value = [];
+  tip.value = "";
+  materials.value = [];
   step.value = 0;
   day.value = (props.task.startAt || "").slice(0, 10) || today();
   expanded.value = false;
@@ -90,6 +222,20 @@ async function open(action: string) {
   revisions.value = [];
   await nextTick();
   files.value = [];
+  if (action === "completion-paper")
+    api<{ materials: typeof materials.value }>(base.value + "summary")
+      .then((v) => (materials.value = v.materials))
+      .catch(() => (error.value = "ERROR"));
+  if (!travel.value && cached(action)) {
+    try {
+      const data = JSON.parse(cached(action)!);
+      for (const [k, v] of Object.entries(fields))
+        if (k in data) v.value = data[k];
+      tip.value = t("已恢复草稿，请补附件和签名", "已恢復草稿，請補附件和簽名");
+    } catch {
+      tip.value = t("无法恢复草稿", "無法恢復草稿");
+    }
+  }
   dialog.value = true;
   if (travel.value) {
     busy.value = true;
@@ -102,6 +248,7 @@ async function open(action: string) {
           e.createdBy === props.task.technicianId &&
           !rows.some((r) => r.prevId === e.id),
       );
+      prevId.value = props.revisionId || 0;
     } catch {
       error.value = "ERROR";
     } finally {
@@ -130,6 +277,7 @@ function draw(e: PointerEvent) {
 }
 function clear() {
   canvas.value?.getContext("2d")?.clearRect(0, 0, 640, 300);
+  ink = "";
   signed.value = false;
 }
 const uploaded = new WeakMap<File, number>();
@@ -151,6 +299,10 @@ async function submit() {
       error.value = "WORK_REQUIRED";
       return;
     }
+    if (step.value === 1 && physical.value && !original.value[0]?.file) {
+      error.value = "ORIGINAL_REQUIRED";
+      return;
+    }
     if (step.value === 1 && fare.value) {
       if (!validAmount(fareAmount.value)) {
         error.value = "PAYMENT_REQUIRED";
@@ -163,6 +315,12 @@ async function submit() {
     }
     error.value = "";
     step.value++;
+    if (step.value === 2 && ink && !physical.value) {
+      await nextTick();
+      const img = new Image();
+      img.onload = () => canvas.value?.getContext("2d")?.drawImage(img, 0, 0);
+      img.src = ink;
+    }
     return;
   }
   const selected = files.value.flatMap((item) =>
@@ -173,7 +331,7 @@ async function submit() {
     error.value = "RECEIPT_REQUIRED";
     return;
   }
-  if (!travel.value) {
+  if (!travel.value && !physical.value) {
     if (!missing.value && !signed.value) {
       error.value = "SIGN_REQUIRED";
       return;
@@ -196,7 +354,7 @@ async function submit() {
       };
     } else {
       let signatureFileId;
-      if (!missing.value) {
+      if (!missing.value && !physical.value) {
         const blob = await new Promise<Blob>((resolve, reject) =>
           canvas.value!.toBlob((b) => (b ? resolve(b) : reject()), "image/png"),
         );
@@ -214,9 +372,14 @@ async function submit() {
           photoFileIds.push(await upload(file, prefix + "-"));
       }
       body = {
-        content: day.value + " · " + content.value,
-        missingSignature: missing.value,
-        missingReason: missing.value ? reason.value : undefined,
+        content: { ...form.value, day: day.value, work: content.value },
+        originalFileId:
+          physical.value && original.value[0]?.file
+            ? await upload(original.value[0].file, "Original-")
+            : undefined,
+        missingSignature: !physical.value && missing.value,
+        missingReason:
+          !physical.value && missing.value ? reason.value : undefined,
         signatureFileId,
         photoFileIds,
         instantRepair: instant.value,
@@ -246,6 +409,16 @@ async function submit() {
     }
     // 车资是独立单据。签交成功后再提交，失败时保留单独后补入口。
     await api(path, "POST", body, key);
+    if (!travel.value) {
+      try {
+        localStorage.removeItem(draftKey(mode.value));
+        if (props.task.orderType === "CM")
+          localStorage.removeItem(
+            draftKey(mode.value === "sr" ? "completion-paper" : "sr"),
+          );
+      } catch {}
+      scan();
+    }
     if (!travel.value && fare.value) {
       try {
         await api(
@@ -286,27 +459,23 @@ async function submit() {
       }}
     </p>
     <van-button
+      block
+      v-if="allowed"
       type="primary"
-      v-if="task.status === 'STARTED'"
-      @click="open('sr')"
+      @click="open(expenseOnly ? 'travel-expenses' : draft || defaultMode)"
     >
-      {{ t("填交服务单 (SR)", "填交服務單 (SR)") }}
-    </van-button>
-    <van-button
-      type="primary"
-      v-if="
-        task.orderType !== 'M' &&
-        task.orderType !== 'INSPECTION' &&
-        (task.orderType !== 'P_INSTANT' || task.parentOrderId) &&
-        task.orderStatus !== 'COMPLETED'
-      "
-      @click="open('completion-paper')"
+      {{
+        expenseOnly
+          ? revisionId
+            ? t("修订车资", "修訂車資")
+            : t("补报车资", "補報車資")
+          : draft
+            ? t("有草稿 · 恢复", "有草稿 · 恢復")
+            : defaultMode === "sr"
+              ? t("填交服务单 (SR)", "填交服務單 (SR)")
+              : t("填交完工纸", "填交完工紙")
+      }}</van-button
     >
-      {{ t("填交完工纸", "填交完工紙") }}
-    </van-button>
-    <van-button type="default" @click="open('travel-expenses')">
-      {{ t("车资登记 / 后补", "車資登記 / 後補") }}
-    </van-button>
     <span role="status" v-if="notice">{{ t("已提交", "已提交") }}</span>
   </div>
   <van-popup
@@ -318,6 +487,17 @@ async function submit() {
   >
     <van-form v-if="mode" @submit="submit">
       <h2>{{ title }}</h2>
+      <p v-if="tip">{{ tip }}</p>
+      <details v-if="mode === 'completion-paper'">
+        <summary>
+          {{ t("成交维修 / 物料清单", "成交維修 / 物料清單") }} ({{
+            materials.length
+          }})
+        </summary>
+        <p v-for="(m, i) in materials" :key="i">
+          {{ m.name }} · {{ m.model }} × {{ m.qty }}
+        </p>
+      </details>
       <template v-if="!travel">
         <van-button
           block
@@ -392,14 +572,19 @@ async function submit() {
           <template v-if="step === 0">
             <van-radio-group
               v-if="task.orderType === 'CM'"
-              v-model="mode"
+              :model-value="mode"
               direction="horizontal"
-              @change="quote = false"
+              @update:model-value="(a) => open(String(a))"
               ><van-radio name="sr">{{ t("服务单", "服務單") }} SR</van-radio
               ><van-radio name="completion-paper">{{
                 t("完工纸", "完工紙")
               }}</van-radio></van-radio-group
             >
+            <van-field
+              v-model="form.paperNo"
+              maxlength="100"
+              :label="t('纸单号', '紙單號')"
+            />
             <van-field
               v-model="day"
               type="date"
@@ -415,8 +600,57 @@ async function submit() {
                 v-model.trim="content"
               />
             </label>
-          </template>
-          <template v-if="step === 1">
+            <h4>{{ t("涉及系统", "涉及系統") }}</h4>
+            <div class="chips">
+              <label v-for="s in systems" :key="s"
+                ><input
+                  type="checkbox"
+                  v-model="form.systemTypes"
+                  :value="s"
+                />{{ s }}</label
+              >
+            </div>
+            <h4>工作目的</h4>
+            <div class="chips">
+              <label v-for="s in purposes" :key="s"
+                ><input
+                  type="checkbox"
+                  v-model="form.workPurposes"
+                  :value="s"
+                />{{ s }}</label
+              >
+            </div>
+            <van-field
+              type="textarea"
+              rows="2"
+              :label="t('需跟进事项', '需跟進事項')"
+              v-model="form.followUpNote"
+            /><van-field
+              type="textarea"
+              rows="2"
+              :label="t('材料使用备注', '材料使用備註')"
+              v-model="form.materialUsedNote"
+            /> </template
+          ><template v-if="step === 1">
+            <template v-if="mode === 'completion-paper'"
+              ><van-radio-group
+                @change="error = ''"
+                v-model="form.paperMode"
+                direction="horizontal"
+                ><van-radio name="ELECTRONIC">{{
+                  t("电子完工纸", "電子完工紙")
+                }}</van-radio
+                ><van-radio name="PHYSICAL">{{
+                  t("实体完工纸", "實體完工紙")
+                }}</van-radio></van-radio-group
+              >
+              <label v-if="physical"
+                >{{ t("已签署正本照片（必填）", "已簽署正本照片（必填）")
+                }}<van-uploader
+                  v-model="original"
+                  accept="image/*"
+                  :max-count="1" /></label
+            ></template>
             <div class="photos">
               <label
                 >施工前 · Before<van-uploader
@@ -502,7 +736,9 @@ async function submit() {
                   >
                     <van-radio name="CASH">{{
                       t("现金", "現金")
-                    }}</van-radio><van-radio name="TRANSFER">{{
+                    }}</van-radio><van-radio name="FPS"
+                      >{{ t("转数快", "轉數快") }} FPS</van-radio
+                    ><van-radio name="TRANSFER">{{
                       t("转账", "轉帳")
                     }}</van-radio
                     ><van-radio name="CHEQUE">支票</van-radio
@@ -561,40 +797,67 @@ async function submit() {
                 </van-button></template
               >
             </template>
-            <van-checkbox v-model="missing">{{
-              t("缺客户签字", "缺客戶簽字")
-            }}</van-checkbox>
-            <label v-if="missing"
-              >{{ t("缺签原因", "缺簽原因")
-              }}<van-field
-                type="textarea"
-                rows="2"
-                v-model="reason"
-                :rules="[{ required: true }]"
-                maxlength="500"
-            /></label>
-            <div v-show="!missing">
-              {{ t("客户签字", "客戶簽字")
-              }}<canvas
-                ref="canvas"
-                width="640"
-                height="300"
-                @pointerdown="draw"
-                @pointermove="draw"
-              /><van-button type="default" native-type="button" @click="clear">
-                {{ t("重签", "重簽") }}
-              </van-button>
-            </div>
+            <van-field
+              :label="t('客户签署人', '客戶簽署人')"
+              maxlength="80"
+              v-model="form.signerName"
+            />
+            <h4>{{ t("客户满意度", "客戶滿意度") }}</h4>
+            <van-radio-group direction="horizontal" v-model="form.satisfaction"
+              ><van-radio
+                v-for="s in [t('满意', '滿意'), '一般', t('不满意', '不滿意')]"
+                :key="s"
+                :name="s"
+                >{{ s }}</van-radio
+              ></van-radio-group
+            >
+            <p v-if="physical">{{ t("已使用实体正本", "已使用實體正本") }}</p>
+            <template v-else
+              ><van-checkbox v-model="missing">{{
+                t("缺客户签字", "缺客戶簽字")
+              }}</van-checkbox>
+              <label v-if="missing"
+                >{{ t("缺签原因", "缺簽原因")
+                }}<van-field
+                  type="textarea"
+                  rows="2"
+                  v-model="reason"
+                  :rules="[{ required: true }]"
+                  maxlength="500"
+              /></label>
+              <div v-show="!missing">
+                {{ t("客户签字", "客戶簽字")
+                }}<canvas
+                  ref="canvas"
+                  width="640"
+                  height="300"
+                  @pointerdown="draw"
+                  @pointermove="draw"
+                /><van-button
+                  type="default"
+                  native-type="button"
+                  @click="clear"
+                >
+                  {{ t("重签", "重簽") }}
+                </van-button>
+              </div>
+            </template>
           </div></template
         >
         <p v-if="error" role="alert">{{ label(error, simple) }}</p>
         <footer>
           <van-button
+            v-if="!travel"
+            native-type="button"
+            @click="persist(true)"
+            >{{ t("存草稿", "存草稿") }}</van-button
+          >
+          <van-button
             type="default"
             native-type="button"
             @click="
               !travel && step > 0
-                ? (step--, (signed = false), (error = ''))
+                ? ((ink = canvas?.toDataURL() || ink), step--, (error = ''))
                 : (dialog = false)
             "
             >{{
@@ -668,9 +931,40 @@ async function submit() {
   flex-wrap: wrap;
 }
 .actions {
-  display: grid;
-  gap: 8px;
-  margin-top: 12px;
+  min-width: 0;
+}
+.actions :deep(button) {
+  width: 100%;
+  padding: 0 4px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chips label {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  background: var(--ec-brand-soft);
+  padding: 0 8px;
+  border-radius: 9px;
+  font-size: 13px;
+  margin: 0;
+}
+.chips input {
+  accent-color: var(--ec-brand);
+}
+.wizard h4 {
+  margin: 12px 0 6px;
+}
+.wizard footer button {
+  padding: 0 6px;
+  min-height: 44px;
+}
+.wizard summary {
+  min-height: 44px;
+  color: var(--ec-brand);
 }
 fieldset {
   border: none;

@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, watchEffect } from "vue";
+import { ref, watchEffect, watch } from "vue";
 import Session from "../shared/Session.vue";
 import ContractSearch from "../shared/ContractSearch.vue";
+import Travel from "./Travel.vue";
 import Tasks from "./Tasks.vue";
 const tasks = ref(0);
+watch(tasks, () => window.scrollTo(0, 0), { flush: "post" });
 const simple = ref(true);
 watchEffect(() => {
   document.documentElement.lang = simple.value ? "zh-CN" : "zh-HK";
@@ -16,13 +18,16 @@ watchEffect(() => {
         ><van-button @click="simple = !simple">简 | 繁</van-button></template
       >
       <template #default="{ account }">
-        <Tasks
-          v-show="tasks === 0"
-          :account="account"
-          :simple="simple"
-          @contracts="tasks = 1"
-        />
-        <div class="lookup" v-if="tasks === 1">
+        <div v-show="tasks === 0">
+          <Tasks
+            :account="account"
+            :simple="simple"
+            @travel="tasks = 1"
+            @contracts="tasks = 2"
+          />
+        </div>
+        <Travel v-if="tasks === 1" :simple="simple" />
+        <div class="lookup" v-if="tasks === 2">
           <ContractSearch readonly :simple="simple" />
         </div>
         <van-tabbar
@@ -32,7 +37,9 @@ watchEffect(() => {
           safe-area-inset-bottom
         >
           <van-tabbar-item icon="wap-home-o">工作台</van-tabbar-item>
-          <van-tabbar-item icon="records-o">{{
+          <van-tabbar-item icon="balance-o">{{
+            simple ? "车资报销" : "車資報銷"
+          }}</van-tabbar-item><van-tabbar-item icon="records-o">{{
             simple ? "合同查约" : "合同查約"
           }}</van-tabbar-item>
         </van-tabbar></template

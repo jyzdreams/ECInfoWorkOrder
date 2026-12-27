@@ -17,6 +17,7 @@ public final class InstantForms {
       String contentJson,
       boolean paidOnSite,
       BigDecimal paymentAmount,
+      String paymentMethod,
       String quoteNo,
       BigDecimal amount,
       String description) {}

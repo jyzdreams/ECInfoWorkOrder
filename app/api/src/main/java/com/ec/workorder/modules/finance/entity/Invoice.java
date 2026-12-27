@@ -22,7 +22,9 @@ public class Invoice {
       shape = com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING)
   private BigDecimal amount;
 
-  private LocalDate dueDate;
+  private LocalDate dueDate, invoiceDate;
+  private String billTo, paymentTerms, itemsJson;
+  private Integer printCount;
   private Boolean missingDocs;
   private String missingDescription;
   private String waiverReason;

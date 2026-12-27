@@ -9,6 +9,42 @@ public interface InvoiceMapper extends BaseMapper<Invoice> {
   @Select("select * from invoices where id=#{id} for update")
   Invoice lock(long id);
 
+  @Update("update invoices set print_count=print_count+1 where id=#{id}")
+  void printed(long id);
+
+  @Select("select id from quotations where id=#{id} for update")
+  Long lockQuote(long id);
+
+  // 同一中单及其履约工单合并计算，红冲按净额回补。
+  @Select(
+      """
+with sources as (
+select q.contract_id,q.id quotation_id,o.id order_id,q.quote_no number,q.category source,v.total_amount ref,v.items_json
+from quotations q join quotation_versions v on v.id=q.won_version_id
+left join material_requests m on m.quotation_id=q.id
+left join work_orders o on o.mr_id=m.id and o.order_type='P_NORMAL'
+where q.status='WON' and q.category in ('P','MP')
+union all
+select o.contract_id,null,o.id,o.order_no,o.order_type,coalesce(a.amount,s.payment_amount,t.tender_amount),null
+from work_orders o left join material_requests m on m.id=o.mr_id
+left join tenders t on t.id=m.tender_id
+left join dispatches d on d.order_id=o.id and d.status='SUBMITTED' and o.order_type='P_INSTANT'
+left join service_reports s on s.dispatch_id=d.id left join instant_quotes a on a.report_id=s.id
+where o.status='COMPLETED' and (m.quotation_id is null or not exists(
+select 1 from quotations q where q.id=m.quotation_id and q.status='WON' and q.category in ('P','MP')))
+), sums as (
+select x.*,coalesce((select sum(i.amount-coalesce(r.reversed,0)) from invoices i
+left join finance_offsets r on r.target_type='INVOICE' and r.target_id=i.id
+where i.quotation_id=x.quotation_id or i.order_id=x.order_id),0) issued from sources x)
+select x.contract_id,k.contract_no,c.name customer_name,x.quotation_id,x.order_id,x.number,x.source,
+x.ref reference_amount,x.issued,x.ref-x.issued remaining,
+not exists(select 1 from completion_papers p where p.order_id=x.order_id)
+and not exists(select 1 from dispatches d join service_reports sr on sr.dispatch_id=d.id where d.order_id=x.order_id) missing_docs,
+x.items_json from sums x join contracts k on k.id=x.contract_id join customers c on c.id=k.customer_id
+where x.ref>x.issued or (x.ref is null and x.issued=0) order by x.number desc
+""")
+  java.util.List<com.ec.workorder.modules.finance.dto.FinanceForms.Pending> pending();
+
   @org.apache.ibatis.annotations.Select(
       "select x.*,u.display_name operator_name,group_concat(distinct c.name order by c.name"
           + " separator ' / ') customer_name from invoices x join users u on u.id=x.created_by join"

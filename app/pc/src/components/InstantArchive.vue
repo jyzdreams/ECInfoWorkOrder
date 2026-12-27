@@ -12,6 +12,7 @@ import {
 } from "element-plus";
 import { api } from "../../../shared/api";
 import StatusTag from "../../../shared/StatusTag.vue";
+import { paymentLabel } from "../payment";
 import { t } from "../language";
 interface Entry {
   reportId: number;
@@ -20,6 +21,7 @@ interface Entry {
   contentJson: string;
   paidOnSite: boolean;
   paymentAmount?: number;
+  paymentMethod?: string;
   quoteNo?: string;
   description?: string;
   amount?: number;
@@ -53,7 +55,9 @@ async function load(append = false) {
 function select(row: Entry) {
   active.value = row;
   amount.value = String(row.paymentAmount ?? "");
-  description.value = String(JSON.parse(row.contentJson)).slice(0, 1000);
+  description.value = String(
+    JSON.parse(row.contentJson).work ?? JSON.parse(row.contentJson),
+  ).slice(0, 1000);
 }
 // [F22] 归档只记录金额与明细，不进入报价公共池。
 async function save() {
@@ -137,7 +141,8 @@ async function save() {
             ><StatusTag status="COMPLETED">{{
               t("已现场收款 · 免二次收款", "已現場收款 · 免二次收款")
             }}</StatusTag>
-            HKD {{ row.paymentAmount }}</template
+            {{ paymentLabel(row.paymentMethod) }} · HKD
+            {{ row.paymentAmount }}</template
           ><template v-else>{{
             t("未登记收款", "未登記收款")
           }}</template></template

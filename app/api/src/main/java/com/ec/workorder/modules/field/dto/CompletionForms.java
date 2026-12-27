@@ -22,10 +22,15 @@ public class CompletionForms {
       boolean instantRepair,
       boolean paidOnSite,
       @Positive @Digits(integer = 16, fraction = 2) java.math.BigDecimal paymentAmount,
-      @Pattern(regexp = "CASH|TRANSFER|CHEQUE|OTHER") String paymentMethod,
+      @Pattern(regexp = "CASH|FPS|TRANSFER|CHEQUE|OTHER") String paymentMethod,
       @Size(max = 500) String paymentNote,
       @Positive Long paymentFileId,
-      List<@NotNull @jakarta.validation.Valid Item> quoteItems) {}
+      List<@NotNull @jakarta.validation.Valid Item> quoteItems,
+      @Positive Long originalFileId) {}
+
+  public record Material(String name, String model, java.math.BigDecimal qty) {}
+
+  public record Travel(java.math.BigDecimal total, List<TravelExpense> history) {}
 
   public record Expense(
       @NotNull @Pattern(regexp = "MTR|BUS|TAXI|VAN|OTHER") String transportMode,
@@ -48,5 +53,6 @@ public class CompletionForms {
       CompletionPaper completionPaper,
       List<TravelExpense> travelExpenses,
       List<Attachment> files,
+      List<Material> materials,
       List<WorkOrder> reworks) {}
 }

@@ -59,6 +59,7 @@ export function label(code: string | null, simple: boolean) {
       "还有施工阶段未完成，请完成全部阶段再交完工纸。",
       "還有施工階段未完成，請完成全部階段再交完工紙。",
     ],
+    ORIGINAL_REQUIRED: ["请上传已签署正本照片", "請上傳已簽署正本照片"],
     SIGN_REQUIRED: ["请客户签字或勾选缺签", "請客戶簽字或勾選缺簽"],
     MISSING_REASON: ["请填写缺签原因", "請填寫缺簽原因"],
     RECEIPT_REQUIRED: ["出租车必须上传收据", "計程車必須上傳收據"],

@@ -4,6 +4,7 @@ import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import { computed, onMounted, ref } from "vue";
 import {
   ElButton,
+  ElTag,
   ElTable,
   ElTableColumn,
   ElDrawer,
@@ -32,6 +33,128 @@ import {
 import Metrics from "../components/Metrics.vue";
 import CompletionDetails from "../components/CompletionDetails.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
+import logo from "../../../shared/logo_ecinfo.svg";
+import { today } from "../../../shared/field";
+type Pending = {
+  contractId: number;
+  contractNo: string;
+  customerName: string;
+  quotationId?: number;
+  orderId?: number;
+  number: string;
+  source: string;
+  referenceAmount: string | null;
+  issued: string;
+  remaining: string | null;
+  missingDocs: boolean;
+  itemsJson?: string;
+};
+const pending = ref<Pending[]>([]),
+  source = ref<Pending>(),
+  state = ref(""),
+  range = ref<string[]>([]),
+  preview = ref(false);
+function sourceName(code: string) {
+  const labels: Record<string, string> = {
+    P_NORMAL: t("维修", "維修"),
+    P_INSTANT: t("即时维修", "即時維修"),
+    INSPECTION: t("检修", "檢修"),
+    MP: "M+P",
+  };
+  return labels[code] || code;
+}
+function line(name = "", price = "") {
+  return { name, model: "", qty: "1", unit: "", unitPrice: price };
+}
+type Line = ReturnType<typeof line>;
+function subtotal(l: Line) {
+  if (
+    !/^\d{1,9}(\.\d{1,3})?$/.test(l.qty) ||
+    !/^\d{1,16}(\.\d{1,2})?$/.test(l.unitPrice)
+  )
+    return 0n;
+  return (
+    (BigInt(Math.round(Number(l.qty) * 1000)) * cents(String(l.unitPrice)) +
+      500n) /
+    1000n
+  );
+}
+function decimal(n: bigint) {
+  return String(n / 100n) + "." + String(n % 100n).padStart(2, "0");
+}
+const total = computed(() =>
+  decimal(bill.value.items.reduce((s, l) => s + subtotal(l), 0n)),
+);
+const filtered = computed(() =>
+  pending.value.filter((p) =>
+    has([p.number, p.contractNo, p.customerName, p.source].join(" ")),
+  ),
+);
+const fmt = (n: string | null) =>
+  n === null ? t("待核价", "待核價") : money(n);
+async function issue(p: Pending) {
+  await start();
+  source.value = p;
+  const f = bill.value;
+  f.contractId = p.contractId;
+  f.billTo = p.customerName;
+  f.missingDocs = p.missingDocs;
+  f.missingDescription = p.missingDocs
+    ? t("未见服务单或完工纸", "未見服務單或完工紙")
+    : "";
+  f.invoiceNo =
+    "INV-" +
+    today().replaceAll("-", "") +
+    "-" +
+    crypto.randomUUID().slice(0, 8).toUpperCase();
+  f.dueDate = new Date(Date.parse(today()) + 30 * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const raw = p.itemsJson ? JSON.parse(p.itemsJson) : [];
+  const rows: Line[] = raw.map((l: Record<string, string>) => ({
+    name: l.itemName || l.model,
+    model: l.model || "",
+    unit: l.unit || "",
+    qty: String(l.qty),
+    unitPrice: String(l.unitPrice),
+  }));
+  f.items =
+    rows.length &&
+    p.remaining != null &&
+    cents(p.issued) === 0n &&
+    decimal(rows.reduce((s, l) => s + subtotal(l), 0n)) ===
+      decimal(cents(p.remaining))
+      ? rows
+      : [line(p.number, p.remaining ?? "")];
+  await change();
+  f.orderId = p.orderId;
+  f.quotationId = p.quotationId;
+  await check(p.contractId, p.orderId);
+}
+async function printInvoice() {
+  const i = focus.value?.original;
+  if (!i || busy.value) return;
+  busy.value = true;
+  try {
+    i.printCount = await api<number>("invoices/" + i.id + "/print", "POST");
+    window.print();
+  } catch (e) {
+    fail(e);
+  } finally {
+    busy.value = false;
+  }
+}
+function inRange(i: Entry) {
+  const date = (
+    i.original.invoiceDate ||
+    i.original.receivedAt ||
+    i.original.createdAt
+  ).slice(0, 10);
+  return (
+    (!state.value || i.totals.status === state.value) &&
+    (!range.value?.length || (date >= range.value[0] && date <= range.value[1]))
+  );
+}
 const props = defineProps<{ write: boolean }>();
 const reversal = ref<Ledger["reversals"][number]>();
 const showReversal = ref(false);
@@ -39,7 +162,7 @@ const ledger = ref<Ledger>(),
   busy = ref(false),
   loading = ref(false),
   query = ref(""),
-  tab = ref("INVOICE"),
+  tab = ref("PENDING"),
   dueOnly = ref(false),
   open = ref(false),
   mode = ref<"issue" | "receive" | "detail">("detail"),
@@ -69,6 +192,8 @@ const cards = computed(() => [
   },
 ]);
 function select(code: string) {
+  state.value = "";
+  range.value = [];
   dueOnly.value = code === "DUE";
   tab.value = dueOnly.value ? "INVOICE" : code;
   query.value = "";
@@ -104,16 +229,19 @@ const list = computed(
       : dueOnly.value
         ? outstanding.value
         : ledger.value?.invoices
-    )?.filter((i) =>
-      has(
-        [
-          i.original.invoiceNo,
-          i.original.channel,
-          i.original.referenceNo,
-          i.original.orderId,
-          i.original.contractId,
-        ].join(" "),
-      ),
+    )?.filter(
+      (i) =>
+        inRange(i) &&
+        has(
+          [
+            i.original.invoiceNo,
+            i.original.customerName,
+            i.original.channel,
+            i.original.referenceNo,
+            i.original.orderId,
+            i.original.contractId,
+          ].join(" "),
+        ),
     ) || [],
 );
 function numberOf(kind: string, id: number): string {
@@ -158,6 +286,10 @@ function fail(e: unknown) {
     ),
     INVOICE_DUP: t("发票号已存在", "發票號已存在"),
     PAYMENT_DUP: t("渠道与流水号重复", "渠道與流水號重複"),
+    INVOICE_LIMIT: t(
+      "超出待开票金额，请刷新后核对",
+      "超出待開票金額，請重新整理後核對",
+    ),
     WAIVER_REQUIRED: t("请填写特批原因", "請填寫特批原因"),
   };
   ElMessage.error(
@@ -167,9 +299,13 @@ function fail(e: unknown) {
 async function load() {
   loading.value = true;
   try {
-    ledger.value = await api<Ledger>("finance/ledger");
+    [ledger.value, pending.value] = await Promise.all([
+      api<Ledger>("finance/ledger"),
+      api<Pending[]>("finance/pending"),
+    ]);
   } catch (e) {
     ledger.value = undefined;
+    pending.value = [];
     fail(e);
   } finally {
     loading.value = false;
@@ -178,6 +314,7 @@ async function load() {
 onMounted(async () => {
   await load();
   const { tab: t, id } = route();
+  if (t === "invoices" || id) tab.value = "INVOICE";
   if (t === "payments") tab.value = "PAYMENT";
   const item = (
     t === "payments" ? ledger.value?.payments : ledger.value?.invoices
@@ -193,6 +330,10 @@ syncDrawer(
 function blank() {
   return {
     invoiceNo: "",
+    invoiceDate: today(),
+    billTo: "",
+    paymentTerms: "30 天",
+    items: [line()],
     contractId: undefined as number | undefined,
     orderId: undefined as number | undefined,
     quotationId: undefined as number | undefined,
@@ -258,13 +399,14 @@ async function change() {
 let last = "",
   key = "";
 async function start() {
+  source.value = undefined;
   last = "";
   focus.value = undefined;
   bill.value = blank();
   pay.value = receipt();
   docs.value = undefined;
   revision++;
-  mode.value = tab.value === "INVOICE" ? "issue" : "receive";
+  mode.value = tab.value === "PAYMENT" ? "receive" : "issue";
   open.value = true;
   if (mode.value === "issue")
     try {
@@ -303,7 +445,17 @@ const ready = computed(() => {
     return (
       docs.value &&
       f.invoiceNo.trim() &&
-      valid(f.amount) &&
+      valid(total.value) &&
+      f.billTo.trim() &&
+      f.paymentTerms.trim() &&
+      f.invoiceDate &&
+      f.items.every(
+        (l) =>
+          l.name.trim() &&
+          Number(l.qty) > 0 &&
+          /^\d{1,9}(\.\d{1,3})?$/.test(l.qty) &&
+          /^\d{1,16}(\.\d{1,2})?$/.test(l.unitPrice),
+      ) &&
       f.dueDate &&
       (!f.missingDocs || f.waiverReason.trim())
     );
@@ -356,6 +508,7 @@ async function save(path: string, body: unknown) {
   try {
     await api(path, "POST", body, key);
     red.value = open.value = false;
+    if (path === "invoices") select("INVOICE");
     ElMessage.success(t("已入账", "已入賬"));
     await load();
   } catch (e) {
@@ -365,7 +518,12 @@ async function save(path: string, body: unknown) {
   }
 }
 function submit() {
-  if (mode.value === "issue") return save("invoices", bill.value);
+  if (mode.value === "issue")
+    return save("invoices", {
+      ...bill.value,
+      amount: total.value,
+      fromPending: !!source.value,
+    });
   if (mode.value === "receive") return save("payments", pay.value);
   return save("finance/allocations", {
     paymentId: focus.value!.original.id,
@@ -390,6 +548,63 @@ const splitState = computed<Record<string, string>>(() => ({
 </script>
 <template>
   <div class="finance">
+    <el-dialog
+      v-model="preview"
+      destroy-on-close
+      append-to-body
+      width="min(820px,95vw)"
+      :title="t('发票预览', '發票預覽')"
+      ><article class="invoice-print" v-if="focus">
+        <img :src="logo" width="190" alt="EC InfoTech Limited" />
+        <h2>INVOICE · {{ focus.original.invoiceNo }}</h2>
+        <p>
+          Bill To · {{ focus.original.billTo || focus.original.customerName }}
+        </p>
+        <p>
+          {{ focus.original.invoiceDate }} · {{ focus.original.paymentTerms }} ·
+          到期日 {{ focus.original.dueDate }}
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>{{ t("名称", "名稱") }}</th>
+              <th>{{ t("型号", "型號") }}</th>
+              <th>{{ t("数量", "數量") }}</th>
+              <th>{{ t("单位", "單位") }}</th>
+              <th>{{ t("单价", "單價") }}</th>
+              <th>{{ t("小计", "小計") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="(l, i) in JSON.parse(
+                focus.original.itemsJson || 'null',
+              ) || [line(focus.original.invoiceNo, focus.original.amount)]"
+              :key="i"
+            >
+              <td>{{ l.name }}</td>
+              <td>{{ l.model }}</td>
+              <td>{{ l.qty }}</td>
+              <td>{{ l.unit }}</td>
+              <td>{{ l.unitPrice }}</td>
+              <td>{{ decimal(subtotal(l)) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <h3>{{ t("合计", "合計") }} HK$ {{ money(focus.original.amount) }}</h3>
+      </article>
+      <template #footer
+        ><el-button
+          v-if="write"
+          type="primary"
+          :loading="busy"
+          @click="printInvoice"
+          >{{
+            focus?.original.printCount ? "重印" : t("打印", "列印")
+          }}</el-button
+        ></template
+      ></el-dialog
+    >
     <p v-if="!write" class="note">
       {{
         t(
@@ -406,6 +621,10 @@ const splitState = computed<Record<string, string>>(() => ({
     <section class="work-list">
       <el-tabs :model-value="tab" @update:model-value="select(String($event))"
         ><el-tab-pane
+          name="PENDING"
+          :label="
+            t('待开票', '待開票') + ' (' + pending.length + ')'
+          " /><el-tab-pane
           name="INVOICE"
           :label="t('发票台账', '發票台賬')" /><el-tab-pane
           name="PAYMENT"
@@ -426,21 +645,96 @@ const splitState = computed<Record<string, string>>(() => ({
         <el-button :loading="loading" @click="load">{{
           t("刷新", "重新整理")
         }}</el-button>
-        <small>HK$</small>
+        <template v-if="tab === 'INVOICE' || tab === 'PAYMENT'"
+          ><el-select
+            clearable
+            v-model="state"
+            style="width: 140px"
+            :placeholder="t('全部状态', '全部狀態')"
+            ><el-option
+              v-for="s in [
+                ...new Set(
+                  (tab === 'INVOICE'
+                    ? ledger?.invoices
+                    : ledger?.payments
+                  )?.map((e) => e.totals.status),
+                ),
+              ]"
+              :key="s"
+              :value="s"
+              :label="
+                (tab === 'PAYMENT' ? splitState[s] : names[s]) || names[s] || s
+              " /></el-select
+          ><el-date-picker
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            v-model="range"
+            style="max-width: 290px"
+        /></template>
         <el-button
           v-if="write && tab !== 'RED'"
           type="primary"
           style="margin-left: auto"
           @click="start"
           >{{
-            tab === "INVOICE"
+            tab !== "PAYMENT"
               ? t("＋ 开具发票", "＋ 開具發票")
               : t("＋ 登记收款", "＋ 登記收款")
           }}</el-button
         >
       </div>
+      <el-table v-if="tab === 'PENDING'" :data="filtered">
+        <el-table-column
+          :label="t('工单 / 报价', '工單 / 報價')"
+          prop="number"
+          min-width="185"
+        />
+        <el-table-column
+          label="合同"
+          prop="contractNo"
+          min-width="120"
+        /><el-table-column
+          :label="t('客户名称', '客戶名稱')"
+          prop="customerName"
+          min-width="130"
+        />
+        <el-table-column :label="t('来源', '來源')" min-width="125"
+          ><template #default="{ row }"
+            >{{ row.quotationId ? t("报价", "報價") : t("工单", "工單") }} ·
+            {{ sourceName(row.source) }}</template
+          ></el-table-column
+        >
+        <el-table-column
+          v-for="(title, k) in {
+            referenceAmount: t('参考金额', '參考金額'),
+            issued: t('已开票', '已開票'),
+            remaining: t('待开票', '待開票'),
+          }"
+          :key="k"
+          :label="title + ' (HK$)'"
+          align="right"
+          min-width="125"
+          ><template #default="{ row }">{{
+            fmt(row[k])
+          }}</template></el-table-column
+        >
+        <el-table-column :label="t('单证', '單證')" min-width="92"
+          ><template #default="{ row }"
+            ><el-tag :type="row.missingDocs ? 'warning' : 'success'">{{
+              row.missingDocs ? "欠件" : t("已交单", "已交單")
+            }}</el-tag></template
+          ></el-table-column
+        >
+        <el-table-column v-if="write" fixed="right" width="108" label="操作"
+          ><template #default="{ row }"
+            ><el-button type="primary" link @click="issue(row as Pending)">{{
+              t("一键开票", "一鍵開票")
+            }}</el-button></template
+          ></el-table-column
+        ></el-table
+      >
       <el-table
-        v-if="tab !== 'RED'"
+        v-else-if="tab !== 'RED'"
         :data="list"
         @row-click="inspect"
         :key="tab"
@@ -455,7 +749,7 @@ const splitState = computed<Record<string, string>>(() => ({
           ><template #default="{ row }"
             ><b>{{ numberOf(tab, row.original.id) }}</b>
             <div>
-              {{ row.original.customerName || "—" }} ·
+              {{ tab === "PAYMENT" ? row.original.customerName : "" }}
               {{ row.original.operatorName }}
             </div>
             <div v-if="row.original.fieldPaidExempt" class="flag">
@@ -466,6 +760,18 @@ const splitState = computed<Record<string, string>>(() => ({
             </div></template
           ></el-table-column
         >
+        <el-table-column
+          v-if="tab === 'INVOICE'"
+          prop="original.customerName"
+          :label="t('客户名称', '客戶名稱')"
+          min-width="130"
+        />
+        <el-table-column
+          v-if="tab === 'INVOICE'"
+          prop="original.invoiceDate"
+          :label="t('开票日期', '開票日期')"
+          min-width="125"
+        />
         <el-table-column
           :label="
             tab === 'INVOICE'
@@ -478,7 +784,7 @@ const splitState = computed<Record<string, string>>(() => ({
           }}</template></el-table-column
         >
         <el-table-column
-          :label="t('原额', '原額')"
+          :label="t('原额 (HK$)', '原額 (HK$)')"
           align="right"
           min-width="115"
           ><template #default="{ row }">{{
@@ -486,7 +792,7 @@ const splitState = computed<Record<string, string>>(() => ({
           }}</template></el-table-column
         >
         <el-table-column
-          :label="t('净额', '淨額')"
+          :label="t('净额 (HK$)', '淨額 (HK$)')"
           align="right"
           min-width="115"
           ><template #default="{ row }">{{
@@ -494,7 +800,7 @@ const splitState = computed<Record<string, string>>(() => ({
           }}</template></el-table-column
         >
         <el-table-column
-          :label="t('净分摊', '淨分攤')"
+          :label="t('净分摊 (HK$)', '淨分攤 (HK$)')"
           align="right"
           min-width="115"
           ><template #default="{ row }">{{
@@ -504,8 +810,8 @@ const splitState = computed<Record<string, string>>(() => ({
         <el-table-column
           :label="
             tab === 'INVOICE'
-              ? t('应收余额', '應收餘額')
-              : t('可分摊', '可分攤')
+              ? t('应收余额 (HK$)', '應收餘額 (HK$)')
+              : t('可分摊 (HK$)', '可分攤 (HK$)')
           "
           align="right"
           min-width="122"
@@ -620,6 +926,7 @@ const splitState = computed<Record<string, string>>(() => ({
           <label
             >合同<el-select
               v-model="bill.contractId"
+              :disabled="!!source"
               filterable
               @change="change"
               ><el-option
@@ -632,7 +939,7 @@ const splitState = computed<Record<string, string>>(() => ({
             >{{ t("关联工单", "關聯工單")
             }}<el-select
               v-model="bill.orderId"
-              :disabled="!bill.contractId"
+              :disabled="!!source || !bill.contractId"
               filterable
               clearable
               @change="check(bill.contractId, bill.orderId)"
@@ -646,7 +953,7 @@ const splitState = computed<Record<string, string>>(() => ({
             >{{ t("关联报价", "關聯報價")
             }}<el-select
               v-model="bill.quotationId"
-              :disabled="!bill.contractId"
+              :disabled="!!source || !bill.contractId"
               clearable
               filterable
               ><el-option
@@ -660,16 +967,51 @@ const splitState = computed<Record<string, string>>(() => ({
             }}<el-input v-model="bill.invoiceNo" maxlength="128"
           /></label>
           <label
-            >HK$<el-input
-              v-model="bill.amount"
-              inputmode="decimal"
-              placeholder="0.00" /></label
+            >Bill To<el-input maxlength="200" v-model="bill.billTo" /></label
+          ><label
+            >{{ t("开票日期", "開票日期")
+            }}<el-input type="date" v-model="bill.invoiceDate"
+          /></label>
+          <label
+            >{{ t("数期", "數期")
+            }}<el-input v-model="bill.paymentTerms" maxlength="80" /></label
           ><label
             >到期日<el-date-picker
               v-model="bill.dueDate"
               value-format="YYYY-MM-DD"
           /></label>
         </div>
+        <section v-if="mode === 'issue'">
+          <h3>{{ source?.customerName }} · {{ t("发票明细", "發票明細") }}</h3>
+          <div class="invline">
+            <span>{{ t("名称", "名稱") }}</span
+            ><span>{{ t("型号", "型號") }}</span
+            ><span>{{ t("数量", "數量") }}</span
+            ><span>{{ t("单位", "單位") }}</span
+            ><span>{{ t("单价", "單價") }}</span
+            ><span>{{ t("小计", "小計") }}</span>
+          </div>
+          <div class="invline" v-for="(l, i) in bill.items" :key="i">
+            <el-input v-model="l.name" maxlength="200" /><el-input
+              v-model="l.model"
+              maxlength="120"
+            /><el-input v-model="l.qty" inputmode="decimal" /><el-input
+              v-model="l.unit"
+              maxlength="30"
+            /><el-input v-model="l.unitPrice" inputmode="decimal" /><b>{{
+              decimal(subtotal(l))
+            }}</b
+            ><el-button
+              :disabled="bill.items.length === 1"
+              @click="bill.items.splice(i, 1)"
+              >−</el-button
+            >
+          </div>
+          <el-button @click="bill.items.push(line())">{{
+            t("添加明细", "新增明細")
+          }}</el-button>
+          {{ t("合计", "合計") }} HK$ {{ money(total) }}
+        </section>
         <div class="fields" v-if="mode === 'receive'">
           <label
             >{{ t("收款来源", "收款來源")
@@ -712,7 +1054,14 @@ const splitState = computed<Record<string, string>>(() => ({
             }}<el-input v-model="pay.remark" maxlength="500"
           /></label>
         </div>
-        <template v-if="focus">
+        <template v-if="focus"
+          ><p v-if="type === 'INVOICE'">
+            <el-button type="primary" @click="preview = true">{{
+              t("打印预览", "列印預覽")
+            }}</el-button>
+            {{ t("已打印", "已列印") }} {{ focus.original.printCount || 0 }} 次
+            · {{ focus.original.billTo }} · {{ focus.original.paymentTerms }}
+          </p>
           <div class="note">
             {{ t("原额", "原額") }} HK$ {{ money(focus.original.amount) }}　{{
               t("净额", "淨額")
@@ -777,12 +1126,16 @@ const splitState = computed<Record<string, string>>(() => ({
                     type === 'PAYMENT' ? 'invoices' : 'payments'
                   " /></template
             ></el-table-column>
-            <el-table-column align="right" :label="t('原额', '原額')"
+            <el-table-column
+              align="right"
+              :label="t('原额 (HK$)', '原額 (HK$)')"
               ><template #default="{ row }">{{
                 money(row.original.amount)
               }}</template></el-table-column
             >
-            <el-table-column align="right" :label="t('净额', '淨額')"
+            <el-table-column
+              align="right"
+              :label="t('净额 (HK$)', '淨額 (HK$)')"
               ><template #default="{ row }">{{
                 money(row.totals.net)
               }}</template></el-table-column
@@ -835,9 +1188,11 @@ const splitState = computed<Record<string, string>>(() => ({
           </div>
           <p v-if="docs.fieldPaidExempt" class="flag">{{ exempt }}</p>
           <template v-if="mode === 'issue'"
-            ><el-checkbox v-model="bill.missingDocs">{{
-              t("欠件特批开票", "欠件特批開票")
-            }}</el-checkbox>
+            ><el-checkbox
+              :disabled="source?.missingDocs"
+              v-model="bill.missingDocs"
+              >{{ t("欠件特批开票", "欠件特批開票") }}</el-checkbox
+            >
             <div class="fields" v-if="bill.missingDocs">
               <el-input
                 v-model="bill.missingDescription"
@@ -927,7 +1282,62 @@ const splitState = computed<Record<string, string>>(() => ({
     >
   </div>
 </template>
+<style>
+@media print {
+  body:has(.invoice-print) * {
+    visibility: hidden;
+  }
+  body:has(.invoice-print) .el-overlay:has(.invoice-print),
+  body:has(.invoice-print) .el-overlay-dialog:has(.invoice-print),
+  body:has(.invoice-print) .el-dialog:has(.invoice-print) {
+    position: static !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+  }
+  .invoice-print,
+  .invoice-print * {
+    visibility: visible !important;
+  }
+  body:has(.invoice-print) .el-overlay:not(:has(.invoice-print)),
+  body:has(.invoice-print) .el-dialog__header,
+  body:has(.invoice-print) .el-dialog__footer,
+  body:has(.invoice-print) #app {
+    display: none;
+  }
+}
+</style>
 <style scoped>
+.invline {
+  display: grid;
+  grid-template-columns: 2fr 1.3fr 1fr 1fr 1.4fr 1.3fr 36px;
+  gap: 6px;
+  align-items: center;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.invoice-print {
+  display: block;
+  background: white;
+  color: #173232;
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+.invoice-print table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  table-layout: fixed;
+}
+.invoice-print td,
+.invoice-print th {
+  padding: 10px;
+  border-bottom: 1px solid #ccd8d8;
+}
+.invoice-print h3 {
+  text-align: right;
+}
 .finance,
 .ledger {
   font-variant-numeric: tabular-nums;

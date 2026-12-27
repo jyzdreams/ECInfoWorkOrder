@@ -35,6 +35,12 @@ public class CompletionController {
   }
 
   // [F16~F18/门禁7/门禁8] 追加车资
+  @GetMapping("/travel-expenses/mine")
+  @Permission("field.execute")
+  public Result<Travel> travel(@RequestAttribute long actor) {
+    return Result.ok(service.travel(actor));
+  }
+
   @PostMapping("/work-orders/{id}/travel-expenses")
   @Permission("field.execute")
   public Result<Long> expense(

@@ -244,8 +244,7 @@ const role = computed(() =>
             row.tenderNo ||
             row.mrNo ||
             row.orderNo
-          }}</b
-          ><span>{{
+          }}</b><span>{{
             row.title || row.customerNameSnap || row.contractNo
           }}</span>
         </div>
@@ -298,6 +297,10 @@ const role = computed(() =>
   </div>
 </template>
 <style scoped>
+.desk .el-button.task + .task,
+.desk .el-button.news + .news {
+  margin-left: 0;
+}
 .reference {
   text-align: left;
   min-width: 0;

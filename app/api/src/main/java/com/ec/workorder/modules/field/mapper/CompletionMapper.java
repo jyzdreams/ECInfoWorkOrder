@@ -21,6 +21,21 @@ public interface CompletionMapper {
           + " d.order_id=#{id} order by s.id")
   List<ServiceReport> reports(long id);
 
+  @Select(
+      """
+select item_name name,model,required_qty qty from mr_lines where mr_id=#{mr}
+union all
+select coalesce(j.item_name,j.model),j.model,j.qty from material_requests m
+join quotation_versions v on v.id=m.won_version_id
+join json_table(v.items_json,'$[*]' columns(item_name varchar(200) path '$.itemName',model varchar(120) path '$.model',
+kind varchar(20) path '$.itemType',qty decimal(18,3) path '$.qty')) j
+where m.id=#{mr} and (j.kind='SERVICE' or not exists(select 1 from mr_lines l where l.mr_id=m.id))
+""")
+  List<Material> materials(long mr);
+
+  @Select("select * from travel_expenses where created_by=#{actor} order by id desc")
+  List<com.ec.workorder.modules.field.entity.TravelExpense> expenses(long actor);
+
   String LINKS =
       """
       from file_links l join files f on f.id=l.file_id

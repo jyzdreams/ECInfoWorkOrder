@@ -7,6 +7,11 @@ export interface Entry {
     operatorName: string;
     createdAt: string;
     invoiceNo?: string;
+    invoiceDate?: string;
+    paymentTerms?: string;
+    billTo?: string;
+    itemsJson?: string;
+    printCount?: number;
     contractId?: number;
     orderId?: number;
     quotationId?: number;

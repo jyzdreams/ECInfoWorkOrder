@@ -18,6 +18,20 @@ import org.springframework.transaction.annotation.*;
 @lombok.RequiredArgsConstructor
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class FinanceService {
+  private final com.fasterxml.jackson.databind.ObjectMapper json;
+
+  public List<Pending> pending() {
+    return invoices.pending();
+  }
+
+  public int printed(long actor, long id) {
+    var before = require(invoices.lock(id));
+    invoices.printed(id);
+    var after = invoices.selectById(id);
+    audit.append(actor, "PRINT", "invoices", id, before, after);
+    return after.getPrintCount();
+  }
+
   private final FinanceMapper query;
   private final PaymentMapper payments;
   private final InvoiceMapper invoices;
@@ -74,11 +88,43 @@ public class FinanceService {
               || f.orderId() != null && query.lockOrder(f.contractId(), f.orderId()) == null
               || f.quotationId() != null && query.quote(f.contractId(), f.quotationId()) == 0)
             throw new BizException(BAD_REQUEST, "INVALID_SOURCE");
+          if (f.quotationId() != null) invoices.lockQuote(f.quotationId());
+          if (f.fromPending()) {
+            var source =
+                invoices.pending().stream()
+                    .filter(
+                        p ->
+                            Objects.equals(p.quotationId(), f.quotationId())
+                                && Objects.equals(p.orderId(), f.orderId())
+                                && p.contractId() == f.contractId())
+                    .findFirst()
+                    .orElseThrow(() -> conflict("INVALID_SOURCE"));
+            if (source.missingDocs() && !f.missingDocs())
+              throw new BizException(BAD_REQUEST, "WAIVER_REQUIRED");
+            if (source.remaining() != null && source.remaining().compareTo(f.amount()) < 0)
+              throw conflict("INVOICE_LIMIT");
+          }
           boolean exempt = f.orderId() != null && query.paid(f.contractId(), f.orderId());
           var i = new Invoice();
           i.setContractId(f.contractId());
           i.setOrderId(f.orderId());
           i.setQuotationId(f.quotationId());
+          i.setInvoiceDate(
+              f.invoiceDate() == null
+                  ? java.time.LocalDate.now(java.time.ZoneId.of("Asia/Hong_Kong"))
+                  : f.invoiceDate());
+          i.setBillTo(f.billTo());
+          i.setPaymentTerms(f.paymentTerms());
+          if (f.items() != null) {
+            var sum = f.items().stream().map(Item::getSubtotal).reduce(ZERO, BigDecimal::add);
+            if (sum.compareTo(f.amount()) != 0)
+              throw new BizException(BAD_REQUEST, "INVALID_AMOUNT");
+            try {
+              i.setItemsJson(json.writeValueAsString(f.items()));
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+              throw new IllegalStateException(e);
+            }
+          }
           i.setAmount(f.amount());
           i.setDueDate(f.dueDate());
           i.setInvoiceNo(f.invoiceNo().strip());
