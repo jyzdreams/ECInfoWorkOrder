@@ -146,10 +146,19 @@ async function refresh(append = false) {
   }
 }
 onMounted(() => {
-  refresh();
-  if (route().tab === "new" && props.access.write) {
+  const tab = route().tab || "";
+  if (tab.startsWith("new:") && !props.access.write && props.access.callWrite) {
+    q.value = tab.slice(4);
     creating.value = true;
-    search("");
+  }
+  refresh();
+  if ((tab === "new" || tab.startsWith("new:")) && props.access.write) {
+    creating.value = true;
+    const no = tab.slice(4);
+    search(no).then(() => {
+      if (no)
+        contractId.value = contracts.value.find((c) => c.contractNo === no)?.id;
+    });
   }
   if (route().id) open(route().id);
 });
@@ -272,7 +281,7 @@ async function search(q: string) {
   }
 }
 onMounted(() => {
-  if (props.access.write) search("");
+  if (props.access.write && !creating.value) search("");
 });
 const sources = computed<Record<string, string>>(() => ({
   DIRECT: t("直接新建", "直接新增"),
@@ -355,6 +364,23 @@ const cards = computed(() =>
           >{{ t("新建报价", "新建報價") }}</el-button
         >
       </el-form>
+      <template v-else-if="access.callWrite">
+        <p>
+          {{ q }} ·
+          {{
+            t(
+              "客服请通过 CALL 转报价公共池",
+              "客服請透過 CALL 轉報價公共池",
+              "Route this contract to the quote pool via a call.",
+            )
+          }}
+        </p>
+        <el-button
+          type="primary"
+          @click="openEntity('calls', undefined, 'quote:' + q)"
+          >{{ t("转报价公共池", "轉報價公共池") }}</el-button
+        >
+      </template>
     </el-dialog>
     <div class="work-tools">
       <el-select

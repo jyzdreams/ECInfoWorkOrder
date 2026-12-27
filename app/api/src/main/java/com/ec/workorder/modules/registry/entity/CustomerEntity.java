@@ -16,6 +16,23 @@ public class CustomerEntity {
   @TableId(type = IdType.AUTO)
   private Long id;
 
+  private String businessCategory,
+      peachtreeId,
+      govPrefix,
+      govContractNo,
+      buildingAddress,
+      whatsapp,
+      email,
+      contractAreaCode;
+  private Long createdBy;
+  private java.time.LocalDateTime createdAt;
+
+  @TableField(exist = false)
+  private String createdByName;
+
+  @TableField(exist = false)
+  private String primaryContractNo;
+
   private String name,
       nameEn,
       customerType,

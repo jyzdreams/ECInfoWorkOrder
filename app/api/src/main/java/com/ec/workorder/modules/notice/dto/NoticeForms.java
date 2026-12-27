@@ -18,5 +18,11 @@ public final class NoticeForms {
 
   public record Profile(String displayName, String roles, String regionCode) {}
 
-  public record Link(String module, long id, String number, String status, String customerName) {}
+  public record Link(
+      String module,
+      long id,
+      String number,
+      String status,
+      String customerName,
+      java.time.LocalDateTime createdAt) {}
 }

@@ -4,7 +4,11 @@ export const listCustomers = () => api<Customer[]>("customers");
 export const saveCustomer = (c: Customer) =>
   c.id
     ? api("customers/" + c.id, "PUT", c).then(() => c.id)
-    : api<number>("customers", "POST", c);
+    : api<number | { id: number; contract_no: string }>(
+        "customers",
+        "POST",
+        c,
+      ).then((x) => (typeof x === "number" ? x : x.id));
 export const addContract = (
   customer_id: number,
   fields: { contract_no: string; eca_code: string; legacy_no: string },

@@ -2,12 +2,14 @@ package com.ec.workorder.modules.registry.service;
 
 import static org.springframework.http.HttpStatus.*;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.ec.workorder.common.*;
 import com.ec.workorder.modules.registry.dto.*;
+import com.ec.workorder.modules.registry.entity.ContractEntity;
 import com.ec.workorder.modules.registry.entity.CustomerEntity;
+import com.ec.workorder.modules.registry.mapper.ContractMapper;
 import com.ec.workorder.modules.registry.mapper.CustomerMapper;
 import java.util.List;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -18,6 +20,49 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CustomerService {
   private final CustomerMapper mapper;
+  private final ContractMapper contracts;
+
+  public List<String> finance() {
+    return mapper.finance();
+  }
+
+  public List<String> regions() {
+    return mapper.regions();
+  }
+
+  public record Created(long id, String contract_no) {}
+
+  public Created createWithContract(long actor, CustomerRequest f) {
+    String region = f.region() == null ? "" : f.region().strip();
+    String area =
+        region.matches("[1-8][區区]") ? region.substring(0, 1) : normalize(f.contractAreaCode());
+    if (region.isEmpty()
+        || area == null
+        || !area.matches("[A-Z0-9-]+")
+        || f.businessCategory() == null) throw new BizException(BAD_REQUEST, "INVALID_PREFIX");
+    String year =
+        java.time.LocalDate.now(java.time.ZoneId.of("Asia/Hong_Kong"))
+            .format(java.time.format.DateTimeFormatter.ofPattern("yy", Locale.ROOT));
+    mapper.lockYear(year);
+    mapper.advance(year);
+    int seq = mapper.sequence(year);
+    if (seq > 99999) throw new BizException(CONFLICT, "NUMBER_LIMIT");
+    String number =
+        area
+            + ("M".equals(f.businessCategory()) ? "M" : "P")
+            + year
+            + String.format(Locale.ROOT, "%05d", seq);
+    long id = create(actor, f);
+    var contract = new ContractEntity(null, id, number, f.govPrefix(), null);
+    contracts.insert(contract);
+    audit.append(actor, "CREATE", "contracts", contract.getId(), null, contract);
+    return new Created(id, number);
+  }
+
+  private static String normalize(String code) {
+    return code == null ? null : code.replaceAll("(?U)\\s", "").toUpperCase(Locale.ROOT);
+  }
+
   private final com.fasterxml.jackson.databind.ObjectMapper json;
 
   private com.fasterxml.jackson.databind.JsonNode array(String raw) {
@@ -32,6 +77,14 @@ public class CustomerService {
     var row = new CustomerEntity();
     row.setId(id);
     row.setName(f.name());
+    row.setBusinessCategory(f.businessCategory());
+    row.setPeachtreeId(f.peachtreeId());
+    row.setGovPrefix(f.govPrefix());
+    row.setGovContractNo(f.govContractNo());
+    row.setBuildingAddress(f.buildingAddress());
+    row.setWhatsapp(f.whatsapp());
+    row.setEmail(f.email());
+    row.setContractAreaCode(normalize(f.contractAreaCode()));
     row.setContact(f.contact());
     row.setPhone(f.phone());
     row.setAddress(f.address());
@@ -66,7 +119,7 @@ public class CustomerService {
 
   // [F01] 允许重名，按自增编号倒序展示客户。
   public List<CustomerVO> list() {
-    return mapper.selectList(new QueryWrapper<CustomerEntity>().orderByDesc("id")).stream()
+    return mapper.directory().stream()
         .map(
             c ->
                 new CustomerVO(
@@ -83,7 +136,19 @@ public class CustomerService {
                     c.getAccountingContact(),
                     c.getJNumber(),
                     array(c.getContactsJson()),
-                    array(c.getAddressesJson())))
+                    array(c.getAddressesJson()),
+                    c.getBusinessCategory(),
+                    c.getPeachtreeId(),
+                    c.getGovPrefix(),
+                    c.getGovContractNo(),
+                    c.getBuildingAddress(),
+                    c.getWhatsapp(),
+                    c.getEmail(),
+                    c.getContractAreaCode(),
+                    c.getCreatedBy(),
+                    c.getCreatedAt(),
+                    c.getCreatedByName(),
+                    c.getPrimaryContractNo()))
         .toList();
   }
 
@@ -106,6 +171,7 @@ public class CustomerService {
   public long create(long actor, CustomerRequest input) {
     // [F01] 不按客户名称去重。
     var row = build(null, input);
+    row.setCreatedBy(actor);
     mapper.insert(row);
     audit.append(actor, "CREATE", "customers", row.getId(), null, row);
     return row.getId();

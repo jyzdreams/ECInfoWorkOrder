@@ -1,4 +1,15 @@
 export interface Customer {
+  business_category?: string;
+  peachtree_id?: string;
+  gov_prefix?: string;
+  gov_contract_no?: string;
+  building_address?: string;
+  whatsapp?: string;
+  email?: string;
+  contract_area_code?: string;
+  primary_contract_no?: string;
+  created_by_name?: string;
+  created_at?: string;
   name_en?: string;
   customer_type?: string;
   region?: string;

@@ -480,6 +480,8 @@ const features = computed(() => [
         :key="routeKey"
         v-else-if="ready && page === 'registry' && access?.registryRead"
         :write="writable"
+        :can-call="access.callWrite"
+        :can-quote="access.write"
       />
       <el-drawer
         v-model="preview"

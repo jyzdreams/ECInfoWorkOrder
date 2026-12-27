@@ -18,4 +18,16 @@ public record CustomerVO(
     String accountingContact,
     String jNumber,
     com.fasterxml.jackson.databind.JsonNode contactsJson,
-    com.fasterxml.jackson.databind.JsonNode addressesJson) {}
+    com.fasterxml.jackson.databind.JsonNode addressesJson,
+    String businessCategory,
+    String peachtreeId,
+    String govPrefix,
+    String govContractNo,
+    String buildingAddress,
+    String whatsapp,
+    String email,
+    String contractAreaCode,
+    Long createdBy,
+    java.time.LocalDateTime createdAt,
+    String createdByName,
+    String primaryContractNo) {}

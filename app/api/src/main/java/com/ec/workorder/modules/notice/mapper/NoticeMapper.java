@@ -87,20 +87,22 @@ group by ur.user_id,o.id
       " join contracts k on k.id=x.contract_id join customers a on a.id=k.customer_id ";
 
   @Select(
-      "select 'calls' module,x.id,x.call_no number,x.status,a.name customer_name from calls x "
+      "select 'calls' module,x.id,x.call_no number,x.status,a.name customer_name,x.created_at from"
+          + " calls x "
           + CUSTOMER
           + " where a.id=#{id} and (#{region} is null or x.region_code=#{region}) union all select"
-          + " 'quotes',x.id,x.quote_no,x.status,a.name from quotations x "
+          + " 'quotes',x.id,x.quote_no,x.status,a.name,x.created_at from quotations x "
           + CUSTOMER
           + " where a.id=#{id} order by id desc")
   List<Link> related(long id, String region);
 
   @Select(
-      "select 'calls' module,x.id,x.call_no number,x.status,a.name customer_name from calls x "
+      "select 'calls' module,x.id,x.call_no number,x.status,a.name customer_name,x.created_at from"
+          + " calls x "
           + CUSTOMER
           + " where x.id=#{id} and #{module}='calls' and (#{region} is null or"
-          + " x.region_code=#{region}) union all select 'quotes',x.id,x.quote_no,x.status,a.name"
-          + " from quotations x "
+          + " x.region_code=#{region}) union all select"
+          + " 'quotes',x.id,x.quote_no,x.status,a.name,x.created_at from quotations x "
           + CUSTOMER
           + " where x.id=#{id} and #{module}='quotes'")
   Link summary(String module, long id, String region);

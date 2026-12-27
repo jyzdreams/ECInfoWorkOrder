@@ -51,6 +51,61 @@ class RegistryTest {
   }
 
   @Test
+  void prototypeCustomer() throws Exception {
+    session =
+        (MockHttpSession)
+            mvc.perform(write("/auth/login", Map.of("login", "admin1", "password", password)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getRequest()
+                .getSession();
+    var data =
+        json.readTree(
+                mvc.perform(
+                        write(
+                            "/customers",
+                            Map.of(
+                                "name",
+                                "PR21",
+                                "region",
+                                "1區",
+                                "business_category",
+                                "M+P",
+                                "gov_prefix",
+                                "ECP")))
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString())
+            .get("data");
+    long id = data.get("id").asLong();
+    String number = data.get("contract_no").asText();
+    assertTrue(number.matches("1P[0-9]{7}"));
+    create("/contracts", Map.of("customer_id", id, "contract_no", "PR21-second"));
+    assertEquals(
+        2,
+        db.queryForObject("select count(*) from contracts where customer_id=?", Integer.class, id));
+    mvc.perform(delete(API + "/customers/" + id).session(session).header("X-EC-Request", "1"))
+        .andExpect(status().isConflict());
+    mvc.perform(get(API + "/customers/finance-contacts").session(session))
+        .andExpect(status().isOk());
+    mvc.perform(
+            write(
+                "/customers",
+                Map.of(
+                    "name",
+                    "Custom",
+                    "region",
+                    "Other",
+                    "business_category",
+                    "M",
+                    "contract_area_code",
+                    " ab - 1 ")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.contract_no").value(org.hamcrest.Matchers.startsWith("AB-1M")));
+  }
+
+  @Test
   void lifecycle() throws Exception {
     mvc.perform(get(API + "/customers")).andExpect(status().isUnauthorized());
     mvc.perform(post(API + "/auth/login").contentType("application/json").content("{}"))

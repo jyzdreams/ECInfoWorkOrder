@@ -109,7 +109,11 @@ class NotificationAndNavigationTest {
       assertTrue(read("/contracts/search?q=PR13").size() > 0);
       assertEquals(u.equals("sup_hk") ? 1 : 2, read("/customers/" + id + "/related").size());
       assertTrue(read("/auth/profile").hasNonNull("displayName"));
-      assertFalse(read("/quotations/access").get("registry").asBoolean());
+      assertEquals(u.equals("admin1"), read("/quotations/access").get("registry").asBoolean());
+      if (u.equals("admin1")) {
+        mvc.perform(write("/customers", Map.of("name", "管理員建檔"))).andExpect(status().isOk());
+        continue;
+      }
       mvc.perform(write("/customers", Map.of("name", "越权"))).andExpect(status().isForbidden());
     }
     login("tech1");

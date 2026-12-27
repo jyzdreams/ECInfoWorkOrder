@@ -35,9 +35,23 @@ public class CustomerController {
   // [F01] 校验建档字段，返回客户编号。
   @PostMapping
   @Permission("contracts.write")
-  public Result<Long> create(
-      @RequestAttribute long actor, @Valid @RequestBody CustomerRequest input) {
+  public Result<?> create(@RequestAttribute long actor, @Valid @RequestBody CustomerRequest input) {
+    if (Boolean.TRUE.equals(input.autoContract())
+        || input.businessCategory() != null && input.region() != null && !input.region().isBlank())
+      return Result.ok(service.createWithContract(actor, input));
     return Result.ok(service.create(actor, input));
+  }
+
+  @GetMapping("/finance-contacts")
+  @Permission("contracts.write")
+  public Result<List<String>> finance() {
+    return Result.ok(service.finance());
+  }
+
+  @GetMapping("/regions")
+  @Permission("contracts.read")
+  public Result<List<String>> regions() {
+    return Result.ok(service.regions());
   }
 
   // [F01] 按编号删除客户。

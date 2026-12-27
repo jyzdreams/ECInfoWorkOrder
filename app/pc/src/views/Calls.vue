@@ -165,7 +165,24 @@ async function load(append = false) {
 import { api, type Customer } from "../../../shared/api";
 onMounted(async () => {
   load();
-  if (currentRoute().tab === "new" && props.writable) open();
+  const tab = currentRoute().tab || "";
+  if (
+    props.writable &&
+    (tab === "new" || tab.startsWith("new:") || tab.startsWith("quote:"))
+  ) {
+    open();
+    if (tab.includes(":") && search) {
+      const no = tab.slice(tab.indexOf(":") + 1);
+      if (tab.startsWith("quote:")) route.value = "QUOTE_POOL";
+      search.q.value = no;
+      await search.search();
+      const selected = search.rows.value.find((c) => c.contract_no === no);
+      if (selected && dialog.value && !target.value) {
+        contract.value = selected.id;
+        autofill(selected.id);
+      }
+    }
+  }
   if (currentRoute().id)
     try {
       open(await api<CallRow>("calls/" + currentRoute().id));
