@@ -21,6 +21,7 @@ public class CallService {
   private final AuthMapper auth;
   private final ReplayService replay;
   private final AuditService audit;
+  private final com.ec.workorder.modules.registry.mapper.ContractMapper registry;
   private final com.ec.workorder.modules.notice.service.NoticeService notices;
 
   // [F03] 按实时授权显示写操作。
@@ -66,6 +67,8 @@ public class CallService {
             ? calls.snapshot(input.contractId())
             : null;
     if (row == null) throw new BizException(BAD_REQUEST, "CONTRACT_REQUIRED");
+    if (Boolean.FALSE.equals(registry.enabled(input.contractId())))
+      throw new BizException(CONFLICT, "CUSTOMER_DISABLED");
     row.setContractId(input.contractId());
     row.setCallNo(
         "CALL-"

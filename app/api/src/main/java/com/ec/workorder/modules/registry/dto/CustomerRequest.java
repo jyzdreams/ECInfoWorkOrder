@@ -71,7 +71,9 @@ public record CustomerRequest(
       @NotBlank @Size(max = 100) String name,
       @Size(max = 100) String position,
       @Size(max = 40) String phone,
-      boolean primary) {}
+      boolean primary,
+      @Size(max = 40) String whatsapp,
+      @Email @Size(max = 160) String email) {}
 
   public record Address(
       @Pattern(regexp = "HK|KLN|NT") String region,

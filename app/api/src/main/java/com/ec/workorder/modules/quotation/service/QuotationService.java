@@ -31,6 +31,7 @@ public class QuotationService {
   private final FileLinkMapper links;
   private final StoredFileMapper files;
   private final AuditService audit;
+  private final com.ec.workorder.modules.registry.mapper.ContractMapper registry;
   private final com.ec.workorder.modules.notice.service.NoticeService notices;
   private final ReplayService replay;
   private final AuthMapper auth;
@@ -169,6 +170,8 @@ public class QuotationService {
 
   private Quotation insert(long a, Create input) {
     var row = new Quotation();
+    if (Boolean.FALSE.equals(registry.enabled(input.contractId())))
+      throw new BizException(CONFLICT, "CUSTOMER_DISABLED");
     row.setContractId(input.contractId());
     row.setQuoteNo(number("Q"));
     row.setSourceType(Objects.requireNonNullElse(input.sourceType(), "DIRECT"));

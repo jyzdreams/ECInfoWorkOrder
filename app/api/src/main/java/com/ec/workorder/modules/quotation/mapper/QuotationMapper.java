@@ -14,10 +14,10 @@ public interface QuotationMapper extends BaseMapper<Quotation> {
 
   @Select(
       """
-      select c.id,c.contract_no,u.name from contracts c join customers u on u.id=c.customer_id
-      where c.contract_no like #{term} escape '!' or u.name like #{term} escape '!'
-      order by c.id desc limit 50
-      """)
+select c.id,c.contract_no,u.name from contracts c join customers u on u.id=c.customer_id
+where u.enabled=1 and (c.contract_no like #{term} escape '!' or u.name like #{term} escape '!')
+order by c.id desc limit 50
+""")
   java.util.List<com.ec.workorder.modules.quotation.dto.Forms.ContractOption> options(String term);
 
   @Select(

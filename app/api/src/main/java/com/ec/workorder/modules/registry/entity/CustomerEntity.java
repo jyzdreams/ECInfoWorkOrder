@@ -16,6 +16,7 @@ public class CustomerEntity {
   @TableId(type = IdType.AUTO)
   private Long id;
 
+  @TableField(updateStrategy = FieldStrategy.ALWAYS)
   private String businessCategory,
       peachtreeId,
       govPrefix,
@@ -33,8 +34,9 @@ public class CustomerEntity {
   @TableField(exist = false)
   private String primaryContractNo;
 
-  private String name,
-      nameEn,
+  private String name;
+  @TableField(updateStrategy = FieldStrategy.ALWAYS)
+  private String nameEn,
       customerType,
       grade,
       accountingContact,

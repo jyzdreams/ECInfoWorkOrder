@@ -36,7 +36,7 @@ public class SettingsController {
       @NotBlank @Size(max = 80) String login,
       @NotBlank @Size(max = 80) String displayName,
       @NotBlank String role,
-      @Pattern(regexp = "HK|KLN|NT|") String regionCode,
+      @Size(max = 40) String regionCode,
       boolean enabled,
       String password) {}
 
@@ -56,16 +56,24 @@ public class SettingsController {
   public Result<Map<String, Object>> list() {
     return Result.ok(
         Map.of(
-            "dicts", db.queryForList(DICTS + "order by category,sort_order,id"),
-            "users", db.queryForList(USERS + "order by u.id"),
+            "imports",
+            db.queryForList(
+                "select a.created_at createdAt,u.display_name operatorName,a.entity"
+                    + " kind,a.after_data->>'$.rows' rowCount from audit_logs a join users u on"
+                    + " u.id=a.user_id where a.action='BATCH_IMPORT' order by a.id desc limit 20"),
+            "dicts",
+            db.queryForList(DICTS + "order by category,sort_order,id"),
+            "users",
+            db.queryForList(USERS + "order by u.id"),
             "permissions",
-                db.queryForList(
-                    "select permission from permission_catalog order by permission", String.class),
-            "roles", db.queryForList("select code from roles order by id", String.class),
+            db.queryForList(
+                "select permission from permission_catalog order by permission", String.class),
+            "roles",
+            db.queryForList("select code from roles order by id", String.class),
             "grants",
-                db.queryForList(
-                    "select code,permission from roles join role_permissions on"
-                        + " roles.id=role_id")));
+            db.queryForList(
+                "select code,permission from roles join role_permissions on"
+                    + " roles.id=role_id")));
   }
 
   @PostMapping("/dicts")
@@ -124,6 +132,14 @@ public class SettingsController {
     Long id = f.id();
     long role = role(f.role());
     String region = f.regionCode() == null || f.regionCode().isEmpty() ? null : f.regionCode();
+    if (region != null
+        && !Set.of("HK", "KLN", "NT").contains(region)
+        && db.queryForObject(
+                "select count(*) from sys_dicts where category='REGION' and enabled=1 and ? in"
+                    + " (item_code,name_hk,name_cn)",
+                Integer.class,
+                region)
+            == 0) throw new BizException(BAD_REQUEST, "INVALID_REGION");
     if (region == null && Set.of("SUPERVISOR", "TECHNICIAN").contains(f.role()))
       throw new BizException(BAD_REQUEST, "REGION_REQUIRED");
     boolean reset = f.password() != null && !f.password().isEmpty();

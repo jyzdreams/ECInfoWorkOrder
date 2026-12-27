@@ -86,7 +86,7 @@ class RegistryTest {
         2,
         db.queryForObject("select count(*) from contracts where customer_id=?", Integer.class, id));
     mvc.perform(delete(API + "/customers/" + id).session(session).header("X-EC-Request", "1"))
-        .andExpect(status().isConflict());
+        .andExpect(status().isOk());
     mvc.perform(get(API + "/customers/finance-contacts").session(session))
         .andExpect(status().isOk());
     mvc.perform(
@@ -103,6 +103,71 @@ class RegistryTest {
                     " ab - 1 ")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.contract_no").value(org.hamcrest.Matchers.startsWith("AB-1M")));
+  }
+
+  @Test
+  void contractAlignment() throws Exception {
+    session =
+        (MockHttpSession)
+            mvc.perform(write("/auth/login", Map.of("login", "admin1", "password", password)))
+                .andReturn()
+                .getRequest()
+                .getSession();
+    mvc.perform(get(API + "/dicts/active").session(session))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.REGION[0].nameHk").value("1區"));
+    mvc.perform(
+            write(
+                "/admin/users",
+                Map.of(
+                    "login",
+                    "pr22tech",
+                    "role",
+                    "TECHNICIAN",
+                    "displayName",
+                    "PR22",
+                    "enabled",
+                    true,
+                    "regionCode",
+                    "1區",
+                    "password",
+                    password)))
+        .andExpect(status().isOk());
+    long c = create("/customers", Map.of("name", "Disabled", "enabled", false));
+    var body = Map.of("customer_id", c, "contract_no", "PR22");
+    long k = create("/contracts", body);
+    mvc.perform(write("/contracts", body))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("DUPLICATE_CONTRACT_NO"));
+    mvc.perform(
+            put(API + "/contracts/" + k)
+                .session(session)
+                .header("X-EC-Request", "1")
+                .contentType("application/json")
+                .content("{\"contract_no\":\"PR22B\"}"))
+        .andExpect(status().isOk());
+    mvc.perform(
+            write("/calls", Map.of("contractId", k, "description", "test"))
+                .header("X-Idempotency-Key", "pr22-disabled"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CUSTOMER_DISABLED"));
+    mvc.perform(
+            write("/quotations", Map.of("contractId", k)).header("X-Idempotency-Key", "pr22-quote"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CUSTOMER_DISABLED"));
+    long other = create("/contracts", body);
+    mvc.perform(
+            put(API + "/contracts/" + other)
+                .session(session)
+                .header("X-EC-Request", "1")
+                .contentType("application/json")
+                .content("{\"contract_no\":\"PR22B\"}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("DUPLICATE_CONTRACT_NO"));
+    mvc.perform(delete(API + "/customers/" + c).session(session).header("X-EC-Request", "1"))
+        .andExpect(status().isOk());
+    assertEquals(
+        0, db.queryForObject("select count(*) from contracts where id=?", Integer.class, k));
   }
 
   @Test
@@ -163,6 +228,10 @@ class RegistryTest {
         .andExpect(jsonPath("$.data[0].contract_no").value("HK-501"));
     mvc.perform(get(API + "/contracts/search?q=501").session(session))
         .andExpect(jsonPath("$.data[0].legacy_no").value("001234"));
+    db.execute(
+        "CREATE TABLE test_calls (contract_id BIGINT, FOREIGN KEY(contract_id) REFERENCES"
+            + " contracts(id)) ENGINE=InnoDB");
+    db.update("INSERT INTO test_calls VALUES(?)", id);
     mvc.perform(delete(API + "/customers/" + a).session(session)).andExpect(status().isForbidden());
     mvc.perform(delete(API + "/customers/" + a).session(session).header("X-EC-Request", "1"))
         .andExpect(status().isConflict());
@@ -180,10 +249,6 @@ SELECT after_data->>'$.legacy_no' FROM audit_logs WHERE entity='contracts' AND e
     mvc.perform(get(API + "/contracts/search").param("q", "!_%").session(session))
         .andExpect(jsonPath("$.data.length()").value(1))
         .andExpect(jsonPath("$.data[0].contract_no").value("HK-50!_%"));
-    db.execute(
-        "CREATE TABLE test_calls (contract_id BIGINT, FOREIGN KEY(contract_id) REFERENCES"
-            + " contracts(id)) ENGINE=InnoDB");
-    db.update("INSERT INTO test_calls VALUES(?)", id);
     mvc.perform(delete(API + "/contracts/" + id).session(session).header("X-EC-Request", "1"))
         .andExpect(status().isConflict());
     mvc.perform(
@@ -197,16 +262,25 @@ SELECT after_data->>'$.legacy_no' FROM audit_logs WHERE entity='contracts' AND e
     assertEquals(
         "觀塘",
         db.queryForObject(
-            "SELECT after_data->>'$.address' FROM audit_logs WHERE action='UPDATE'", String.class));
+            "SELECT after_data->>'$.address' FROM audit_logs WHERE action='UPDATE' AND"
+                + " entity='customers' AND entity_id=?",
+            String.class,
+            a));
     assertEquals(
         "旺角",
         db.queryForObject(
-            "SELECT before_data->>'$.address' FROM audit_logs WHERE action='UPDATE'",
-            String.class));
+            "SELECT before_data->>'$.address' FROM audit_logs WHERE action='UPDATE' AND"
+                + " entity='customers' AND entity_id=?",
+            String.class,
+            a));
     mvc.perform(delete(API + "/customers/" + b).session(session).header("X-EC-Request", "1"))
         .andExpect(status().isOk());
     assertEquals(
         1,
-        db.queryForObject("SELECT COUNT(*) FROM audit_logs WHERE action='DELETE'", Integer.class));
+        db.queryForObject(
+            "SELECT COUNT(*) FROM audit_logs WHERE action='DELETE' AND entity='customers' AND"
+                + " entity_id=?",
+            Integer.class,
+            b));
   }
 }

@@ -22,6 +22,8 @@ export interface Customer {
     position: string;
     phone: string;
     primary: boolean;
+    whatsapp?: string;
+    email?: string;
   }[];
   addresses_json?: {
     region: string;

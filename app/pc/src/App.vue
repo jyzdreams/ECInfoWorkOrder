@@ -244,6 +244,15 @@ const features = computed(() => [
   t("采购备料与库存跟踪", "採購備料與庫存跟蹤"),
   t("现场签交与完工记录", "現場簽交與完工記錄"),
 ]);
+watch(
+  () => modules.value.find((m) => m.key === page.value)?.title,
+  (title) => {
+    document.title = title
+      ? "EC · " + title
+      : "EC · " + t("工单系统", "工單系統");
+  },
+  { immediate: true },
+);
 </script>
 <template>
   <el-config-provider :locale="language === 'en' ? en : simple ? cn : hk">

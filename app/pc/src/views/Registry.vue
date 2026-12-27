@@ -11,6 +11,7 @@ import {
   ElMessage,
   ElMessageBox,
   ElPagination,
+  ElTag,
   ElTabs,
   ElTabPane,
 } from "element-plus";
@@ -38,6 +39,10 @@ const areas = computed(() =>
     ]),
   ),
 );
+const category = ref(""),
+  detailTab = ref("info"),
+  linkPage = ref(1),
+  editingContract = ref<Contract>();
 const mode = ref("clients"),
   query = ref(route().tab?.startsWith("search:") ? route().tab!.slice(7) : ""),
   kind = ref(""),
@@ -53,7 +58,9 @@ const c = computed(() => clients.value.find((x) => x.id === selected.value));
 const linked = computed(() =>
   contracts.value.filter((x) => x.customer_id === selected.value),
 );
-const related = ref<(Related & { createdAt?: string })[]>([]);
+const related = ref<
+  (Related & { createdAt?: string; contractNo: string; summary: string })[]
+>([]);
 const blank = () => ({ contract_no: "", eca_code: "", legacy_no: "" });
 const extra = ref(blank());
 const number = t.bind(null, "EC 合约编号", "EC 合約編號", "EC Contract No");
@@ -75,6 +82,7 @@ const filtered = computed<ListRow[]>(() => {
     values.some((x) => x?.toLowerCase().includes(q));
   const fits = (x?: Customer) =>
     !!x &&
+    (!category.value || category.value === x.business_category) &&
     (!kind.value || kind.value === x.customer_type) &&
     (!zone.value || zone.value === x.region);
   const rows = contracts.value.filter(
@@ -105,7 +113,7 @@ const filtered = computed<ListRow[]>(() => {
       typeName: typeName(x.customer_type),
     }));
 });
-watch([mode, query, kind, zone, size], () => (page.value = 1));
+watch([mode, query, kind, zone, category, size], () => (page.value = 1));
 watch(
   filtered,
   (rows) =>
@@ -115,14 +123,15 @@ watch(
     )),
 );
 function reset() {
-  query.value = kind.value = zone.value = "";
+  category.value = query.value = kind.value = zone.value = "";
   page.value = 1;
 }
 async function loadContracts() {
   const all: Contract[] = [];
   for (;;) {
     const chunk = await api<Contract[]>(
-      "contracts/search?q=" + (all.length ? "&before=" + all.at(-1)!.id : ""),
+      "contracts/search?includeDisabled=true&q=" +
+        (all.length ? "&before=" + all.at(-1)!.id : ""),
     );
     all.push(...chunk);
     if (chunk.length < 50) break;
@@ -150,10 +159,15 @@ onMounted(async () => {
 syncDrawer("registry", panel, () => selected.value);
 function inspect(id: number) {
   if (!ids.value.has(id)) return;
+  detailTab.value = "info";
+  editingContract.value = undefined;
   selected.value = id;
   related.value = [];
   extra.value = blank();
   panel.value = true;
+  loadRelated(id);
+}
+function loadRelated(id: number) {
   api<typeof related.value>("customers/" + id + "/related")
     .then((x) => {
       if (id === selected.value) related.value = x;
@@ -179,11 +193,17 @@ async function change(action: () => Promise<unknown>) {
   busy.value = true;
   try {
     await action();
+    editingContract.value = undefined;
+    if (panel.value && selected.value) loadRelated(selected.value);
     await reload();
     extra.value = blank();
     ElMessage.success(t("已保存", "已儲存"));
   } catch (e) {
-    if (e instanceof Error && e.message === "409")
+    if ((e as { code?: string }).code === "DUPLICATE_CONTRACT_NO")
+      ElMessage.error(
+        t("合同编号重复", "合同編號重複", "Duplicate contract number"),
+      );
+    else if (e instanceof Error && e.message === "409")
       ElMessage.error(t("已有关联业务，不能删除", "已有關聯業務，不能刪除"));
     else failure();
   } finally {
@@ -205,8 +225,7 @@ async function remove(table: "customers" | "contracts", id: number) {
     if (table === "customers") panel.value = false;
   });
 }
-function shortcut(quote = false) {
-  const no = c.value?.primary_contract_no;
+function shortcut(quote = false, no = c.value?.primary_contract_no) {
   if (!no) return;
   openEntity(quote ? "quotes" : "calls", undefined, "new:" + no);
 }
@@ -258,6 +277,36 @@ const states = computed<Record<string, string>>(() => ({
   WON: t("已中单", "已中單"),
   LOST_CLOSED: t("已丢单", "已丟單"),
 }));
+const links = computed(() =>
+  ["calls", "quotes"].map((module) => ({
+    module,
+    label:
+      module === "calls"
+        ? t("关联 CALL", "關聯 CALL", "Calls")
+        : t("关联报价", "關聯報價", "Quotes"),
+    rows: related.value.filter((x) => x.module === module),
+  })),
+);
+watch(detailTab, () => {
+  linkPage.value = 1;
+  editingContract.value = undefined;
+});
+const addressNames = computed<Record<string, string>>(() => ({
+  HK: t("港岛", "港島"),
+  KLN: t("九龙", "九龍"),
+  NT: t("新界"),
+}));
+function updateContract() {
+  const row = editingContract.value;
+  if (!row?.contract_no.trim()) return;
+  return change(() =>
+    api("contracts/" + row.id, "PUT", {
+      contract_no: row.contract_no,
+      eca_code: row.eca_code,
+      legacy_no: row.legacy_no,
+    }),
+  );
+}
 </script>
 <template>
   <section class="work-list">
@@ -288,13 +337,20 @@ const states = computed<Record<string, string>>(() => ({
       <el-select v-model="zone" clearable :placeholder="t('区域', '區域')"
         ><el-option v-for="x in areas" :value="x" :label="regionName(x)"
       /></el-select>
+      <el-select
+        style="width: 112px"
+        clearable
+        v-model="category"
+        :placeholder="t('类别', '類別', 'Category')"
+        ><el-option v-for="x in ['M', 'P', 'M+P']" :value="x" :label="x"
+      /></el-select>
       <el-button @click="reset">{{ t("重置") }}</el-button>
       <CsvExport
         :name="t('客户', '客戶')"
         :rows="filtered"
         :columns="
           mode === 'clients'
-            ? 'EC=contract_no 客戶=name English=name_en 類型=typeName 區域=region 聯絡人=contact 電話=phone'
+            ? 'EC=contract_no 客戶=name English=name_en 類型=typeName 區域=region 聯絡人=contact 電話=phone 類別=business_category 等級=grade 狀態=enabled Peachtree=peachtree_id 會計部聯絡人=accounting_contact 政府前綴=gov_prefix 政府號=gov_contract_no JNumber=j_number'
             : 'EC=contract_no 客戶=name 政府號=eca_code 紙單=legacy_no'
         "
       />
@@ -306,14 +362,14 @@ const states = computed<Record<string, string>>(() => ({
       :data="filtered.slice((page - 1) * size, page * size)"
       @row-click="(row) => inspect(row.clientId)"
     >
-      <el-table-column :label="number()" min-width="160"
+      <el-table-column :label="number()" min-width="145"
         ><template #default="{ row }"
           ><el-button link type="primary" @click.stop="inspect(row.clientId)">{{
             row.contract_no || "—"
           }}</el-button></template
         ></el-table-column
       >
-      <el-table-column :label="t('客户名称', '客戶名稱')" min-width="166"
+      <el-table-column :label="t('客户名称', '客戶名稱')" min-width="145"
         ><template #default="{ row }"
           ><b>{{ row.name }}</b
           ><small>{{ ids.get(row.clientId)?.name_en }}</small></template
@@ -323,9 +379,14 @@ const states = computed<Record<string, string>>(() => ({
         <el-table-column
           :label="t('客户类型', '客戶類型')"
           prop="typeName"
-          width="116"
+          width="100"
         />
-        <el-table-column :label="t('区域', '區域')" min-width="96"
+        <el-table-column
+          :label="t('类别', '類別', 'Category')"
+          prop="business_category"
+          width="85"
+        />
+        <el-table-column :label="t('区域', '區域')" min-width="88"
           ><template #default="{ row }">{{
             regionName(row.region || "—")
           }}</template></el-table-column
@@ -333,21 +394,28 @@ const states = computed<Record<string, string>>(() => ({
         <el-table-column
           :label="t('联系人', '聯絡人')"
           prop="contact"
-          min-width="110"
+          min-width="88"
         />
         <el-table-column
           :label="t('电话', '電話')"
           prop="phone"
-          min-width="148"
-        /> </template
-      ><template v-else
+          min-width="138"
+        /><el-table-column :label="t('状态', '狀態')" width="96"
+          ><template #default="{ row }"
+            ><el-tag :type="row.enabled ? 'success' : 'info'">{{
+              row.enabled ? t("启用", "啟用") : t("停用")
+            }}</el-tag></template
+          ></el-table-column
+        ></template
+      >
+      <template v-else
         ><el-table-column
           :label="t('政府号', '政府號')"
           prop="eca_code" /><el-table-column
           :label="t('历史纸单号', '歷史紙單號')"
           prop="legacy_no"
       /></template>
-      <el-table-column :label="t('操作')" width="146" align="right"
+      <el-table-column :label="t('操作')" width="125" align="right"
         ><template #default="{ row }"
           ><el-button link type="primary" @click.stop="inspect(row.clientId)">{{
             t("详情", "詳情", "Details")
@@ -375,7 +443,7 @@ const states = computed<Record<string, string>>(() => ({
       />
     </div>
   </section>
-  <el-drawer v-model="panel" size="730px">
+  <el-drawer v-model="panel" size="860px">
     <template #header
       ><div class="person" v-if="c">
         <i>{{ c.name.slice(0, 1) }}</i>
@@ -386,69 +454,143 @@ const states = computed<Record<string, string>>(() => ({
         </div>
       </div></template
     >
-    <div v-if="c" class="detail">
-      <section>
-        <h3>{{ t("客户信息", "客戶資訊") }}</h3>
-        <div class="facts">
-          <div v-for="[k, val] in info">
-            <small>{{ k }}</small>{{ val || "—" }}
-          </div>
-        </div>
-      </section>
-      <section>
-        <h3>{{ t("联系人与地址", "聯絡人與地址", "Contacts & addresses") }}</h3>
-        <div class="facts">
-          <div
-            v-for="[k, val] in [
-              [t('主联系人', '主聯絡人', 'Main contact'), c.contact],
-              [t('电话', '電話'), c.phone],
-              ['WhatsApp', c.whatsapp],
-              [t('电邮', '電郵', 'Email'), c.email],
-              [
-                t('会计部联系人', '會計部聯絡人', 'Accounting contact'),
-                c.accounting_contact,
-              ],
-              [
-                t('楼宇地址', '樓宇地址', 'Building address'),
-                c.building_address,
-              ],
-            ]"
+    <el-tabs v-if="c" v-model="detailTab"
+      ><el-tab-pane name="info" :label="t('客户信息', '客戶資訊')"
+        ><div class="detail">
+          <section>
+            <h3>{{ t("客户信息", "客戶資訊") }}</h3>
+            <div class="facts">
+              <div v-for="[k, val] in info">
+                <small>{{ k }}</small>{{ val || "—" }}
+              </div>
+            </div>
+          </section>
+          <section>
+            <h3>
+              {{ t("联系人与地址", "聯絡人與地址", "Contacts & addresses") }}
+            </h3>
+            <div class="facts">
+              <div
+                v-for="[k, val] in [
+                  [t('主联系人', '主聯絡人', 'Main contact'), c.contact],
+                  [t('电话', '電話'), c.phone],
+                  ['WhatsApp', c.whatsapp],
+                  [t('电邮', '電郵', 'Email'), c.email],
+                  [
+                    t('会计部联系人', '會計部聯絡人', 'Accounting contact'),
+                    c.accounting_contact,
+                  ],
+                  [
+                    t('楼宇地址', '樓宇地址', 'Building address'),
+                    c.building_address,
+                  ],
+                ]"
+              >
+                <small>{{ k }}</small>{{ val || "—" }}
+              </div>
+            </div>
+            <p v-for="x in c.contacts_json?.filter((x) => !x.primary)">
+              {{
+                [x.name, x.position, x.phone, x.whatsapp, x.email]
+                  .filter(Boolean)
+                  .join(" · ")
+              }}
+            </p>
+            <p v-if="!c.addresses_json?.length">{{ c.address }}</p>
+            <div class="facts address" v-for="a in c.addresses_json">
+              <div>
+                <small>{{ t("中文地址") }}</small>{{
+                  addressNames[a.region] || a.region
+                }}
+                {{ a.address }}
+              </div>
+              <div>
+                <small>{{ t("英文地址") }}</small>{{ a.addressEn || "—" }}
+              </div>
+              <div>
+                <el-tag v-if="a.noPhoto" type="danger">{{
+                  t("不可拍照")
+                }}</el-tag><small v-else>{{ t("不可拍照") }}</small
+                >{{
+                  a.noPhoto
+                    ? t("是", "是", "Yes") + " · " + a.reason
+                    : t("否", "否", "No")
+                }}
+              </div>
+            </div>
+          </section>
+        </div></el-tab-pane
+      >
+      <el-tab-pane
+        name="contracts"
+        :label="t('名下合同') + ' (' + linked.length + ')'"
+      >
+        <el-table :data="linked">
+          <el-table-column
+            v-for="(label, key) in {
+              contract_no: number(),
+              eca_code: t('政府号', '政府號'),
+              legacy_no: t('历史纸单号', '歷史紙單號'),
+            }"
+            :label="label"
+            :key="key"
           >
-            <small>{{ k }}</small>{{ val || "—" }}
-          </div>
-        </div>
-        <p v-for="x in c.contacts_json">
-          {{ [x.name, x.position, x.phone].filter(Boolean).join(" · ") }}
-        </p>
-        <p v-if="!c.addresses_json?.length">{{ c.address }}</p>
-        <div class="facts address" v-for="a in c.addresses_json">
-          <div>
-            <small>{{ t("中文地址") }}</small>{{ a.region }} {{ a.address }}
-          </div>
-          <div>
-            <small>{{ t("英文地址") }}</small>{{ a.addressEn || "—" }}
-          </div>
-          <div>
-            <small>{{ t("不可拍照") }}</small>{{
-              a.noPhoto
-                ? t("是", "是", "Yes") + " · " + a.reason
-                : t("否", "否", "No")
-            }}
-          </div>
-        </div>
-      </section>
-      <section>
-        <h3>{{ t("名下合同", "名下合同") }} ({{ linked.length }})</h3>
-        <div class="line" v-for="item in linked">
-          <b>{{ item.contract_no }}</b>{{ item.eca_code }} {{ item.legacy_no
-          }}<el-button
-            v-if="write"
-            type="danger"
-            link
-            @click="remove('contracts', item.id)"
-            >{{ t("删除", "刪除") }}</el-button
-          >
-        </div>
+            <template #default="{ row }"
+              ><el-input
+                v-if="editingContract && editingContract.id === row.id"
+                v-model.trim="editingContract[key]"
+                maxlength="128"
+              /><template v-else>{{ row[key] || "—" }}</template></template
+            >
+          </el-table-column>
+          <el-table-column :label="t('操作')" width="324" align="right"
+            ><template #default="{ row }">
+              <template v-if="editingContract?.id === row.id"
+                ><el-button link @click="editingContract = undefined">{{
+                  t("取消")
+                }}</el-button
+                ><el-button
+                  link
+                  type="primary"
+                  :loading="busy"
+                  @click="updateContract"
+                  >{{ t("保存", "儲存") }}</el-button
+                ></template
+              >
+              <template v-else>
+                <el-button
+                  link
+                  type="primary"
+                  v-if="canCall"
+                  :disabled="!c.enabled"
+                  @click="shortcut(false, row.contract_no)"
+                  >+ {{ t("新建 CALL") }}</el-button
+                >
+                <el-button
+                  link
+                  type="primary"
+                  v-if="canQuote || canCall"
+                  :disabled="!c.enabled"
+                  @click="shortcut(true, row.contract_no)"
+                  >+ {{ t("新建报价", "新建報價") }}</el-button
+                >
+                <el-button
+                  link
+                  v-if="write"
+                  @click="editingContract = { ...(row as Contract) }"
+                  >{{ t("编辑", "編輯") }}</el-button
+                >
+                <el-button
+                  v-if="write"
+                  type="danger"
+                  link
+                  @click="remove('contracts', row.id)"
+                  >{{ t("删除", "刪除") }}</el-button
+                ></template
+              ></template
+            ></el-table-column
+          ></el-table
+        >
         <form
           v-if="write"
           class="line"
@@ -471,36 +613,73 @@ const states = computed<Record<string, string>>(() => ({
             t("建立合同")
           }}</el-button>
         </form>
-      </section>
-      <section>
+      </el-tab-pane>
+      <el-tab-pane
+        v-for="group in links"
+        :key="group.module"
+        :name="group.module"
+        :label="group.label + ' (' + group.rows.length + ')'"
+      >
         <h3>
-          {{ t("关联 CALL / 报价", "關聯 CALL / 報價", "Calls & quotes")
-          }}<span
-            ><el-button
-              v-if="canCall"
-              :disabled="!c.primary_contract_no"
-              @click="shortcut()"
-              >+ {{ t("新建 CALL") }}</el-button
-            ><el-button
-              v-if="canQuote || canCall"
-              :disabled="!c.primary_contract_no"
-              @click="shortcut(true)"
-              >+ {{ t("新建报价", "新建報價") }}</el-button
-            ></span
+          {{ group.label
+          }}<el-button
+            type="primary"
+            v-if="canCall || (group.module === 'quotes' && canQuote)"
+            :disabled="!c.enabled || !c.primary_contract_no"
+            @click="shortcut(group.module === 'quotes')"
+            >+
+            {{
+              group.module === "calls"
+                ? t("新建 CALL")
+                : t("新建报价", "新建報價")
+            }}</el-button
           >
         </h3>
-        <div v-for="x in related" class="line">
-          {{ x.number }}<small>{{ date(x.createdAt) }}</small
-          ><StatusTag :status="x.status">{{
-            states[x.status] || "—"
-          }}</StatusTag
-          ><el-button link type="primary" @click="openEntity(x.module, x.id)">{{
-            t("查看")
-          }}</el-button>
-        </div>
-        <small v-if="!related.length">{{ t("暂无记录", "暫無紀錄") }}</small>
-      </section>
-    </div>
+        <el-table :data="group.rows.slice((linkPage - 1) * 10, linkPage * 10)">
+          <el-table-column
+            prop="number"
+            :label="t('单号', '單號', 'Number')"
+            min-width="155"
+          />
+          <el-table-column
+            prop="contractNo"
+            :label="number()"
+            min-width="134"
+          />
+          <el-table-column
+            prop="summary"
+            :label="t('摘要')"
+            show-overflow-tooltip
+          />
+          <el-table-column :label="t('时间', '時間')" width="155"
+            ><template #default="{ row }">{{
+              date(row.createdAt)
+            }}</template></el-table-column
+          >
+          <el-table-column :label="t('状态', '狀態')" width="119"
+            ><template #default="{ row }"
+              ><StatusTag :status="row.status">{{
+                states[row.status] || "—"
+              }}</StatusTag></template
+            ></el-table-column
+          >
+          <el-table-column width="78" :label="t('操作')"
+            ><template #default="{ row }"
+              ><el-button
+                link
+                type="primary"
+                @click="openEntity(row.module, row.id)"
+                >{{ t("查看") }}</el-button
+              ></template
+            ></el-table-column
+          > </el-table
+        ><el-pagination
+          v-if="group.module === detailTab"
+          v-model:current-page="linkPage"
+          :page-size="10"
+          :total="group.rows.length"
+          layout="total,prev,pager,next" /></el-tab-pane
+    ></el-tabs>
     <template #footer
       ><div class="line">
         <el-button

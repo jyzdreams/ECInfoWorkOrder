@@ -181,6 +181,10 @@ public class CustomerService {
   public void delete(long actor, long id) {
     var before = lock(id);
     try {
+      for (var contract : contracts.owned(id)) {
+        contracts.deleteById(contract.getId());
+        audit.append(actor, "DELETE", "contracts", contract.getId(), contract, null);
+      }
       mapper.deleteById(id);
     } catch (DataIntegrityViolationException ex) {
       throw new BizException(CONFLICT, "LINKED_RECORDS");

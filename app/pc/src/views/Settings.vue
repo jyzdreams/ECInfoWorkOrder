@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, onMounted } from "vue";
+import { computed, ref, watch, onMounted } from "vue";
 import {
+  ElPagination,
   ElButton,
   ElCheckbox,
   ElDialog,
@@ -41,6 +42,12 @@ type User = {
   enabled: boolean;
 };
 type Data = {
+  imports: {
+    createdAt: string;
+    operatorName: string;
+    kind: string;
+    rowCount: string;
+  }[];
   users: User[];
   dicts: Dict[];
   permissions: string[];
@@ -171,6 +178,7 @@ async function confirm() {
     await api("admin/import?confirm=true", "POST", batch.value);
     ElMessage.success(t("已导入", "已匯入") + " " + valid.value);
     clear();
+    await load();
   } catch (e) {
     error.value = failure(e);
   } finally {
@@ -207,6 +215,38 @@ const permissionNames = computed<Record<string, string>>(() => ({
   "warehouse.release": t("材料放行", "材料放行", "Release stock"),
   "warehouse.write": t("仓库管理", "倉庫管理"),
 }));
+const dictPage = ref(1),
+  userPage = ref(1),
+  userTab = ref("account");
+watch([category, tab], () => (dictPage.value = 1));
+watch([q, role, state, tab], () => (userPage.value = 1));
+watch(user, () => (userTab.value = "account"));
+const requiredRegion = computed(() =>
+  ["SUPERVISOR", "TECHNICIAN"].includes(user.value?.role || ""),
+);
+const regions = computed(() => {
+  const legacy = ["HK", "KLN", "NT"];
+  const options = (data.value?.dicts || [])
+    .filter((d) => d.category === "REGION" && d.enabled)
+    .map((d) => ({
+      value: legacy.includes(d.itemCode) ? d.itemCode : d.nameHk,
+      label: t(
+        d.nameCn,
+        d.nameHk,
+        /^[1-8]區$/.test(d.nameHk) ? "Area " + d.nameHk[0] : d.itemCode,
+      ),
+    }));
+  for (const key of legacy)
+    if (!options.some((x) => x.value === key))
+      options.push({ value: key, label: key });
+  return options;
+});
+const effective = computed(
+  () =>
+    data.value?.grants
+      .filter((g) => g.code === user.value?.role)
+      .map((g) => permissionNames.value[g.permission] || g.permission) || [],
+);
 </script>
 <template>
   <section class="work-list settings">
@@ -249,7 +289,7 @@ const permissionNames = computed<Record<string, string>>(() => ({
             >{{ t("新增字典项", "新增字典項") }}</el-button
           >
         </div>
-        <el-table :data="items"
+        <el-table :data="items.slice((dictPage - 1) * 10, dictPage * 10)"
           ><el-table-column
             prop="itemCode"
             :label="t('编码', '編碼')"
@@ -281,7 +321,12 @@ const permissionNames = computed<Record<string, string>>(() => ({
               ></template
             ></el-table-column
           ></el-table
-        >
+        ><el-pagination
+          style="margin-top: 14px"
+          v-model:current-page="dictPage"
+          :total="items.length"
+          layout="total,prev,pager,next"
+        />
       </div>
     </div>
     <template v-else-if="tab === 'users'"
@@ -330,7 +375,7 @@ const permissionNames = computed<Record<string, string>>(() => ({
         />
       </div>
       <el-table
-        :data="users"
+        :data="users.slice((userPage - 1) * 10, userPage * 10)"
         @row-click="(r) => (user = { ...r, password: '' })"
         ><el-table-column
           prop="login"
@@ -360,8 +405,12 @@ const permissionNames = computed<Record<string, string>>(() => ({
             }}</el-button></template
           ></el-table-column
         ></el-table
-      ></template
-    >
+      ><el-pagination
+        style="margin-top: 14px"
+        v-model:current-page="userPage"
+        :total="users.length"
+        layout="total,prev,pager,next"
+    /></template>
     <template v-else-if="tab === 'roles' && data"
       ><div class="work-tools">
         <span>{{ t("选择要调整的角色", "選擇要調整的角色") }}</span><el-select
@@ -483,8 +532,23 @@ const permissionNames = computed<Record<string, string>>(() => ({
             }}</el-tag></template
           ></el-table-column
         ></el-table
-      ></template
-    >
+      >
+      <h3>{{ t("最近导入历史", "最近匯入歷史", "Recent imports") }}</h3>
+      <el-table :data="data?.imports"
+        ><el-table-column :label="t('时间', '時間')"
+          ><template #default="{ row }">{{
+            row.createdAt?.slice(0, 16).replace("T", " ")
+          }}</template></el-table-column
+        ><el-table-column
+          prop="operatorName"
+          :label="t('操作人')" /><el-table-column :label="t('类型', '類型')"
+          ><template #default="{ row }">{{
+            row.kind === "customers" ? t("客户", "客戶") : t("库存", "庫存")
+          }}</template></el-table-column
+        ><el-table-column
+          prop="rowCount"
+          :label="t('行数', '行數', 'Rows')" /></el-table
+    ></template>
     <el-dialog
       :model-value="!!dict"
       @close="dict = undefined"
@@ -530,60 +594,89 @@ const permissionNames = computed<Record<string, string>>(() => ({
       @close="user = undefined"
       :title="t('用户详情', '用戶詳情')"
       size="460px"
-      ><form
-        v-if="user"
-        class="edit-settings"
-        @submit.prevent="save('users', user)"
-      >
-        <label
-          >{{ t("账号", "帳號")
-          }}<el-input
-            v-model.trim="user.login"
-            :disabled="!!user.id"
-            required
-            maxlength="80" /></label
-        ><label
-          >{{ t("真实姓名", "真實姓名")
-          }}<el-input
-            v-model.trim="user.displayName"
-            required
-            maxlength="80" /></label
-        ><label
-          >{{ t("角色")
-          }}<el-select v-model="user.role" :disabled="user.id === actor"
-            ><el-option
-              v-for="r in data?.roles"
-              :value="r"
-              :label="roles[r] || r" /></el-select></label
-        ><label
-          >{{ t("所属区域", "所屬區域")
-          }}<el-select clearable v-model="user.regionCode"
-            ><el-option
-              v-for="r in ['HK', 'KLN', 'NT']"
-              :value="r" /></el-select></label
-        ><label
-          >{{
-            user.id
-              ? t("重置密码，留空不变", "重設密碼，留空不變")
-              : t("初始密码", "初始密碼")
-          }}<el-input
-            type="password"
-            autocomplete="new-password"
-            :required="!user.id"
-            minlength="12"
-            v-model="user.password"
-            :placeholder="
-              t('至少 12 字符，最多 72 字节', '至少 12 字元，最多 72 位元組')
-            " /></label
-        ><label
-          >{{ t("启用", "啟用") }}
-          <el-switch
-            v-model="user.enabled"
-            :disabled="user.id === actor" /></label
-        ><el-button :loading="busy" native-type="submit" type="primary">{{
-          t("保存用户", "儲存用戶")
-        }}</el-button>
-      </form></el-drawer
+      ><el-tabs v-if="user" v-model="userTab"
+        ><el-tab-pane
+          name="account"
+          :label="t('基本与账号', '基本與帳號', 'Account')"
+          ><form
+            class="edit-settings"
+            @submit.prevent="
+              (!requiredRegion || user.regionCode) && save('users', user)
+            "
+          >
+            <label
+              >{{ t("账号", "帳號")
+              }}<el-input
+                v-model.trim="user.login"
+                :disabled="!!user.id"
+                required
+                maxlength="80" /></label
+            ><label
+              >{{ t("真实姓名", "真實姓名")
+              }}<el-input
+                v-model.trim="user.displayName"
+                required
+                maxlength="80" /></label
+            ><label
+              >{{ t("角色")
+              }}<el-select v-model="user.role" :disabled="user.id === actor"
+                ><el-option
+                  v-for="r in data?.roles"
+                  :value="r"
+                  :label="roles[r] || r" /></el-select></label
+            ><label
+              >{{ t("所属区域", "所屬區域")
+              }}<strong
+                v-if="requiredRegion"
+                style="color: var(--el-color-danger)"
+              >
+                *
+                {{
+                  user.regionCode ? "" : t("请选择区域", "請選擇區域")
+                }}</strong
+              ><el-select clearable filterable v-model="user.regionCode"
+                ><el-option
+                  v-for="r in regions"
+                  :label="r.label"
+                  :value="r.value" /></el-select></label
+            ><label
+              >{{
+                user.id
+                  ? t("重置密码，留空不变", "重設密碼，留空不變")
+                  : t("初始密码", "初始密碼")
+              }}<el-input
+                type="password"
+                autocomplete="new-password"
+                :required="!user.id"
+                minlength="12"
+                v-model="user.password"
+                :placeholder="
+                  t(
+                    '至少 12 字符，最多 72 字节',
+                    '至少 12 字元，最多 72 位元組',
+                  )
+                " /></label
+            ><label
+              >{{ t("启用", "啟用") }}
+              <el-switch
+                v-model="user.enabled"
+                :disabled="user.id === actor" /></label
+            ><el-button :loading="busy" native-type="submit" type="primary">{{
+              t("保存用户", "儲存用戶")
+            }}</el-button>
+          </form></el-tab-pane
+        ><el-tab-pane
+          name="permissions"
+          :label="t('生效权限预览', '生效權限預覽', 'Effective permissions')"
+          ><h3>{{ roles[user.role] }}</h3>
+          <p v-if="!user.enabled">{{ t("停用") }}</p>
+          <template v-else
+            ><p v-for="permission in effective" :key="permission">
+              {{ permission }}
+            </p></template
+          ></el-tab-pane
+        ></el-tabs
+      ></el-drawer
     >
   </section>
 </template>

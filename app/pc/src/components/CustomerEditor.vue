@@ -1,6 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ElButton, ElDialog, ElSwitch, ElMessage } from "element-plus";
+import {
+  ElForm,
+  ElFormItem,
+  ElInput,
+  ElSelect,
+  ElOption,
+  ElCollapse,
+  ElCollapseItem,
+  ElButton,
+  ElDialog,
+  ElSwitch,
+  ElMessage,
+} from "element-plus";
 import type { Customer } from "../types";
 import { saveCustomer } from "../api";
 import { t } from "../language";
@@ -10,7 +22,7 @@ const props = defineProps<{
   finance: string[];
 }>();
 const emit = defineEmits<{ close: []; saved: [number] }>();
-const expanded = ref(false),
+const expanded = ref((props.source?.addresses_json?.length || 0) > 1),
   visible = ref(true),
   busy = ref(false);
 const c = ref<Customer>({
@@ -89,6 +101,28 @@ const addresses = ref(
 const government = computed(() => c.value.customer_type === "GOVERNMENT");
 async function submit() {
   if (busy.value) return;
+  if (
+    !area.value?.trim() ||
+    !c.value.business_category ||
+    !c.value.grade ||
+    !c.value.customer_type ||
+    (government.value && !c.value.gov_prefix) ||
+    (!c.value.id && !/^[A-Z0-9-]+$/.test(areaCode.value)) ||
+    !c.value.name?.trim() ||
+    !c.value.contact?.trim() ||
+    !phones.value[0].number.trim() ||
+    !c.value.building_address?.trim() ||
+    addresses.value.some(
+      (x, i) => (i && !x.address?.trim()) || (x.noPhoto && !x.reason?.trim()),
+    ) ||
+    contacts.value.some((x) => !x.name.trim())
+  ) {
+    expanded.value = true;
+    ElMessage.warning(
+      t("请检查必填项", "請檢查必填項", "Check required fields"),
+    );
+    return;
+  }
   busy.value = true;
   try {
     const data = {
@@ -150,21 +184,26 @@ async function submit() {
     :close-on-click-modal="false"
     @closed="emit('close')"
   >
-    <form id="client-editor" @submit.prevent="submit">
+    <el-form label-position="top" id="client-editor" @submit.prevent="submit">
       <section>
         <h3>{{ t("客户信息", "客戶資訊") }}</h3>
-        <label
-          >{{
-            t("客户名称（中文）", "客戶名稱（中文）", "Chinese name")
-          }}
-          *<input required maxlength="160" v-model.trim="c.name"
-        /></label>
-        <label
-          >{{ t("客户名称（英文）", "客戶名稱（英文）", "English name")
-          }}<input maxlength="200" v-model="c.name_en"
-        /></label>
-        <label
-          >{{ t("区域", "區域") }} *<select
+        <el-form-item
+          ><template #label
+            >{{
+              t("客户名称（中文）", "客戶名稱（中文）", "Chinese name")
+            }}
+            *</template
+          ><el-input required maxlength="160" v-model.trim="c.name"
+        /></el-form-item>
+        <el-form-item
+          ><template #label>{{
+            t("客户名称（英文）", "客戶名稱（英文）", "English name")
+          }}</template
+          ><el-input maxlength="200" v-model="c.name_en"
+        /></el-form-item>
+        <el-form-item
+          ><template #label>{{ t("区域", "區域") }} *</template
+          ><el-select
             required
             v-model="region"
             @change="
@@ -172,69 +211,79 @@ async function submit() {
               c.contract_area_code = '';
             "
           >
-            <option value="" disabled>—</option>
-            <option v-for="a in areas" :value="a">
-              {{ /^[1-8]區$/.test(a) ? t(a[0] + "区", a, "Area " + a[0]) : a }}
-            </option>
-            <option value="other">
-              {{ t("其他／自定义", "其他／自定義", "Custom") }}
-            </option>
-          </select></label
-        >
-        <label
-          >{{ t("类别", "類別", "Category") }} *<select
-            required
-            v-model="c.business_category"
-          >
-            <option v-for="k in ['M', 'P', 'M+P']">{{ k }}</option>
-          </select></label
-        >
-        <label v-if="region === 'other'"
-          >{{ t("自定义区域", "自定義區域", "Custom region") }} *<input
-            required
-            maxlength="32"
-            v-model.trim="c.region"
-        /></label>
-        <label
+            <el-option
+              v-for="a in areas"
+              :value="a"
+              :label="
+                /^[1-8]區$/.test(a) ? t(a[0] + '区', a, 'Area ' + a[0]) : a
+              "
+            />
+            <el-option
+              value="other"
+              :label="t('其他／自定义', '其他／自定義', 'Custom')"
+            /> </el-select
+        ></el-form-item>
+        <el-form-item
+          ><template #label>{{ t("类别", "類別", "Category") }} *</template
+          ><el-select required v-model="c.business_category">
+            <el-option
+              v-for="k in ['M', 'P', 'M+P']"
+              :value="k"
+              :label="k"
+            /> </el-select
+        ></el-form-item>
+        <el-form-item v-if="region === 'other'"
+          ><template #label
+            >{{ t("自定义区域", "自定義區域", "Custom region") }} *</template
+          ><el-input required maxlength="32" v-model.trim="c.region"
+        /></el-form-item>
+        <el-form-item
           v-if="
             region &&
             !standard &&
             (!c.id || region === 'other' || c.contract_area_code)
           "
-          >{{
-            t("EC Contract No 区域码", "EC Contract No 區域碼", "EC area code")
-          }}
-          *<input
+          ><template #label
+            >{{
+              t(
+                "EC Contract No 区域码",
+                "EC Contract No 區域碼",
+                "EC area code",
+              )
+            }}
+            *</template
+          ><el-input
             required
             maxlength="32"
             pattern="[A-Za-z0-9\s\-]+"
             v-model="c.contract_area_code"
-        /></label>
-        <label
-          >{{ t("EC 合约编号", "EC 合約編號", "EC Contract No")
-          }}<input readonly :value="preview" /><small v-if="!c.id">{{
+        /></el-form-item>
+        <el-form-item
+          ><template #label>{{
+            t("EC 合约编号", "EC 合約編號", "EC Contract No")
+          }}</template
+          ><el-input readonly :model-value="preview" /><small v-if="!c.id">{{
             t(
               "提交时生成五位序号",
               "提交時生成五位序號",
               "Five digits assigned on submission",
             )
-          }}</small></label
+          }}</small></el-form-item
         >
-        <label
-          >{{
+        <el-form-item
+          ><template #label>{{
             t(
               "Peachtree 客户编号",
               "Peachtree 客戶編號",
               "Peachtree Customer ID",
             )
-          }}<input maxlength="64" v-model="c.peachtree_id"
-        /></label>
-        <label
-          >{{ t("客户等级", "客戶等級", "Grade") }} *<select
-            required
-            v-model="c.grade"
-          >
-            <option
+          }}</template
+          ><el-input maxlength="64" v-model="c.peachtree_id"
+        /></el-form-item>
+        <el-form-item
+          ><template #label>{{ t("客户等级", "客戶等級", "Grade") }} *</template
+          ><el-select required v-model="c.grade">
+            <el-option
               v-for="k in [
                 '普通',
                 'VIP',
@@ -242,138 +291,175 @@ async function submit() {
                 ...['A', 'B', 'C'].filter((x) => x === source?.grade),
               ]"
               :value="k"
-            >
-              {{ k === "重要" ? t("重要", "重要", "Priority") : t(k) }}
-            </option>
-          </select></label
-        >
-        <label
-          >{{ t("客户类型", "客戶類型") }} *<select
-            required
-            v-model="c.customer_type"
-          >
-            <option value="PRIVATE">{{ t("私人") }}</option>
-            <option value="GOVERNMENT">{{ t("政府") }}</option>
-          </select></label
-        >
+              :label="k === '重要' ? t('重要', '重要', 'Priority') : t(k)"
+            /> </el-select
+        ></el-form-item>
+        <el-form-item
+          ><template #label>{{ t("客户类型", "客戶類型") }} *</template
+          ><el-select required v-model="c.customer_type">
+            <el-option value="PRIVATE" :label="t('私人')" />
+            <el-option value="GOVERNMENT" :label="t('政府')" /> </el-select
+        ></el-form-item>
         <template v-if="government"
-          ><label
-            >{{
-              t("政府工单前缀", "政府工單前綴", "Government prefix")
-            }}
-            *<select required v-model="c.gov_prefix">
-              <option v-for="p in ['ECA', 'ECB', 'ECP', 'ECS']">{{ p }}</option>
-            </select></label
-          ><label
-            >{{ t("政府合约编号", "政府合約編號", "Government contract")
-            }}<input maxlength="80" v-model="c.gov_contract_no" /></label
-          ><label>J Number<input maxlength="80" v-model="c.j_number" /></label
+          ><el-form-item
+            ><template #label
+              >{{
+                t("政府工单前缀", "政府工單前綴", "Government prefix")
+              }}
+              *</template
+            ><el-select required v-model="c.gov_prefix">
+              <el-option
+                v-for="p in ['ECA', 'ECB', 'ECP', 'ECS']"
+                :value="p"
+                :label="p"
+              /> </el-select></el-form-item
+          ><el-form-item
+            ><template #label>{{
+              t("政府合约编号", "政府合約編號", "Government contract")
+            }}</template
+            ><el-input
+              maxlength="80"
+              v-model="c.gov_contract_no" /></el-form-item
+          ><el-form-item
+            ><template #label>J Number</template
+            ><el-input maxlength="80" v-model="c.j_number" /></el-form-item
         ></template>
-        <label>{{ t("启用", "啟用") }}<el-switch v-model="c.enabled" /></label>
+        <el-form-item v-if="c.id"
+          ><template #label>{{ t("启用", "啟用") }}</template
+          ><el-switch v-model="c.enabled"
+        /></el-form-item>
       </section>
       <section>
         <h3>{{ t("联系人信息", "聯絡人資訊", "Contacts") }}</h3>
-        <label
-          >{{ t("主联系人", "主聯絡人", "Main contact") }} *<input
-            required
-            maxlength="100"
-            v-model.trim="c.contact"
-        /></label>
-        <label v-for="p in phones" :key="p.key"
-          >{{
+        <el-form-item
+          ><template #label
+            >{{ t("主联系人", "主聯絡人", "Main contact") }} *</template
+          ><el-input required maxlength="100" v-model.trim="c.contact"
+        /></el-form-item>
+        <el-form-item v-for="p in phones" :key="p.key"
+          ><template #label>{{
             p.key === "phone"
               ? t("联系电话", "聯絡電話", "Phone") + " *"
               : "WhatsApp"
-          }}<span
-            ><select v-model="p.code">
-              <option v-for="code in codes">{{ code }}</option></select
-            ><input
+          }}</template
+          ><span class="inline"
+            ><el-select v-model="p.code">
+              <el-option
+                v-for="code in codes"
+                :value="code"
+                :label="code" /></el-select
+            ><el-input
               type="tel"
               maxlength="34"
               :required="p.key === 'phone'"
               v-model="p.number" /></span
-        ></label>
-        <label
-          >{{ t("电邮", "電郵", "Email")
-          }}<input type="email" maxlength="160" v-model="c.email"
-        /></label>
-        <label
-          >{{ t("会计部联系人", "會計部聯絡人", "Accounting contact")
-          }}<input
-            list="finance-names"
-            maxlength="120"
-            v-model="c.accounting_contact" /><datalist id="finance-names">
-            <option v-for="n in finance" :value="n" /></datalist
-        ></label>
-        <details>
-          <summary>
-            {{ t("更多联系人", "更多聯絡人", "More contacts") }} ({{
-              contacts.length
-            }})
-          </summary>
-          <span v-for="(x, i) in contacts"
-            ><input required v-model="x.name" :placeholder="t('姓名')" /><input
-              v-model="x.position"
-              :placeholder="t('职位', '職位')"
-            /><input
-              v-model="x.phone"
-              :placeholder="t('电话', '電話')"
-            /><el-button @click="contacts.splice(i, 1)">{{
-              t("删除", "刪除")
-            }}</el-button></span
-          >
-          <el-button
-            @click="
-              contacts.push({
-                name: '',
-                phone: '',
-                position: '',
-                primary: false,
-              })
-            "
-            >+ {{ t("联系人", "聯絡人") }}</el-button
-          >
-        </details>
+        ></el-form-item>
+        <el-form-item
+          ><template #label>{{ t("电邮", "電郵", "Email") }}</template
+          ><el-input type="email" maxlength="160" v-model="c.email"
+        /></el-form-item>
+        <el-form-item
+          ><template #label>{{
+            t("会计部联系人", "會計部聯絡人", "Accounting contact")
+          }}</template
+          ><el-select
+            filterable
+            allow-create
+            default-first-option
+            clearable
+            v-model="c.accounting_contact"
+            ><el-option
+              v-for="n in finance"
+              :key="n"
+              :label="n"
+              :value="n" /></el-select
+        ></el-form-item>
+        <el-collapse class="wide"
+          ><el-collapse-item name="contacts">
+            <template #title>
+              {{ t("更多联系人", "更多聯絡人", "More contacts") }} ({{
+                contacts.length
+              }})
+            </template>
+            <div class="contact" v-for="(x, i) in contacts">
+              <el-input
+                required
+                v-model="x.name"
+                :placeholder="t('姓名')"
+              /><el-input
+                v-model="x.position"
+                :placeholder="t('职位', '職位')"
+              /><el-input
+                v-model="x.phone"
+                :placeholder="t('电话', '電話')"
+              /><el-input
+                v-model="x.whatsapp"
+                placeholder="WhatsApp"
+                maxlength="40"
+              /><el-input
+                v-model="x.email"
+                placeholder="Email"
+                type="email"
+                maxlength="160"
+              /><el-button @click="contacts.splice(i, 1)">{{
+                t("删除", "刪除")
+              }}</el-button>
+            </div>
+            <el-button
+              @click="
+                contacts.push({
+                  name: '',
+                  phone: '',
+                  position: '',
+                  primary: false,
+                })
+              "
+              >+ {{ t("联系人", "聯絡人") }}</el-button
+            >
+          </el-collapse-item></el-collapse
+        >
       </section>
       <section>
         <h3>{{ t("地址与其他", "地址與其他", "Addresses & restrictions") }}</h3>
-        <label class="wide"
-          >{{ t("楼宇地址", "樓宇地址", "Building address") }} *<input
-            required
-            maxlength="300"
-            v-model.trim="c.building_address"
-        /></label>
+        <el-form-item class="wide"
+          ><template #label
+            >{{ t("楼宇地址", "樓宇地址", "Building address") }} *</template
+          ><el-input required maxlength="300" v-model.trim="c.building_address"
+        /></el-form-item>
         <template v-for="(a, i) in addresses" :key="i"
           ><template v-if="!i || expanded">
-            <label
-              >{{ t("中文地址")
-              }}<span
-                ><select v-model="a.region">
-                  <option value="">—</option>
-                  <option value="HK">{{ t("港岛", "港島") }}</option>
-                  <option value="KLN">{{ t("九龙", "九龍") }}</option>
-                  <option value="NT">{{ t("新界") }}</option></select
-                ><input
+            <el-form-item
+              ><template #label>{{ t("中文地址") }}</template
+              ><span class="inline"
+                ><el-select v-model="a.region">
+                  <el-option value="" label="—" />
+                  <el-option value="HK" :label="t('港岛', '港島')" />
+                  <el-option value="KLN" :label="t('九龙', '九龍')" />
+                  <el-option value="NT" :label="t('新界')" /></el-select
+                ><el-input
                   maxlength="500"
                   :required="i > 0"
                   v-model="a.address" /></span
-            ></label>
-            <label
-              >{{ t("英文地址") }}<input maxlength="500" v-model="a.addressEn"
-            /></label>
-            <label
-              >{{ t("是否不可拍照", "是否不可拍照", "Photography prohibited")
-              }}<select v-model="a.noPhoto">
-                <option :value="false">{{ t("否", "否", "No") }}</option>
-                <option :value="true">{{ t("是", "是", "Yes") }}</option>
-              </select></label
-            >
-            <label v-if="a.noPhoto"
-              >{{ t("不可拍照原因") }} *<input
-                required
-                maxlength="500"
-                v-model.trim="a.reason"
-            /></label>
+            ></el-form-item>
+            <el-form-item
+              ><template #label>{{ t("英文地址") }}</template
+              ><el-input maxlength="500" v-model="a.addressEn"
+            /></el-form-item>
+            <el-form-item
+              ><template #label>{{
+                t("是否不可拍照", "是否不可拍照", "Photography prohibited")
+              }}</template
+              ><el-select v-model="a.noPhoto">
+                <el-option :value="false" :label="t('否', '否', 'No')" />
+                <el-option
+                  :value="true"
+                  :label="t('是', '是', 'Yes')"
+                /> </el-select
+            ></el-form-item>
+            <el-form-item v-if="a.noPhoto"
+              ><template #label>{{ t("不可拍照原因") }} *</template
+              ><el-input required maxlength="500" v-model.trim="a.reason"
+            /></el-form-item>
             <div v-if="i" class="wide">
               <el-button @click="addresses.splice(i, 1)">{{
                 t("删除", "刪除")
@@ -392,7 +478,7 @@ async function submit() {
           >
         </div>
       </section>
-    </form>
+    </el-form>
     <template #footer
       ><el-button @click="visible = false">{{ t("取消") }}</el-button
       ><el-button
@@ -420,8 +506,7 @@ section {
   gap: 14px 22px;
 }
 h3,
-.wide,
-details {
+.wide {
   grid-column: 1/-1;
 }
 h3 {
@@ -430,46 +515,26 @@ h3 {
   padding-left: 10px;
   color: var(--ec-ink);
 }
-label {
-  display: grid;
-  gap: 5px;
-  align-content: start;
-  font-size: 13px;
-  font-weight: 500;
-}
-input,
-select {
-  font: inherit;
-  border: 1px solid var(--ec-border);
-  background: var(--ec-surface);
-  color: var(--ec-ink);
-  padding: 0 10px;
+.el-form-item {
+  margin-bottom: 0;
   min-width: 0;
-  width: 100%;
-  height: 36px;
-  border-radius: 7px;
-  outline-color: var(--ec-brand-text);
 }
-small,
-input:read-only {
-  color: var(--ec-muted);
-}
-input:read-only {
-  background: var(--ec-canvas);
-}
-span {
+.inline {
   display: flex;
   gap: 6px;
+  width: 100%;
 }
-span select {
-  width: 100px;
+.inline .el-select {
+  width: 104px;
   flex: none;
 }
-summary {
-  cursor: pointer;
-  color: var(--ec-brand-text);
+.contact {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
 }
-details span {
-  margin: 10px 0;
+small {
+  color: var(--ec-muted);
 }
 </style>

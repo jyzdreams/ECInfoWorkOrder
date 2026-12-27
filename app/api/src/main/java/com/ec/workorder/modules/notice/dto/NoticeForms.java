@@ -24,5 +24,7 @@ public final class NoticeForms {
       String number,
       String status,
       String customerName,
-      java.time.LocalDateTime createdAt) {}
+      java.time.LocalDateTime createdAt,
+      String contractNo,
+      String summary) {}
 }
