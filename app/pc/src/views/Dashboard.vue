@@ -4,6 +4,7 @@ import { computed, onMounted, ref, type Component } from "vue";
 import { ElInput, ElButton, ElIcon, ElEmpty } from "element-plus";
 import { ArrowRight, Refresh } from "@element-plus/icons-vue";
 import { type Ledger, money, cents } from "../types/finance";
+import StatusTag from "../../../shared/StatusTag.vue";
 import Metrics from "../components/Metrics.vue";
 import { api } from "../../../shared/api";
 import { today } from "../../../shared/field";
@@ -256,10 +257,47 @@ const todo = computed(() =>
     )
     .slice(0, 9),
 );
+function reference(row: Row) {
+  return (
+    row.number ||
+    row.invoiceNo ||
+    row.planNo ||
+    row.callNo ||
+    row.quoteNo ||
+    row.tenderNo ||
+    row.mrNo ||
+    row.orderNo
+  );
+}
+const activityStates = computed<Record<string, string>>(() => ({
+  PENDING_BID: t("待投标", "待投標"),
+  SUBMITTED: t("已投标", "已投標"),
+  WON: t("已中标", "已中標"),
+  PENDING_CHECK: t("待核库", "待核庫"),
+  PENDING_ARRIVAL: t("待到货", "待到貨"),
+  PARTIAL_LOCKED: t("部分到货锁定", "部分到貨鎖定"),
+  OPEN_POOL: t("待认领", "待認領"),
+  IN_PROGRESS: t("跟进中", "跟進中"),
+  CLIENT_ACCEPTED: t("客户已接受", "客戶已接受"),
+  EXPIRED_INCOMPLETE: t("到期未满", "到期未滿"),
+  UNPAID: "未收",
+  PARTIAL: "部分收款",
+  PENDING: "待交款",
+  BLOCKED_REQUEUE: "受阻待回排",
+  SCHEDULED: "待派工",
+  PENDING_ROUTE: "待分流",
+  CLOSED_ON_SPOT: t("即场关闭", "即場關閉"),
+  ROUTED_QUOTE: t("已转报价", "已轉報價"),
+  ROUTED_DISPATCH: t("已转派工", "已轉派工"),
+}));
 const activity = computed(() =>
   jobs.value
     .flatMap((j) =>
-      (results.value[j.code] || []).map((row) => ({ row, code: j.code })),
+      (results.value[j.code] || []).map((row) => ({
+        row,
+        code: j.code,
+        title: j.title,
+      })),
     )
     .sort((a, b) =>
       (b.row.createdAt || "").localeCompare(a.row.createdAt || ""),
@@ -300,7 +338,11 @@ const role = computed(() =>
       >{{ t("未读通知", "未讀通知") }} · {{ unread }}</el-button
     >
   </div>
-  <Metrics :items="cards" @update:model-value="go($event)" />
+  <Metrics
+    :class="{ 'admin-metrics': access.audit }"
+    :items="cards"
+    @update:model-value="go($event)"
+  />
   <div class="desk">
     <section>
       <h3>{{ t("待办事项", "待辦事項") }}</h3>
@@ -331,16 +373,7 @@ const role = computed(() =>
         @click="go(code, row)"
         ><em>{{ title }}</em>
         <div class="reference">
-          <b>{{
-            row.number ||
-            row.invoiceNo ||
-            row.planNo ||
-            row.callNo ||
-            row.quoteNo ||
-            row.tenderNo ||
-            row.mrNo ||
-            row.orderNo
-          }}</b><span>{{
+          <b>{{ reference(row) }}</b><span>{{
             row.title || row.customerNameSnap || row.contractNo
           }}</span>
         </div>
@@ -349,36 +382,40 @@ const role = computed(() =>
     </section>
     <section>
       <h3 v-if="access.audit">
-        全局经营概览
+        {{ t("全局经营概览", "全局經營概覽") }}
         <el-button link @click="openEntity('reports')"
-          >查看经营看板 →</el-button
+          >{{ t("查看经营看板", "查看經營看板") }} →</el-button
         >
       </h3>
       <form
         v-if="access.callWrite"
         @submit.prevent="openEntity('registry', undefined, 'search:' + quick)"
       >
-        <el-input v-model="quick" placeholder="合同快查 · 客户 / 合同号"
+        <el-input
+          v-model="quick"
+          :placeholder="
+            t('合同快查 · 客户 / 合同号', '合同快查 · 客戶 / 合同號')
+          "
           ><template #append
-            ><el-button native-type="submit">查询</el-button></template
+            ><el-button native-type="submit">{{
+              t("查询", "查詢")
+            }}</el-button></template
           ></el-input
         >
       </form>
-      <h3>近期业务动态</h3>
-      <p v-for="{ row, code } in activity">
-        <el-button link @click="go(code, row)"
-          >{{
-            row.number ||
-            row.invoiceNo ||
-            row.planNo ||
-            row.callNo ||
-            row.quoteNo ||
-            row.tenderNo ||
-            row.mrNo ||
-            row.orderNo
-          }}
-          · {{ row.status || row.contractNo }}</el-button
-        >
+      <h3>{{ t("近期业务动态", "近期業務動態") }}</h3>
+      <p
+        v-for="{ row, code, title } in activity"
+        :key="code + (row.number || row.id)"
+      >
+        <el-button class="activity" link @click="go(code, row)">
+          <span class="identifier" :title="reference(row)">{{
+            reference(row)
+          }}</span>
+          <StatusTag :status="row.status || null">{{
+            activityStates[row.status] || title
+          }}</StatusTag>
+        </el-button>
       </p>
       <h3>{{ t("快捷操作", "快捷操作") }}</h3>
       <el-button
@@ -481,9 +518,37 @@ const role = computed(() =>
   color: #cbece6;
   font-size: 14px;
 }
+@media (min-width: 1100px) {
+  .metrics.admin-metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.desk section,
+.activity,
+.activity :deep(> span),
+.identifier {
+  min-width: 0;
+}
+.activity,
+.activity :deep(> span) {
+  width: 100%;
+  overflow: hidden;
+}
+.activity :deep(> span) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+.identifier {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+}
 .desk {
   display: grid;
-  grid-template-columns: 2fr 1fr;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 18px;
   align-items: start;
 }
