@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EntityLink from "./EntityLink.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 import { onMounted, ref, computed } from "vue";
 import {
@@ -128,13 +129,19 @@ onMounted(() => show(props.orderId));
 <template>
   <div v-if="summary" class="details">
     <strong
-      >{{ summary.order.orderNo }} ·
+      ><EntityLink
+        module="dispatch"
+        :id="summary.order.id"
+        :number="summary.order.orderNo"
+      />
+      · {{ summary.order.customerName }} · {{ summary.order.operatorName }} ·
       <StatusTag :status="summary.order.status">{{
         label(summary.order.status, simple)
       }}</StatusTag></strong
     >
     <p v-if="summary.order.parentOrderId">
-      {{ t("原工单", "原工單") }} #{{ summary.order.parentOrderId }}
+      {{ t("原工单", "原工單") }}
+      <EntityLink module="dispatch" :id="summary.order.parentOrderId" />
     </p>
     <p v-for="s in summary.stages" :key="s.id">
       {{ s.name }} ·
@@ -209,7 +216,7 @@ onMounted(() => show(props.orderId));
     </p>
     <h3>{{ t("关联返修", "關聯返修") }}</h3>
     <p v-for="child in summary.reworks" :key="child.id">
-      #{{ child.id }} · {{ child.orderNo }} ·
+      <EntityLink module="dispatch" :id="child.id" :number="child.orderNo" /> ·
       <StatusTag :status="child.status">{{
         label(child.status, simple)
       }}</StatusTag>

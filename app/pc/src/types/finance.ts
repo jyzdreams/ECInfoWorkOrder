@@ -3,6 +3,8 @@ export interface Entry {
     id: number;
     amount: string;
     createdBy: number;
+    customerName?: string;
+    operatorName: string;
     createdAt: string;
     invoiceNo?: string;
     contractId?: number;
@@ -36,6 +38,8 @@ export interface Ledger {
     amount: string;
     reason: string;
     operatorId: number;
+    customerName?: string;
+    operatorName: string;
     createdAt: string;
   }[];
   invoiced: string;

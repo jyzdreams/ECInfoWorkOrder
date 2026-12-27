@@ -10,6 +10,9 @@ public class Payment {
   @TableId(type = IdType.AUTO)
   private Long id;
 
+  @TableField(exist = false)
+  private String customerName, operatorName;
+
   private String channel;
   private String referenceNo;
 

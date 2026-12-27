@@ -10,6 +10,10 @@ import {
 import cn from "element-plus/es/locale/lang/zh-cn";
 import hk from "element-plus/es/locale/lang/zh-tw";
 import { computed, ref, watch } from "vue";
+import { onMounted, onUnmounted } from "vue";
+import { ElDrawer, ElMessage } from "element-plus";
+import { openEntity, route, type Related } from "./navigation";
+import Inbox from "./components/Inbox.vue";
 import Dashboard from "./views/Dashboard.vue";
 import Tenders from "./views/Tenders.vue";
 import Calls from "./views/Calls.vue";
@@ -39,7 +43,8 @@ watch(active, async (logged) => {
     try {
       access.value = await api<Access>("quotations/access");
       writable.value = access.value.registry;
-      page.value = "dashboard";
+      profile.value = await api<Profile>("auth/profile");
+      sync();
       ready.value = true;
     } catch {
       failed.value = true;
@@ -57,7 +62,7 @@ const modules = computed(() =>
     {
       key: "registry",
       title: t("客户与合同", "客戶與合同"),
-      show: writable.value,
+      show: access.value?.registryRead,
     },
     { key: "calls", title: "CALL 受理", show: access.value?.calls },
     {
@@ -135,6 +140,78 @@ watch(
   },
   { immediate: true },
 );
+type Profile = { displayName: string; roles: string; regionCode?: string };
+const profile = ref<Profile>(),
+  inbox = ref<InstanceType<typeof Inbox>>(),
+  unread = ref(0),
+  routeKey = ref(0),
+  summary = ref<Related>(),
+  preview = ref(false);
+const identity = computed(() => {
+  const roles: Record<string, string> = {
+    ADMIN: t("管理员", "管理員"),
+    CS: "客服",
+    SUPERVISOR: "主管",
+    TECHNICIAN: t("师傅", "師傅"),
+    TENDER: t("标书", "標書"),
+    QUOTER: t("报价", "報價"),
+    WAREHOUSE: t("仓库", "倉庫"),
+    FINANCE: t("财务", "財務"),
+  };
+  return [
+    profile.value?.displayName,
+    profile.value?.roles
+      ?.split(",")
+      .map((r) => roles[r] || r)
+      .join(" / "),
+    profile.value?.regionCode || t("未分区", "未分區"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+});
+async function sync() {
+  if (!active.value || !access.value) return;
+  const { module, id } = route();
+  preview.value = false;
+  if (module && !modules.value.some((m) => m.key === module)) {
+    if (
+      access.value.registryRead &&
+      id &&
+      ["calls", "quotes"].includes(module)
+    ) {
+      try {
+        summary.value = await api<Related>(
+          "registry-summary/" + module + "/" + id,
+        );
+        preview.value = !!summary.value;
+        page.value = "registry";
+        return;
+      } catch {}
+    }
+    ElMessage.warning(t("无权访问此单据", "無權存取此單據"));
+    history.replaceState(null, "", "#dashboard");
+    page.value = "dashboard";
+    return;
+  }
+  page.value = module || "dashboard";
+  routeKey.value++;
+}
+onMounted(async () => {
+  window.addEventListener("hashchange", sync);
+  if (location.hash)
+    try {
+      await api("auth/profile");
+      active.value = true;
+    } catch {}
+});
+onUnmounted(() => window.removeEventListener("hashchange", sync));
+watch(active, (v) => {
+  if (!v) {
+    profile.value = undefined;
+    unread.value = 0;
+    preview.value = false;
+  }
+});
 const features = computed(() => [
   t("客户档案与合同管理", "客戶檔案與合同管理"),
   t("服务受理与智能派工", "服務受理與智能派工"),
@@ -163,7 +240,7 @@ const features = computed(() => [
               :aria-label="m.title"
               :aria-current="page === m.key ? 'page' : undefined"
               @click="
-                page = m.key;
+                openEntity(m.key);
                 menu = false;
               "
               ><el-icon :size="18"><component :is="icons[m.key]" /></el-icon
@@ -213,7 +290,11 @@ const features = computed(() => [
           text
           @click="menu = !menu"
         /><strong>{{ modules.find((m) => m.key === page)?.title }}</strong>
-        <el-button text @click="simple = !simple">简 | 繁</el-button
+        <small class="identity" v-if="ready">{{ identity }}</small><Inbox
+          v-if="ready"
+          ref="inbox"
+          @count="unread = $event"
+        /><el-button text @click="simple = !simple">简 | 繁</el-button
         ><el-button
           text
           :icon="dark ? Sunny : Moon"
@@ -261,48 +342,87 @@ const features = computed(() => [
         }}</el-button></el-form
       >
       <Dashboard
+        :key="routeKey"
         v-else-if="ready && page === 'dashboard' && access"
         :access="access"
-        :login="login"
+        :login="profile?.displayName || login"
+        :unread="unread"
+        @inbox="inbox?.show()"
         :modules="modules.slice(1)"
         :icons="icons"
-        @navigate="page = $event"
+        @navigate="openEntity"
       />
       <Reports
+        :key="routeKey"
         v-else-if="ready && page === 'reports' && access?.reports"
         :access="access"
       />
       <Finance
+        :key="routeKey"
         v-else-if="ready && page === 'finance' && access?.finance"
         :write="access.financeWrite"
       />
       <Maintenance
+        :key="routeKey"
         v-else-if="ready && page === 'maintenance' && access?.maintenance"
         :write="access.maintenanceWrite"
       />
       <Dispatch
+        :key="routeKey"
         v-else-if="ready && page === 'dispatch' && access?.dispatch"
         :write="access.dispatchWrite"
         :completion="access.completion"
       />
       <Warehouse
+        :key="routeKey"
         v-else-if="ready && page === 'warehouse' && access?.warehouse"
         :write="access.warehouseWrite"
       />
       <Tenders
+        :key="routeKey"
         v-else-if="ready && page === 'tenders' && access?.tenders"
         :write="access.tenderWrite"
       />
       <Quotes
+        :key="routeKey"
         v-else-if="ready && page === 'quotes' && access?.quotes"
         :access="access"
       />
-      <Calls v-else-if="ready && page === 'calls'" :writable="writable" />
-      <Registry v-else-if="ready && writable" /></main
-  ></el-config-provider>
+      <Calls
+        :key="routeKey"
+        v-else-if="ready && page === 'calls'"
+        :writable="!!access?.callWrite"
+      />
+      <Registry
+        :key="routeKey"
+        v-else-if="ready && page === 'registry' && access?.registryRead"
+        :write="writable"
+      />
+      <el-drawer
+        v-model="preview"
+        size="min(720px,96vw)"
+        :title="summary?.number"
+        ><p>{{ summary?.customerName }}</p>
+        <p>
+          {{ t("仅限查看关联摘要", "僅限查看關聯摘要") }} ·
+          {{ summary?.status }}
+        </p></el-drawer
+      >
+    </main></el-config-provider
+  >
 </template>
 
 <style scoped>
+.identity {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.workspace header {
+  gap: 8px;
+  flex-wrap: wrap;
+}
 main {
   max-width: none;
   padding: 0;

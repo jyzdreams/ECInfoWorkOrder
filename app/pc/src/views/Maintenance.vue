@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EntityLink from "../components/EntityLink.vue";
+import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import { computed, onMounted, ref, watch } from "vue";
 import {
   ElButton,
@@ -23,6 +25,9 @@ defineProps<{ write: boolean }>();
 type Plan = {
   id: number;
   planNo: string;
+  customerName: string;
+  operatorName: string;
+  workOrderId: number;
   contractNo: string;
   orderNo: string;
   groupId?: string;
@@ -44,11 +49,14 @@ type Period = {
   serviceReportId?: number;
   submittedAt?: string;
   quoteNo?: string;
+  quoteId?: number;
 };
 type Detail = {
   plan: Plan;
   visits: Period[];
   repair?: {
+    mrId: number;
+    orderId: number;
     mrNo: string;
     mrStatus: string;
     orderNo: string;
@@ -102,7 +110,11 @@ async function load() {
     failure(e);
   }
 }
-onMounted(load);
+onMounted(() => {
+  load();
+  if (route().id) show({ id: route().id });
+});
+syncDrawer("maintenance", drawer, () => detail.value?.plan.id);
 async function show(row: { id: number }) {
   try {
     detail.value = await api<Detail>(root + "/" + row.id);
@@ -254,7 +266,15 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
         :label="t('计划编号', '計劃編號')"
         min-width="200"
       />
-      <el-table-column prop="contractNo" label="合同" min-width="140" />
+      <el-table-column
+        prop="customerName"
+        :label="t('客户', '客戶')"
+        min-width="145"
+      /><el-table-column
+        prop="operatorName"
+        :label="t('建单人', '建單人')"
+        width="104"
+      /><el-table-column prop="contractNo" label="合同" min-width="140" />
       <el-table-column :label="t('类型', '類型')" width="90"
         ><template #default="{ row }">{{
           row.groupId ? "M+P" : "M"
@@ -292,16 +312,34 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
               detail.plan.completedVisits
             }}/{{ detail.plan.totalVisits }}</b
           >
-          <p>{{ detail.plan.orderNo }} · {{ detail.plan.cycleDescription }}</p>
+          <p>
+            {{ detail.plan.customerName }} · {{ detail.plan.operatorName }} ·
+            <EntityLink
+              module="dispatch"
+              :id="detail.plan.workOrderId"
+              :number="detail.plan.orderNo"
+            />
+            · {{ detail.plan.cycleDescription }}
+          </p>
           <StatusTag :status="detail.plan.status">{{
             states[detail.plan.status]
           }}</StatusTag>　余
           {{ detail.plan.totalVisits - detail.plan.completedVisits }} 期
         </article>
         <article v-if="detail.repair">
-          <b>P · {{ t("维修", "維修") }}　{{ detail.repair.orderNo }}</b>
+          <b
+            >P · {{ t("维修", "維修") }}　<EntityLink
+              module="dispatch"
+              :id="detail.repair.orderId"
+              :number="detail.repair.orderNo"
+          /></b>
           <p>
-            {{ detail.repair.mrNo }} ·
+            <EntityLink
+              module="warehouse"
+              :id="detail.repair.mrId"
+              :number="detail.repair.mrNo"
+            />
+            ·
             {{ label(detail.repair.mrStatus, simple) }}
           </p>
           <StatusTag :status="detail.repair.orderStatus">{{
@@ -344,9 +382,12 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
             >{{ time(row.submittedAt) }}<br />{{
               row.serviceReportId ? "SR #" + row.serviceReportId : ""
             }}
-            {{ row.quoteNo }}</template
-          ></el-table-column
-        >
+            <EntityLink
+              v-if="row.quoteNo"
+              module="quotes"
+              :id="row.quoteId"
+              :number="row.quoteNo" /></template
+        ></el-table-column>
         <el-table-column v-if="write" label="操作" width="98"
           ><template #default="{ row }"
             ><el-button

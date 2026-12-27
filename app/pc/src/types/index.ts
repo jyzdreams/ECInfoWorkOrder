@@ -9,6 +9,8 @@ export interface Supervisor {
 export interface CallRow {
   id: number;
   callNo: string;
+  orderId?: number;
+  quoteId?: number;
   customerNameSnap: string;
   description: string;
   priority: string;

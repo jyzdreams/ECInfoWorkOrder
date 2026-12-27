@@ -34,4 +34,7 @@ public class Quotation {
 
   @TableField(exist = false)
   private String mrNo;
+
+  @TableField(exist = false)
+  private Long mrId;
 }

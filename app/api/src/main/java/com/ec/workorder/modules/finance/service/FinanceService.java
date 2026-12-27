@@ -229,7 +229,7 @@ public class FinanceService {
   // [F32] 同一快照按原账与红字汇总，避免每行重复查询及浮点运算。
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public Ledger ledger() {
-    var reds = reversals.selectList(Wrappers.<Reversal>lambdaQuery().orderByDesc(Reversal::getId));
+    var reds = reversals.named();
     var offsets = new HashMap<String, BigDecimal>();
     for (var r : reds)
       offsets.merge(r.getTargetType() + r.getTargetId(), r.getAmount(), BigDecimal::add);
@@ -246,7 +246,7 @@ public class FinanceService {
     var bills = new ArrayList<Entry<Invoice>>();
     var receipts = new ArrayList<Entry<Payment>>();
     BigDecimal total = ZERO, due = ZERO, received = ZERO;
-    for (var i : invoices.selectList(Wrappers.<Invoice>lambdaQuery().orderByDesc(Invoice::getId))) {
+    for (var i : invoices.named()) {
       var b =
           balance(
               i.getAmount().subtract(offsets.getOrDefault("INVOICE" + i.getId(), ZERO)),
@@ -256,7 +256,7 @@ public class FinanceService {
       total = total.add(b.net());
       due = due.add(b.balance());
     }
-    for (var p : payments.selectList(Wrappers.<Payment>lambdaQuery().orderByDesc(Payment::getId))) {
+    for (var p : payments.named()) {
       var b =
           balance(
               p.getAmount().subtract(offsets.getOrDefault("PAYMENT" + p.getId(), ZERO)),

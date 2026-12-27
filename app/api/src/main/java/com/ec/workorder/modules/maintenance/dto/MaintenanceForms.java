@@ -30,7 +30,9 @@ public final class MaintenanceForms {
       int totalVisits,
       int completedVisits,
       String groupId,
-      String status) {}
+      String status,
+      String customerName,
+      String operatorName) {}
 
   public record Period(
       long id,
@@ -43,10 +45,17 @@ public final class MaintenanceForms {
       LocalDateTime startAt,
       Long serviceReportId,
       LocalDateTime submittedAt,
-      String quoteNo) {}
+      String quoteNo,
+      Long quoteId) {}
 
   public record Repair(
-      long mrId, String mrNo, String mrStatus, String orderNo, String orderStatus, Long paperId) {}
+      long mrId,
+      String mrNo,
+      String mrStatus,
+      String orderNo,
+      String orderStatus,
+      Long paperId,
+      long orderId) {}
 
   public record Option(long id, String mrNo) {}
 

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EntityLink from "../components/EntityLink.vue";
+import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import { computed, onMounted, ref } from "vue";
 import {
   ElButton,
@@ -85,7 +87,22 @@ async function load() {
     loading.value = false;
   }
 }
-onMounted(load);
+onMounted(async () => {
+  await load();
+  const row = rows.value.find((x) => x.id === route().id);
+  if (row) {
+    tab.value = "changes";
+    inspect(row);
+  }
+});
+syncDrawer("reports", panel, () => active.value?.id);
+const dest: Record<Key, string> = {
+  quotationId: "quotes",
+  mrId: "warehouse",
+  poId: "warehouse",
+  workOrderId: "dispatch",
+  invoiceId: "finance",
+};
 // [F35] 仅渲染服务端授权的板块。金额保持十进制字符串。
 const groups = computed(() => {
   const {
@@ -331,8 +348,7 @@ async function save() {
         >
           <h3>{{ g.name }}</h3>
           <div class="stat" v-for="[name, value] in g.items" :key="name">
-            <span>{{ name }}</span
-            ><b>{{ value }}</b>
+            <span>{{ name }}</span><b>{{ value }}</b>
           </div>
         </section>
       </div>
@@ -363,6 +379,14 @@ async function save() {
       </div>
       <el-table :data="filtered" @row-click="inspect"
         ><el-table-column
+          prop="customerName"
+          :label="t('客户', '客戶')"
+          min-width="145"
+        /><el-table-column
+          prop="requesterName"
+          :label="t('申请人', '申請人')"
+          width="110"
+        /><el-table-column
           prop="requestNo"
           :label="t('变更编号', '變更編號')"
           min-width="200"
@@ -376,10 +400,16 @@ async function save() {
           :label="t('关联原单', '關聯原單')"
           min-width="192"
           show-overflow-tooltip
-          ><template #default="{ row }">{{
-            refs(row as Change)
-          }}</template></el-table-column
-        >
+          ><template #default="{ row }"
+            ><template v-for="k in keys" :key="k"
+              ><EntityLink
+                v-if="row[k]"
+                :module="dest[k]"
+                :id="k === 'poId' ? row.mrId : row[k]"
+                :number="
+                  sources.find((s) => s.kind === k && s.id === row[k])?.number
+                " /></template></template
+        ></el-table-column>
         <el-table-column
           prop="summary"
           label="摘要"
@@ -471,15 +501,27 @@ async function save() {
                 >{{ states[active.status] }}</StatusTag
               >
             </h3>
-            <div>{{ refs(active) }}</div>
+            <b>{{ active.customerName }}</b>
+            <div>
+              <template v-for="k in keys" :key="k"
+                ><EntityLink
+                  v-if="active[k]"
+                  :module="dest[k]"
+                  :id="k === 'poId' ? active.mrId : active[k]"
+                  :number="
+                    sources.find((s) => s.kind === k && s.id === active?.[k])
+                      ?.number
+                  "
+              /></template>
+            </div>
             <p>
-              {{ t("申请人", "申請人") }} #{{ active.requestedBy }} ·
+              {{ t("申请人", "申請人") }} {{ active.requesterName }} ·
               {{ time(active.createdAt) }}
             </p>
             <b>{{ active.summary }}</b>
             <p>{{ textOf(active) }}</p>
             <p v-if="active.reviewedAt">
-              {{ t("处理人", "處理人") }} #{{ active.reviewedBy }} ·
+              {{ t("处理人", "處理人") }} {{ active.reviewerName }} ·
               {{ time(active.reviewedAt) }}<br />{{ active.resolutionNote }}
             </p>
             <template v-if="canReview"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import { computed, onMounted, ref, type Component } from "vue";
 import { ElButton, ElIcon, ElEmpty } from "element-plus";
 import { ArrowRight, Refresh } from "@element-plus/icons-vue";
@@ -9,12 +10,13 @@ import { today } from "../../../shared/field";
 import type { Access } from "../types/quotation";
 import { t } from "../language";
 const props = defineProps<{
+  unread: number;
   login: string;
   access: Access;
   modules: { key: string; title: string }[];
   icons: Record<string, Component>;
 }>();
-defineEmits<{ navigate: [key: string] }>();
+defineEmits<{ navigate: [key: string, id?: number]; inbox: [] }>();
 const jobs = computed(() => {
   const a = props.access;
   const permitted = [
@@ -34,7 +36,7 @@ const jobs = computed(() => {
       code: "calls",
       title: t("待分流 CALL", "待分流 CALL"),
       path: "calls?status=PENDING_ROUTE",
-      write: a.registry,
+      write: a.callWrite,
     },
     {
       code: "quotes",
@@ -61,10 +63,13 @@ const jobs = computed(() => {
       write: a.dispatchWrite,
     },
   ]
-    .filter((j) => props.modules.some((m) => m.key === j.code))
+    .filter(
+      (j) =>
+        (j.write || a.audit) && props.modules.some((m) => m.key === j.code),
+    )
     .sort((x, y) => Number(y.write) - Number(x.write));
   // 单一岗位只复用自己的状态查询，不扩展读取权限。
-  if (a.tenders && permitted.length < 3) {
+  if (a.tenderWrite && permitted.length < 3) {
     permitted.push(
       {
         code: "tenders:submitted",
@@ -157,7 +162,7 @@ const todo = computed(() =>
     .slice(0, 9),
 );
 const role = computed(() =>
-  props.access.registry && props.access.dispatchWrite
+  props.access.audit
     ? t("系统管理", "系統管理")
     : props.access.registry
       ? t("客户服务", "客戶服務")
@@ -184,6 +189,18 @@ const role = computed(() =>
     <el-button :icon="Refresh" :loading="busy" @click="load">{{
       t("刷新", "重新整理")
     }}</el-button>
+  </div>
+  <div class="work-tools">
+    <el-button type="primary" text @click="$emit('inbox')"
+      >{{ t("未读通知", "未讀通知") }} · {{ unread }}</el-button
+    ><el-button
+      v-for="j in jobs
+        .filter((x) => x.write && !x.code.includes(':'))
+        .slice(0, 3)"
+      :key="j.code"
+      @click="$emit('navigate', j.code)"
+      >{{ modules.find((m) => m.key === j.code)?.title }}</el-button
+    >
   </div>
   <Metrics
     :items="cards.slice(0, 4)"
@@ -216,7 +233,7 @@ const role = computed(() =>
         class="task"
         v-for="{ row, code, title } in todo"
         :key="code + row.id"
-        @click="$emit('navigate', code.split(':')[0])"
+        @click="$emit('navigate', code.split(':')[0], row.id)"
         ><em>{{ title }}</em
         ><b>{{
           row.invoiceNo ||
@@ -253,12 +270,18 @@ const role = computed(() =>
   background: linear-gradient(110deg, #10293c, #105f56);
   color: white;
   border-radius: 14px;
-  padding: 24px 30px;
+  padding: 12px 20px;
   margin-bottom: 18px;
+}
+.welcome > div {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
 }
 .welcome h2 {
   margin: 6px 0;
-  font-size: 25px;
+  font-size: 19px;
 }
 .welcome small,
 .welcome span {

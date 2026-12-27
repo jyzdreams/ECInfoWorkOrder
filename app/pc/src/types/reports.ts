@@ -57,6 +57,9 @@ export type Change = Partial<Record<Key, number>> & {
   summary: string;
   detailJson: string;
   requestedBy: number;
+  requesterName: string;
+  reviewerName?: string;
+  customerName?: string;
   reviewedBy?: number;
   createdAt: string;
   reviewedAt?: string;

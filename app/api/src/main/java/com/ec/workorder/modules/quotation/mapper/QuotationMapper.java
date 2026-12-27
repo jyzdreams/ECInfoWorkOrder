@@ -31,7 +31,7 @@ public interface QuotationMapper extends BaseMapper<Quotation> {
 
   @Select(
       """
-select a.*,c.contract_no,u.display_name owner_name,m.mr_no from quotations a join contracts c on c.id=a.contract_id
+select a.*,c.contract_no,u.display_name owner_name,m.mr_no,m.id mr_id from quotations a join contracts c on c.id=a.contract_id
 left join users u on u.id=a.owner_id left join material_requests m on m.quotation_id=a.id
 where a.id < #{before} and (#{scope}='all' or (#{scope}='mine' and a.owner_id=#{actor}) or (#{scope}='pool' and a.owner_id is null and a.status='OPEN_POOL'))
 and (#{status}='' or a.status=#{status}) and (a.quote_no like #{term} escape '!' or c.contract_no like #{term} escape '!')

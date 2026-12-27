@@ -46,6 +46,8 @@ public final class Forms {
       boolean write,
       boolean calls,
       boolean registry,
+      boolean registryRead,
+      boolean callWrite,
       boolean quotes,
       boolean tenders,
       boolean tenderWrite,

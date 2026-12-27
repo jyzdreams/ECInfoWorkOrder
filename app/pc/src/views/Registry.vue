@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import Metrics from "../components/Metrics.vue";
 import { ref, computed, onMounted } from "vue";
 import {
@@ -16,6 +17,8 @@ import { api, type Contract } from "../../../shared/api";
 import { listCustomers, saveCustomer, addContract, removeRecord } from "../api";
 import type { Customer, DeleteTarget } from "../types";
 import { t } from "../language";
+defineProps<{ write: boolean }>();
+const related = ref<Related[]>([]);
 const customers = ref<Customer[]>([]);
 const blank = () => ({ id: 0, name: "", contact: "", phone: "", address: "" });
 const emptyContract = () => ({ contract_no: "", eca_code: "", legacy_no: "" });
@@ -70,6 +73,13 @@ const cards = computed(() => [
 ]);
 function inspect(id?: number) {
   choose(id);
+  related.value = [];
+  if (id)
+    api<Related[]>("customers/" + id + "/related")
+      .then((list) => {
+        if (customer.value.id === id) related.value = list;
+      })
+      .catch(() => ElMessage.error(t("无法读取关联单据", "無法讀取關聯單據")));
   panel.value = true;
 }
 async function loadContracts() {
@@ -99,8 +109,13 @@ async function reload() {
     loading.value = false;
   }
 }
-onMounted(reload);
+onMounted(async () => {
+  await reload();
+  if (route().id) inspect(route().id);
+});
+syncDrawer("registry", panel, () => customer.value.id);
 function choose(id?: number) {
+  if (!id) related.value = [];
   customer.value = { ...(customers.value.find((c) => c.id === id) ?? blank()) };
   contract.value = emptyContract();
 }
@@ -167,6 +182,7 @@ function remove() {
         class="push"
         type="primary"
         :disabled="loading"
+        v-if="write"
         @click="inspect()"
         >{{ t("新建客户", "新建客戶") }}</el-button
       >
@@ -217,8 +233,8 @@ function remove() {
       <el-form
         class="pair"
         label-position="top"
-        :disabled="busy"
-        @submit.prevent="submitCustomer"
+        :disabled="busy || !write"
+        @submit.prevent="write && submitCustomer()"
       >
         <el-form-item required :label="t('客户名称', '客戶名稱')"
           ><el-input required maxlength="160" v-model.trim="customer.name"
@@ -232,10 +248,10 @@ function remove() {
         <el-form-item :label="t('默认地址', '預設地址')"
           ><el-input maxlength="500" v-model="customer.address"
         /></el-form-item>
-        <el-button type="primary" native-type="submit">{{
+        <el-button v-if="write" type="primary" native-type="submit">{{
           customer.id ? t("更新客户", "更新客戶") : t("建立客户", "建立客戶")
         }}</el-button>
-        <template v-if="customer.id">
+        <template v-if="write && customer.id">
           <el-button @click="choose()">{{ t("新客户", "新客戶") }}</el-button>
           <el-button
             type="danger"
@@ -247,12 +263,12 @@ function remove() {
       </el-form>
       <el-form
         class="pair"
-        v-if="customer.id"
+        v-if="write && customer.id"
         label-position="top"
         :disabled="busy"
         @submit.prevent="submitContract"
       >
-        <h3>新增合同 · {{ t("客户", "客戶") }} #{{ customer.id }}</h3>
+        <h3>新增合同 · {{ customer.name }}</h3>
         <el-form-item required :label="t('合同编号', '合同編號')"
           ><el-input
             required
@@ -277,7 +293,7 @@ function remove() {
         /><el-table-column prop="eca_code" :label="labels[2]" /><el-table-column
           prop="legacy_no"
           :label="labels[3]"
-        /><el-table-column width="100" align="right"
+        /><el-table-column v-if="write" width="100" align="right"
           ><template #default="{ row }"
             ><el-button
               type="danger"
@@ -289,6 +305,23 @@ function remove() {
           ></el-table-column
         ></el-table
       >
+    </section>
+    <section v-for="key in ['calls', 'quotes']" :key="key">
+      <h3>
+        {{
+          key === "calls"
+            ? t("关联 CALL", "關聯 CALL")
+            : t("关联报价", "關聯報價")
+        }}
+      </h3>
+      <el-button
+        link
+        type="primary"
+        v-for="item in related.filter((x) => x.module === key)"
+        :key="item.id"
+        @click="openEntity(key, item.id)"
+        >{{ item.number }}</el-button
+      ><span v-if="!related.some((x) => x.module === key)">—</span>
     </section></el-drawer
   >
   <el-dialog

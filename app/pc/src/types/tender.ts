@@ -17,6 +17,7 @@ export interface Tender {
   winCategory?: string;
   closeReason?: string;
   mrNo?: string;
+  mrId?: number;
 }
 export interface TenderDetail extends Tender {
   reused: boolean;

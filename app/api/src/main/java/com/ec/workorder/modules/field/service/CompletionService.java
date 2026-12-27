@@ -30,6 +30,7 @@ public class CompletionService {
   private final OrderAccess access;
   private final ReplayService replay;
   private final AuditService audit;
+  private final com.ec.workorder.modules.notice.service.NoticeService notices;
   private final QuotationService quotes;
   private final StoredFileMapper files;
   private final FileLinkMapper links;
@@ -180,6 +181,7 @@ public class CompletionService {
             o.setStatus("COMPLETED");
             orders.updateById(o);
           }
+          notices.completed("SR_SUBMIT", o.getId());
           audit.append(actor, "SR_SUBMIT", "service_reports", r.getId(), null, r);
           return r.getId();
         });
@@ -247,6 +249,7 @@ public class CompletionService {
           bind(actor, "completion_papers", p.getId(), f);
           o.setStatus("COMPLETED");
           orders.updateById(o);
+          notices.completed("PAPER_SUBMIT", o.getId());
           audit.append(actor, "PAPER_SUBMIT", "completion_papers", p.getId(), null, p);
           return p.getId();
         });
@@ -325,7 +328,7 @@ public class CompletionService {
     if (!access.readable(actor, id)) throw new BizException(FORBIDDEN, "FORBIDDEN");
     var o = order(id, false);
     return new Summary(
-        o,
+        orders.named(id),
         detail.stages(o.getMrId()),
         detail.reports(id),
         papers.selectOne(lambdaQuery(CompletionPaper.class).eq(CompletionPaper::getOrderId, id)),

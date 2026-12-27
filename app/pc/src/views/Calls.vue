@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EntityLink from "../components/EntityLink.vue";
+import { route as currentRoute, syncDrawer } from "../navigation";
 import Metrics from "../components/Metrics.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 import { ref, computed, onMounted, reactive } from "vue";
@@ -113,7 +115,17 @@ async function load(append = false) {
     if (n === seq) loading.value = false;
   }
 }
-onMounted(() => load());
+import { api } from "../../../shared/api";
+onMounted(async () => {
+  load();
+  if (currentRoute().id)
+    try {
+      open(await api<CallRow>("calls/" + currentRoute().id));
+    } catch (e) {
+      report(e);
+    }
+});
+syncDrawer("calls", dialog, () => target.value?.id);
 async function findPeople(q: string) {
   const n = ++lookup;
   try {
@@ -132,6 +144,12 @@ function findContracts(q: string) {
 function open(row?: CallRow) {
   attempted.value = false;
   target.value = row;
+  if (row && row.status.startsWith("ROUTED_") && !row.orderId && !row.quoteId)
+    api<CallRow>("calls/" + row.id)
+      .then((full) => {
+        if (target.value?.id === row.id) target.value = full;
+      })
+      .catch(report);
   contract.value = supervisor.value = undefined;
   description.value = result.value = "";
   urgent.value = false;
@@ -374,6 +392,13 @@ const cards = computed(() =>
       </template>
       <template v-else>
         <b>{{ target.customerNameSnap }}</b>
+        <EntityLink
+          v-if="target.quoteId"
+          module="quotes"
+          :id="target.quoteId" /><EntityLink
+          v-if="target.orderId"
+          module="dispatch"
+          :id="target.orderId" />
         <p>{{ target.contactSnap }} · {{ target.phoneSnap }}</p>
         <p>{{ target.addressSnap }}</p>
         <p>{{ target.description }}</p>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EntityLink from "../components/EntityLink.vue";
+import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import Metrics from "../components/Metrics.vue";
 import CmDirect from "../components/CmDirect.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
@@ -201,7 +203,12 @@ function requeue(r: Task) {
     ?.querySelector<HTMLInputElement>('input[type="datetime-local"]')
     ?.focus();
 }
-onMounted(() => refresh());
+onMounted(async () => {
+  await refresh();
+  const row = orders.value.find((o) => o.id === route().id);
+  if (row) inspect(row);
+});
+syncDrawer("dispatch", panel, () => active.value);
 </script>
 <template>
   <Metrics :items="cards" v-model="metric" />
@@ -260,6 +267,15 @@ onMounted(() => refresh());
         prop="orderNo"
         min-width="190"
         :label="t('工单号', '工單號')"
+      />
+      <el-table-column
+        prop="customerName"
+        :label="t('客户', '客戶')"
+        min-width="140"
+      /><el-table-column
+        prop="operatorName"
+        :label="t('建单人', '建單人')"
+        width="110"
       />
       <el-table-column
         prop="contractNo"
@@ -344,6 +360,23 @@ onMounted(() => refresh());
     destroy-on-close
   >
     <p v-if="error" role="alert">{{ label(error, simple) }}</p>
+    <p v-if="phases[0]">
+      {{ phases[0].customerName }} · {{ phases[0].operatorName }}
+      <EntityLink
+        v-if="phases[0].callId"
+        module="calls"
+        :id="phases[0].callId"
+      /><EntityLink
+        v-if="phases[0].mrId"
+        module="warehouse"
+        :id="phases[0].mrId"
+      /><EntityLink
+        v-if="phases[0].planId"
+        module="maintenance"
+        :id="phases[0].planId"
+        :number="t('保养计划', '保養計劃')"
+      />
+    </p>
     <p v-if="notice === 'schedule'">{{ t("派工已保存", "派工已儲存") }}</p>
     <p v-if="phases[0]?.planId">
       {{
@@ -449,7 +482,12 @@ onMounted(() => refresh());
               {{ r.technicianName }}</strong
             >
             <div>
-              {{ r.orderNo }} · {{ r.contractNo }} · {{ r.customerName }}
+              <EntityLink
+                module="dispatch"
+                :id="r.orderId"
+                :number="r.orderNo"
+              />
+              · {{ r.contractNo }} · {{ r.customerName }}
             </div>
             <div>
               <StatusTag v-if="r.priority === 'URGENT'" status="URGENT">{{

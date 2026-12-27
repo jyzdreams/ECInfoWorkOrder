@@ -8,6 +8,8 @@ export interface Balance {
   availableQty: number;
 }
 export interface Mr {
+  quotationId?: number;
+  tenderId?: number;
   id: number;
   mrNo: string;
   status: string;

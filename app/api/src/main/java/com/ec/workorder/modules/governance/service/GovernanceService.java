@@ -24,6 +24,7 @@ public class GovernanceService {
   private final FinanceService finance;
   private final AuthMapper auth;
   private final AuditService audit;
+  private final com.ec.workorder.modules.notice.service.NoticeService notices;
   private final ReplayService replay;
   private final com.fasterxml.jackson.databind.ObjectMapper json;
 
@@ -108,6 +109,7 @@ public class GovernanceService {
           c.setRequestedBy(a);
           c.setStatus("PENDING");
           changes.insert(c);
+          notices.publish("CHANGE_REQUEST", c.getId());
           audit.append(a, "CHANGE_REQUEST", "change_requests", c.getId(), null, c);
           return c.getId();
         });

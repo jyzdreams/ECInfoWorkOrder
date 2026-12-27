@@ -27,7 +27,7 @@ public interface TenderMapper extends BaseMapper<Tender> {
 
   String VIEW =
       """
-select t.*,c.name customer_name,k.contract_no,m.mr_no from tenders t
+select t.*,c.name customer_name,k.contract_no,m.mr_no,m.id linked_mr_id from tenders t
 join customers c on c.id=t.customer_id left join contracts k on k.id=t.contract_id
 left join material_requests m on m.tender_id=t.id
 """;

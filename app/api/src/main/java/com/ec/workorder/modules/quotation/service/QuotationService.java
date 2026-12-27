@@ -31,6 +31,7 @@ public class QuotationService {
   private final FileLinkMapper links;
   private final StoredFileMapper files;
   private final AuditService audit;
+  private final com.ec.workorder.modules.notice.service.NoticeService notices;
   private final ReplayService replay;
   private final AuthMapper auth;
   private final com.ec.workorder.modules.field.mapper.DispatchMapper jobs;
@@ -42,6 +43,8 @@ public class QuotationService {
         a,
         auth.granted(a, "quotes.write"),
         auth.granted(a, "calls.read"),
+        auth.granted(a, "contracts.write"),
+        auth.granted(a, "contracts.read"),
         auth.granted(a, "calls.write"),
         auth.granted(a, "quotes.read"),
         auth.granted(a, "tenders.read"),
@@ -82,6 +85,7 @@ public class QuotationService {
     var mr =
         requests.selectOne(
             lambdaQuery(MaterialRequest.class).eq(MaterialRequest::getQuotationId, id));
+    row.setMrId(mr == null ? null : mr.getId());
     row.setMrNo(mr == null ? null : mr.getMrNo());
     return new Detail(
         row,
@@ -297,6 +301,7 @@ public class QuotationService {
           var patch = new Quotation();
           patch.setWonVersionId(input.versionId());
           change(a, row, patch, "WON", "WIN");
+          notices.publish("WIN", id);
           return material(a, source, id, input.versionId(), input.stages());
         });
   }

@@ -10,6 +10,9 @@ public class Reversal {
   @TableId(type = IdType.AUTO)
   private Long id;
 
+  @TableField(exist = false)
+  private String customerName, operatorName;
+
   private String targetType;
   private Long targetId;
 

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EntityLink from "../components/EntityLink.vue";
+import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import Metrics from "../components/Metrics.vue";
 import { computed, onMounted, ref } from "vue";
 import {
@@ -97,7 +99,11 @@ async function load(append = false) {
     if (seq === sequence) loading.value = false;
   }
 }
-onMounted(() => load());
+onMounted(() => {
+  load();
+  if (route().id) open(route().id);
+});
+syncDrawer("tenders", panel, () => active.value?.id);
 let lookup = 0;
 async function find(term: string, byCustomer = false) {
   const n = ++lookup;
@@ -249,11 +255,13 @@ const cards = computed(() =>
           }}</StatusTag></template
         ></el-table-column
       >
-      <el-table-column
-        prop="mrNo"
-        :label="t('材料单 MR', '材料單 MR')"
-        min-width="190"
-      />
+      <el-table-column :label="t('材料单 MR', '材料單 MR')" min-width="190"
+        ><template #default="{ row }"
+          ><EntityLink
+            module="warehouse"
+            :id="row.linkedMrId"
+            :number="row.mrNo" /></template
+      ></el-table-column>
       <el-table-column fixed="right" width="128" align="right" label="操作"
         ><template #default="{ row }"
           ><el-button
@@ -374,8 +382,13 @@ const cards = computed(() =>
           {{ t("中标类别", "中標類別") }} ·
           {{ active.winCategory === "MP" ? "M+P" : active.winCategory }}
         </h4>
-        <el-alert
+        <EntityLink
           v-if="active.mrNo"
+          module="warehouse"
+          :id="active.mrId"
+          :number="active.mrNo"
+        /><el-alert
+          v-if="active.mrNo && active.reused"
           type="success"
           :closable="false"
           :title="
@@ -389,7 +402,7 @@ const cards = computed(() =>
           <StatusTag :status="s.status">{{ tracks[s.status] }}</StatusTag>
         </p>
         <p v-for="quote in active.quotations" :key="quote.id">
-          {{ quote.quoteNo }}
+          <EntityLink module="quotes" :id="quote.id" :number="quote.quoteNo" />
           <StatusTag :status="quote.status">{{
             tracks[quote.status]
           }}</StatusTag>

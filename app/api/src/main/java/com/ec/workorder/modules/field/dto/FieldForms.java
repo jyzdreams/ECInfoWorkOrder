@@ -30,7 +30,12 @@ public class FieldForms {
       String stageName,
       String stageStatus,
       String orderType,
-      Long planId) {}
+      Long planId,
+      String customerName,
+      String operatorName,
+      Long callId,
+      Long mrId,
+      Long parentOrderId) {}
 
   public record Phase(long mrId, String status) {}
 
@@ -63,5 +68,6 @@ public class FieldForms {
       Integer totalVisits,
       Integer completedVisits,
       String planNo,
-      LocalDate scheduledDate) {}
+      LocalDate scheduledDate,
+      String operatorName) {}
 }

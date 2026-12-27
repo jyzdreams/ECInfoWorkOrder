@@ -17,4 +17,7 @@ public class Tender {
   private LocalDateTime deadlineAt, submittedAt, createdAt, updatedAt;
   @TableField(exist = false)
   private String customerName, contractNo, mrNo;
+
+  @TableField(exist = false)
+  private Long linkedMrId;
 }

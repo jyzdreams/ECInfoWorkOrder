@@ -3,6 +3,8 @@ export interface Access {
   write: boolean;
   calls: boolean;
   registry: boolean;
+  registryRead: boolean;
+  callWrite: boolean;
   quotes: boolean;
   tenders: boolean;
   tenderWrite: boolean;
@@ -31,6 +33,9 @@ export interface Quote {
   ownerId: number;
   acceptedVersionId: number;
   mrNo: string;
+  mrId?: number;
+  sourceCallId?: number;
+  sourceTenderId?: number;
   rejectReason: string;
 }
 export interface Item {

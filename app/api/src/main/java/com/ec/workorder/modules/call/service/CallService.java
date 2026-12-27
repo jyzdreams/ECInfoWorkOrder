@@ -21,6 +21,7 @@ public class CallService {
   private final AuthMapper auth;
   private final ReplayService replay;
   private final AuditService audit;
+  private final com.ec.workorder.modules.notice.service.NoticeService notices;
 
   // [F03] 按实时授权显示写操作。
   public boolean canWrite(long actor) {
@@ -47,6 +48,8 @@ public class CallService {
   public CallEntity detail(long actor, long id) {
     var row = calls.visible(actor, id);
     if (row == null) throw new BizException(FORBIDDEN, "FORBIDDEN");
+    row.setQuoteId(notices.quote(id));
+    row.setOrderId(notices.downstream(actor, id));
     return row;
   }
 
@@ -121,6 +124,7 @@ public class CallService {
     }
     calls.updateById(patch);
     var after = calls.selectById(id);
+    notices.publish("ROUTE", id);
     audit.append(actor, "ROUTE", "calls", id, before, after);
     return after;
   }

@@ -38,7 +38,7 @@ WHERE m.id=#{id} AND (t.contract_id IS NOT NULL OR q.status='WON') FOR UPDATE OF
 
   @Select(
       """
-SELECT o.id,o.order_no,k.contract_no,o.status,s.id stage_id,s.name stage_name,s.status stage_status,o.order_type,(select mp.id from maintenance_plans mp where mp.work_order_id=o.id) plan_id
+SELECT o.id,o.order_no,k.contract_no,o.status,s.id stage_id,s.name stage_name,s.status stage_status,o.order_type,(select mp.id from maintenance_plans mp where mp.work_order_id=o.id) plan_id,(select name from customers where id=k.customer_id) customer_name,(select display_name from users where id=o.created_by) operator_name,o.call_id,o.mr_id,o.parent_order_id
 FROM work_orders o JOIN contracts k ON k.id=o.contract_id LEFT JOIN work_stages s ON s.mr_id=o.mr_id
 WHERE (#{region} IS NULL OR o.id IN (SELECT id FROM order_regions WHERE region_code=#{region})) ORDER BY o.id DESC,s.seq
 """)
@@ -46,6 +46,12 @@ WHERE (#{region} IS NULL OR o.id IN (SELECT id FROM order_regions WHERE region_c
 
   @Select("SELECT * FROM work_orders WHERE id=#{id} FOR UPDATE")
   WorkOrder lock(long id);
+
+  @Select(
+      "select o.*,c.name customer_name,u.display_name operator_name from work_orders o join"
+          + " contracts k on k.id=o.contract_id join customers c on c.id=k.customer_id join users u"
+          + " on u.id=o.created_by where o.id=#{id}")
+  WorkOrder named(long id);
 
   @Select("SELECT mr_id,status FROM work_stages WHERE id=#{id} FOR UPDATE")
   Phase phase(long id);

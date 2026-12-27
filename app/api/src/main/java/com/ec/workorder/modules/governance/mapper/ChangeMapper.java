@@ -36,7 +36,16 @@ ORDER BY number
  AND c.work_order_id IN (SELECT id FROM order_regions WHERE region_code=#{region})))
 """;
 
-  @Select("select c.* from change_requests c where " + SCOPE + " order by c.id desc")
+  @Select(
+      "select c.*,u.display_name requester_name,v.display_name reviewer_name,a.name customer_name"
+          + " from change_requests c join users u on u.id=c.requested_by left join users v on"
+          + " v.id=c.reviewed_by left join invoices i on i.id=c.invoice_id left join work_orders o"
+          + " on o.id=c.work_order_id left join quotations q on q.id=c.quotation_id left join"
+          + " material_requests m on m.id=c.mr_id left join tenders t on t.id=m.tender_id left join"
+          + " contracts k on k.id=coalesce(i.contract_id,o.contract_id,q.contract_id,t.contract_id)"
+          + " left join customers a on a.id=k.customer_id where "
+          + SCOPE
+          + " order by c.id desc")
   List<ChangeRequest> visible(long actor, boolean admin, boolean supervisor, String region);
 
   @Select(

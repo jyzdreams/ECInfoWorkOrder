@@ -10,6 +10,9 @@ public class CallEntity {
   @TableId(type = IdType.AUTO)
   private Long id;
 
+  @TableField(exist = false)
+  private Long quoteId, orderId;
+
   private String callNo;
   private Long contractId;
   private String customerNameSnap;

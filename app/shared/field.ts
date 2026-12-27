@@ -1,4 +1,9 @@
 export interface Order {
+  customerName?: string;
+  operatorName?: string;
+  callId?: number;
+  mrId?: number;
+  parentOrderId?: number | null;
   planId?: number;
   id: number;
   orderNo: string;

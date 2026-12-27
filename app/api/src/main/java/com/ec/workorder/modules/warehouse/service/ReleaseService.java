@@ -28,6 +28,7 @@ public class ReleaseService {
   private final PoLineMapper purchases;
   private final ReplayService replay;
   private final AuditService audit;
+  private final com.ec.workorder.modules.notice.service.NoticeService notices;
 
   // [F12~F13/门禁5/门禁6] 拒绝不存在或归属不符的来源。
   private <T> T require(T value) {
@@ -140,6 +141,7 @@ public class ReleaseService {
     batches.release(stage);
     batches.status(
         mr.id(), batches.missing(mr.id(), false) == 0 ? "ALL_RELEASED" : "PARTIAL_RELEASED");
+    notices.publish("RELEASE", batch.getId());
     audit.append(actor, "RELEASE", "material_releases", batch.getId(), mr, form);
     return batch.getId();
   }

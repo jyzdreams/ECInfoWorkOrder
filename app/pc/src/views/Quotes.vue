@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EntityLink from "../components/EntityLink.vue";
+import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import Metrics from "../components/Metrics.vue";
 import InstantArchive from "../components/InstantArchive.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
@@ -107,7 +109,11 @@ async function refresh(append = false) {
     message(e);
   }
 }
-onMounted(() => refresh());
+onMounted(() => {
+  refresh();
+  if (route().id) open(route().id);
+});
+syncDrawer("quotes", visible, () => current.value?.id);
 function reset() {
   items.value = [line()];
   discount.value = 0;
@@ -337,7 +343,13 @@ const cards = computed(() =>
           }}</StatusTag></template
         ></el-table-column
       >
-      <el-table-column prop="mrNo" label="MR" min-width="205" />
+      <el-table-column label="MR" min-width="205"
+        ><template #default="{ row }"
+          ><EntityLink
+            module="warehouse"
+            :id="row.mrId"
+            :number="row.mrNo" /></template
+      ></el-table-column>
       <el-table-column width="155" align="right" label="操作"
         ><template #default="{ row }"
           ><el-button link type="primary" @click.stop="open(row.id)">{{
@@ -367,7 +379,16 @@ const cards = computed(() =>
     :close-on-click-modal="!busy"
     :close-on-press-escape="!busy"
   >
-    <template v-if="current">
+    <template v-if="current"
+      ><EntityLink
+        v-if="current.sourceCallId"
+        module="calls"
+        :id="current.sourceCallId"
+      /><EntityLink
+        v-if="current.sourceTenderId"
+        module="tenders"
+        :id="current.sourceTenderId"
+      />
       <strong
         >{{ current.category }} ·
         <StatusTag :status="current.status">{{
@@ -376,7 +397,11 @@ const cards = computed(() =>
         {{ current.rejectReason }}</strong
       >
       <p v-if="current.mrNo">
-        {{ t("MR 编号", "MR 編號") }}：{{ current.mrNo }}
+        {{ t("MR 编号", "MR 編號") }}：<EntityLink
+          module="warehouse"
+          :id="current.mrId"
+          :number="current.mrNo"
+        />
       </p>
       <el-space v-if="current.stages?.length" wrap>
         {{ t("施工阶段", "施工階段") }}

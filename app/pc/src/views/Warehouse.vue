@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EntityLink from "../components/EntityLink.vue";
+import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import StatusTag from "../../../shared/StatusTag.vue";
 import { ref, computed, onMounted } from "vue";
 import {
@@ -148,6 +150,10 @@ onMounted(() =>
   run(async () => {
     stock.value = await loadStock();
     await list();
+    if (route().id) {
+      await open(route().id);
+      panel.value = "mr";
+    }
     await refreshNotices();
     if (props.write) recipients.value = await api("releases/recipients");
   }),
@@ -409,6 +415,9 @@ const metrics = computed(() =>
 const visible = computed(() =>
   mrs.value.filter((r) => !filter.value || filter.value === r.status),
 );
+syncDrawer("warehouse", panel, () =>
+  panel.value === "mr" ? mr.value?.id : undefined,
+);
 function inspect(row: Mr) {
   run(async () => {
     await open(row.id);
@@ -479,14 +488,15 @@ function search() {
         :label="t('材料需求单号', '材料需求單號')"
       />
       <el-table-column :label="t('来源', '來源')" min-width="130"
-        ><template #default="{ row }">{{
-          row.tenderId
-            ? t("标书", "標書") + " #" + row.tenderId
-            : row.quotationId
-              ? t("报价", "報價") + " #" + row.quotationId
-              : "—"
-        }}</template></el-table-column
-      >
+        ><template #default="{ row }"
+          ><EntityLink
+            v-if="row.tenderId"
+            module="tenders"
+            :id="row.tenderId" /><EntityLink
+            v-else
+            module="quotes"
+            :id="row.quotationId" /></template
+      ></el-table-column>
       <el-table-column :label="t('创建时间', '建立時間')" min-width="170"
         ><template #default="{ row }">{{
           (row.createdAt || "—").replace("T", " ").slice(0, 16)
@@ -593,7 +603,16 @@ function search() {
           :label="t('放行时间', '放行時間')"
       /></el-table>
     </div>
-    <template v-else-if="mr">
+    <template v-else-if="mr"
+      ><EntityLink
+        v-if="mr.tenderId"
+        module="tenders"
+        :id="mr.tenderId"
+      /><EntityLink
+        v-if="mr.quotationId"
+        module="quotes"
+        :id="mr.quotationId"
+      />
       <StatusTag :status="mr.status">{{ state(mr.status) }}</StatusTag> ·
       {{ mr.stages.map((s) => s.name).join(" / ") }}
       <el-tabs v-model="tab">

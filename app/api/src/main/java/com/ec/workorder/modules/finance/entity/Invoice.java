@@ -10,6 +10,9 @@ public class Invoice {
   @TableId(type = IdType.AUTO)
   private Long id;
 
+  @TableField(exist = false)
+  private String customerName, operatorName;
+
   private String invoiceNo;
   private Long contractId;
   private Long quotationId;

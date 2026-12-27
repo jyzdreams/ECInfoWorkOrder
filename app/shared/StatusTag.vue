@@ -41,6 +41,7 @@ const groups = {
     "WON",
     "PARTIAL_RELEASED",
     "CLOSED",
+    "RECEIVED",
     "PAID",
     "ALL_RELEASED",
     "RELEASED",

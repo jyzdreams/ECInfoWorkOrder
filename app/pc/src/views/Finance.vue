@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EntityLink from "../components/EntityLink.vue";
+import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import { computed, onMounted, ref } from "vue";
 import {
   ElButton,
@@ -171,7 +173,21 @@ async function load() {
     loading.value = false;
   }
 }
-onMounted(load);
+onMounted(async () => {
+  await load();
+  const { tab: t, id } = route();
+  if (t === "payments") tab.value = "PAYMENT";
+  const item = (
+    t === "payments" ? ledger.value?.payments : ledger.value?.invoices
+  )?.find((x) => x.original.id === id);
+  if (item) inspect(item);
+});
+syncDrawer(
+  "finance",
+  open,
+  () => focus.value?.original.id,
+  () => (tab.value === "PAYMENT" ? "payments" : "invoices"),
+);
 function blank() {
   return {
     invoiceNo: "",
@@ -261,6 +277,10 @@ function inspect(row: Entry) {
   mode.value = "detail";
   type.value = tab.value === "PAYMENT" ? "PAYMENT" : "INVOICE";
   focus.value = row;
+  if (row.original.contractId)
+    api<Option[]>("finance/contracts")
+      .then((x) => (contracts.value = x))
+      .catch(fail);
   open.value = true;
   amounts.value = {};
   check(row.original.contractId, row.original.orderId);
@@ -360,6 +380,11 @@ const title = computed(() =>
         numberOf(type.value, focus.value?.original.id || 0),
 );
 const time = (s?: string) => s?.slice(0, 16).replace("T", " ");
+const splitState = computed<Record<string, string>>(() => ({
+  UNPAID: t("未分摊", "未分攤"),
+  PARTIAL: t("部分分摊", "部分分攤"),
+  PAID: t("已分摊", "已分攤"),
+}));
 </script>
 <template>
   <div class="finance">
@@ -427,6 +452,10 @@ const time = (s?: string) => s?.slice(0, 16).replace("T", " ");
           min-width="190"
           ><template #default="{ row }"
             ><b>{{ numberOf(tab, row.original.id) }}</b>
+            <div>
+              {{ row.original.customerName || "—" }} ·
+              {{ row.original.operatorName }}
+            </div>
             <div v-if="row.original.fieldPaidExempt" class="flag">
               {{ exempt }}
             </div>
@@ -482,12 +511,26 @@ const time = (s?: string) => s?.slice(0, 16).replace("T", " ");
             ><b>{{ money(row.totals.balance) }}</b></template
           ></el-table-column
         >
-        <el-table-column :label="t('状态', '狀態')" width="134" align="center"
+        <el-table-column
+          v-if="tab === 'PAYMENT'"
+          :label="t('交款状态', '交款狀態')"
+          width="112"
+          ><template #default="{ row }"
+            ><StatusTag :status="row.original.handoverStatus">{{
+              names[row.original.handoverStatus] || row.original.handoverStatus
+            }}</StatusTag></template
+          ></el-table-column
+        >
+        <el-table-column
+          :label="
+            tab === 'PAYMENT' ? t('分摊状态', '分攤狀態') : t('状态', '狀態')
+          "
+          width="134"
+          align="center"
           ><template #default="{ row }"
             ><StatusTag :status="row.totals.status">{{
               tab === "PAYMENT" && row.totals.status !== "REVERSED"
-                ? names[row.original.handoverStatus] ||
-                  row.original.handoverStatus
+                ? splitState[row.totals.status]
                 : names[row.totals.status]
             }}</StatusTag></template
           ></el-table-column
@@ -497,7 +540,16 @@ const time = (s?: string) => s?.slice(0, 16).replace("T", " ");
         <el-table-column :label="t('红冲对象', '紅沖對象')" min-width="190"
           ><template #default="{ row }"
             >{{ names[row.targetType] }} ·
-            {{ numberOf(row.targetType, row.targetId) }}</template
+            <EntityLink
+              v-if="row.targetType !== 'ALLOCATION'"
+              module="finance"
+              :id="row.targetId"
+              :number="numberOf(row.targetType, row.targetId)"
+              :tab="row.targetType === 'PAYMENT' ? 'payments' : 'invoices'"
+            /><span v-else
+              >{{ t("分摊记录", "分攤記錄") }} {{ row.targetId }}</span
+            >
+            <div>{{ row.customerName || "—" }}</div></template
           ></el-table-column
         >
         <el-table-column
@@ -513,8 +565,8 @@ const time = (s?: string) => s?.slice(0, 16).replace("T", " ");
           label="原因"
           min-width="200"
         /><el-table-column
-          prop="operatorId"
-          :label="t('经办人 ID', '經辦人 ID')"
+          prop="operatorName"
+          :label="t('经办人', '經辦人')"
           width="115"
         />
         <el-table-column :label="t('时间', '時間')" width="175"
@@ -644,13 +696,20 @@ const time = (s?: string) => s?.slice(0, 16).replace("T", " ");
             >
           </div>
           <p>
-            #{{ focus.original.id }} · {{ time(focus.original.createdAt) }} ·
-            {{ t("经办人", "經辦人") }} #{{ focus.original.createdBy }}
+            {{ focus.original.customerName || "—" }} ·
+            {{ time(focus.original.createdAt) }} · {{ t("经办人", "經辦人") }}
+            {{ focus.original.operatorName }}
           </p>
           <p v-if="focus.original.contractId">
-            合同 #{{ focus.original.contractId }}　{{ t("工单", "工單") }}
-            {{ focus.original.orderId || "—" }}　{{ t("报价", "報價") }}
-            {{ focus.original.quotationId || "—" }}
+            合同
+            {{
+              contracts.find((c) => c.id === focus?.original.contractId)
+                ?.number || "—"
+            }}　{{ t("工单", "工單") }}
+            <EntityLink module="dispatch" :id="focus.original.orderId" />　{{
+              t("报价", "報價")
+            }}
+            <EntityLink module="quotes" :id="focus.original.quotationId" />
           </p>
           <p v-if="focus.original.sourceType">
             {{ names[focus.original.sourceType] }} · {{ focus.original.remark }}
@@ -669,12 +728,23 @@ const time = (s?: string) => s?.slice(0, 16).replace("T", " ");
             /><el-table-column
               :label="names[type === 'PAYMENT' ? 'INVOICE' : 'PAYMENT']"
               min-width="175"
-              ><template #default="{ row }">{{
-                type === "PAYMENT"
-                  ? numberOf("INVOICE", row.original.invoiceId)
-                  : numberOf("PAYMENT", row.original.paymentId)
-              }}</template></el-table-column
-            >
+              ><template #default="{ row }"
+                ><EntityLink
+                  module="finance"
+                  :id="
+                    type === 'PAYMENT'
+                      ? row.original.invoiceId
+                      : row.original.paymentId
+                  "
+                  :number="
+                    type === 'PAYMENT'
+                      ? numberOf('INVOICE', row.original.invoiceId)
+                      : numberOf('PAYMENT', row.original.paymentId)
+                  "
+                  :tab="
+                    type === 'PAYMENT' ? 'invoices' : 'payments'
+                  " /></template
+            ></el-table-column>
             <el-table-column align="right" :label="t('原额', '原額')"
               ><template #default="{ row }">{{
                 money(row.original.amount)
