@@ -121,6 +121,14 @@ class WarehouseReleaseTest {
     conflict(first, release(lines[0], pos[0], 3), "PO_INCOMPLETE");
     var body = release(lines[1], pos[1], 5);
     long batch = data(write(second, body).header("X-Idempotency-Key", no)).asLong();
+    assertTrue(
+        db.queryForObject(
+                "select count(*) from notifications where event_type='RELEASE' and"
+                    + " recipient_user_id=? and target_id=?",
+                Integer.class,
+                user,
+                id)
+            > 0);
     assertEquals(batch, data(write(second, body).header("X-Idempotency-Key", no)).asLong());
     conflict(second, body, "RELEASE_LIMIT");
     login("sup_hk");

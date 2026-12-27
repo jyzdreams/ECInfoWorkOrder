@@ -45,14 +45,15 @@ public interface BalanceMapper extends BaseMapper<Balance> {
   void vendor(Price f);
 
   @Insert(
-      "insert into supplier_prices select id,#{skuCode},#{unitPrice} from suppliers where"
-          + " name=#{name} on duplicate key update unit_price=#{unitPrice}")
+      "insert into supplier_prices(supplier_id,sku_code,unit_price) select"
+          + " id,#{skuCode},#{unitPrice} from suppliers where name=#{name} on duplicate key update"
+          + " unit_price=#{unitPrice}")
   void price(Price f);
 
   @Select(
-      "select s.name,s.contact,s.phone,p.sku_code,p.unit_price from suppliers s join"
-          + " supplier_prices p on p.supplier_id=s.id order by s.name,p.sku_code")
-  java.util.List<Price> prices();
+      "select p.id,s.name,s.contact,s.phone,p.sku_code skuCode,p.unit_price unitPrice from"
+          + " suppliers s join supplier_prices p on p.supplier_id=s.id order by s.name,p.sku_code")
+  java.util.List<java.util.Map<String, Object>> prices();
 
   @Select("SELECT * FROM stock_balances WHERE id < #{before} ORDER BY id DESC LIMIT 50")
   java.util.List<Balance> page(long before);

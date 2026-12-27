@@ -13,6 +13,44 @@ import org.springframework.web.bind.annotation.*;
 public class WarehouseController {
   private final WarehouseService service;
 
+  @PutMapping("/stock/{id}")
+  @Permission("warehouse.write")
+  public Result<?> edit(
+      @RequestAttribute long actor, @PathVariable long id, @Valid @RequestBody Profile body) {
+    service.edit(actor, id, body);
+    return Result.ok();
+  }
+
+  @PutMapping("/stock/prices/{id}")
+  @Permission("warehouse.write")
+  public Result<?> price(
+      @RequestAttribute long actor, @PathVariable long id, @Valid @RequestBody Price body) {
+    service.changePrice(actor, id, body);
+    return Result.ok();
+  }
+
+  @DeleteMapping("/stock/prices/{id}")
+  @Permission("warehouse.write")
+  public Result<?> deletePrice(@RequestAttribute long actor, @PathVariable long id) {
+    service.changePrice(actor, id, null);
+    return Result.ok();
+  }
+
+  @GetMapping("/warehouse/pos")
+  @Permission("warehouse.read")
+  public Result<?> pos(
+      @RequestParam(defaultValue = "") String status,
+      @RequestParam(defaultValue = "") String supplier,
+      @RequestParam(defaultValue = "") String q) {
+    return Result.ok(service.pos(status, supplier, q));
+  }
+
+  @GetMapping("/warehouse/kitting")
+  @Permission("warehouse.read")
+  public Result<?> kitting() {
+    return Result.ok(service.kitting());
+  }
+
   @PostMapping("/mrs")
   @Permission("warehouse.manual")
   public Result<Long> manual(
@@ -35,7 +73,7 @@ public class WarehouseController {
 
   @GetMapping("/stock/prices")
   @Permission("warehouse.write")
-  public Result<List<Price>> prices() {
+  public Result<List<java.util.Map<String, Object>>> prices() {
     return Result.ok(service.prices());
   }
 
@@ -76,7 +114,7 @@ public class WarehouseController {
   // [F09] 申请单检索。
   @GetMapping("/mrs")
   @Permission("warehouse.read")
-  public Result<List<Mr>> search(
+  public Result<List<java.util.Map<String, Object>>> search(
       @RequestParam(defaultValue = "") String status,
       @RequestParam(defaultValue = "") String q,
       @RequestParam(defaultValue = "9223372036854775807") long before) {
@@ -135,10 +173,10 @@ public class WarehouseController {
   }
 
   // [F13] 仓管登记领料人。
-  @GetMapping("/releases/recipients")
+  @GetMapping({"/releases/recipients", "/warehouse/recipients"})
   @Permission("warehouse.issue")
-  public Result<List<Recipient>> recipients() {
-    return Result.ok(releases.recipients());
+  public Result<List<Recipient>> recipients(@RequestParam(required = false) Long mrId) {
+    return Result.ok(releases.recipients(mrId));
   }
 
   // [F12/门禁5] 显式按阶段放行。

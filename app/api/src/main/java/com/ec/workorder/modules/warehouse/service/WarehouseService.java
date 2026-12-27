@@ -27,6 +27,99 @@ public class WarehouseService {
   private final ReservationMapper reservations;
   private final PurchaseOrderMapper orders;
   private final PoLineMapper lines;
+  private final org.springframework.jdbc.core.JdbcTemplate db;
+
+  public void edit(long actor, long id, Profile body) {
+    var before = required(balances.lock(id));
+    var patch = new Balance();
+    patch.setId(id);
+    org.springframework.beans.BeanUtils.copyProperties(body, patch);
+    balances.updateById(patch);
+    audit.append(actor, "UPDATE", "stock_balances", id, before, balances.selectById(id));
+  }
+
+  public void changePrice(long actor, long id, Price body) {
+    var before =
+        required(
+            db.queryForList("select * from supplier_prices where id=? for update", id).stream()
+                .findFirst()
+                .orElse(null));
+    if (body == null) db.update("delete from supplier_prices where id=?", id);
+    else {
+      balances.vendor(body);
+      try {
+        db.update(
+            "update supplier_prices set supplier_id=(select id from suppliers where"
+                + " name=?),sku_code=?,unit_price=? where id=?",
+            body.name(),
+            body.skuCode(),
+            body.unitPrice(),
+            id);
+      } catch (org.springframework.dao.DuplicateKeyException e) {
+        throw new BizException(CONFLICT, "PRICE_EXISTS");
+      }
+    }
+    audit.append(actor, body == null ? "DELETE" : "UPDATE", "supplier_prices", id, before, body);
+  }
+
+  private List<Receipt> history(long id) {
+    return receipts.selectList(
+        lambdaQuery(Receipt.class)
+            .inSql(Receipt::getPoLineId, "select id from po_lines where po_id=" + id)
+            .orderByDesc(Receipt::getId));
+  }
+
+  public List<Map<String, Object>> pos(String status, String supplier, String q) {
+    var rows =
+        db.queryForList(
+            """
+select p.id,p.po_no poNo,p.mr_id mrId,m.mr_no mrNo,p.supplier_name supplier,p.status,p.expected_date expectedDate,p.client_po_ref clientPoRef,coalesce(sum(l.ordered_qty*l.unit_price),0) totalAmount,sum(l.received_qty=l.ordered_qty) receivedLines,count(*) totalLines
+from purchase_orders p join material_requests m on m.id=p.mr_id join po_lines l on l.po_id=p.id
+where (?='' or p.status=?) and (?='' or p.supplier_name=?) and instr(concat_ws(' ',p.po_no,p.supplier_name,m.mr_no,p.client_po_ref),?)>0 group by p.id,m.id order by p.id desc
+""",
+            status,
+            status,
+            supplier,
+            supplier,
+            q);
+    if (rows.isEmpty()) return rows;
+    var ids = rows.stream().map(row -> (Number) row.get("id")).toList();
+    var named = new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(db);
+    var params = Map.of("ids", ids);
+    var linesByPo =
+        named
+            .queryForList(
+                "select p.po_id poId,p.id,p.mr_line_id mrLineId,p.ordered_qty"
+                    + " orderedQty,p.received_qty receivedQty,l.item_name itemName,p.unit_price"
+                    + " unitPrice from po_lines p join mr_lines l on l.id=p.mr_line_id where"
+                    + " p.po_id in (:ids) order by p.id",
+                params)
+            .stream()
+            .collect(java.util.stream.Collectors.groupingBy(x -> x.get("poId")));
+    var receiptsByPo =
+        named
+            .queryForList(
+                "select l.po_id poId,r.id,r.po_line_id poLineId,r.received_qty"
+                    + " receivedQty,r.received_at receivedAt,r.grn,r.remark from po_receipts r join"
+                    + " po_lines l on l.id=r.po_line_id where l.po_id in (:ids) order by r.id desc",
+                params)
+            .stream()
+            .collect(java.util.stream.Collectors.groupingBy(x -> x.get("poId")));
+    for (var row : rows) {
+      row.put("receipts", receiptsByPo.getOrDefault(row.get("id"), List.of()));
+      row.put("lines", linesByPo.getOrDefault(row.get("id"), List.of()));
+    }
+    return rows;
+  }
+
+  public List<Map<String, Object>> kitting() {
+    return db.queryForList(
+        """
+select m.id mrId,m.mr_no mrNo,b.batch_no batchNo,s.name stageName,b.released_at releasedAt,sum(l.released_qty) releasedQty,sum(coalesce(i.issued,0)) issuedQty,sum(coalesce(i.returned,0)) returnedQty
+from material_releases b join work_stages s on s.id=b.stage_id join material_requests m on m.id=s.mr_id join release_lines l on l.release_id=b.id left join (select release_line_id,sum(issued_qty) issued,sum((select coalesce(sum(returned_qty),0) from material_returns r where r.issue_id=x.id)) returned from material_issues x group by release_line_id)i on i.release_line_id=l.id group by b.id,m.id,s.id order by b.id desc
+""");
+  }
+
   private final ReceiptMapper receipts;
   private final AuditService audit;
   private final ReplayService replay;
@@ -86,7 +179,7 @@ public class WarehouseService {
     audit.append(actor, "PAIR", "mr_lines", id, old, b.getSkuCode());
   }
 
-  public List<Price> prices() {
+  public List<java.util.Map<String, Object>> prices() {
     return balances.prices();
   }
 
@@ -113,13 +206,13 @@ public class WarehouseService {
   // [F09] 以库位和 SKU 唯一键串行维护实存量。
   public long save(long actor, Stock input) {
     var prior = balances.byKey(input.warehouseCode(), input.skuCode());
-    if ((prior != null || input.method() != null)
+    if (prior != null
         && (input.method() == null || input.reason() == null || input.reason().isBlank()))
       throw new BizException(BAD_REQUEST, "COUNT_REASON");
     balances.ensure(input);
     var b = balances.byKey(input.warehouseCode(), input.skuCode());
     // [F09] 盘点不能冲掉现有预留。
-    var method = Objects.requireNonNullElse(input.method(), "OPEN");
+    var method = prior == null ? "OPEN" : input.method();
     var next =
         switch (method) {
           case "GAIN" -> b.getOnHandQty().add(input.onHandQty());
@@ -129,28 +222,33 @@ public class WarehouseService {
     if (next.compareTo(b.getReservedQty()) < 0)
       throw new BizException(CONFLICT, "STOCK_INSUFFICIENT");
     var before = balances.selectById(b.getId());
-    balances.movement(
-        b.getSkuCode(),
-        b.getWarehouseCode(),
-        method,
-        next.subtract(b.getOnHandQty()),
-        Objects.requireNonNullElse(input.reason(), "期初"),
-        actor);
+    if (prior != null || next.signum() > 0)
+      balances.movement(
+          b.getSkuCode(),
+          b.getWarehouseCode(),
+          method,
+          next.subtract(b.getOnHandQty()),
+          Objects.requireNonNullElse(input.reason(), "期初"),
+          actor);
     b.setOnHandQty(next);
-    b.setCategory(input.category());
-    b.setBrand(input.brand());
-    b.setModel(input.model());
-    b.setUnit(input.unit());
-    b.setReferenceCost(input.referenceCost());
-    if (input.safetyQty() != null) b.setSafetyQty(input.safetyQty());
-    b.setItemName(input.itemName());
+    if (prior == null) {
+      b.setOrigin(input.origin());
+      b.setSalesPrice(input.salesPrice());
+      b.setCategory(input.category());
+      b.setBrand(input.brand());
+      b.setModel(input.model());
+      b.setUnit(input.unit());
+      b.setReferenceCost(input.referenceCost());
+      if (input.safetyQty() != null) b.setSafetyQty(input.safetyQty());
+      b.setItemName(input.itemName());
+    }
     balances.updateById(b);
     audit.append(actor, "STOCK", "stock_balances", b.getId(), before, b);
     return b.getId();
   }
 
   // [F09] 按单号、状态与游标查询。
-  public List<Mr> search(String status, String q, long before) {
+  public List<java.util.Map<String, Object>> search(String status, String q, long before) {
     return demands.search(
         status,
         "%" + q.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%",
@@ -197,7 +295,33 @@ public class WarehouseService {
                                 .eq(PoLine::getPoId, p.getId())
                                 .orderByAsc(PoLine::getId))))
             .toList(),
-        demands.releases(id).stream().map(releases::view).toList());
+        demands.releases(id).stream().map(releases::view).toList(),
+        db.queryForList(
+            "select o.id,o.order_no orderNo,o.status,group_concat(distinct u.display_name)"
+                + " technicians from work_orders o left join dispatches d on d.order_id=o.id left"
+                + " join users u on u.id=d.technician_id where o.mr_id=? group by o.id",
+            id),
+        db.queryForObject(
+            "select coalesce(sum(l.required_qty*(select max(reference_cost) from stock_balances"
+                + " where sku_code=l.sku_code)),0) from mr_lines l where l.mr_id=?",
+            BigDecimal.class,
+            id),
+        db.queryForObject(
+            "select coalesce(sum(l.ordered_qty*l.unit_price),0) from po_lines l join"
+                + " purchase_orders p on p.id=l.po_id where p.mr_id=?",
+            BigDecimal.class,
+            id),
+        db.queryForList(
+            """
+select a.id,a.action,a.created_at createdAt,u.display_name actor from audit_logs a join users u on u.id=a.user_id where
+(a.entity='material_requests' and a.entity_id=?) or (a.entity='mr_lines' and a.entity_id in(select id from mr_lines where mr_id=?)) or
+(a.entity='purchase_orders' and a.entity_id in(select id from purchase_orders where mr_id=?)) or
+exists(select 1 from material_releases b join work_stages s on s.id=b.stage_id join release_lines l on l.release_id=b.id left join material_issues i on i.release_line_id=l.id left join material_returns r on r.issue_id=i.id where s.mr_id=? and ((a.entity='material_releases' and a.entity_id=b.id) or (a.entity='material_issues' and a.entity_id=i.id) or (a.entity='material_returns' and a.entity_id=r.id))) order by a.id desc
+""",
+            id,
+            id,
+            id,
+            id));
   }
 
   // [F09] 阶段必须属于本张申请。
@@ -313,7 +437,8 @@ public class WarehouseService {
         !"COMPLETED".equals(p.getStatus()),
         received.stripTrailingZeros().toPlainString()
             + "/"
-            + ordered.stripTrailingZeros().toPlainString());
+            + ordered.stripTrailingZeros().toPlainString(),
+        history(p.getId()));
   }
 
   // [F11/门禁5] 锁采购单和全体明细，流水只追加，绝不自动放行。
@@ -339,6 +464,7 @@ public class WarehouseService {
       r.setReceivedQty(item.receivedQty());
       r.setReceivedBy(actor);
       r.setGrn(input.grn());
+      r.setRemark(input.remark());
       balances.movement(
           demands.selectById(line.getMrLineId()).getSkuCode(),
           po.getPoNo(),

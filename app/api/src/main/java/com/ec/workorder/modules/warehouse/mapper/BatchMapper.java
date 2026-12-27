@@ -58,8 +58,13 @@ ELSE (SELECT COALESCE(SUM(released_qty),0) FROM release_lines WHERE mr_line_id=m
   @Select("SELECT COUNT(*) FROM users WHERE enabled AND id=#{id}")
   int recipient(long id);
 
-  @Select("SELECT id,COALESCE(display_name,login) AS name FROM users WHERE enabled ORDER BY id")
-  java.util.List<Recipient> recipients();
+  @Select(
+      "select u.id,coalesce(u.display_name,u.login) name,exists(select 1 from work_orders o join"
+          + " dispatches d on d.order_id=o.id where o.mr_id=#{mrId} and d.technician_id=u.id and"
+          + " d.status in ('ASSIGNED','STARTED')) assigned from users u join user_roles ur on"
+          + " u.id=ur.user_id join roles r on r.id=ur.role_id where u.enabled and"
+          + " r.code='TECHNICIAN' order by assigned desc,u.id")
+  java.util.List<Recipient> recipients(Long mrId);
 
   @Select(
       """

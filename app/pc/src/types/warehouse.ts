@@ -1,4 +1,6 @@
 export interface Balance {
+  salesPrice?: number;
+  origin?: string;
   category: string;
   model: string;
   brand: string;
@@ -29,12 +31,23 @@ export interface Demand {
   requiredQty: number;
 }
 export interface PoLine {
+  itemName?: string;
+  unitPrice?: number;
   id: number;
   mrLineId: number;
   orderedQty: number;
   receivedQty: number;
 }
 export interface Detail extends Mr {
+  workOrders: {
+    id: number;
+    orderNo: string;
+    status: string;
+    technicians: string;
+  }[];
+  budget: number;
+  actualCost: number;
+  history: { id: number; action: string; actor: string; createdAt: string }[];
   createdAt: string;
   header?: { customerName: string; contractNo: string; ownerName: string };
   stages: { id: number; name: string }[];
@@ -55,6 +68,14 @@ export interface Detail extends Mr {
     status: string;
     progress: string;
     lines: PoLine[];
+    receipts: {
+      id: number;
+      poLineId: number;
+      grn: string;
+      receivedQty: number;
+      receivedAt: string;
+      remark: string;
+    }[];
   }[];
 }
 export interface Batch {
@@ -78,7 +99,12 @@ export interface Issue {
   issuedTo: number;
   issuedQty: number;
   issuedAt: string;
-  returns: { id: number; returnedQty: number; returnedAt: string }[];
+  returns: {
+    id: number;
+    returnedQty: number;
+    remark?: string;
+    returnedAt: string;
+  }[];
 }
 export interface Notice {
   releaseId: number;

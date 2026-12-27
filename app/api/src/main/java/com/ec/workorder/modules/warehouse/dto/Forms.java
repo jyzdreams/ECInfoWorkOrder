@@ -21,11 +21,42 @@ public class Forms {
       @PositiveOrZero @Digits(integer = 15, fraction = 3) BigDecimal safetyQty,
       @PositiveOrZero @Digits(integer = 16, fraction = 2) BigDecimal referenceCost,
       @Pattern(regexp = "COUNT|GAIN|LOSS") String method,
-      @Size(max = 500) String reason) {
+      @Size(max = 500) String reason,
+      @PositiveOrZero @Digits(integer = 12, fraction = 2) BigDecimal salesPrice,
+      @Size(max = 80) String origin) {
+    public Stock(
+        String w,
+        String sku,
+        String name,
+        BigDecimal qty,
+        String category,
+        String model,
+        String brand,
+        String unit,
+        BigDecimal safety,
+        BigDecimal cost,
+        String method,
+        String reason) {
+      this(
+          w, sku, name, qty, category, model, brand, unit, safety, cost, method, reason, null,
+          null);
+    }
+
     public Stock(String w, String sku, String name, BigDecimal qty) {
       this(w, sku, name, qty, null, null, null, null, null, null, null, null);
     }
   }
+
+  public record Profile(
+      @NotBlank @Size(max = 200) String itemName,
+      @Size(max = 80) String category,
+      @Size(max = 120) String model,
+      @Size(max = 100) String brand,
+      @Size(max = 30) String unit,
+      @PositiveOrZero @Digits(integer = 15, fraction = 3) BigDecimal safetyQty,
+      @PositiveOrZero @Digits(integer = 16, fraction = 2) BigDecimal referenceCost,
+      @PositiveOrZero @Digits(integer = 12, fraction = 2) BigDecimal salesPrice,
+      @Size(max = 80) String origin) {}
 
   public record Manual(
       @Positive long contractId,
@@ -97,7 +128,8 @@ public class Forms {
 
   public record Receive(
       @NotEmpty @Size(max = 200) List<@NotNull @Valid Arrival> lines,
-      @Size(max = 128) String grn) {}
+      @Size(max = 128) String grn,
+      @Size(max = 500) String remark) {}
 
   public record Mr(
       long id,
@@ -124,7 +156,11 @@ public class Forms {
   public record Inventory(@JsonUnwrapped Balance balance, BigDecimal availableQty) {}
 
   public record PoView(
-      @JsonUnwrapped PurchaseOrder po, List<PoLine> lines, boolean locked, String progress) {}
+      @JsonUnwrapped PurchaseOrder po,
+      List<PoLine> lines,
+      boolean locked,
+      String progress,
+      List<Receipt> receipts) {}
 
   public record Header(String customerName, String contractNo, String ownerName) {}
 
@@ -135,7 +171,11 @@ public class Forms {
       List<MrLine> mrLines,
       List<Reservation> reservations,
       List<PoView> pos,
-      List<BatchView> releases) {}
+      List<BatchView> releases,
+      List<java.util.Map<String, Object>> workOrders,
+      BigDecimal budget,
+      BigDecimal actualCost,
+      List<java.util.Map<String, Object>> history) {}
 
   public record Source(
       @Positive long mrLineId,
@@ -168,7 +208,7 @@ public class Forms {
 
   public record IssueView(@JsonUnwrapped Issue issue, List<MaterialReturn> returns) {}
 
-  public record Recipient(long id, String name) {}
+  public record Recipient(long id, String name, boolean assigned) {}
 
   public record Notice(
       long releaseId,

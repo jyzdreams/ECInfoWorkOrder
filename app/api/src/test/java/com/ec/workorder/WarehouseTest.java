@@ -175,4 +175,102 @@ class WarehouseTest {
   com.fasterxml.jackson.databind.JsonNode receive(long po, long line, int qty) throws Exception {
     return data(write("/pos/" + po + "/receipts", arrival(line, qty)));
   }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void warehouseLedger() throws Exception {
+    login("cs");
+    long customer = create("/customers", Map.of("name", "PR25客户"));
+    long k = create("/contracts", Map.of("customer_id", customer, "contract_no", "PR25-C"));
+    login("warehouse1");
+    String sku = "PR25-SKU";
+    long b =
+        create(
+            "/stock",
+            Map.of(
+                "warehouseCode",
+                "A",
+                "skuCode",
+                sku,
+                "itemName",
+                "甲",
+                "onHandQty",
+                0,
+                "method",
+                "COUNT"));
+    mvc.perform(
+            put(API + "/stock/" + b)
+                .session(session)
+                .header("X-EC-Request", "1")
+                .contentType("application/json")
+                .content("{\"itemName\":\"乙\",\"salesPrice\":35,\"origin\":\"HK\"}"))
+        .andExpect(status().isOk());
+    assertEquals(
+        0,
+        db.queryForObject(
+            "select count(*) from stock_movements where sku_code=?", Integer.class, sku));
+    assertEquals(
+        35,
+        db.queryForObject("select sales_price from stock_balances where id=?", Integer.class, b));
+    mvc.perform(write("/stock/prices", Map.of("name", "A25", "skuCode", sku, "unitPrice", 4)))
+        .andExpect(status().isOk());
+    long price =
+        db.queryForObject("select id from supplier_prices where sku_code=?", Long.class, sku);
+    mvc.perform(
+            put(API + "/stock/prices/" + price)
+                .session(session)
+                .header("X-EC-Request", "1")
+                .contentType("application/json")
+                .content(
+                    json.writeValueAsBytes(Map.of("name", "B25", "skuCode", sku, "unitPrice", 7))))
+        .andExpect(status().isOk());
+    assertEquals(
+        7,
+        db.queryForObject(
+            "select unit_price from supplier_prices where id=?", Integer.class, price));
+    var item = Map.of("stage", 1, "itemName", "乙", "qty", 2, "skuCode", sku);
+    long mr =
+        create(
+            "/mrs",
+            Map.of(
+                "contractId",
+                k,
+                "type",
+                "P",
+                "stages",
+                java.util.List.of("安装"),
+                "items",
+                java.util.List.of(item, item)));
+    String path = "/mrs/" + mr;
+    var lines = data(get(API + path).session(session)).get("mrLines");
+    assertEquals(sku, lines.get(0).path("skuCode").asText());
+    var order = new java.util.ArrayList<Object>();
+    for (var l : lines) order.add(Map.of("mrLineId", l.get("id"), "orderedQty", 2, "unitPrice", 8));
+    long po = create(path + "/pos", Map.of("supplierName", "B25", "lines", order));
+    var arrival =
+        db.queryForList("select id from po_lines where po_id=?", Long.class, po).stream()
+            .map(i -> Map.of("poLineId", i, "receivedQty", 2))
+            .toList();
+    data(
+        write(
+            "/pos/" + po + "/receipts",
+            Map.of("lines", arrival, "grn", "GRN-25", "remark", "无破损")));
+    mvc.perform(delete(API + "/stock/prices/" + price).session(session).header("X-EC-Request", "1"))
+        .andExpect(status().isOk());
+    var row =
+        data(get(API + "/warehouse/pos")
+                .param("supplier", "B25")
+                .param("status", "COMPLETED")
+                .session(session))
+            .get(0);
+    assertEquals(32, row.get("totalAmount").asInt());
+    assertEquals(2, row.get("receipts").size());
+    assertEquals("无破损", row.at("/receipts/0/remark").asText());
+    assertEquals(
+        mr,
+        data(get(API + "/mrs").param("q", "PR25客户").session(session)).get(0).path("id").asLong());
+    assertEquals(
+        0,
+        db.queryForObject("select count(*) from supplier_prices where id=?", Integer.class, price));
+  }
 }

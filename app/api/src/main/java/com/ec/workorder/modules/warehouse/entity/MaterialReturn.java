@@ -8,6 +8,8 @@ public class MaterialReturn {
   @TableId(type = IdType.AUTO)
   private Long id;
 
+  private String remark;
+
   private Long issueId;
   private java.math.BigDecimal returnedQty;
   private Long returnedBy;

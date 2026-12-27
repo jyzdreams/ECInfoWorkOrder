@@ -8,6 +8,8 @@ public class Receipt {
   @TableId(type = IdType.AUTO)
   private Long id;
 
+  private String remark;
+
   private String grn;
 
   private Long poLineId;

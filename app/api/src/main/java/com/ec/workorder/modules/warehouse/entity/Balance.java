@@ -8,6 +8,8 @@ public class Balance {
   @TableId(type = IdType.AUTO)
   private Long id;
 
+  private String origin;
+  private java.math.BigDecimal salesPrice;
   private String category, model, brand, unit;
   private java.math.BigDecimal safetyQty, referenceCost;
 

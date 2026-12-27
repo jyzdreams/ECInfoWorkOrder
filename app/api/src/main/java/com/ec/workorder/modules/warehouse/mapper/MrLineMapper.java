@@ -33,9 +33,14 @@ join users u on u.id=m.created_by where m.id=#{id}
   Mr mr(long id);
 
   @Select(
-      "SELECT * FROM material_requests WHERE id < #{before} AND (#{status}='' OR status=#{status})"
-          + " AND mr_no LIKE #{q} ESCAPE '!' ORDER BY id DESC LIMIT 50")
-  List<Mr> search(String status, String q, long before);
+      """
+select m.id,m.mr_no mrNo,m.quotation_id quotationId,m.tender_id tenderId,m.manual_contract_id manualContractId,m.manual_type manualType,m.created_at createdAt,m.status,m.created_by createdBy,m.won_version_id wonVersionId,
+c.name customerName,k.contract_no contractNo,(select count(*) from mr_lines l where l.mr_id=m.id) itemCount,(select group_concat(o.order_no) from work_orders o where o.mr_id=m.id) orderNos
+from material_requests m left join quotations a on a.id=m.quotation_id left join tenders t on t.id=m.tender_id
+left join contracts k on k.id=coalesce(m.manual_contract_id,a.contract_id,t.contract_id) left join customers c on c.id=coalesce(k.customer_id,t.customer_id)
+where m.id<#{before} and (#{status}='' or m.status=#{status}) and (m.mr_no like #{q} escape '!' or c.name like #{q} escape '!' or k.contract_no like #{q} escape '!') order by m.id desc limit 50
+""")
+  List<java.util.Map<String, Object>> search(String status, String q, long before);
 
   @Update(
       "UPDATE material_requests SET status='PREPARING' WHERE id=#{id} AND status='PENDING_CHECK'")

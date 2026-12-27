@@ -66,11 +66,17 @@ group by ur.user_id,t.id,q.id,q.quote_no
   @Insert(
       ADD
           + """
-select distinct u.id,'SUPERVISOR','RELEASE','物料已放行',m.mr_no,'warehouse',m.id
+select distinct recipient,role_code,'RELEASE','物料已放行',mr_no,'warehouse',mr_id from (
+select u.id recipient,r.code role_code,m.mr_no,m.id mr_id,
+dense_rank() over(order by case when exists(select 1 from work_orders o left join dispatches d on d.order_id=o.id and (d.stage_id=s.id or d.stage_id is null) where o.mr_id=m.id and u.id in (o.created_by,d.supervisor_id)) then 1
+when u.region_code=coalesce(nullif(t.region_code,''),nullif(c.region,'')) then 2 else 3 end) priority_rank
 from material_releases b join work_stages s on s.id=b.stage_id join material_requests m on m.id=s.mr_id
-left join work_orders o on o.mr_id=m.id left join dispatches d on d.order_id=o.id and d.stage_id=s.id
-join users u on u.id=coalesce(d.supervisor_id,o.created_by) join user_roles ur on ur.user_id=u.id join roles r on r.id=ur.role_id
-where b.id=#{id} and r.code in ('SUPERVISOR','ADMIN')
+left join quotations q on q.id=m.quotation_id left join tenders t on t.id=m.tender_id
+left join contracts k on k.id=coalesce(m.manual_contract_id,q.contract_id,t.contract_id)
+left join customers c on c.id=coalesce(k.customer_id,t.customer_id)
+join users u on u.enabled=1 join user_roles ur on ur.user_id=u.id join roles r on r.id=ur.role_id
+where b.id=#{id} and (r.code='SUPERVISOR' or (r.code='ADMIN' and exists(select 1 from work_orders o where o.mr_id=m.id and o.created_by=u.id)))
+) ranked where priority_rank=1
 """)
   void release(long id);
 

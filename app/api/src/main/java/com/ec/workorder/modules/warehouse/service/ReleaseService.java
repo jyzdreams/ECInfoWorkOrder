@@ -42,8 +42,8 @@ public class ReleaseService {
   }
 
   // [F13] 仅返回领料人编号和显示名。
-  public List<Recipient> recipients() {
-    return batches.recipients();
+  public List<Recipient> recipients(Long mrId) {
+    return batches.recipients(mrId);
   }
 
   // [F12~F13] 按批次汇总，退仓流水不冲减历史领用。
@@ -226,6 +226,7 @@ public class ReleaseService {
     r.setIssueId(id);
     r.setReturnedQty(form.qty());
     r.setReturnedBy(actor);
+    r.setRemark(form.remark());
     returns.insert(r);
     balances.movement(
         b.getSkuCode(),
