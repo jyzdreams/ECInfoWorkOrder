@@ -1,6 +1,6 @@
 # SDD-04 · UI 视觉与组件规范（方案 A · EC 工程深青绿 · 原型布局对齐版）
 
-> **版本**：`v2.0.0`（2026-12-26 · Michael 拍板采纳「里子看 SDD，面子 1:1 对齐 `prototype/` 商业工作台骨架与双端组件库」）  
+> **版本**：`v2.1.0`（2026-12-27 · Michael 拍板锁定：客户正在按 `prototype/` 实测，除真实登录与 7 处 PRD 硬门禁外，前端页面结构、字段、Tab、分岗工作台与交互 **1:1 对齐 `prototype/`**，仅升级视觉皮肤与真后端，严禁私自删减原型功能或字段；交付前必须经 PM 实拍截屏预审 UI 对齐、列宽无截断、KPI 语义图标与统一左对齐、暗色/移动端无溢出）  
 > **适用范围**：正式系统 `app/pc`（桌面管理端）与 `app/mobile`（钉钉在线 H5 师傅端）。**严禁开发者自由发挥手写野控件、严禁退化成平铺多表 CRUD 骨架**，全站强制双端官方组件库 + 唯一主题 Token + 公共状态徽章组件 + 下述 5 套原型对齐模板：
 > - **PC 管理端（`app/pc`）**：强制统一 **Element Plus**（表单 `el-form`/`el-input`/`el-select`、表格 `el-table`、右侧详情抽屉 `el-drawer`、弹窗 `el-dialog`、卡片 `el-card`、标签 `el-tabs`、提示 `ElMessage`）；
 > - **钉钉在线 H5（`app/mobile`）**：强制统一 **Vant 4**（顶栏 `van-nav-bar`、分步向导 `van-steps`、标签 `van-tabs`、底部导航 `van-tabbar`、表单 `van-field`/`van-cell-group`、大按钮 `van-button`、弹窗 `van-popup`/`van-dialog`、上传 `van-uploader`、轻提示 `showToast`），一行 CSS 变量 `--van-primary-color: #0f6b5e` 与 PC 保持完全一致的品牌深青绿；

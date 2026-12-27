@@ -1,6 +1,6 @@
 # SDD-02 · 数据库详细设计与状态机字典（Batch 1 基线）
 
-> **版本**：`v1.0.0`（2026-12-26 · 待 Michael 终审）  
+> **版本**：`v1.1.0`（2026-12-27 · Michael 批准补充 MySQL 8.4 排序规则与生产财务防改删守则）  
 > **依据**：`PRD V2.0`（第 3～5 章）与 `TECH-DESIGN-V1.md`；覆盖 **Batch 1（`PR01～PR07` · `F01～F18`）** 全部落库表、Flyway 版本规划与对象状态流转，第 2/3 批预留外键位保持向后兼容。
 
 ---
@@ -15,7 +15,7 @@
 | `V4__warehouse.sql` | `PR04~05` | `material_requests`、`work_stages`、`mr_lines`、`stock_balances`、`stock_reservations`、`purchase_orders`、`po_lines`、`po_receipts`、`material_releases`、`release_lines`、`material_issues`、`material_returns` | 计划 |
 | `V5__field_execution.sql` | `PR06~07` | `work_orders`、`dispatches`、`service_reports`、`completion_papers`、`travel_expenses` | 计划 |
 
-> **统一约定**：所有表使用 `InnoDB` + `utf8mb4`，主键 `id BIGINT AUTO_INCREMENT`，时间 `DATETIME(3)`（香港时间 `UTC+8`），金额 `DECIMAL(18,2)`，数量 `DECIMAL(18,3)`，单号 `VARCHAR(128)`，外键一律 `ON DELETE RESTRICT`。
+> **统一约定**：所有表使用 `InnoDB` + **`CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci`**（MySQL 8.4 默认排序规则，建库与建表保持一致，严禁混用 `utf8mb4_unicode_ci` 以免触发 `Illegal mix of collations`），主键 `id BIGINT AUTO_INCREMENT`，时间 `DATETIME(3)`（香港时间 `UTC+8`），金额 `DECIMAL(18,2)`，数量 `DECIMAL(18,3)`，单号 `VARCHAR(128)`，外键一律 `ON DELETE RESTRICT`。生产环境须分离迁移账号与运行账号，运行账号对财务四张主账表仅授 `SELECT / INSERT`，并由 DBA 在 `V9` 后执行 `app/docs/PR11-LEDGER-GUARDS.sql` 锁定只增不改红线。
 
 ---
 
