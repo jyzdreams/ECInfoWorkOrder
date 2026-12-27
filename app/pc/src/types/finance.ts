@@ -13,6 +13,8 @@ export interface Entry {
     itemsJson?: string;
     printCount?: number;
     contractId?: number;
+    customerId?: number;
+    periodId?: number;
     orderId?: number;
     quotationId?: number;
     dueDate?: string;

@@ -59,11 +59,11 @@ SELECT (select count(*) from material_requests where status='PENDING_CHECK') pen
 """)
   Warehouse warehouse();
 
-  // [F34] 仅提供只读动作索引和变更结论，不暴露整份业务快照。
+  // [F34] 审计快照仅向 audit.read 开放。
   @Select(
       """
 SELECT a.id,u.display_name,a.action,a.entity,a.entity_id,a.created_at,
-case when a.entity='change_requests' then coalesce(a.after_data->>'$.resolutionNote',a.after_data->>'$.summary') end note
+case when a.entity='change_requests' then coalesce(a.after_data->>'$.resolutionNote',a.after_data->>'$.summary') end note,cast(a.before_data as char) before_data,cast(a.after_data as char) after_data
 FROM audit_logs a JOIN users u on u.id=a.user_id ORDER BY a.id DESC LIMIT 100
 """)
   List<Audit> audit();
@@ -82,7 +82,9 @@ SELECT cast(dt as char) dt,
 WITH scoped AS (select o.id,o.status,o.order_type,g.region_code from work_orders o join order_regions g on g.id=o.id where #{all} or g.region_code=#{region})
 select '状态' kind,status label,count(*) total from scoped group by status
 union all select '类型',order_type,count(*) from scoped group by order_type
-union all select '区域',coalesce(region_code,'—'),count(*) from scoped group by region_code
+union all select '区域',regions.code,count(s.id) from (
+ select coalesce(region_code,'—') code from scoped union select region_code from users where enabled and region_code is not null and (#{all} or region_code=#{region})
+) regions left join scoped s on coalesce(s.region_code,'—')=regions.code group by regions.code
 """)
   List<java.util.Map<String, Object>> distribution(boolean all, String region);
 

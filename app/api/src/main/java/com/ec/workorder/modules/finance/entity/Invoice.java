@@ -13,6 +13,9 @@ public class Invoice {
   @TableField(exist = false)
   private String customerName, operatorName;
 
+  @TableField(exist = false)
+  private Long customerId;
+
   private String invoiceNo;
   private Long contractId, periodId;
   private Long quotationId;

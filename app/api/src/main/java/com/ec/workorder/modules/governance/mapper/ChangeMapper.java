@@ -37,13 +37,18 @@ ORDER BY number
 """;
 
   @Select(
-      "select c.*,u.display_name requester_name,v.display_name reviewer_name,a.name customer_name"
-          + " from change_requests c join users u on u.id=c.requested_by left join users v on"
-          + " v.id=c.reviewed_by left join invoices i on i.id=c.invoice_id left join work_orders o"
-          + " on o.id=c.work_order_id left join quotations q on q.id=c.quotation_id left join"
-          + " material_requests m on m.id=c.mr_id left join tenders t on t.id=m.tender_id left join"
-          + " contracts k on k.id=coalesce(i.contract_id,o.contract_id,q.contract_id,t.contract_id)"
-          + " left join customers a on a.id=k.customer_id where "
+      "select c.*,q.quote_no quotation_no,m.mr_no,(select po_no from purchase_orders where"
+          + " id=c.po_id) po_no,o.order_no work_order_no,i.invoice_no,  (select"
+          + " json_arrayagg(json_object('time',l.created_at,'operator',usr.display_name,'status',l.after_data->>'$.status','note',l.after_data->>'$.resolutionNote'))"
+          + " from audit_logs l join users usr on usr.id=l.user_id where l.entity='change_requests'"
+          + " and l.entity_id=c.id) review_history,u.display_name requester_name,v.display_name"
+          + " reviewer_name,a.name customer_name from change_requests c join users u on"
+          + " u.id=c.requested_by left join users v on v.id=c.reviewed_by left join invoices i on"
+          + " i.id=c.invoice_id left join work_orders o on o.id=c.work_order_id left join"
+          + " quotations q on q.id=c.quotation_id left join material_requests m on m.id=c.mr_id"
+          + " left join tenders t on t.id=m.tender_id left join contracts k on"
+          + " k.id=coalesce(i.contract_id,o.contract_id,q.contract_id,t.contract_id) left join"
+          + " customers a on a.id=k.customer_id where "
           + SCOPE
           + " order by c.id desc")
   List<ChangeRequest> visible(long actor, boolean admin, boolean supervisor, String region);

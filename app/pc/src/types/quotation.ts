@@ -12,6 +12,7 @@ export interface Access {
   warehouseWrite: boolean;
   reports: boolean;
   changes: boolean;
+  changesWrite: boolean;
   review: boolean;
   audit: boolean;
   finance: boolean;

@@ -304,12 +304,28 @@ class MaintenanceTest {
     mvc.perform(update(schedule, Map.of("scheduledDate", now))).andExpect(status().isConflict());
     long customer = lookup("select customer_id from contracts where id=?", contract);
     String profile = "/finance/billing/" + customer;
-    var input = Map.of("billTo", "测试抬头", "paymentTerms", "COD");
+    var input =
+        Map.of(
+            "billTo",
+            "测试抬头",
+            "paymentTerms",
+            "COD",
+            "billingAddress",
+            "九龙",
+            "recipient",
+            "陈小姐",
+            "deliveryMethod",
+            "邮寄");
     login("admin1");
     mvc.perform(update(profile, input)).andExpect(status().isForbidden());
     login("finance1");
     mvc.perform(update(profile, input)).andExpect(status().isOk());
     assertTrue(data(get(API + "/finance/billing").session(session)).toString().contains("测试抬头"));
+    var profiles = data(get(API + "/finance/billing").session(session)).toString();
+    assertTrue(profiles.contains("九龙") && profiles.contains("陈小姐") && profiles.contains("邮寄"));
+    mvc.perform(get(API + "/instant-repairs").session(session)).andExpect(status().isOk());
+    mvc.perform(write("/instant-repairs/1/quote", Map.of("amount", 12, "description", "test")))
+        .andExpect(status().isForbidden());
     String cycles = "/finance/periods/" + plan;
     var body = Map.of("months", 3, "amount", 120);
     mvc.perform(write(cycles, body)).andExpect(status().isOk());
@@ -338,11 +354,40 @@ class MaintenanceTest {
             "select id from invoices where bill_to='测试抬头' and payment_terms='COD' and period_id=?",
             period));
     mvc.perform(write("/invoices", bill).header("X-Idempotency-Key", "again-" + period))
-        .andExpect(status().isConflict());
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("PERIOD_INVOICED"));
     mvc.perform(update("/finance/periods/" + period, Map.of("dueDate", now, "amount", 100)))
         .andExpect(status().isConflict());
     assertTrue(
         data(get(API + "/finance/periods").session(session)).toString().contains("BILL-" + period));
+    for (int n = 1; n <= 2; n++) {
+      mvc.perform(
+              write(
+                      "/finance/reversals",
+                      Map.of(
+                          "targetType",
+                          "INVOICE",
+                          "targetId",
+                          invoice,
+                          "amount",
+                          60,
+                          "reason",
+                          "测试冲销"))
+                  .header("X-Idempotency-Key", "period-red-" + period + "-" + n))
+          .andExpect(status().isOk());
+      var pending = data(get(API + "/finance/pending").session(session));
+      assertEquals(
+          n == 2, pending.findValues("periodId").stream().anyMatch(p -> p.asLong() == period));
+      mvc.perform(update("/finance/periods/" + period, Map.of("dueDate", now, "amount", 100)))
+          .andExpect(n == 1 ? status().isConflict() : status().isOk());
+    }
+    var reissue = new java.util.HashMap<String, Object>(bill);
+    reissue.put("invoiceNo", "NEW-" + period);
+    reissue.put("amount", 100);
+    assertTrue(
+        data(write("/invoices", reissue).header("X-Idempotency-Key", "reissue-" + period)).asLong()
+            > invoice);
+    assertEquals(2, lookup("select count(*) from invoices where period_id=?", period));
   }
 
   @Test

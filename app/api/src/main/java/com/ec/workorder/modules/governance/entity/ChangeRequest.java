@@ -11,6 +11,8 @@ public class ChangeRequest {
 
   @TableField(exist = false)
   private String customerName, requesterName, reviewerName;
+  @TableField(exist = false)
+  private String quotationNo, mrNo, poNo, workOrderNo, invoiceNo, reviewHistory;
   private String requestNo, changeType, summary, detailJson, status, resolutionNote;
   private Long quotationId, mrId, poId, workOrderId, invoiceId, requestedBy, reviewedBy;
   private LocalDateTime createdAt, reviewedAt;

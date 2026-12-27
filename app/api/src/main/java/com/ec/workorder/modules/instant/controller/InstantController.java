@@ -15,13 +15,17 @@ import org.springframework.web.bind.annotation.*;
 @lombok.RequiredArgsConstructor
 public class InstantController {
   private final InstantService service;
+  private final com.ec.workorder.modules.auth.AuthMapper auth;
 
   // [F22] 异步补录列表。
   @GetMapping("/instant-repairs")
-  @Permission("quotes.write")
+  @Permission("session")
   public Result<List<Entry>> list(
+      @RequestAttribute long actor,
       @RequestParam(defaultValue = "9223372036854775807") long before,
       @RequestParam(defaultValue = "") String q) {
+    if (!auth.granted(actor, "finance.read") && !auth.granted(actor, "quotes.write"))
+      throw new BizException(org.springframework.http.HttpStatus.FORBIDDEN, "FORBIDDEN");
     return Result.ok(service.list(before, q));
   }
 

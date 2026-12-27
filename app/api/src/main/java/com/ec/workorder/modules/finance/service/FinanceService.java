@@ -91,6 +91,8 @@ public class FinanceService {
           if (f.quotationId() != null) invoices.lockQuote(f.quotationId());
           if (f.periodId() != null) {
             var amount = invoices.period(f.periodId(), f.contractId());
+            if (amount != null && invoices.periodNet(f.periodId()).signum() > 0)
+              throw conflict("PERIOD_INVOICED");
             if (amount == null
                 || amount.compareTo(f.amount()) != 0
                 || f.orderId() != null

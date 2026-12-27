@@ -52,6 +52,12 @@ export interface Source {
 }
 export type Change = Partial<Record<Key, number>> & {
   id: number;
+  quotationNo?: string;
+  mrNo?: string;
+  poNo?: string;
+  workOrderNo?: string;
+  invoiceNo?: string;
+  reviewHistory?: string;
   requestNo: string;
   changeType: string;
   summary: string;
@@ -73,5 +79,7 @@ export interface Audit {
   entity: string;
   entityId: number;
   createdAt: string;
+  beforeData?: string;
+  afterData?: string;
   note?: string;
 }

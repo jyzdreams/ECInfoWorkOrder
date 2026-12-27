@@ -96,6 +96,7 @@ public final class Forms {
       boolean dispatchWrite,
       boolean reports,
       boolean changes,
+      boolean changesWrite,
       boolean review,
       boolean audit,
       boolean finance,

@@ -17,6 +17,9 @@ public interface InvoiceMapper extends BaseMapper<Invoice> {
           + " b.customer_id=c.id where k.id=#{contract}")
   java.util.Map<String, String> defaults(long contract);
 
+  @Select("select coalesce(sum(net),0) from active_period_invoices where period_id=#{id}")
+  java.math.BigDecimal periodNet(long id);
+
   @Select("select * from invoices where id=#{id} for update")
   Invoice lock(long id);
 
@@ -56,14 +59,14 @@ where (x.ref>x.issued or (x.ref is null and x.issued=0)) and not exists(select 1
 union all
 select k.id,k.contract_no,c.name,null,null,concat(p.plan_no,' / ',b.seq),'PERIOD',b.amount,0,b.amount,0,null,b.id,b.due_date
 from billing_periods b join maintenance_plans p on p.id=b.plan_id join contracts k on k.id=p.contract_id join customers c on c.id=k.customer_id
-where not exists(select 1 from invoices i where i.period_id=b.id) order by number desc
+where not exists(select 1 from active_period_invoices i where i.period_id=b.id) order by number desc
 """)
   java.util.List<com.ec.workorder.modules.finance.dto.FinanceForms.Pending> pending();
 
   @org.apache.ibatis.annotations.Select(
-      "select x.*,u.display_name operator_name,group_concat(distinct c.name order by c.name"
-          + " separator ' / ') customer_name from invoices x join users u on u.id=x.created_by join"
-          + " contracts k on k.id=x.contract_id join customers c on c.id=k.customer_id group by"
-          + " x.id,u.display_name order by x.id desc")
+      "select x.*,k.customer_id,u.display_name operator_name,group_concat(distinct c.name order by"
+          + " c.name separator ' / ') customer_name from invoices x join users u on"
+          + " u.id=x.created_by join contracts k on k.id=x.contract_id join customers c on"
+          + " c.id=k.customer_id group by x.id,u.display_name order by x.id desc")
   java.util.List<Invoice> named();
 }

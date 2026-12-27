@@ -36,7 +36,9 @@ public final class GovernanceForms {
       String entity,
       long entityId,
       LocalDateTime createdAt,
-      String note) {}
+      String note,
+      String beforeData,
+      String afterData) {}
 
   public record Calls(
       long total, long pending, long closed, long quoted, long dispatched, long urgent) {}

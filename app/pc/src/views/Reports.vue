@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
 import { route, openEntity, syncDrawer, type Related } from "../navigation";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import {
+  ElSwitch,
+  ElPagination,
   ElButton,
   ElInput,
   ElDrawer,
@@ -72,14 +75,15 @@ function fail(e: unknown) {
 async function load() {
   loading.value = true;
   try {
-    const [data, changes, options, recent] = await Promise.all([
+    const [data, changes, options, recent, insights] = await Promise.all([
       api<Overview>("reports/overview"),
       props.access.changes ? api<Change[]>("change-requests") : [],
-      props.access.changes ? api<Source[]>("change-requests/sources") : [],
+      props.access.changesWrite ? api<Source[]>("change-requests/sources") : [],
       props.access.audit ? api<Audit[]>("audit-logs") : [],
+      api<NonNullable<typeof info.value>>("reports/insights"),
     ]);
     stats.value = data;
-    info.value = await api("reports/insights");
+    info.value = insights;
     rows.value = changes;
     sources.value = options;
     logs.value = recent;
@@ -289,16 +293,18 @@ const options = computed(() =>
 const chosen = computed(() =>
   options.value.find((s) => sourceKey(s) === reference.value),
 );
+function original(c: Change, k: Key) {
+  return (
+    c[
+      k.replace(/Id$/, "No") as
+        "quotationNo" | "mrNo" | "poNo" | "workOrderNo" | "invoiceNo"
+    ] || sources.value.find((s) => s.kind === k && s.id === c[k])?.number
+  );
+}
 function refs(c: Change) {
   return keys
     .filter((k) => c[k])
-    .map(
-      (k) =>
-        labels.value[k] +
-        " " +
-        (sources.value.find((s) => s.kind === k && s.id === c[k])?.number ||
-          "#" + c[k]),
-    )
+    .map((k) => labels.value[k] + " " + (original(c, k) || "#" + c[k]))
     .join(" · ");
 }
 function matches(text: string) {
@@ -406,8 +412,72 @@ const auditNames = computed<Record<string, string>>(() => ({
   users: t("用户", "用戶"),
   work_orders: t("工单", "工單"),
 }));
-const auditSummary = (s?: string) =>
-  !s?.trim() || s.trim() === "null" ? "—" : s;
+const showZero = ref(false),
+  conversionPage = ref(1),
+  changePage = ref(1),
+  auditPage = ref(1),
+  pane = ref("request");
+watch([query, status], () => {
+  changePage.value = 1;
+  auditPage.value = 1;
+});
+function paged<T>(rows: T[], page: number) {
+  return rows.slice((page - 1) * 10, page * 10);
+}
+function snapshot(raw?: string) {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+}
+function auditSummary(log: Audit) {
+  const before = snapshot(log.beforeData),
+    after = snapshot(log.afterData);
+  const fields = (value: unknown): Record<string, unknown> =>
+    value == null
+      ? {}
+      : typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : { value };
+  const a = fields(before),
+    b = fields(after);
+  const show = (x: unknown) =>
+    x == null ? "—" : typeof x === "string" ? x : JSON.stringify(x);
+  const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
+    (k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]),
+  );
+  return (
+    [
+      log.note,
+      ...keys
+        .slice(0, 5)
+        .map(
+          (k) =>
+            k +
+            " · " +
+            show(a[k]).slice(0, 80) +
+            " → " +
+            show(b[k]).slice(0, 80),
+        ),
+    ]
+      .filter(Boolean)
+      .join(" / ") ||
+    auditNames.value[log.action] ||
+    log.action
+  );
+}
+function reviews(c: Change) {
+  return (
+    JSON.parse(c.reviewHistory || "[]") as {
+      time: string;
+      status: string;
+      operator: string;
+      note: string;
+    }[]
+  ).sort((a, b) => a.time.localeCompare(b.time));
+}
 const recent = computed(() =>
   logs.value.filter((l) =>
     matches(
@@ -418,7 +488,7 @@ const recent = computed(() =>
         l.action,
         l.entity,
         l.entityId,
-        l.note,
+        auditSummary(l),
       ].join(" "),
     ),
   ),
@@ -435,6 +505,7 @@ const canReview = computed(() => {
 let key = "",
   previous = "";
 function inspect(c?: Change) {
+  pane.value = "request";
   active.value = c;
   audit.value = undefined;
   reference.value =
@@ -551,10 +622,25 @@ function distributionLabel(kind: string, value: string) {
             </div>
           </div>
         </section>
-        <section v-if="info.distribution.length" class="work-list">
+        <section
+          v-if="info.distribution.length || stats.field"
+          class="work-list"
+        >
           <h3>{{ t("工单分布", "工單分佈") }}</h3>
+          <el-switch
+            v-model="showZero"
+            :active-text="
+              t(
+                '显示 0 记录区域',
+                '顯示 0 記錄區域',
+                'Show regions with no orders',
+              )
+            "
+          />
           <div
-            v-for="x in info.distribution"
+            v-for="x in info.distribution.filter(
+              (d) => showZero || d.kind !== '区域' || d.total > 0,
+            )"
             style="
               display: grid;
               grid-template-columns: 1fr 35% 70px;
@@ -579,7 +665,11 @@ function distributionLabel(kind: string, value: string) {
           <h3>
             {{ t("客户报价转化率 · 仅计已决", "客戶報價轉化率 · 僅計已決") }}
           </h3>
-          <el-table :data="info.conversion"
+          <CsvExport
+            name="转化率"
+            :rows="info.conversion"
+            columns="客户=name 中单=won 已决=decided 转化率=rate"
+          /><el-table :data="paged(info.conversion, conversionPage)"
             ><el-table-column
               prop="name"
               :label="t('客户', '客戶')" /><el-table-column
@@ -590,6 +680,11 @@ function distributionLabel(kind: string, value: string) {
               prop="rate"
               :label="t('转化率 %', '轉化率 %')"
           /></el-table>
+          <el-pagination
+            v-model:current-page="conversionPage"
+            :total="info.conversion.length"
+            layout="total,prev,pager,next"
+          />
         </section>
         <section
           class="work-list"
@@ -677,11 +772,16 @@ function distributionLabel(kind: string, value: string) {
         <el-button
           type="primary"
           style="margin-left: auto"
+          v-if="access.changesWrite"
           @click="inspect()"
           >{{ t("＋ 登记异常", "＋ 登記異常") }}</el-button
         >
       </div>
-      <el-table :data="filtered" @row-click="inspect"
+      <CsvExport
+        name="异常变更"
+        :rows="filtered.map((c) => ({ ...c, refs: refs(c) }))"
+        columns="申请=requestNo 客户=customerName 原单=refs 摘要=summary 状态=status 申请人=requesterName 时间=createdAt"
+      /><el-table :data="paged(filtered, changePage)" @row-click="inspect"
         ><el-table-column
           prop="customerName"
           :label="t('客户', '客戶')"
@@ -712,9 +812,7 @@ function distributionLabel(kind: string, value: string) {
                 v-if="row[k]"
                 :module="dest[k]"
                 :id="k === 'poId' ? row.mrId : row[k]"
-                :number="
-                  sources.find((s) => s.kind === k && s.id === row[k])?.number
-                " /></template></template
+                :number="original(row as Change, k)" /></template></template
         ></el-table-column>
         <el-table-column
           prop="summary"
@@ -744,6 +842,11 @@ function distributionLabel(kind: string, value: string) {
           ></el-table-column
         ></el-table
       >
+      <el-pagination
+        v-model:current-page="changePage"
+        :total="filtered.length"
+        layout="total,prev,pager,next"
+      />
     </section>
     <section v-else-if="tab === 'audit' && access.audit" class="work-list">
       <div class="work-tools">
@@ -754,7 +857,11 @@ function distributionLabel(kind: string, value: string) {
           :placeholder="t('搜索操作人、动作或对象', '搜尋操作人、動作或對象')"
         /><span>{{ t("最近 100 条 · 只读", "最近 100 條 · 唯讀") }}</span>
       </div>
-      <el-table :data="recent" @row-click="showLog"
+      <CsvExport
+        name="审计日志"
+        :rows="recent.map((l) => ({ ...l, summary: auditSummary(l) }))"
+        columns="时间=createdAt 操作人=displayName 动作=action 对象=entity 编号=entityId 变更摘要=summary"
+      /><el-table :data="paged(recent, auditPage)" @row-click="showLog"
         ><el-table-column prop="id" label="ID" width="90" /><el-table-column
           prop="displayName"
           :label="t('操作人')"
@@ -772,7 +879,7 @@ function distributionLabel(kind: string, value: string) {
           ></el-table-column
         >
         <el-table-column
-          :formatter="(r: Audit) => auditSummary(r.note)"
+          :formatter="(r: Audit) => auditSummary(r)"
           :label="t('变更摘要', '變更摘要')"
           min-width="165"
           show-overflow-tooltip
@@ -783,6 +890,11 @@ function distributionLabel(kind: string, value: string) {
           }}</template></el-table-column
         ></el-table
       >
+      <el-pagination
+        v-model:current-page="auditPage"
+        :total="recent.length"
+        layout="total,prev,pager,next"
+      />
     </section>
     <el-drawer
       v-model="panel"
@@ -806,7 +918,19 @@ function distributionLabel(kind: string, value: string) {
               audit.entityId
             }}</b
           >
-          <p>{{ auditSummary(audit.note) }}</p></template
+          <p>{{ auditSummary(audit) }}</p>
+          <details v-for="(raw, i) in [audit.beforeData, audit.afterData]">
+            <summary>
+              {{
+                i
+                  ? t("变更后", "變更後", "After")
+                  : t("变更前", "變更前", "Before")
+              }}
+            </summary>
+            <pre style="white-space: pre-wrap; overflow-wrap: anywhere">{{
+              JSON.stringify(snapshot(raw), null, 2)
+            }}</pre>
+          </details></template
         >
         <template v-else>
           <p class="hint">
@@ -817,55 +941,85 @@ function distributionLabel(kind: string, value: string) {
               )
             }}
           </p>
-          <template v-if="active">
-            <h3>
-              {{ kinds[active.changeType] }}　<StatusTag
-                :status="active.status"
-                >{{ states[active.status] }}</StatusTag
+          <template v-if="active"
+            ><el-tabs v-model="pane"
+              ><el-tab-pane
+                name="request"
+                :label="t('申请单详情', '申請單詳情', 'Request')"
               >
-            </h3>
-            <b>{{ active.customerName }}</b>
-            <div>
-              <template v-for="k in keys" :key="k"
-                ><EntityLink
-                  v-if="active[k]"
-                  :module="dest[k]"
-                  :id="k === 'poId' ? active.mrId : active[k]"
-                  :number="
-                    sources.find((s) => s.kind === k && s.id === active?.[k])
-                      ?.number
-                  "
-              /></template>
-            </div>
-            <p>
-              {{ t("申请人", "申請人") }} {{ active.requesterName }} ·
-              {{ time(active.createdAt) }}
-            </p>
-            <b>{{ active.summary }}</b>
-            <p>{{ textOf(active) }}</p>
-            <p v-if="active.reviewedAt">
-              {{ t("处理人", "處理人") }} {{ active.reviewerName }} ·
-              {{ time(active.reviewedAt) }}<br />{{ active.resolutionNote }}
-            </p>
-            <template v-if="canReview"
-              ><el-select v-model="decision"
-                ><el-option
-                  v-for="s in active.status === 'APPROVED'
-                    ? ['CLOSED']
-                    : ['APPROVED', 'REJECTED']"
-                  :key="s"
-                  :label="states[s]"
-                  :value="s"
-              /></el-select>
-              <el-input
-                v-model="note"
-                type="textarea"
-                :rows="4"
-                maxlength="1000"
-                show-word-limit
-                :placeholder="
-                  t('填写处理结论（必填）', '填寫處理結論（必填）')
-                " /></template
+                <h3>
+                  {{ kinds[active.changeType] }}　<StatusTag
+                    :status="active.status"
+                    >{{ states[active.status] }}</StatusTag
+                  >
+                </h3>
+                <b>{{ active.customerName }}</b>
+                <p>
+                  {{ t("申请人", "申請人") }} {{ active.requesterName }} ·
+                  {{ time(active.createdAt) }}
+                </p>
+                <b>{{ active.summary }}</b>
+                <p>{{ textOf(active) }}</p> </el-tab-pane
+              ><el-tab-pane
+                name="chain"
+                :label="
+                  t('关联原单链路快照', '關聯原單鏈路快照', 'Source documents')
+                "
+                ><p>{{ active.customerName }} · {{ active.requestNo }}</p>
+                <div>
+                  <template v-for="k in keys" :key="k"
+                    ><p v-if="active[k]">
+                      {{ labels[k] }} ·
+                      <EntityLink
+                        :module="dest[k]"
+                        :id="k === 'poId' ? active.mrId : active[k]"
+                        :number="original(active, k)"
+                      /></p
+                  ></template>
+                </div>
+              </el-tab-pane>
+              <el-tab-pane
+                name="reviews"
+                :label="
+                  t('审批与结案记录', '審批與結案記錄', 'Review & closure')
+                "
+              >
+                <p v-if="active.invoiceId" class="hint">
+                  {{
+                    t(
+                      "退款须由财务另行红冲，结案不会自动冲账。",
+                      "退款須由財務另行紅沖，結案不會自動沖帳。",
+                      "Finance must reverse the invoice separately.",
+                    )
+                  }}
+                </p>
+                <p v-for="r in reviews(active)">
+                  {{ time(r.time) }} · {{ r.operator }} · {{ states[r.status] }}
+                  {{ r.note }}
+                </p>
+                <p v-if="!active.reviewHistory && active.reviewedAt">
+                  {{ t("处理人", "處理人") }} {{ active.reviewerName }} ·
+                  {{ time(active.reviewedAt) }}<br />{{ active.resolutionNote }}
+                </p>
+                <template v-if="canReview"
+                  ><el-select v-model="decision"
+                    ><el-option
+                      v-for="s in active.status === 'APPROVED'
+                        ? ['CLOSED']
+                        : ['APPROVED', 'REJECTED']"
+                      :key="s"
+                      :label="states[s]"
+                      :value="s"
+                  /></el-select>
+                  <el-input
+                    v-model="note"
+                    type="textarea"
+                    :rows="4"
+                    maxlength="1000"
+                    show-word-limit
+                    :placeholder="
+                      t('填写处理结论（必填）', '填寫處理結論（必填）')
+                    " /></template></el-tab-pane></el-tabs
           ></template>
           <template v-else>
             <el-select v-model="type" @change="reference = ''"
@@ -912,7 +1066,10 @@ function distributionLabel(kind: string, value: string) {
       </div>
       <template #footer
         ><el-button
-          v-if="!audit && (!active || canReview)"
+          v-if="
+            !audit &&
+            (!active ? access.changesWrite : canReview && pane === 'reviews')
+          "
           type="primary"
           :loading="busy"
           :disabled="active ? !note.trim() : !chosen || !summary.trim()"

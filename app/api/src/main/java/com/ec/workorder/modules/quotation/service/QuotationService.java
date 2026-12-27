@@ -55,6 +55,7 @@ public class QuotationService {
         auth.granted(a, "dispatch.read"),
         auth.granted(a, "dispatch.write"),
         auth.granted(a, "reports.read"),
+        auth.granted(a, "changes.read"),
         auth.granted(a, "changes.write"),
         auth.granted(a, "changes.review"),
         auth.granted(a, "audit.read"),

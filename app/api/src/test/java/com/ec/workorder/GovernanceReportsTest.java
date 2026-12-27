@@ -235,6 +235,9 @@ class GovernanceReportsTest {
             bill));
     assertEquals(
         1, lookup("select count(*) from work_orders where status='IN_PROGRESS' and id=?", wo));
+    assertTrue(read("/quotations/access").get("changesWrite").asBoolean());
+    var audit = read("/audit-logs");
+    assertTrue(audit.get(0).hasNonNull("beforeData") && audit.get(0).hasNonNull("afterData"));
     long log = read("/audit-logs").at("/0/id").asLong();
     assertTrue(log > 0);
     mvc.perform(delete(API + "/audit-logs/" + log).session(session).header("X-EC-Request", "1"))

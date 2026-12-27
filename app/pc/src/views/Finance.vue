@@ -2,8 +2,9 @@
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
 import { route, openEntity, syncDrawer, type Related } from "../navigation";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import {
+  ElPagination,
   ElButton,
   ElTag,
   ElTable,
@@ -89,9 +90,23 @@ function decimal(n: bigint) {
 const total = computed(() =>
   decimal(bill.value.items.reduce((s, l) => s + subtotal(l), 0n)),
 );
+const customer = ref(""),
+  sourceType = ref(""),
+  missing = ref(""),
+  profileFilter = ref(""),
+  page = ref(1),
+  pane = ref("basic"),
+  displayDate = ref("");
+const bank =
+  (import.meta as ImportMeta & { env: Record<string, string> }).env
+    .VITE_EC_BANK_ACCOUNT || "________________";
 const filtered = computed(() =>
-  pending.value.filter((p) =>
-    has([p.number, p.contractNo, p.customerName, p.source].join(" ")),
+  pending.value.filter(
+    (p) =>
+      (!customer.value || customer.value === p.customerName) &&
+      (!sourceType.value || sourceType.value === p.source) &&
+      (!missing.value || p.missingDocs === (missing.value === "missing")) &&
+      has([p.number, p.contractNo, p.customerName, p.source].join(" ")),
   ),
 );
 const fmt = (n: string | null) =>
@@ -141,8 +156,14 @@ async function printInvoice() {
   if (!i || busy.value) return;
   busy.value = true;
   try {
-    i.printCount = await api<number>("invoices/" + i.id + "/print", "POST");
+    if (type.value === "PAYMENT") {
+      window.print();
+      return;
+    }
+    const count = await api<number>("invoices/" + i.id + "/print", "POST");
     window.print();
+    i.printCount = count;
+    await history(i.id);
   } catch (e) {
     fail(e);
   } finally {
@@ -254,6 +275,17 @@ const list = computed(
     ) || [],
 );
 function numberOf(kind: string, id: number): string {
+  if (kind === "ALLOCATION") {
+    const a = ledger.value?.allocations.find(
+      (a) => a.original.id === id,
+    )?.original;
+    if (a)
+      return (
+        numberOf("INVOICE", a.invoiceId!) +
+        " / " +
+        numberOf("PAYMENT", a.paymentId!)
+      );
+  }
   const all =
     kind === "INVOICE"
       ? ledger.value?.invoices
@@ -287,6 +319,7 @@ const contracts = ref<Option[]>([]),
 function fail(e: unknown) {
   const code = (e as { code?: string }).code || "NETWORK";
   const msg: Record<string, string> = {
+    PERIOD_INVOICED: t("该期已开票", "該期已開票", "Period already invoiced"),
     ALLOC_DUP: t("该流水已分摊到此票", "該流水已分攤到此票"),
     ALLOC_LIMIT: t("超过可分摊余额", "超過可分攤餘額"),
     REVERSAL_LIMIT: t(
@@ -305,6 +338,34 @@ function fail(e: unknown) {
     msg[code] || t("请刷新后重试", "請重新整理後重試") + " · " + code,
   );
 }
+type Instant = {
+  reportId: number;
+  orderNo: string;
+  contractNo: string;
+  paymentMethod?: string;
+  paymentAmount?: number;
+  quoteNo?: string;
+  amount?: number;
+};
+const instant = ref<Instant[]>([]),
+  more = ref(false);
+async function reconcile(before?: number) {
+  try {
+    const entries = await api<Instant[]>(
+      "instant-repairs" + (before ? "?before=" + before : ""),
+    );
+    instant.value = before ? [...instant.value, ...entries] : entries;
+    more.value = entries.length === 50;
+  } catch (e) {
+    fail(e);
+  }
+}
+type EventRow = { time: string; operator: string; action: string };
+const events = ref<EventRow[]>([]);
+async function history(id: number) {
+  const rows = await api<EventRow[]>("finance/invoices/" + id + "/history");
+  if (focus.value?.original.id === id) events.value = rows;
+}
 async function load() {
   loading.value = true;
   try {
@@ -314,6 +375,7 @@ async function load() {
         api<Pending[]>("finance/pending"),
         api<Profile[]>("finance/billing"),
         api<Period[]>("finance/periods"),
+        reconcile(),
       ]);
   } catch (e) {
     ledger.value = undefined;
@@ -456,6 +518,10 @@ function inspect(row: Entry) {
   mode.value = "detail";
   type.value = tab.value === "PAYMENT" ? "PAYMENT" : "INVOICE";
   focus.value = row;
+  pane.value = "basic";
+  displayDate.value = "";
+  events.value = [];
+  if (type.value === "INVOICE") history(row.original.id).catch(fail);
   if (row.original.contractId)
     api<Option[]>("finance/contracts")
       .then((x) => (contracts.value = x))
@@ -590,12 +656,19 @@ type Profile = {
   billingContact: string;
   billingPhone: string;
   billingEmail: string;
+  billingAddress?: string;
+  recipient?: string;
+  deliveryMethod?: string;
   billingNote: string;
   invoiced: string;
   received: string;
   outstanding: string;
 };
 type Period = {
+  planStart: string;
+  planEnd: string;
+  completedVisits: number;
+  totalVisits: number;
   planId: number;
   planNo: string;
   contractNo: string;
@@ -643,6 +716,9 @@ async function maintain() {
         billingContact: b.billingContact,
         billingPhone: b.billingPhone,
         billingEmail: b.billingEmail,
+        billingAddress: b.billingAddress,
+        recipient: b.recipient,
+        deliveryMethod: b.deliveryMethod,
         billingNote: b.billingNote,
       });
     else if (p)
@@ -663,19 +739,93 @@ async function maintain() {
   }
 }
 function issuePeriod(p: Period) {
+  planId.value = undefined;
   const row = pending.value.find((x) => x.periodId === p.id);
   if (row) issue(row);
   else load();
 }
 const profileRows = computed(() =>
-  profiles.value.filter((p) =>
-    has(
-      [p.name, p.billTo, p.billingContact, p.billingPhone, p.billingEmail].join(
-        " ",
+  profiles.value.filter(
+    (p) =>
+      (!profileFilter.value ||
+        (profileFilter.value === "due"
+          ? cents(p.outstanding) > 0n
+          : profileFilter.value === "missing"
+            ? !p.billTo
+            : !!p.billTo)) &&
+      has(
+        [
+          p.name,
+          p.billTo,
+          p.billingContact,
+          p.billingPhone,
+          p.billingEmail,
+          p.billingAddress,
+          p.recipient,
+          p.deliveryMethod,
+        ].join(" "),
       ),
-    ),
   ),
 );
+const planId = ref<number>(),
+  planRows = computed(() =>
+    periods.value.filter((r) => r.planId === planId.value),
+  );
+const planInvoices = computed(
+  () =>
+    ledger.value?.invoices.filter(
+      (i) =>
+        i.original.periodId &&
+        planRows.value.some((r) => r.id === i.original.periodId),
+    ) || [],
+);
+const address = computed(() =>
+  profiles.value.find((p) => p.id === focus.value?.original.customerId),
+);
+const relatedRed = computed(
+  () =>
+    ledger.value?.reversals.filter(
+      (r) =>
+        (r.targetType === type.value &&
+          r.targetId === focus.value?.original.id) ||
+        (r.targetType === "ALLOCATION" &&
+          links.value.some((a) => a.original.id === r.targetId)),
+    ) || [],
+);
+const totalRows = computed(() =>
+  tab.value === "PROFILE"
+    ? profileRows.value.length
+    : tab.value === "PERIOD"
+      ? visiblePeriods.value.length
+      : tab.value === "PENDING"
+        ? filtered.value.length
+        : tab.value === "RED"
+          ? reversals.value.length
+          : list.value.length,
+);
+function paged<T>(rows: T[]) {
+  return rows.slice((page.value - 1) * 10, page.value * 10);
+}
+watch(
+  [
+    tab,
+    query,
+    customer,
+    sourceType,
+    missing,
+    profileFilter,
+    state,
+    range,
+    periodState,
+  ],
+  () => (page.value = 1),
+);
+const invoiceLines = computed<Line[]>(() => {
+  const i = focus.value?.original;
+  return i
+    ? JSON.parse(i.itemsJson || "null") || [line(i.invoiceNo, i.amount)]
+    : [];
+});
 </script>
 <template>
   <div class="finance">
@@ -684,16 +834,61 @@ const profileRows = computed(() =>
       destroy-on-close
       append-to-body
       width="min(820px,95vw)"
-      :title="t('发票预览', '發票預覽')"
-      ><article class="invoice-print" v-if="focus">
+      :title="
+        type === 'PAYMENT' ? 'Official Receipt' : t('发票预览', '發票預覽')
+      "
+      ><article v-if="focus && type === 'PAYMENT'" class="invoice-print">
+        <img :src="logo" width="190" alt="EC InfoTech Limited" />
+        <h2>Official Receipt · REC-{{ focus.original.id }}</h2>
+        <p>
+          {{ focus.original.customerName }} ·
+          {{ time(focus.original.receivedAt) }} ·
+          {{ names[focus.original.channel!] || focus.original.channel }} ·
+          {{ focus.original.referenceNo }}
+        </p>
+        <h3>
+          {{ t("收款金额", "收款金額", "Received") }} HK$
+          {{ money(focus.original.amount) }}
+        </h3>
+        <p>{{ t("净额", "淨額", "Net") }} HK$ {{ money(focus.totals.net) }}</p>
+        <table>
+          <thead>
+            <tr>
+              <th>{{ names.INVOICE }}</th>
+              <th>{{ t("净分摊", "淨分攤", "Allocated") }} HK$</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="a in links">
+              <td>{{ numberOf("INVOICE", a.original.invoiceId!) }}</td>
+              <td>{{ money(a.totals.net) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          {{ t("未分摊", "未分攤", "Unallocated") }} HK$
+          {{ money(focus.totals.balance) }}
+        </p>
+        <p class="signature">Received by ____________________</p>
+      </article>
+      <article class="invoice-print" v-else-if="focus">
+        <strong v-if="focus.original.printCount" class="watermark"
+          >{{ t("重印", "重印", "Reprint") }} ×
+          {{ focus.original.printCount }}</strong
+        >
         <img :src="logo" width="190" alt="EC InfoTech Limited" />
         <h2>INVOICE · {{ focus.original.invoiceNo }}</h2>
         <p>
           Bill To · {{ focus.original.billTo || focus.original.customerName }}
         </p>
         <p>
-          {{ focus.original.invoiceDate }} · {{ focus.original.paymentTerms }} ·
-          {{ t("到期日") }} {{ focus.original.dueDate }}
+          {{ address?.billingAddress }} · {{ address?.recipient }} ·
+          {{ address?.deliveryMethod }}
+        </p>
+        <p>
+          {{ displayDate || focus.original.invoiceDate }} ·
+          {{ focus.original.paymentTerms }} · {{ t("到期日") }}
+          {{ focus.original.dueDate }}
         </p>
         <table>
           <thead>
@@ -707,12 +902,7 @@ const profileRows = computed(() =>
             </tr>
           </thead>
           <tbody>
-            <tr
-              v-for="(l, i) in JSON.parse(
-                focus.original.itemsJson || 'null',
-              ) || [line(focus.original.invoiceNo, focus.original.amount)]"
-              :key="i"
-            >
+            <tr v-for="(l, i) in invoiceLines" :key="i">
               <td>{{ l.name }}</td>
               <td>{{ l.model }}</td>
               <td>{{ l.qty }}</td>
@@ -723,9 +913,25 @@ const profileRows = computed(() =>
           </tbody>
         </table>
         <h3>{{ t("合计", "合計") }} HK$ {{ money(focus.original.amount) }}</h3>
+        <h3>
+          {{ t("红冲后净额", "紅沖後淨額", "Net") }} HK$
+          {{ money(focus.totals.net) }} ·
+          {{ t("应付余额", "應付餘額", "Balance due") }} HK$
+          {{ money(focus.totals.balance) }}
+        </h3>
+        <p>Hang Seng Bank · A/C {{ bank }} · SWIFT HASEHKHH</p>
+        <p>Cheque payable to EC InfoTech Limited</p>
+        <p class="signature">Authorized signature ____________________</p>
       </article>
       <template #footer
-        ><el-button
+        ><label v-if="type === 'INVOICE'"
+          >{{ t("打印显示日期", "打印顯示日期", "Display date") }}
+          <el-date-picker
+            v-model="displayDate"
+            value-format="YYYY-MM-DD"
+            :placeholder="focus?.original.invoiceDate"
+        /></label>
+        <el-button
           v-if="write"
           type="primary"
           :loading="busy"
@@ -767,7 +973,78 @@ const profileRows = computed(() =>
           name="PERIOD"
           :label="t('保养合约', '保養合約')"
       /></el-tabs>
+      <details v-if="tab === 'PAYMENT'" style="margin: 16px 0">
+        <summary style="cursor: pointer">
+          {{ t("现场收款对账", "現場收款對帳", "On-site reconciliation") }}
+        </summary>
+        <el-table :data="instant"
+          ><el-table-column
+            prop="orderNo"
+            :label="t('工单', '工單')" /><el-table-column
+            prop="contractNo"
+            :label="t('合同')" /><el-table-column
+            prop="paymentMethod"
+            :label="t('收款方式', '收款方式', 'Method')" /><el-table-column
+            prop="paymentAmount"
+            :label="
+              t('现场收款', '現場收款', 'Paid') + ' HK$'
+            " /><el-table-column
+            prop="quoteNo"
+            :label="
+              t('后补报价', '後補報價', 'Follow-up quote')
+            " /><el-table-column prop="amount" label="HK$"
+        /></el-table>
+        <el-button v-if="more" @click="reconcile(instant.at(-1)?.reportId)">{{
+          t("更多")
+        }}</el-button>
+      </details>
       <div class="work-tools">
+        <template v-if="tab === 'PENDING'">
+          <el-select
+            filterable
+            clearable
+            v-model="customer"
+            style="width: 155px"
+            :placeholder="t('客户', '客戶')"
+            ><el-option
+              v-for="x in [...new Set(pending.map((p) => p.customerName))]"
+              :value="x"
+          /></el-select>
+          <el-select
+            clearable
+            v-model="sourceType"
+            style="width: 145px"
+            :placeholder="t('类型', '類型')"
+            ><el-option
+              v-for="x in [...new Set(pending.map((p) => p.source))]"
+              :value="x"
+              :label="sourceName(x)"
+          /></el-select>
+          <el-select
+            clearable
+            v-model="missing"
+            style="width: 140px"
+            :placeholder="t('单证', '單證', 'Documents')"
+            ><el-option
+              value="missing"
+              :label="t('欠件', '欠件', 'Missing')" /><el-option
+              value="ready"
+              :label="t('齐全', '齊全', 'Complete')" /></el-select
+        ></template>
+        <el-select
+          v-if="tab === 'PROFILE'"
+          clearable
+          v-model="profileFilter"
+          style="width: 150px"
+          :placeholder="t('全部状态', '全部狀態')"
+          ><el-option
+            value="due"
+            :label="t('尚有欠款', '尚有欠款', 'Outstanding')" /><el-option
+            value="missing"
+            :label="t('未建档', '未建檔', 'Missing')" /><el-option
+            value="ready"
+            :label="t('已建档', '已建檔', 'Configured')"
+        /></el-select>
         <el-input
           v-model="query"
           style="width: 260px"
@@ -848,8 +1125,13 @@ const profileRows = computed(() =>
           v-if="tab === 'PAYMENT'"
         /><CsvExport
           name="红冲"
-          :rows="reversals"
-          columns="类型=targetType 单据=targetId 金额=amount 原因=reason 经办人=operatorName 时间=createdAt"
+          :rows="
+            reversals.map((r) => ({
+              ...r,
+              number: numberOf(r.targetType, r.targetId),
+            }))
+          "
+          columns="类型=targetType 单据=number 金额=amount 原因=reason 经办人=operatorName 时间=createdAt"
           v-if="tab === 'RED'"
         />
       </div>
@@ -860,6 +1142,27 @@ const profileRows = computed(() =>
         size="500px"
         ><form v-if="profile" class="billing-form" @submit.prevent="maintain">
           <h3>{{ profile.name }}</h3>
+          <label
+            >{{ t("账单地址", "帳單地址", "Billing address")
+            }}<el-input
+              v-model="profile.billingAddress"
+              maxlength="300"
+              :disabled="!write"
+          /></label>
+          <label
+            >{{ t("收件人", "收件人", "Recipient")
+            }}<el-input
+              v-model="profile.recipient"
+              maxlength="120"
+              :disabled="!write"
+          /></label>
+          <label
+            >{{ t("寄送方式", "寄送方式", "Delivery")
+            }}<el-input
+              v-model="profile.deliveryMethod"
+              maxlength="64"
+              :disabled="!write"
+          /></label>
           <label
             >Bill To<el-input
               required
@@ -944,7 +1247,7 @@ const profileRows = computed(() =>
       >
       <el-table
         v-if="tab === 'PROFILE'"
-        :data="profileRows"
+        :data="paged(profileRows)"
         @row-click="editProfile"
         ><el-table-column
           prop="name"
@@ -989,7 +1292,9 @@ const profileRows = computed(() =>
             :value="k"
             :label="n"
         /></el-select>
-        <el-table :data="visiblePeriods"
+        <el-table
+          :data="paged(visiblePeriods)"
+          @row-click="(r) => (planId = r.planId)"
           ><el-table-column
             :label="t('保养计划 / 合同', '保養計劃 / 合同')"
             min-width="180"
@@ -1027,14 +1332,14 @@ const profileRows = computed(() =>
             align="right"
             ><template #default="{ row }"
               ><template v-if="!row.invoiceNo"
-                ><el-button link @click="period = { ...row } as Period">{{
+                ><el-button link @click.stop="period = { ...row } as Period">{{
                   row.id ? t("修改", "修改") : t("生成账期", "生成帳期")
                 }}</el-button
                 ><el-button
                   link
                   type="primary"
                   v-if="row.id"
-                  @click="issuePeriod(row as Period)"
+                  @click.stop="issuePeriod(row as Period)"
                   >{{ t("一键开票", "一鍵開票") }}</el-button
                 ></template
               ></template
@@ -1042,11 +1347,11 @@ const profileRows = computed(() =>
           ></el-table
         ></template
       >
-      <el-table v-else-if="tab === 'PENDING'" :data="filtered">
+      <el-table v-else-if="tab === 'PENDING'" :data="paged(filtered)">
         <el-table-column
           :label="t('工单 / 报价', '工單 / 報價')"
           prop="number"
-          min-width="185"
+          min-width="193"
         />
         <el-table-column
           :label="t('合同')"
@@ -1055,12 +1360,16 @@ const profileRows = computed(() =>
         /><el-table-column
           :label="t('客户名称', '客戶名稱')"
           prop="customerName"
-          min-width="130"
+          min-width="110"
         />
-        <el-table-column :label="t('来源', '來源')" min-width="125"
+        <el-table-column :label="t('来源', '來源')" min-width="118"
           ><template #default="{ row }"
-            >{{ row.quotationId ? t("报价", "報價") : t("工单", "工單") }} ·
-            {{ sourceName(row.source) }}</template
+            >{{
+              row.periodId
+                ? ""
+                : (row.quotationId ? t("报价", "報價") : t("工单", "工單")) +
+                  " · "
+            }}{{ sourceName(row.source) }}</template
           ></el-table-column
         >
         <el-table-column
@@ -1072,7 +1381,7 @@ const profileRows = computed(() =>
           :key="k"
           :label="title + ' (HK$)'"
           align="right"
-          min-width="125"
+          min-width="118"
           ><template #default="{ row }">{{
             fmt(row[k])
           }}</template></el-table-column
@@ -1100,7 +1409,7 @@ const profileRows = computed(() =>
       >
       <el-table
         v-else-if="tab !== 'RED'"
-        :data="list"
+        :data="paged(list)"
         @row-click="inspect"
         :key="tab"
       >
@@ -1223,7 +1532,7 @@ const profileRows = computed(() =>
           ></el-table-column
         ></el-table
       >
-      <el-table v-else :data="reversals">
+      <el-table v-else :data="paged(reversals)">
         <el-table-column :label="t('红冲对象', '紅沖對象')" min-width="190"
           ><template #default="{ row }"
             >{{ names[row.targetType] }} ·
@@ -1278,7 +1587,82 @@ const profileRows = computed(() =>
           ></el-table-column
         ></el-table
       >
+      <el-pagination
+        v-model:current-page="page"
+        layout="total,prev,pager,next"
+        :total="totalRows"
+      />
     </section>
+    <el-drawer
+      :model-value="!!planId"
+      @close="planId = undefined"
+      :title="planRows[0]?.planNo"
+      size="min(940px,96vw)"
+      destroy-on-close
+    >
+      <el-tabs v-if="planRows.length"
+        ><el-tab-pane
+          :label="
+            t('合约与保养执行进度', '合約與保養執行進度', 'Contract & progress')
+          "
+          ><h3>{{ planRows[0].contractNo }} · {{ planRows[0].name }}</h3>
+          <p>{{ planRows[0].planStart }} – {{ planRows[0].planEnd }}</p>
+          <progress
+            :value="planRows[0].completedVisits"
+            :max="planRows[0].totalVisits"
+          />
+          {{ planRows[0].completedVisits }} /
+          {{ planRows[0].totalVisits }}</el-tab-pane
+        >
+        <el-tab-pane :label="t('账期清单', '帳期清單', 'Billing periods')"
+          ><el-table :data="planRows"
+            ><el-table-column
+              prop="seq"
+              :label="t('期次')"
+              width="75"
+            /><el-table-column
+              prop="startDate"
+              :label="t('开始', '開始')"
+            /><el-table-column
+              prop="endDate"
+              :label="t('结束', '結束')"
+            /><el-table-column
+              prop="dueDate"
+              :label="t('到期日')"
+            /><el-table-column prop="amount" label="HK$" /><el-table-column
+              :label="names.INVOICE"
+              min-width="180"
+              ><template #default="{ row }"
+                >{{ row.invoiceNo
+                }}<template v-if="write && !row.invoiceNo"
+                  ><el-button link @click="period = { ...row } as Period">{{
+                    row.id ? t("修改") : t("生成账期", "生成帳期")
+                  }}</el-button
+                  ><el-button
+                    link
+                    type="primary"
+                    v-if="row.id"
+                    @click="issuePeriod(row as Period)"
+                    >{{ t("一键开票", "一鍵開票") }}</el-button
+                  ></template
+                ></template
+              ></el-table-column
+            ></el-table
+          ></el-tab-pane
+        >
+        <el-tab-pane
+          :label="t('已开发票与回款', '已開發票與回款', 'Invoices & payments')"
+          ><el-table :data="planInvoices"
+            ><el-table-column
+              prop="original.invoiceNo"
+              :label="names.INVOICE" /><el-table-column
+              prop="totals.net"
+              :label="t('净额', '淨額')" /><el-table-column
+              prop="totals.allocated"
+              :label="t('已收', '已收', 'Received')" /><el-table-column
+              prop="totals.balance"
+              :label="t('余额', '餘額')" /></el-table></el-tab-pane></el-tabs
+    ></el-drawer>
     <el-drawer v-model="showReversal" :title="t('红冲详情', '紅沖詳情')">
       <template v-if="reversal"
         ><h3>{{ reversal.customerName }} · {{ names[reversal.targetType] }}</h3>
@@ -1290,7 +1674,7 @@ const profileRows = computed(() =>
     <el-drawer
       v-model="open"
       :title="title"
-      size="min(750px,96vw)"
+      size="min(980px,96vw)"
       :close-on-click-modal="false"
       destroy-on-close
     >
@@ -1430,8 +1814,45 @@ const profileRows = computed(() =>
             }}<el-input v-model="pay.remark" maxlength="500"
           /></label>
         </div>
-        <template v-if="focus"
-          ><p v-if="type === 'INVOICE'">
+        <template v-if="focus">
+          <el-tabs v-model="pane">
+            <el-tab-pane
+              name="basic"
+              :label="
+                type === 'INVOICE'
+                  ? t('基本与明细行', '基本與明細行', 'Invoice & items')
+                  : t('流水资讯', '流水資訊', 'Receipt details')
+              "
+            />
+            <el-tab-pane
+              name="docs"
+              v-if="type === 'INVOICE'"
+              :label="t('单证核对', '單證核對', 'Documents')"
+            />
+            <el-tab-pane
+              name="split"
+              :label="
+                type === 'INVOICE'
+                  ? t('收款分摊', '收款分攤', 'Allocations')
+                  : t(
+                      '已分摊发票与在线分摊',
+                      '已分攤發票與在線分攤',
+                      'Invoices & allocation',
+                    )
+              "
+            />
+            <el-tab-pane name="red" :label="t('红冲记录', '紅沖記錄')" />
+            <el-tab-pane
+              v-if="type === 'INVOICE'"
+              name="history"
+              :label="t('打印与操作历史', '打印與操作歷史', 'Print & history')"
+            />
+          </el-tabs>
+          <p
+            v-if="
+              type === 'INVOICE' && (pane === 'history' || pane === 'basic')
+            "
+          >
             <el-button type="primary" @click="preview = true">{{
               t("打印预览", "列印預覽")
             }}</el-button>
@@ -1443,116 +1864,172 @@ const profileRows = computed(() =>
                 .join("")
             }}
           </p>
-          <div class="note">
-            {{ t("原额", "原額") }} HK$ {{ money(focus.original.amount) }}　{{
-              t("净额", "淨額")
-            }}
-            {{ money(focus.totals.net) }}　{{ t("余额", "餘額") }}
-            {{ money(focus.totals.balance) }}
-            <el-button
-              v-if="write && cents(focus.totals.net) > 0n"
-              type="danger"
-              link
-              @click="reverse(type, focus)"
-              >{{ t("人工红冲", "人工紅沖") }}</el-button
-            >
+          <div v-if="pane === 'history'">
+            <p v-for="e in events">
+              {{ time(e.time) }} · {{ e.operator }} ·
+              {{
+                e.action === "PRINT"
+                  ? t("打印", "列印")
+                  : t("开票", "開票", "Issued")
+              }}
+            </p>
           </div>
-          <p>
-            {{ focus.original.customerName || "—" }} ·
-            {{ time(focus.original.createdAt) }} · {{ t("经办人", "經辦人") }}
-            {{ focus.original.operatorName }}
-          </p>
-          <p v-if="focus.original.contractId">
-            合同
-            {{
-              contracts.find((c) => c.id === focus?.original.contractId)
-                ?.number || "—"
-            }}　{{ t("工单", "工單") }}
-            <EntityLink module="dispatch" :id="focus.original.orderId" />　{{
-              t("报价", "報價")
-            }}
-            <EntityLink module="quotes" :id="focus.original.quotationId" />
-          </p>
-          <p v-if="focus.original.sourceType">
-            {{ names[focus.original.sourceType] }} · {{ focus.original.remark }}
-          </p>
-          <p v-if="focus.original.missingDocs">
-            {{ t("欠件特批", "欠件特批") }} ·
-            {{ focus.original.missingDescription }} /
-            {{ focus.original.waiverReason }}
-          </p>
-          <h3>{{ t("分摊明细", "分攤明細") }}</h3>
-          <el-table :data="links"
+          <el-table v-if="pane === 'red'" :data="relatedRed"
             ><el-table-column
-              label="ID"
-              prop="original.id"
-              width="70"
-            /><el-table-column
-              :label="names[type === 'PAYMENT' ? 'INVOICE' : 'PAYMENT']"
-              min-width="175"
-              ><template #default="{ row }"
-                ><EntityLink
-                  module="finance"
-                  :id="
-                    type === 'PAYMENT'
-                      ? row.original.invoiceId
-                      : row.original.paymentId
-                  "
-                  :number="
-                    type === 'PAYMENT'
-                      ? numberOf('INVOICE', row.original.invoiceId)
-                      : numberOf('PAYMENT', row.original.paymentId)
-                  "
-                  :tab="
-                    type === 'PAYMENT' ? 'invoices' : 'payments'
-                  " /></template
-            ></el-table-column>
-            <el-table-column
-              align="right"
-              :label="t('原额 (HK$)', '原額 (HK$)')"
-              ><template #default="{ row }">{{
-                money(row.original.amount)
-              }}</template></el-table-column
-            >
-            <el-table-column
-              align="right"
-              :label="t('净额 (HK$)', '淨額 (HK$)')"
-              ><template #default="{ row }">{{
-                money(row.totals.net)
-              }}</template></el-table-column
-            >
-            <el-table-column v-if="write" width="85"
-              ><template #default="{ row }"
-                ><el-button
-                  link
-                  type="danger"
-                  v-if="cents(row.totals.net) > 0n"
-                  @click="reverse('ALLOCATION', row as Entry)"
-                  >{{ t("红冲", "紅沖") }}</el-button
-                ></template
-              ></el-table-column
-            ></el-table
+              prop="createdAt"
+              :label="t('时间', '時間')" /><el-table-column
+              prop="operatorName"
+              :label="t('经办人', '經辦人')" /><el-table-column
+              prop="amount"
+              label="HK$" /><el-table-column prop="reason" :label="t('原因')"
+          /></el-table>
+          <template v-if="pane === 'basic'">
+            <p v-if="type === 'PAYMENT'">
+              {{ time(focus.original.receivedAt) }} ·
+              {{ focus.original.channel }} · {{ focus.original.referenceNo }}
+              <el-button type="primary" @click="preview = true"
+                >Official Receipt · {{ t("打印预览", "列印預覽") }}</el-button
+              >
+            </p>
+            <div class="note">
+              {{ t("原额", "原額") }} HK$ {{ money(focus.original.amount) }}　{{
+                t("净额", "淨額")
+              }}
+              {{ money(focus.totals.net) }}　{{ t("余额", "餘額") }}
+              {{ money(focus.totals.balance) }}
+              <el-button
+                v-if="write && cents(focus.totals.net) > 0n"
+                type="danger"
+                link
+                @click="reverse(type, focus)"
+                >{{ t("人工红冲", "人工紅沖") }}</el-button
+              >
+            </div>
+            <p>
+              {{ focus.original.customerName || "—" }} ·
+              {{ time(focus.original.createdAt) }} · {{ t("经办人", "經辦人") }}
+              {{ focus.original.operatorName }}
+            </p>
+            <p v-if="type === 'INVOICE'">
+              {{ t("开票日期", "開票日期", "Invoice date") }}
+              {{ focus.original.invoiceDate }} · {{ t("到期日") }}
+              {{ focus.original.dueDate }}
+            </p>
+            <p v-if="focus.original.contractId">
+              合同
+              {{
+                contracts.find((c) => c.id === focus?.original.contractId)
+                  ?.number || "—"
+              }}　{{ t("工单", "工單") }}
+              <EntityLink module="dispatch" :id="focus.original.orderId" />　{{
+                t("报价", "報價")
+              }}
+              <EntityLink module="quotes" :id="focus.original.quotationId" />
+            </p>
+            <p v-if="focus.original.sourceType">
+              {{ names[focus.original.sourceType] }} ·
+              {{ focus.original.remark }}
+            </p>
+            <p v-if="focus.original.missingDocs">
+              {{ t("欠件特批", "欠件特批") }} ·
+              {{ focus.original.missingDescription }} /
+              {{ focus.original.waiverReason }}
+            </p>
+            <el-table v-if="type === 'INVOICE'" :data="invoiceLines"
+              ><el-table-column
+                prop="name"
+                :label="t('名称', '名稱')"
+              /><el-table-column
+                prop="model"
+                :label="t('型号', '型號')"
+              /><el-table-column
+                prop="qty"
+                :label="t('数量', '數量')"
+              /><el-table-column
+                prop="unitPrice"
+                :label="t('单价', '單價')"
+              /><el-table-column label="HK$"
+                ><template #default="{ row }">{{
+                  decimal(subtotal(row as Line))
+                }}</template></el-table-column
+              ></el-table
+            ></template
           >
-          <template
-            v-if="
-              type === 'PAYMENT' && write && cents(focus.totals.balance) > 0n
-            "
+          <template v-if="pane === 'split'"
+            ><h3>{{ t("分摊明细", "分攤明細") }}</h3>
+            <el-table :data="links"
+              ><el-table-column
+                label="ID"
+                prop="original.id"
+                width="70"
+              /><el-table-column
+                :label="names[type === 'PAYMENT' ? 'INVOICE' : 'PAYMENT']"
+                min-width="175"
+                ><template #default="{ row }"
+                  ><EntityLink
+                    module="finance"
+                    :id="
+                      type === 'PAYMENT'
+                        ? row.original.invoiceId
+                        : row.original.paymentId
+                    "
+                    :number="
+                      type === 'PAYMENT'
+                        ? numberOf('INVOICE', row.original.invoiceId)
+                        : numberOf('PAYMENT', row.original.paymentId)
+                    "
+                    :tab="
+                      type === 'PAYMENT' ? 'invoices' : 'payments'
+                    " /></template
+              ></el-table-column>
+              <el-table-column
+                align="right"
+                :label="t('原额 (HK$)', '原額 (HK$)')"
+                ><template #default="{ row }">{{
+                  money(row.original.amount)
+                }}</template></el-table-column
+              >
+              <el-table-column
+                align="right"
+                :label="t('净额 (HK$)', '淨額 (HK$)')"
+                ><template #default="{ row }">{{
+                  money(row.totals.net)
+                }}</template></el-table-column
+              >
+              <el-table-column v-if="write" width="85"
+                ><template #default="{ row }"
+                  ><el-button
+                    link
+                    type="danger"
+                    v-if="cents(row.totals.net) > 0n"
+                    @click="reverse('ALLOCATION', row as Entry)"
+                    >{{ t("红冲", "紅沖") }}</el-button
+                  ></template
+                ></el-table-column
+              ></el-table
+            >
+            <template
+              v-if="
+                type === 'PAYMENT' && write && cents(focus.totals.balance) > 0n
+              "
+            >
+              <h3>{{ t("按票分摊 · 留空不分摊", "按票分攤 · 留空不分攤") }}</h3>
+              <label class="split" v-for="i in available" :key="i.original.id"
+                ><b>{{ i.original.invoiceNo }}</b
+                ><span
+                  >{{ t("应收", "應收") }} {{ money(i.totals.balance) }}</span
+                ><el-input
+                  v-model="amounts[i.original.id]"
+                  inputmode="decimal"
+                  placeholder="0.00"
+              /></label>
+              <p v-if="!available.length">
+                {{ t("暂无可分摊发票", "暫無可分攤發票") }}
+              </p></template
+            ></template
           >
-            <h3>{{ t("按票分摊 · 留空不分摊", "按票分攤 · 留空不分攤") }}</h3>
-            <label class="split" v-for="i in available" :key="i.original.id"
-              ><b>{{ i.original.invoiceNo }}</b
-              ><span>{{ t("应收", "應收") }} {{ money(i.totals.balance) }}</span
-              ><el-input
-                v-model="amounts[i.original.id]"
-                inputmode="decimal"
-                placeholder="0.00"
-            /></label>
-            <p v-if="!available.length">
-              {{ t("暂无可分摊发票", "暫無可分攤發票") }}
-            </p></template
-          ></template
-        >
-        <template v-if="docs"
+        </template>
+        <template v-if="docs && (mode === 'issue' || pane === 'docs')"
           ><h3>{{ t("资料核对", "資料核對") }}</h3>
           <div class="note">
             {{ t("完工纸", "完工紙") }} {{ docs.papers.join(", ") || "—" }}　SR
@@ -1601,7 +2078,10 @@ const profileRows = computed(() =>
           v-if="
             write &&
             (mode !== 'detail' ||
-              (type === 'PAYMENT' && focus && cents(focus.totals.balance) > 0n))
+              (pane === 'split' &&
+                type === 'PAYMENT' &&
+                focus &&
+                cents(focus.totals.balance) > 0n))
           "
           :loading="busy"
           :disabled="!ready"
@@ -1698,7 +2178,21 @@ const profileRows = computed(() =>
   margin: 10px 0;
   overflow-wrap: anywhere;
 }
+.watermark {
+  position: absolute;
+  top: 40%;
+  left: 24%;
+  transform: rotate(-28deg);
+  font-size: 70px;
+  color: rgba(185, 45, 40, 0.22);
+  pointer-events: none;
+}
+.signature {
+  margin-top: 48px;
+  text-align: right;
+}
 .invoice-print {
+  position: relative;
   display: block;
   background: white;
   color: #173232;
