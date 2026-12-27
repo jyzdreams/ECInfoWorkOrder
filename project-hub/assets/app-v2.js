@@ -408,7 +408,7 @@
         ],
       },
       {
-        id: 'dev', icon: 'dev-docs', title: '架构与开发', badge: '5 文档 · PR12',
+        id: 'dev', icon: 'dev-docs', title: '架构与开发', badge: '5 文档 · PR15/18',
         desc: '怎么建、做到哪：架构规范与代码进度',
         actions: [
           '<button type="button" class="btn dir-btn dir-btn-primary" data-view="dev-docs">ADD / SDD 设计 →</button>',
@@ -425,7 +425,7 @@
         ],
       },
       {
-        id: 'gov', icon: 'governance', title: '治理与留痕', badge: '规范 v1.3.0',
+        id: 'gov', icon: 'governance', title: '治理与留痕', badge: '规范 v1.4.0',
         desc: '团队协作铁律、分支门禁与全量变更记录',
         actions: [
           '<button type="button" class="btn dir-btn dir-btn-primary" data-view="governance">项目规范 →</button>',

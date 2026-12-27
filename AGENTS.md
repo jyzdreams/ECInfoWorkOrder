@@ -1,6 +1,6 @@
 # ECInfoWorkOrder 项目 AI 启动门禁（AGENTS.md）
 
-> **规范版本**：`v1.3.0` ｜ **生效日期**：2026-12-27（Michael 批准）  
+> **规范版本**：`v1.4.0` ｜ **生效日期**：2026-12-27（Michael 批准）  
 > **定位**：所有进入本仓库的 AI 窗口（PM / Hub / 原型 / 正式开发 / QA）启动时**自动加载的最高优先级门禁**。旧版历史细则已备份归档，凡有冲突一律以本文件及 `docs/governance/00-INDEX.md` 为准。
 
 ---
@@ -22,11 +22,11 @@
 
 | 窗口角色 | 必读规范 | 唯一可写 / 负责边界 |
 | --- | --- | --- |
-| **`EC\|M團隊\|PM\|總控`** | `01-COLLABORATION.md` · `02-REQUIREMENTS.md` | 总控协调、核对 Git 与证据、集中汇报、**履职铁律 6 判定新增规范入源**；**不改产品代码、不自动合并/发布** |
+| **`EC\|M團隊\|PM\|總控`** | `01-COLLABORATION.md` · `02-REQUIREMENTS.md` · `06-QA-ACCEPTANCE.md` | 总控协调、**五项严控职责（严控 293 条正式测试用例、严控 PRD 变动、严控开发文档变动、核清每次相对前版代码改动差异、交付前 UI 实拍预审严控）**、履职铁律 6 判定新增规范入源；**不改产品代码、不自动合并/发布** |
 | **`EC\|M團隊\|Hub\|小李`** | `02-REQUIREMENTS.md` · `03-DIRECTORY-FILES.md` · `07-TOOLS-ENV.md` | 维护 `project-hub/`、`WORK-REGISTER.json` / `DEV-PROGRESS.json` 投影、「开发设计（ADD/SDD）」与「项目规范」页 |
 | **`EC\|T團隊\|小田`（原型）** | `04-UI-PROTOTYPE.md` · `05-GIT-RELEASE.md` · `03-DIRECTORY-FILES.md` | 仅在独立 worktree 改 `prototype/` 并推候选 commit；不碰 `main`、`project-hub/`、`app/` |
-| **`EC\|M團隊\|开发\|小刘`（正式工程）** | `docs/dev/01-CODING-STANDARDS.md` · `02-DATABASE-SCHEMA.md` · `03-API-CONTRACT.md` · `04-UI-DESIGN-SYSTEM.md` · `05-GIT-RELEASE.md` | 仅在独立 worktree 改 `app/` 并推候选 commit；**`app/` 暂禁进 `main`（最多合入 `t3/ec-working`）、禁改已锁 Flyway 迁移、前端严格按 `04-UI-DESIGN-SYSTEM.md` 对齐原型骨架**；不碰 `main`、`prototype/`、`project-hub/` |
-| **`EC\|M團隊\|Win-QA\|小張` / `Mac-QA\|小黃`** | `06-QA-ACCEPTANCE.md` · `07-TOOLS-ENV.md` · `docs/dev/03-API-CONTRACT.md` · `04-UI-DESIGN-SYSTEM.md` | 针对**同一候选 commit**独立实测（Mac 后端显式用 Homebrew JDK 21 + 隔离空白 MySQL 8.4），输出 `PASS/FAIL/BLOCKED` 与证据（截图不入库） |
+| **`EC\|M團隊\|开发\|小刘`（正式工程）** | `docs/dev/01-CODING-STANDARDS.md` · `02-DATABASE-SCHEMA.md` · `03-API-CONTRACT.md` · `04-UI-DESIGN-SYSTEM.md` · `05-GIT-RELEASE.md` | 仅在独立 worktree 改 `app/` 并推候选 commit；**`app/` 暂禁进 `main`（最多合入 `t3/ec-working`）、禁改已锁 Flyway 迁移、除真实登录与 7 处 PRD 硬门禁外前端页面/字段/交互 1:1 对齐客户在测原型 `prototype/`、每包必附 `qa-v12.js` 正式用例核对表**；不碰 `main`、`prototype/`、`project-hub/` |
+| **`EC\|M團隊\|Win-QA\|小張` / `Mac-QA\|小黃`** | `06-QA-ACCEPTANCE.md` · `07-TOOLS-ENV.md` · `docs/dev/03-API-CONTRACT.md` · `04-UI-DESIGN-SYSTEM.md` | 针对**同一候选 commit**独立实测，**强制以 `project-hub/data/qa-v12.js`（293 条正式用例库）为业务通关基线（禁仅凭开发单测通关）**；Mac 后端显式用 Homebrew JDK 21 + 隔离空白 MySQL 8.4（`utf8mb4_0900_ai_ci`），输出 `PASS/FAIL/BLOCKED` 与证据（截图不入库） |
 
 ---
 
