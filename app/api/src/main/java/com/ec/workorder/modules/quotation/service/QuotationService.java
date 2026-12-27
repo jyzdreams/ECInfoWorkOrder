@@ -62,7 +62,8 @@ public class QuotationService {
         auth.granted(a, "maintenance.read"),
         auth.granted(a, "maintenance.write"),
         auth.granted(a, "dispatch.write") || jobs.role(a, "FINANCE"),
-        auth.granted(a, "field.reports"));
+        auth.granted(a, "field.reports"),
+        auth.granted(a, "admin.manage"));
   }
 
   // [F05] 仅返回选约所需字段，不扩展客户档案权限。

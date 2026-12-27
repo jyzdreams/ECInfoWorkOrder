@@ -41,7 +41,7 @@ public interface BalanceMapper extends BaseMapper<Balance> {
 
   @Insert(
       "insert into suppliers(name,contact,phone) values(#{name},#{contact},#{phone}) on duplicate"
-          + " key update contact=#{contact},phone=#{phone}")
+          + " key update contact=coalesce(#{contact},contact),phone=coalesce(#{phone},phone)")
   void vendor(Price f);
 
   @Insert(

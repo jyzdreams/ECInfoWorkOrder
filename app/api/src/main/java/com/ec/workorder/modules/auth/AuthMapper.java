@@ -4,10 +4,13 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface AuthMapper {
-  record Account(long id, String passwordHash) {}
+  record Account(long id, String passwordHash, boolean enabled) {}
+
+  @Select("select auth_version from users where id=#{id} and enabled=1")
+  Integer version(long id);
 
   // [F01/F02] 仅取认证所需字段。
-  @Select("SELECT id,password_hash FROM users WHERE login=#{login}")
+  @Select("SELECT id,password_hash,enabled FROM users WHERE login=#{login}")
   Account find(String login);
 
   // [F01/F02] 每次请求实时核对角色授权。 [门禁9] 兼任财务的管理员仍只读。

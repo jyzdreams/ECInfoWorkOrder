@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
 import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import { computed, onMounted, ref, watch } from "vue";
@@ -319,7 +320,11 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
         >＋ {{ t("新建保养计划", "新建保養計劃") }}</el-button
       >
     </div>
-    <el-table :data="filtered" @row-click="show">
+    <CsvExport
+      name="保养计划"
+      :rows="filtered"
+      columns="计划编号=planNo 客户=customerName 合同=contractNo 开始=startDate 结束=endDate 已完成=completedVisits 总期数=totalVisits 状态=status"
+    /><el-table :data="filtered" @row-click="show">
       <el-table-column
         prop="planNo"
         :label="t('计划编号', '計劃編號')"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CsvExport from "../components/CsvExport.vue";
 import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import { ElSelect, ElOption, ElCheckbox } from "element-plus";
 import Metrics from "../components/Metrics.vue";
@@ -233,7 +234,17 @@ function remove() {
         >{{ t("新建客户", "新建客戶") }}</el-button
       >
     </el-form>
-    <el-table
+    <CsvExport
+      name="客户"
+      :rows="people"
+      columns="客户名称=name 英文名=name_en 联系人=contact 电话=phone 地址=address 类型=customer_type 区域=region 等级=grade 启用=enabled"
+      v-if="metric === 'people'"
+    /><CsvExport
+      name="合同"
+      :rows="sets[metric]"
+      columns="客户名称=name 联系人=contact 电话=phone 地址=address 合同号=contract_no 政府号=eca_code 历史纸单号=legacy_no"
+      v-else
+    /><el-table
       :data="metric === 'people' ? people : sets[metric]"
       @row-click="
         (row: Customer) => inspect((row as Contract).customer_id ?? row.id)

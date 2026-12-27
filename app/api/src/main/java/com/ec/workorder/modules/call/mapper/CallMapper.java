@@ -31,7 +31,7 @@ where a.entity='calls' and a.entity_id=#{id} order by a.id
       """
       SELECT u.id,u.display_name,u.region_code FROM users u
       JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
-      WHERE r.code='SUPERVISOR' AND u.region_code IS NOT NULL
+      WHERE u.enabled AND r.code='SUPERVISOR' AND u.region_code IS NOT NULL
       """;
 
   @Select(DIRECTORY + " AND u.id=#{id} FOR SHARE")

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CsvExport from "../components/CsvExport.vue";
 import { ref, computed, onMounted } from "vue";
 import {
   ElButton,
@@ -38,9 +39,9 @@ function parse(r: Report) {
   return {
     ...r,
     body,
-    kind: sr ? "SR" : physical ? "PAPER" : "CP",
+    kind: sr ? "SR" : physical ? "PAPER" : "WG",
     signature: physical ? "original" : r.reason ? "missing" : "signed",
-    number: (sr ? "SR-" : "CP-") + String(r.id).padStart(6, "0"),
+    number: (sr ? "SR-" : "WG-") + String(r.id).padStart(6, "0"),
     files: JSON.parse(r.attachments || "[]") as { id: number; name: string }[],
   };
 }
@@ -55,7 +56,7 @@ const rows = ref<Row[]>([]),
   busy = ref(false);
 const types = computed<Record<string, string>>(() => ({
   SR: t("服务单 SR", "服務單 SR"),
-  CP: t("完工纸", "完工紙"),
+  WG: t("完工纸", "完工紙"),
   PAPER: t("实体完工纸", "實體完工紙"),
 }));
 const signs = computed<Record<string, string>>(() => ({
@@ -148,7 +149,11 @@ function print() {
         t("刷新", "重新整理")
       }}</el-button>
     </div>
-    <el-table :data="filtered" @row-click="(r) => (active = r)"
+    <CsvExport
+      name="报告"
+      :rows="filtered"
+      columns="报告编号=number 纸单号=body.paperNo 类型=kind 工单=orderNo 合同=contractNo 客户=name 师傅=technician 提交时间=submittedAt 签署=signature 缺签原因=reason"
+    /><el-table :data="filtered" @row-click="(r) => (active = r)"
       ><el-table-column
         :label="t('报告 / 纸单号', '報告 / 紙單號')"
         min-width="124"

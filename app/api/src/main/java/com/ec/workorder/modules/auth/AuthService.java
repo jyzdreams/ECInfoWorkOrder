@@ -18,6 +18,7 @@ public class AuthService {
   public long login(String login, String password) {
     var account = users.find(login);
     if (account == null
+        || !account.enabled()
         || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72
         || !encoder.matches(password, account.passwordHash()))
       throw new BizException(UNAUTHORIZED, "INVALID_CREDENTIALS");

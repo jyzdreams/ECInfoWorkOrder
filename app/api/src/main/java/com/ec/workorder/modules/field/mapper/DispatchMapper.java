@@ -44,13 +44,14 @@ from plan_visits v join dispatches d on d.id=v.dispatch_id where v.work_order_id
 
   @Select(
       "SELECT EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE"
-          + " ur.user_id=#{id} AND r.code=#{role})")
+          + " ur.user_id=#{id} AND r.code=#{role} AND exists(select 1 from users where id=#{id} and"
+          + " enabled))")
   boolean role(long id, String role);
 
   @Select(
       """
 SELECT u.id,u.display_name,u.region_code FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
-WHERE r.code='TECHNICIAN' AND u.display_name LIKE CONCAT('%',#{q},'%') ORDER BY u.id
+WHERE u.enabled AND r.code='TECHNICIAN' AND u.display_name LIKE CONCAT('%',#{q},'%') ORDER BY u.id
 """)
   List<Technician> technicians(String q);
 

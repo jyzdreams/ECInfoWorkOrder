@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
 import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import StatusTag from "../../../shared/StatusTag.vue";
@@ -571,6 +572,16 @@ function mapLine() {
     await open(id);
   });
 }
+const stockRows = computed(() =>
+  stock.value.filter(
+    (b) =>
+      b.skuCode.includes(skuFilter.value) &&
+      (!low.value || b.availableQty < b.safetyQty),
+  ),
+);
+const movementRows = computed(() =>
+  flow.value.filter((x) => route().tab !== "returns" || x.kind === "RETURN"),
+);
 </script>
 <template>
   <el-tabs v-model="page" @tab-change="() => run(extras)"
@@ -641,7 +652,11 @@ function mapLine() {
       /><el-button type="primary" native-type="submit"
         >保存价目</el-button
       ></el-form
-    ><el-table :data="prices" @row-click="(r) => (price = { ...r })"
+    ><CsvExport
+      name="供应商价目"
+      :rows="prices"
+      columns="供应商=name 联系人=contact 电话=phone SKU=skuCode 单价=unitPrice"
+    /><el-table :data="prices" @row-click="(r) => (price = { ...r })"
       ><el-table-column prop="name" label="供应商" /><el-table-column
         prop="contact"
         label="联系人" /><el-table-column
@@ -651,9 +666,12 @@ function mapLine() {
         label="SKU" /><el-table-column prop="unitPrice" label="单价 HK$"
     /></el-table>
   </section>
-  <el-table
+  <CsvExport
+    name="出入库流水"
+    :rows="movementRows"
+    columns="时间=createdAt SKU=skuCode 库位=location 方式=kind 数量=qty 原因=reason 经办人=actor"
     v-if="page === 'flow'"
-    :data="flow.filter((x) => route().tab !== 'returns' || x.kind === 'RETURN')"
+  /><el-table v-if="page === 'flow'" :data="movementRows"
     ><el-table-column
       v-for="(n, k) in {
         createdAt: '时间',
@@ -717,7 +735,11 @@ function mapLine() {
           >新建 MR</el-button
         >
       </el-form>
-      <el-table :data="visible" @row-click="inspect" highlight-current-row>
+      <CsvExport
+        name="材料单"
+        :rows="visible"
+        columns="MR=mrNo 来源报价=quotationId 标书=tenderId 手工类型=manualType 创建时间=createdAt 状态=status"
+      /><el-table :data="visible" @row-click="inspect" highlight-current-row>
         <el-table-column
           prop="mrNo"
           min-width="195"
@@ -778,15 +800,11 @@ function mapLine() {
       placeholder="SKU"
       style="width: 200px; margin: 0 16px"
     /><el-checkbox v-model="low">仅低库存</el-checkbox
-    ><el-table
-      :data="
-        stock.filter(
-          (b) =>
-            b.skuCode.includes(skuFilter) &&
-            (!low || b.availableQty < b.safetyQty),
-        )
-      "
-    >
+    ><CsvExport
+      name="库存"
+      :rows="stockRows"
+      columns="库位=warehouseCode SKU=skuCode 品名=itemName 实存=onHandQty 安全库存=safetyQty 预留=reservedQty 可用=availableQty 分类=category 品牌=brand 型号=model 单位=unit 参考成本=referenceCost"
+    /><el-table :data="stockRows">
       <el-table-column
         fixed="left"
         prop="warehouseCode"
@@ -837,7 +855,11 @@ function mapLine() {
     <el-button :loading="busy" @click="run(refreshNotices)">{{
       t("刷新", "重新整理")
     }}</el-button>
-    <el-table :data="notices"
+    <CsvExport
+      name="放行通知"
+      :rows="notices"
+      columns="MR=mrNo 阶段=stageName 批次=batchNo 时间=releasedAt 施工范围=scopeNote"
+    /><el-table :data="notices"
       ><el-table-column prop="scopeNote" label="施工范围" /><el-table-column
         prop="mrNo"
         :label="t('需求单号', '需求單號')" /><el-table-column

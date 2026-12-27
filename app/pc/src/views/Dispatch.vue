@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
 import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import Metrics from "../components/Metrics.vue";
@@ -268,7 +269,11 @@ syncDrawer("dispatch", panel, () => active.value);
           : t("派工已保存", "派工已儲存")
       }}
     </p>
-    <el-table :data="filtered" @row-click="inspect">
+    <CsvExport
+      name="排期派工"
+      :rows="filtered"
+      columns="工单号=orderNo 客户=customerName 合同=contractNo 类型=orderType 状态=status 建单人=operatorName"
+    /><el-table :data="filtered" @row-click="inspect">
       <el-table-column
         prop="orderNo"
         min-width="165"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
 import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import { computed, onMounted, ref } from "vue";
@@ -665,6 +666,15 @@ function issuePeriod(p: Period) {
   if (row) issue(row);
   else load();
 }
+const profileRows = computed(() =>
+  profiles.value.filter((p) =>
+    has(
+      [p.name, p.billTo, p.billingContact, p.billingPhone, p.billingEmail].join(
+        " ",
+      ),
+    ),
+  ),
+);
 </script>
 <template>
   <div class="finance">
@@ -811,7 +821,37 @@ function issuePeriod(p: Period) {
           }}</el-button
         >
       </div>
-      <el-drawer
+      <CsvExport
+        name="会计客户"
+        :rows="profileRows"
+        columns="客户=name 抬头=billTo 数期=paymentTerms 联系人=billingContact 电话=billingPhone 邮箱=billingEmail 开票净额=invoiced 已收净额=received 应收余额=outstanding"
+        v-if="tab === 'PROFILE'"
+      /><CsvExport
+        name="合约账期"
+        :rows="visiblePeriods"
+        columns="合同=contractNo 保养计划=planNo 客户=name 期次=seq 开始=startDate 结束=endDate 金额=amount 到期日=dueDate 发票=invoiceNo"
+        v-if="tab === 'PERIOD'"
+      /><CsvExport
+        name="待开票"
+        :rows="filtered"
+        columns="单号=number 合同=contractNo 客户=customerName 来源=source 参考金额=referenceAmount 已开票=issued 待开票=remaining"
+        v-if="tab === 'PENDING'"
+      /><CsvExport
+        name="发票"
+        :rows="list"
+        columns="发票=original.invoiceNo 客户=original.customerName 日期=original.invoiceDate 到期日=original.dueDate 净额=totals.net 余额=totals.balance 状态=totals.status"
+        v-if="tab === 'INVOICE'"
+      /><CsvExport
+        name="收款"
+        :rows="list"
+        columns="流水号=original.referenceNo 客户=original.customerName 渠道=original.channel 时间=original.receivedAt 净额=totals.net 已分摊=totals.allocated 余额=totals.balance"
+        v-if="tab === 'PAYMENT'"
+      /><CsvExport
+        name="红冲"
+        :rows="reversals"
+        columns="类型=targetType 单据=targetId 金额=amount 原因=reason 经办人=operatorName 时间=createdAt"
+        v-if="tab === 'RED'"
+      /><el-drawer
         :model-value="!!profile"
         @close="profile = undefined"
         :title="t('客户档案', '客戶檔案')"
@@ -903,19 +943,7 @@ function issuePeriod(p: Period) {
       >
       <el-table
         v-if="tab === 'PROFILE'"
-        :data="
-          profiles.filter((p) =>
-            has(
-              [
-                p.name,
-                p.billTo,
-                p.billingContact,
-                p.billingPhone,
-                p.billingEmail,
-              ].join(' '),
-            ),
-          )
-        "
+        :data="profileRows"
         @row-click="editProfile"
         ><el-table-column
           prop="name"

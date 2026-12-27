@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
 import { route as currentRoute, syncDrawer } from "../navigation";
 import Metrics from "../components/Metrics.vue";
@@ -352,7 +353,11 @@ const cards = computed(() =>
         >新建 CALL</el-button
       >
     </el-form>
-    <el-table :data="ordered" @row-click="open" row-key="id">
+    <CsvExport
+      name="CALL"
+      :rows="ordered"
+      columns="单号=callNo 客户=customerNameSnap 联系人=contactSnap 电话=phoneSnap 地址=addressSnap 问题描述=description 优先级=priority 状态=status 结果=closeResult"
+    /><el-table :data="ordered" @row-click="open" row-key="id">
       <el-table-column :label="t('客户 / 单号', '客戶 / 單號')" min-width="210"
         ><template #default="{ row }"
           ><b>{{ row.customerNameSnap }}</b>

@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class AuthController {
   private final AuthService auth;
+  private final AuthMapper accounts;
 
   record Credentials(
       @NotBlank @Size(max = 80) String login, @NotBlank @Size(max = 72) String password) {}
@@ -36,6 +37,11 @@ public class AuthController {
   private Result<Void> start(HttpServletRequest req, long id) {
     var old = req.getSession(false);
     if (old != null) old.invalidate();
+    var version = accounts.version(id);
+    if (version == null)
+      throw new BizException(
+          org.springframework.http.HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS");
+    req.getSession().setAttribute("version", version);
     req.getSession().setAttribute("uid", id);
     return Result.ok();
   }

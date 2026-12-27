@@ -22,6 +22,7 @@ export interface Access {
   dispatchWrite: boolean;
   completion: boolean;
   fieldReports: boolean;
+  settings: boolean;
 }
 export interface Quote {
   customerName: string;

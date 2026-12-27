@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
 import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import Metrics from "../components/Metrics.vue";
@@ -252,7 +253,11 @@ const cards = computed(() =>
         >{{ t("新建标书", "新建標書") }}</el-button
       >
     </div>
-    <el-table :data="filtered" @row-click="(row: Tender) => open(row.id)">
+    <CsvExport
+      name="标书"
+      :rows="filtered"
+      columns="标书号=tenderNo 标题=title 客户=customerName 合同=contractNo 负责人=ownerName 截止=deadlineAt 金额=tenderAmount 状态=status"
+    /><el-table :data="filtered" @row-click="(row: Tender) => open(row.id)">
       <el-table-column
         prop="tenderNo"
         :label="t('标书编号', '標書編號')"

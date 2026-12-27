@@ -22,6 +22,7 @@ import { api } from "../../shared/api";
 import Registry from "./views/Registry.vue";
 import { simple, t } from "./language";
 import { useSession } from "../../shared/useSession";
+import Settings from "./views/Settings.vue";
 import FieldReports from "./views/FieldReports.vue";
 import Warehouse from "./views/Warehouse.vue";
 import Reports from "./views/Reports.vue";
@@ -53,6 +54,7 @@ watch(active, async (logged) => {
   }
 });
 function group(key: string) {
+  if (key === "settings") return t("系统设置", "系統設定");
   if (["dashboard", "reports"].includes(key)) return t("总览", "總覽");
   if (["calls", "registry", "tenders", "quotes"].includes(key))
     return t("商机与受理", "商機與受理");
@@ -103,6 +105,11 @@ const modules = computed(() =>
       title: t("财务管理", "財務管理"),
       show: access.value?.finance,
     },
+    {
+      key: "settings",
+      title: t("基础设置", "基礎設定"),
+      show: access.value?.settings,
+    },
   ].filter((m) => m.show),
 );
 
@@ -129,6 +136,7 @@ import {
   Menu,
 } from "@element-plus/icons-vue";
 const icons: Record<string, typeof Box> = {
+  settings: Lock,
   reports: DataAnalysis,
   "field-reports": DocumentChecked,
   dashboard: HomeFilled,
@@ -374,7 +382,11 @@ const features = computed(() => [
         v-else-if="ready && page === 'reports' && access?.reports"
         :access="access"
       />
-      <FieldReports
+      <Settings
+        :key="routeKey"
+        v-else-if="ready && page === 'settings' && access?.settings"
+        :actor="access.actor"
+      /><FieldReports
         :key="routeKey"
         v-else-if="ready && page === 'field-reports' && access?.fieldReports"
         :dispatch="access.dispatch"
@@ -562,6 +574,7 @@ aside {
   overflow: auto;
 }
 aside strong {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -571,9 +584,13 @@ aside strong {
   border-bottom: 1px solid var(--ec-sidebar-border);
 }
 nav {
-  margin-top: 20px;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin-top: 8px;
 }
 footer {
+  flex-shrink: 0;
   margin-top: auto;
   padding: 10px 0;
   border-top: 1px solid var(--ec-sidebar-border);
@@ -586,7 +603,21 @@ aside .el-button {
   color: var(--ec-sidebar-text);
   padding: 0 13px;
 }
+@media (max-height: 950px) {
+  aside .el-button {
+    height: 38px;
+    margin: 2px 0;
+  }
+  .group {
+    margin: 8px 13px 3px;
+  }
+  footer {
+    padding: 5px 0;
+  }
+}
 aside b {
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin-left: 13px;
   font-weight: 500;
 }
