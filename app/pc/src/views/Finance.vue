@@ -36,6 +36,8 @@ import StatusTag from "../../../shared/StatusTag.vue";
 import logo from "../../../shared/logo_ecinfo.svg";
 import { today } from "../../../shared/field";
 type Pending = {
+  periodId?: number;
+  dueDate?: string;
   contractId: number;
   contractNo: string;
   customerName: string;
@@ -60,6 +62,7 @@ function sourceName(code: string) {
     P_INSTANT: t("即时维修", "即時維修"),
     INSPECTION: t("检修", "檢修"),
     MP: "M+P",
+    PERIOD: t("保养账期", "保養帳期"),
   };
   return labels[code] || code;
 }
@@ -127,6 +130,7 @@ async function issue(p: Pending) {
       ? rows
       : [line(p.number, p.remaining ?? "")];
   await change();
+  if (p.dueDate) f.dueDate = p.dueDate;
   f.orderId = p.orderId;
   f.quotationId = p.quotationId;
   await check(p.contractId, p.orderId);
@@ -302,10 +306,13 @@ function fail(e: unknown) {
 async function load() {
   loading.value = true;
   try {
-    [ledger.value, pending.value] = await Promise.all([
-      api<Ledger>("finance/ledger"),
-      api<Pending[]>("finance/pending"),
-    ]);
+    [ledger.value, pending.value, profiles.value, periods.value] =
+      await Promise.all([
+        api<Ledger>("finance/ledger"),
+        api<Pending[]>("finance/pending"),
+        api<Profile[]>("finance/billing"),
+        api<Period[]>("finance/periods"),
+      ]);
   } catch (e) {
     ledger.value = undefined;
     pending.value = [];
@@ -400,9 +407,24 @@ async function change() {
     const pair = await Promise.all([
       api<Option[]>("finance/orders?contractId=" + id),
       api<Option[]>("finance/quotes?contractId=" + id),
+      api<{ billTo: string; paymentTerms: string }>(
+        "finance/billing/defaults/" + id,
+      ),
     ]);
-    if (f === bill.value && id === f.contractId)
+    if (f === bill.value && id === f.contractId) {
       [orders.value, quotes.value] = pair;
+      f.billTo = pair[2].billTo;
+      f.paymentTerms = pair[2].paymentTerms;
+      const days =
+        f.paymentTerms.toUpperCase() === "COD"
+          ? 0
+          : Number(f.paymentTerms.match(/^[0-9]{1,3}/)?.[0] ?? 30);
+      f.dueDate = new Date(
+        Date.parse(f.invoiceDate || today()) + days * 86400000,
+      )
+        .toISOString()
+        .slice(0, 10);
+    }
   } catch (e) {
     fail(e);
   }
@@ -534,6 +556,7 @@ function submit() {
       ...bill.value,
       amount: total.value,
       fromPending: !!source.value,
+      periodId: source.value?.periodId,
     });
   if (mode.value === "receive") return save("payments", pay.value);
   return save("finance/allocations", {
@@ -556,6 +579,92 @@ const splitState = computed<Record<string, string>>(() => ({
   PARTIAL: t("部分分摊", "部分分攤"),
   PAID: t("已分摊", "已分攤"),
 }));
+
+type Profile = {
+  id: number;
+  name: string;
+  billTo: string;
+  paymentTerms: string;
+  billingContact: string;
+  billingPhone: string;
+  billingEmail: string;
+  billingNote: string;
+  invoiced: string;
+  received: string;
+  outstanding: string;
+};
+type Period = {
+  planId: number;
+  planNo: string;
+  contractNo: string;
+  name: string;
+  id?: number;
+  seq: number;
+  startDate: string;
+  endDate: string;
+  dueDate: string;
+  amount: string;
+  invoiceNo?: string;
+};
+const profiles = ref<Profile[]>([]),
+  periods = ref<Period[]>([]),
+  profile = ref<Profile>(),
+  period = ref<Period>(),
+  months = ref(3),
+  periodState = ref("");
+const visiblePeriods = computed(() =>
+  periods.value.filter(
+    (p) =>
+      has([p.planNo, p.name, p.contractNo, p.invoiceNo].join(" ")) &&
+      (!periodState.value ||
+        periodState.value ===
+          (p.invoiceNo ? "done" : p.id ? "pending" : "new")),
+  ),
+);
+function editProfile(p: Profile) {
+  profile.value = {
+    ...p,
+    billTo: p.billTo || p.name,
+    paymentTerms: p.paymentTerms || "30天",
+  };
+}
+async function maintain() {
+  if (!props.write || busy.value) return;
+  busy.value = true;
+  try {
+    const b = profile.value,
+      p = period.value;
+    if (b)
+      await api("finance/billing/" + b.id, "PUT", {
+        billTo: b.billTo,
+        paymentTerms: b.paymentTerms,
+        billingContact: b.billingContact,
+        billingPhone: b.billingPhone,
+        billingEmail: b.billingEmail,
+        billingNote: b.billingNote,
+      });
+    else if (p)
+      await api(
+        "finance/periods/" + (p.id || p.planId),
+        p.id ? "PUT" : "POST",
+        p.id
+          ? { amount: p.amount, dueDate: p.dueDate }
+          : { months: months.value, amount: p.amount },
+      );
+    profile.value = period.value = undefined;
+    await load();
+    ElMessage.success(t("已保存", "已儲存"));
+  } catch (e) {
+    fail(e);
+  } finally {
+    busy.value = false;
+  }
+}
+function issuePeriod(p: Period) {
+  const row = pending.value.find((x) => x.periodId === p.id);
+  if (row) issue(row);
+  else load();
+}
 </script>
 <template>
   <div class="finance">
@@ -641,14 +750,22 @@ const splitState = computed<Record<string, string>>(() => ({
           name="PAYMENT"
           :label="t('收款与分摊', '收款與分攤')" /><el-tab-pane
           name="RED"
-          :label="t('红冲记录', '紅沖記錄')"
+          :label="t('红冲记录', '紅沖記錄')" /><el-tab-pane
+          name="PROFILE"
+          :label="t('客户档案', '客戶檔案')" /><el-tab-pane
+          name="PERIOD"
+          :label="t('保养合约', '保養合約')"
       /></el-tabs>
       <div class="work-tools">
         <el-input
           v-model="query"
           style="width: 260px"
           clearable
-          :placeholder="t('搜索单号、流水号或原因', '搜尋單號、流水號或原因')"
+          :placeholder="
+            ['PROFILE', 'PERIOD'].includes(tab)
+              ? t('客户 / 抬头 / 合同 / 计划', '客戶 / 抬頭 / 合同 / 計劃')
+              : t('搜索单号、流水号或原因', '搜尋單號、流水號或原因')
+          "
         />
         <el-button v-if="dueOnly" @click="select('INVOICE')">{{
           t("仅未结清 ×", "僅未結清 ×")
@@ -683,7 +800,7 @@ const splitState = computed<Record<string, string>>(() => ({
             style="max-width: 290px"
         /></template>
         <el-button
-          v-if="write && tab !== 'RED'"
+          v-if="write && !['PROFILE', 'PERIOD', 'RED'].includes(tab)"
           type="primary"
           style="margin-left: auto"
           @click="start"
@@ -694,7 +811,205 @@ const splitState = computed<Record<string, string>>(() => ({
           }}</el-button
         >
       </div>
-      <el-table v-if="tab === 'PENDING'" :data="filtered">
+      <el-drawer
+        :model-value="!!profile"
+        @close="profile = undefined"
+        :title="t('客户档案', '客戶檔案')"
+        size="500px"
+        ><form v-if="profile" class="billing-form" @submit.prevent="maintain">
+          <h3>{{ profile.name }}</h3>
+          <label
+            >Bill To<el-input
+              required
+              maxlength="200"
+              v-model="profile.billTo"
+              :disabled="!write" /></label
+          ><label
+            >{{ t("默认数期", "預設數期")
+            }}<el-input
+              required
+              maxlength="80"
+              v-model="profile.paymentTerms"
+              :disabled="!write"
+          /></label>
+          <label
+            >{{ t("会计联系人", "會計聯絡人")
+            }}<el-input
+              v-model="profile.billingContact"
+              :disabled="!write" /></label
+          ><label
+            >{{ t("电话", "電話")
+            }}<el-input
+              v-model="profile.billingPhone"
+              :disabled="!write" /></label
+          ><label
+            >{{ t("邮箱", "電郵")
+            }}<el-input
+              type="email"
+              v-model="profile.billingEmail"
+              :disabled="!write" /></label
+          ><label
+            >{{ t("备注", "備註")
+            }}<el-input
+              type="textarea"
+              v-model="profile.billingNote"
+              :disabled="!write" /></label
+          ><el-button
+            type="primary"
+            v-if="write"
+            native-type="submit"
+            :loading="busy"
+            >{{ t("保存档案", "儲存檔案") }}</el-button
+          >
+        </form></el-drawer
+      >
+      <el-dialog
+        :model-value="!!period"
+        @close="period = undefined"
+        width="420px"
+        :title="
+          period?.id ? t('修改账期', '修改帳期') : t('生成账期', '生成帳期')
+        "
+        ><form v-if="period" class="billing-form" @submit.prevent="maintain">
+          <b>{{ period.planNo }} · {{ period.name }}</b>
+          <label v-if="!period.id"
+            >{{ t("周期", "週期")
+            }}<el-select v-model="months"
+              ><el-option
+                v-for="(n, k) in {
+                  1: '按月',
+                  3: '按季',
+                  6: '按半年',
+                  12: '按年',
+                }"
+                :label="n"
+                :value="Number(k)" /></el-select></label
+          ><label v-else
+            >到期日<el-input
+              required
+              type="date"
+              v-model="period.dueDate" /></label
+          ><label
+            >每期金額 HK$<el-input
+              required
+              type="number"
+              min="0.01"
+              step="0.01"
+              v-model="period.amount" /></label
+          ><el-button type="primary" native-type="submit" :loading="busy">{{
+            period.id ? t("保存", "儲存") : t("确认生成", "確認生成")
+          }}</el-button>
+        </form></el-dialog
+      >
+      <el-table
+        v-if="tab === 'PROFILE'"
+        :data="
+          profiles.filter((p) =>
+            has(
+              [
+                p.name,
+                p.billTo,
+                p.billingContact,
+                p.billingPhone,
+                p.billingEmail,
+              ].join(' '),
+            ),
+          )
+        "
+        @row-click="editProfile"
+        ><el-table-column
+          prop="name"
+          :label="t('客户', '客戶')"
+        /><el-table-column prop="billTo" label="Bill To" /><el-table-column
+          prop="paymentTerms"
+          :label="t('默认数期', '預設數期')"
+        /><el-table-column
+          prop="billingContact"
+          :label="t('联系人', '聯絡人')"
+        /><el-table-column
+          v-for="(n, k) in {
+            invoiced: t('开票净额', '開票淨額'),
+            received: t('已收净额', '已收淨額'),
+            outstanding: t('应收余额', '應收餘額'),
+          }"
+          :label="n"
+          align="right"
+          ><template #default="{ row }">{{
+            money(row[k])
+          }}</template></el-table-column
+        ><el-table-column label="操作" width="100" align="right"
+          ><template #default
+            ><el-button link type="primary">{{
+              write ? t("编辑档案", "編輯檔案") : t("查看", "查看")
+            }}</el-button></template
+          ></el-table-column
+        ></el-table
+      >
+      <template v-else-if="tab === 'PERIOD'"
+        ><el-select
+          v-model="periodState"
+          clearable
+          style="width: 165px"
+          :placeholder="t('全部状态', '全部狀態')"
+          ><el-option
+            v-for="(n, k) in {
+              new: t('未生成', '未生成'),
+              pending: t('待开票', '待開票'),
+              done: t('已开票', '已開票'),
+            }"
+            :value="k"
+            :label="n"
+        /></el-select>
+        <el-table :data="visiblePeriods"
+          ><el-table-column
+            :label="t('保养计划 / 合同', '保養計劃 / 合同')"
+            min-width="180"
+            ><template #default="{ row }"
+              >{{ row.planNo }}<br />{{ row.contractNo }}</template
+            ></el-table-column
+          ><el-table-column
+            prop="name"
+            :label="t('客户', '客戶')"
+          /><el-table-column
+            prop="seq"
+            label="期次"
+            width="62"
+          /><el-table-column :label="t('账期', '帳期')" min-width="195"
+            ><template #default="{ row }">{{
+              row.id ? row.startDate + " 至 " + row.endDate : "—"
+            }}</template></el-table-column
+          ><el-table-column label="HK$" align="right"
+            ><template #default="{ row }">{{
+              row.amount ? money(row.amount) : "—"
+            }}</template></el-table-column
+          ><el-table-column
+            prop="dueDate"
+            width="118"
+            label="到期日"
+          /><el-table-column
+            :label="t('开票状态 / 发票号', '開票狀態 / 發票號')"
+            ><template #default="{ row }">{{
+              row.invoiceNo || (row.id ? t("待开票", "待開票") : "—")
+            }}</template></el-table-column
+          ><el-table-column v-if="write" label="操作" width="152" align="right"
+            ><template #default="{ row }"
+              ><template v-if="!row.invoiceNo"
+                ><el-button link @click="period = { ...row } as Period">{{
+                  row.id ? t("修改", "修改") : t("生成账期", "生成帳期")
+                }}</el-button
+                ><el-button
+                  link
+                  type="primary"
+                  v-if="row.id"
+                  @click="issuePeriod(row as Period)"
+                  >{{ t("一键开票", "一鍵開票") }}</el-button
+                ></template
+              ></template
+            ></el-table-column
+          ></el-table
+        ></template
+      >
+      <el-table v-else-if="tab === 'PENDING'" :data="filtered">
         <el-table-column
           :label="t('工单 / 报价', '工單 / 報價')"
           prop="number"
@@ -1411,5 +1726,12 @@ const splitState = computed<Record<string, string>>(() => ({
 }
 .ledger {
   overflow-wrap: anywhere;
+}
+</style>
+<style scoped>
+.billing-form {
+  display: grid;
+  gap: 16px;
+  line-height: 2;
 }
 </style>

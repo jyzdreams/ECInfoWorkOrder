@@ -1,0 +1,302 @@
+<script setup lang="ts">
+import { ref, computed, onMounted } from "vue";
+import {
+  ElButton,
+  ElTable,
+  ElTableColumn,
+  ElDrawer,
+  ElDatePicker,
+  ElSelect,
+  ElOption,
+  ElInput,
+  ElMessage,
+  ElTag,
+} from "element-plus";
+import { api } from "../../../shared/api";
+import { t } from "../language";
+import { openEntity } from "../navigation";
+import logo from "../../../shared/logo_ecinfo.svg";
+defineProps<{ dispatch: boolean }>();
+type Report = {
+  id: number;
+  entity: string;
+  orderId: number;
+  orderNo: string;
+  name: string;
+  contractNo: string;
+  technician: string;
+  submittedAt: string;
+  reason?: string;
+  content: string;
+  attachments?: string;
+};
+function parse(r: Report) {
+  const data = JSON.parse(r.content);
+  const body = typeof data === "string" ? { work: data } : data || {};
+  const sr = r.entity === "service_reports",
+    physical = !sr && body.paperMode === "PHYSICAL";
+  return {
+    ...r,
+    body,
+    kind: sr ? "SR" : physical ? "PAPER" : "CP",
+    signature: physical ? "original" : r.reason ? "missing" : "signed",
+    number: (sr ? "SR-" : "CP-") + String(r.id).padStart(6, "0"),
+    files: JSON.parse(r.attachments || "[]") as { id: number; name: string }[],
+  };
+}
+type Row = ReturnType<typeof parse>;
+const rows = ref<Row[]>([]),
+  active = ref<Row>(),
+  preview = ref(false),
+  kind = ref(""),
+  sign = ref(""),
+  q = ref(""),
+  dates = ref<string[]>([]),
+  busy = ref(false);
+const types = computed<Record<string, string>>(() => ({
+  SR: t("服务单 SR", "服務單 SR"),
+  CP: t("完工纸", "完工紙"),
+  PAPER: t("实体完工纸", "實體完工紙"),
+}));
+const signs = computed<Record<string, string>>(() => ({
+  signed: t("已签", "已簽"),
+  missing: t("缺签", "缺簽"),
+  original: t("实体正本", "實體正本"),
+}));
+const filtered = computed(() =>
+  rows.value.filter(
+    (r) =>
+      (!kind.value || kind.value === r.kind) &&
+      (!sign.value || sign.value === r.signature) &&
+      (!dates.value?.length ||
+        (r.submittedAt.slice(0, 10) >= dates.value[0] &&
+          r.submittedAt.slice(0, 10) <= dates.value[1])) &&
+      [r.number, r.body.paperNo, r.orderNo, r.name, r.contractNo, r.technician]
+        .join(" ")
+        .toLowerCase()
+        .includes(q.value.trim().toLowerCase()),
+  ),
+);
+const fields = computed(() => ({
+  day: "施工日期",
+  paperNo: t("纸单号", "紙單號"),
+  systemTypes: t("系统", "系統"),
+  workPurposes: "工作目的",
+  work: t("工作内容", "工作內容"),
+  followUpNote: t("跟进事项", "跟進事項"),
+  materialUsedNote: t("材料使用", "材料使用"),
+  signerName: t("签署人", "簽署人"),
+  satisfaction: t("满意度", "滿意度"),
+}));
+function reset() {
+  q.value = kind.value = sign.value = "";
+  dates.value = [];
+}
+async function load() {
+  busy.value = true;
+  try {
+    rows.value = (await api<Report[]>("field-reports")).map(parse);
+  } catch {
+    ElMessage.error(t("读取报告失败", "讀取報告失敗"));
+  } finally {
+    busy.value = false;
+  }
+}
+onMounted(load);
+function print() {
+  window.print();
+}
+</script>
+<template>
+  <section class="work-list">
+    <div class="work-tools">
+      <el-input
+        clearable
+        v-model="q"
+        style="width: 230px"
+        :placeholder="
+          t('报告 / 工单 / 合同 / 客户', '報告 / 工單 / 合同 / 客戶')
+        "
+      /><el-select
+        clearable
+        v-model="kind"
+        style="width: 145px"
+        :placeholder="t('全部类型', '全部類型')"
+        ><el-option v-for="(v, k) in types" :value="k" :label="v" /></el-select
+      ><el-select
+        clearable
+        v-model="sign"
+        style="width: 125px"
+        :placeholder="t('签署状态', '簽署狀態')"
+        ><el-option v-for="(v, k) in signs" :value="k" :label="v" /></el-select
+      ><el-date-picker
+        type="daterange"
+        value-format="YYYY-MM-DD"
+        v-model="dates"
+        style="max-width: 260px"
+      /><el-button
+        @click="
+          reset();
+          kind = 'SR';
+          sign = 'missing';
+        "
+        type="danger"
+        plain
+        >{{ t("SR 欠签名", "SR 欠簽名") }}</el-button
+      ><el-button @click="reset">重置</el-button
+      ><el-button @click="load" :loading="busy">{{
+        t("刷新", "重新整理")
+      }}</el-button>
+    </div>
+    <el-table :data="filtered" @row-click="(r) => (active = r)"
+      ><el-table-column
+        :label="t('报告 / 纸单号', '報告 / 紙單號')"
+        min-width="124"
+        ><template #default="{ row }"
+          ><b>{{ row.number }}</b
+          ><br />{{ row.body.paperNo }}</template
+        ></el-table-column
+      ><el-table-column :label="t('类型', '類型')" width="109"
+        ><template #default="{ row }">{{
+          types[row.kind]
+        }}</template></el-table-column
+      ><el-table-column :label="t('工单 / 合同', '工單 / 合同')" min-width="181"
+        ><template #default="{ row }"
+          ><el-button
+            link
+            v-if="dispatch"
+            type="primary"
+            @click.stop="openEntity('dispatch', row.orderId)"
+            >{{ row.orderNo }}</el-button
+          ><span v-else>{{ row.orderNo }}</span
+          ><br />{{ row.contractNo }}</template
+        ></el-table-column
+      ><el-table-column
+        prop="name"
+        :label="t('客户', '客戶')"
+      /><el-table-column
+        prop="technician"
+        :label="t('师傅', '師傅')"
+      /><el-table-column
+        prop="submittedAt"
+        width="158"
+        :label="t('提交时间', '提交時間')"
+      /><el-table-column :label="t('签署状态', '簽署狀態')"
+        ><template #default="{ row }"
+          ><el-tag :type="row.reason ? 'danger' : 'success'">{{
+            signs[row.signature]
+          }}</el-tag>
+          <div>{{ row.reason }}</div></template
+        ></el-table-column
+      ><el-table-column label="操作" align="right" width="110"
+        ><template #default
+          ><el-button link type="primary">{{
+            t("查看详情", "查看詳情")
+          }}</el-button></template
+        ></el-table-column
+      ></el-table
+    >
+  </section>
+  <el-drawer
+    :model-value="!!active"
+    size="min(700px,100vw)"
+    :title="active?.number"
+    @close="
+      active = undefined;
+      preview = false;
+    "
+  >
+    <template v-if="active"
+      ><el-button v-if="!preview" @click="preview = true" type="primary">{{
+        t("打印预览", "列印預覽")
+      }}</el-button
+      ><template v-else
+        ><el-button type="primary" @click="print">{{
+          t("打印", "列印")
+        }}</el-button
+        ><el-button @click="preview = false">{{
+          t("返回详情", "返回詳情")
+        }}</el-button></template
+      >
+      <div class="report-sheet" :class="{ printing: preview }">
+        <img v-if="preview" :src="logo" width="180" alt="EC InfoTech" />
+        <h2>{{ types[active.kind] }} · {{ active.number }}</h2>
+        <b>{{ active.name }}</b>
+        <p>{{ active.contractNo }} · {{ active.orderNo }}</p>
+        <p>
+          {{ active.technician }} · {{ active.submittedAt }} ·
+          {{ signs[active.signature] }} {{ active.reason }}
+        </p>
+        <dl>
+          <template v-for="(n, k) in fields"
+            ><dt>{{ n }}</dt>
+            <dd>
+              {{
+                Array.isArray(active.body[k])
+                  ? active.body[k].join(" / ")
+                  : active.body[k] || "—"
+              }}
+            </dd></template
+          >
+        </dl>
+      </div>
+      <p v-if="!preview">
+        <a
+          v-for="f in active.files"
+          :href="'/api/v1/files/' + f.id"
+          style="display: block; overflow-wrap: anywhere"
+          >{{ f.name }} ↓</a
+        >
+      </p>
+    </template></el-drawer
+  >
+</template>
+<style>
+.report-sheet {
+  display: block;
+  line-height: 1.5;
+  padding: 22px 0;
+  overflow-wrap: anywhere;
+}
+.report-sheet.printing {
+  background: white;
+  color: #163630;
+  padding: 24px;
+  margin-top: 15px;
+}
+.report-sheet dl {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+}
+.report-sheet :is(dt, dd) {
+  margin: 0;
+  padding: 10px 0;
+  border-top: 1px solid #88999940;
+  white-space: pre-line;
+}
+@media print {
+  body:has(.report-sheet.printing) * {
+    visibility: hidden;
+  }
+  body:has(.report-sheet.printing)
+    :is(.report-sheet.printing, .report-sheet.printing *) {
+    visibility: visible;
+  }
+  body:has(.report-sheet.printing)
+    :is(.el-overlay, .el-drawer, .el-drawer__body) {
+    position: static !important;
+    overflow: visible !important;
+    height: auto !important;
+    width: 100% !important;
+    transform: none !important;
+  }
+  .report-sheet.printing {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    margin: 0;
+    box-shadow: none;
+  }
+}
+</style>

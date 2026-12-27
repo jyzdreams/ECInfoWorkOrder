@@ -19,6 +19,7 @@ import org.springframework.web.multipart.MultipartFile;
 @Transactional
 public class AttachmentService {
   private final StorageService storage;
+  private final com.ec.workorder.modules.field.service.FieldReports reports;
   private final StoredFileMapper files;
   private final AuditService audit;
   private final com.ec.workorder.modules.auth.AuthMapper auth;
@@ -83,7 +84,8 @@ public class AttachmentService {
         || (orders.isEmpty()
             ? (actor != f.getUploadedBy()
                 && !(auth.granted(actor, "quotes.read") && files.linked(id)))
-            : orders.stream().noneMatch(order -> access.readable(actor, order))))
+            : orders.stream().noneMatch(order -> access.readable(actor, order))
+                && !(auth.granted(actor, "field.reports") && reports.attachment(actor, id))))
       throw new BizException(HttpStatus.NOT_FOUND, "FILE_NOT_FOUND");
     return ResponseEntity.ok()
         .header(

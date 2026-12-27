@@ -22,6 +22,7 @@ public final class FinanceForms {
       LocalDate invoiceDate,
       @Size(max = 200) String billTo,
       boolean fromPending,
+      @Positive Long periodId,
       @Size(max = 80) String paymentTerms,
       @Size(min = 1, max = 500) List<@Valid @NotNull Item> items) {}
 
@@ -50,7 +51,9 @@ public final class FinanceForms {
       @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal issued,
       @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal remaining,
       boolean missingDocs,
-      String itemsJson) {}
+      String itemsJson,
+      Long periodId,
+      LocalDate dueDate) {}
 
   public record Receipt(
       @NotBlank @Size(max = 64) String channel,

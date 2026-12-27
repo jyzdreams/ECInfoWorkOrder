@@ -28,6 +28,24 @@ public class MaintenanceService {
   private final ReplayService replay;
   private final AuditService audit;
 
+  public void schedule(long actor, long id, LocalDate date) {
+    var initial = visits.selectById(id);
+    if (initial == null) throw new BizException(NOT_FOUND, "VISIT_NOT_FOUND");
+    var plan = plans.lock(initial.getPlanId());
+    if (!jobs.visible(actor, plan.getWorkOrderId()))
+      throw new BizException(NOT_FOUND, "VISIT_NOT_FOUND");
+    var v = visits.lock(id);
+    if (!"PLANNED".equals(v.getStatus())
+        || v.getDispatchId() != null
+        || v.getServiceReportId() != null) throw new BizException(CONFLICT, "VISIT_LOCKED");
+    if (date.isBefore(plan.getStartDate()) || date.isAfter(plan.getEndDate()))
+      throw new BizException(BAD_REQUEST, "DATE_RANGE");
+    var before = v.getScheduledDate();
+    v.setScheduledDate(date);
+    visits.updateById(v);
+    audit.append(actor, "RESCHEDULE", "plan_visits", id, before, date);
+  }
+
   // [F26] 读取按香港业务日即时判定，跨日无需定时任务。
   public List<Row> list(long actor) {
     return plans.rows(null, jobs.scope(actor));

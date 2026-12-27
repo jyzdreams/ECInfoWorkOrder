@@ -15,7 +15,8 @@ import {
   ElMessage,
   ElEmpty,
 } from "element-plus";
-import { t } from "../language";
+import { label } from "../../../shared/field";
+import { simple, t } from "../language";
 import { api } from "../../../shared/api";
 import Metrics from "../components/Metrics.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
@@ -382,6 +383,20 @@ async function save() {
     busy.value = false;
   }
 }
+function distributionLabel(kind: string, value: string) {
+  const region: Record<string, string> = {
+    HK: t("港岛", "港島"),
+    KLN: t("九龙", "九龍"),
+    NT: "新界",
+  };
+  if (kind === "区域")
+    return t("区域", "區域") + " · " + (region[value] || t("未分区", "未分區"));
+  return (
+    (kind === "状态" ? t("状态", "狀態") : t("类型", "類型")) +
+    " · " +
+    label(value, simple.value)
+  );
+}
 </script>
 <template>
   <div class="reports">
@@ -403,10 +418,12 @@ async function save() {
     </div>
     <template v-if="tab === 'stats'">
       <Metrics :items="cards" @update:model-value="jump" />
-      <div class="grid" v-if="info">
+      <div class="grid diagrams" v-if="info">
         <section v-if="info.trend.length" class="work-list">
           <h3>
-            最近 7 天 · <span style="color: #1261ba">新建工单</span> /
+            {{ t("最近 7 天", "最近 7 天") }} ·
+            <span style="color: #1261ba">{{ t("新建工单", "新建工單") }}</span>
+            /
             <span style="color: #098877">CALL</span>
           </h3>
           <div style="display: flex; justify-content: space-around">
@@ -432,7 +449,7 @@ async function save() {
           </div>
         </section>
         <section v-if="info.distribution.length" class="work-list">
-          <h3>工单分布</h3>
+          <h3>{{ t("工单分布", "工單分佈") }}</h3>
           <div
             v-for="x in info.distribution"
             style="
@@ -442,44 +459,59 @@ async function save() {
               gap: 8px;
             "
           >
-            {{ x.kind }} · {{ x.label
+            {{ distributionLabel(x.kind, x.label)
             }}<progress
               :value="share(x.kind, x.total)"
               max="100"
               style="width: 100%"
-            />{{ x.total }} · {{ share(x.kind, x.total) }}%
+            ></progress
+            >{{ x.total }} · {{ share(x.kind, x.total) }}%
           </div>
         </section>
-        <section class="work-list" v-if="stats.quotes">
-          <h3>客户报价转化率 · 仅计已决</h3>
+        <section
+          class="work-list"
+          style="grid-column: 1/-1"
+          v-if="stats.quotes"
+        >
+          <h3>
+            {{ t("客户报价转化率 · 仅计已决", "客戶報價轉化率 · 僅計已決") }}
+          </h3>
           <el-table :data="info.conversion"
-            ><el-table-column prop="name" label="客户" /><el-table-column
+            ><el-table-column
+              prop="name"
+              :label="t('客户', '客戶')" /><el-table-column
               prop="won"
-              label="中单" /><el-table-column
+              :label="t('中单', '中單')" /><el-table-column
               prop="decided"
-              label="已决" /><el-table-column prop="rate" label="转化率 %"
+              :label="t('已决', '已決')" /><el-table-column
+              prop="rate"
+              :label="t('转化率 %', '轉化率 %')"
           /></el-table>
         </section>
-        <section class="work-list" v-if="access.dispatch || stats.finance">
-          <h3>Outstanding · 专项提醒</h3>
+        <section
+          class="work-list"
+          style="grid-column: 1/-1"
+          v-if="access.dispatch || stats.finance"
+        >
+          <h3>Outstanding · {{ t("专项提醒", "專項提醒") }}</h3>
           <div style="max-height: 220px; overflow: auto">
             <p v-for="a in info.alerts">
               <el-button link @click="openEntity('dispatch', a.id, 'summary')"
                 >{{ a.number }} · {{ a.status !== "COMPLETED" ? "未完工" : "" }}
-                {{ a.unsignedSr ? "SR 欠签" : "" }}</el-button
+                {{ a.unsignedSr ? t("SR 欠签", "SR 欠簽") : "" }}</el-button
               >
             </p>
             <p v-for="p in info.pending">
               <el-button
                 link
                 @click="openEntity('finance', undefined, 'issue:' + p.number)"
-                >{{ p.number }} · 待开票
+                >{{ p.number }} · {{ t("待开票", "待開票") }}
                 {{ p.missingDocs ? " / 欠文件" : "" }}</el-button
               >
             </p>
-            <span v-if="!info.pending.length && !info.alerts.length"
-              >暂无提醒</span
-            >
+            <span v-if="!info.pending.length && !info.alerts.length">{{
+              t("暂无提醒", "暫無提醒")
+            }}</span>
           </div>
         </section>
       </div>
@@ -785,6 +817,26 @@ async function save() {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
   gap: 16px;
+}
+.grid.diagrams {
+  grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
+}
+.diagrams > .work-list:only-child {
+  grid-column: 1/-1;
+}
+.diagrams progress {
+  accent-color: var(--ec-brand, #0f6b5e);
+  height: 9px;
+  border: 0;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.diagrams progress::-webkit-progress-bar {
+  background: var(--el-fill-color);
+}
+.diagrams progress::-webkit-progress-value {
+  background: var(--ec-brand, #0f6b5e);
+  border-radius: 9px;
 }
 .grid .work-list {
   margin: 0;

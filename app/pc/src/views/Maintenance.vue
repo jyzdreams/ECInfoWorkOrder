@@ -88,9 +88,43 @@ const cards = computed(() =>
     count: rows.value.filter((r) => !code || r.status === code).length,
   })),
 );
+const kind = ref(""),
+  changing = ref<Period>(),
+  newDate = ref("");
+function fill(months: number) {
+  const f = form.value;
+  if (!f.startDate) return;
+  const start = new Date(f.startDate + "T00:00:00Z");
+  f.scheduledDates = Array.from({ length: f.totalVisits }, (_, i) => {
+    const end = new Date(
+      Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + i * months + 1, 0),
+    );
+    end.setUTCDate(Math.min(start.getUTCDate(), end.getUTCDate()));
+    return end.toISOString().slice(0, 10);
+  });
+  f.cycleDescription =
+    months === 1 ? t("按月", "按月") : months === 3 ? "按季" : "按半年";
+}
+async function reschedule() {
+  if (!changing.value || !detail.value) return;
+  busy.value = true;
+  try {
+    await api("maintenance/visits/" + changing.value.id + "/schedule", "PUT", {
+      scheduledDate: newDate.value,
+    });
+    changing.value = undefined;
+    await show(detail.value.plan);
+    ElMessage.success(t("已改期", "已改期"));
+  } catch (e) {
+    failure(e);
+  } finally {
+    busy.value = false;
+  }
+}
 const filtered = computed(() =>
   rows.value.filter(
     (r) =>
+      (!kind.value || (r.groupId ? "MP" : "M") === kind.value) &&
       (!metric.value || metric.value === r.status) &&
       [r.contractNo, r.planNo, r.orderNo]
         .join(" ")
@@ -250,7 +284,30 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
 <template>
   <Metrics v-model="metric" :items="cards" />
   <section class="work-list">
+    <el-dialog
+      :model-value="!!changing"
+      @close="changing = undefined"
+      :title="t('修改计划日期', '修改計劃日期')"
+      width="380px"
+      ><el-date-picker v-model="newDate" value-format="YYYY-MM-DD" /><template
+        #footer
+        ><el-button
+          type="primary"
+          :disabled="!newDate"
+          :loading="busy"
+          @click="reschedule"
+          >{{ t("确认改期", "確認改期") }}</el-button
+        ></template
+      ></el-dialog
+    >
     <div class="work-tools">
+      <el-select v-model="kind" style="width: 155px"
+        ><el-option value="" :label="t('全部类型', '全部類型')" /><el-option
+          value="M"
+          :label="t('M 保养', 'M 保養')" /><el-option
+          value="MP"
+          :label="t('M+P 组合', 'M+P 組合')"
+      /></el-select>
       <el-input
         v-model="query"
         clearable
@@ -393,8 +450,17 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
               :id="row.quoteId"
               :number="row.quoteNo" /></template
         ></el-table-column>
-        <el-table-column v-if="write" label="操作" width="98"
+        <el-table-column v-if="write" label="操作" width="126"
           ><template #default="{ row }"
+            ><el-button
+              link
+              type="primary"
+              v-if="row.status === 'PLANNED'"
+              @click="
+                changing = row as Period;
+                newDate = row.scheduledDate;
+              "
+              >改期</el-button
             ><el-button
               link
               type="primary"
@@ -461,6 +527,13 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
         maxlength="200"
         :placeholder="t('周期说明', '週期說明')"
       />
+      <p>
+        <el-button
+          v-for="(n, k) in { 1: '按月', 3: '按季', 6: '按半年' }"
+          @click="fill(Number(k))"
+          >{{ n }}</el-button
+        >
+      </p>
       <div class="dates">
         <label v-for="(_, i) in form.scheduledDates" :key="i"
           >第 {{ i + 1 }} 期

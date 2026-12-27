@@ -84,7 +84,8 @@ public final class Forms {
       boolean financeWrite,
       boolean maintenance,
       boolean maintenanceWrite,
-      boolean completion) {}
+      boolean completion,
+      boolean fieldReports) {}
 
   public record Version(
       @com.fasterxml.jackson.annotation.JsonUnwrapped Revision revision,

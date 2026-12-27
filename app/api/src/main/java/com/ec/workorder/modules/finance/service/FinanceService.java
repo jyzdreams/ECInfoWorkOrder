@@ -89,12 +89,20 @@ public class FinanceService {
               || f.quotationId() != null && query.quote(f.contractId(), f.quotationId()) == 0)
             throw new BizException(BAD_REQUEST, "INVALID_SOURCE");
           if (f.quotationId() != null) invoices.lockQuote(f.quotationId());
-          if (f.fromPending()) {
+          if (f.periodId() != null) {
+            var amount = invoices.period(f.periodId(), f.contractId());
+            if (amount == null
+                || amount.compareTo(f.amount()) != 0
+                || f.orderId() != null
+                || f.quotationId() != null) throw conflict("INVALID_PERIOD");
+          }
+          if (f.fromPending() || f.periodId() != null) {
             var source =
                 invoices.pending().stream()
                     .filter(
                         p ->
-                            Objects.equals(p.quotationId(), f.quotationId())
+                            Objects.equals(p.periodId(), f.periodId())
+                                && Objects.equals(p.quotationId(), f.quotationId())
                                 && Objects.equals(p.orderId(), f.orderId())
                                 && p.contractId() == f.contractId())
                     .findFirst()
@@ -113,8 +121,14 @@ public class FinanceService {
               f.invoiceDate() == null
                   ? java.time.LocalDate.now(java.time.ZoneId.of("Asia/Hong_Kong"))
                   : f.invoiceDate());
-          i.setBillTo(f.billTo());
-          i.setPaymentTerms(f.paymentTerms());
+          var defaults = invoices.defaults(f.contractId());
+          i.setPeriodId(f.periodId());
+          i.setBillTo(
+              f.billTo() == null || f.billTo().isBlank() ? defaults.get("billTo") : f.billTo());
+          i.setPaymentTerms(
+              f.paymentTerms() == null || f.paymentTerms().isBlank()
+                  ? defaults.get("paymentTerms")
+                  : f.paymentTerms());
           if (f.items() != null) {
             var sum = f.items().stream().map(Item::getSubtotal).reduce(ZERO, BigDecimal::add);
             if (sum.compareTo(f.amount()) != 0)

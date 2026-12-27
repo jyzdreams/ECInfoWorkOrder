@@ -14,7 +14,7 @@ public class Invoice {
   private String customerName, operatorName;
 
   private String invoiceNo;
-  private Long contractId;
+  private Long contractId, periodId;
   private Long quotationId;
   private Long orderId;
 

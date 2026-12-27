@@ -208,6 +208,14 @@ class FieldCompletionTest {
     long child = create(base + "/rework", Map.of("reason", "漏水", "stageSummary", "复查"));
     assertEquals(order, lookup("select parent_order_id from work_orders where id=?", child));
     var summary = data(get(API + base + "/summary").session(session));
+    var center = data(get(API + "/field-reports").session(session));
+    assertTrue(center.toString().contains("completion_papers"));
+    var unsigned = data(get(API + "/field-reports?unsignedSr=true").session(session));
+    assertTrue(unsigned.toString().contains("现场无人"));
+    assertFalse(unsigned.toString().contains("completion_papers"));
+    login("tech1");
+    mvc.perform(get(API + "/field-reports").session(session)).andExpect(status().isForbidden());
+    login("sup_hk");
     assertEquals("COMPLETED", summary.at("/order/status").asText());
     assertEquals(2, summary.get("serviceReports").size());
     assertEquals(9, summary.get("files").size());

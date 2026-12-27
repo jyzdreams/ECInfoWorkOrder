@@ -22,6 +22,7 @@ import { api } from "../../shared/api";
 import Registry from "./views/Registry.vue";
 import { simple, t } from "./language";
 import { useSession } from "../../shared/useSession";
+import FieldReports from "./views/FieldReports.vue";
 import Warehouse from "./views/Warehouse.vue";
 import Reports from "./views/Reports.vue";
 import Finance from "./views/Finance.vue";
@@ -93,6 +94,11 @@ const modules = computed(() =>
       show: access.value?.maintenance,
     },
     {
+      key: "field-reports",
+      title: t("报告管理", "報告管理"),
+      show: access.value?.fieldReports,
+    },
+    {
       key: "finance",
       title: t("财务管理", "財務管理"),
       show: access.value?.finance,
@@ -124,6 +130,7 @@ import {
 } from "@element-plus/icons-vue";
 const icons: Record<string, typeof Box> = {
   reports: DataAnalysis,
+  "field-reports": DocumentChecked,
   dashboard: HomeFilled,
   registry: OfficeBuilding,
   calls: Phone,
@@ -367,7 +374,11 @@ const features = computed(() => [
         v-else-if="ready && page === 'reports' && access?.reports"
         :access="access"
       />
-      <Finance
+      <FieldReports
+        :key="routeKey"
+        v-else-if="ready && page === 'field-reports' && access?.fieldReports"
+        :dispatch="access.dispatch"
+      /><Finance
         :key="routeKey"
         v-else-if="ready && page === 'finance' && access?.finance"
         :write="access.financeWrite"

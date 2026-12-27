@@ -6,6 +6,17 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface InvoiceMapper extends BaseMapper<Invoice> {
+  @Select(
+      "select b.amount from billing_periods b join maintenance_plans p on p.id=b.plan_id where"
+          + " b.id=#{id} and p.contract_id=#{contract} for update of b")
+  java.math.BigDecimal period(long id, long contract);
+
+  @Select(
+      "select coalesce(b.bill_to,c.name) billTo,coalesce(b.payment_terms,'30天') paymentTerms from"
+          + " contracts k join customers c on c.id=k.customer_id left join billing_profiles b on"
+          + " b.customer_id=c.id where k.id=#{contract}")
+  java.util.Map<String, String> defaults(long contract);
+
   @Select("select * from invoices where id=#{id} for update")
   Invoice lock(long id);
 
@@ -40,8 +51,12 @@ select x.contract_id,k.contract_no,c.name customer_name,x.quotation_id,x.order_i
 x.ref reference_amount,x.issued,x.ref-x.issued remaining,
 not exists(select 1 from completion_papers p where p.order_id=x.order_id)
 and not exists(select 1 from dispatches d join service_reports sr on sr.dispatch_id=d.id where d.order_id=x.order_id) missing_docs,
-x.items_json from sums x join contracts k on k.id=x.contract_id join customers c on c.id=k.customer_id
-where x.ref>x.issued or (x.ref is null and x.issued=0) order by x.number desc
+x.items_json,null period_id,null due_date from sums x join contracts k on k.id=x.contract_id join customers c on c.id=k.customer_id
+where (x.ref>x.issued or (x.ref is null and x.issued=0)) and not exists(select 1 from maintenance_plans p join billing_periods b on b.plan_id=p.id where p.work_order_id=x.order_id)
+union all
+select k.id,k.contract_no,c.name,null,null,concat(p.plan_no,' / ',b.seq),'PERIOD',b.amount,0,b.amount,0,null,b.id,b.due_date
+from billing_periods b join maintenance_plans p on p.id=b.plan_id join contracts k on k.id=p.contract_id join customers c on c.id=k.customer_id
+where not exists(select 1 from invoices i where i.period_id=b.id) order by number desc
 """)
   java.util.List<com.ec.workorder.modules.finance.dto.FinanceForms.Pending> pending();
 

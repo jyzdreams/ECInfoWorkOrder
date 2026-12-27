@@ -272,4 +272,67 @@ class MaintenanceTest {
     assertTrue(data(get(options).session(session)).isEmpty());
     mvc.perform(write(root, f)).andExpect(status().isConflict());
   }
+
+  MockHttpServletRequestBuilder update(String path, Object body) throws Exception {
+    return put(API + path)
+        .session(session)
+        .header("X-EC-Request", "1")
+        .contentType("application/json")
+        .content(json.writeValueAsBytes(body));
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void scheduleAndBilling() throws Exception {
+    long plan = plan(false), visit = detail(plan).at("/visits/0/id").asLong();
+    String schedule = "/maintenance/visits/" + visit + "/schedule";
+    mvc.perform(update(schedule, Map.of("scheduledDate", now))).andExpect(status().isOk());
+    assertEquals(now.toString(), detail(plan).at("/visits/0/scheduledDate").asText());
+    mvc.perform(update(schedule, Map.of("scheduledDate", now.plusYears(3))))
+        .andExpect(status().isBadRequest());
+    complete(plan, 0);
+    login("sup_hk");
+    mvc.perform(update(schedule, Map.of("scheduledDate", now))).andExpect(status().isConflict());
+    long customer = lookup("select customer_id from contracts where id=?", contract);
+    String profile = "/finance/billing/" + customer;
+    var input = Map.of("billTo", "测试抬头", "paymentTerms", "COD");
+    login("admin1");
+    mvc.perform(update(profile, input)).andExpect(status().isForbidden());
+    login("finance1");
+    mvc.perform(update(profile, input)).andExpect(status().isOk());
+    assertTrue(data(get(API + "/finance/billing").session(session)).toString().contains("测试抬头"));
+    String cycles = "/finance/periods/" + plan;
+    var body = Map.of("months", 3, "amount", 120);
+    mvc.perform(write(cycles, body)).andExpect(status().isOk());
+    mvc.perform(write(cycles, body)).andExpect(status().isConflict());
+    long period = lookup("select id from billing_periods where plan_id=? and seq=1", plan);
+    assertTrue(data(get(API + "/finance/pending").session(session)).toString().contains("PERIOD"));
+    var bill =
+        Map.of(
+            "contractId",
+            contract,
+            "invoiceNo",
+            "BILL-" + period,
+            "amount",
+            120,
+            "periodId",
+            period,
+            "dueDate",
+            now,
+            "fromPending",
+            true);
+    long invoice =
+        data(write("/invoices", bill).header("X-Idempotency-Key", "bill-" + period)).asLong();
+    assertEquals(
+        invoice,
+        lookup(
+            "select id from invoices where bill_to='测试抬头' and payment_terms='COD' and period_id=?",
+            period));
+    mvc.perform(write("/invoices", bill).header("X-Idempotency-Key", "again-" + period))
+        .andExpect(status().isConflict());
+    mvc.perform(update("/finance/periods/" + period, Map.of("dueDate", now, "amount", 100)))
+        .andExpect(status().isConflict());
+    assertTrue(
+        data(get(API + "/finance/periods").session(session)).toString().contains("BILL-" + period));
+  }
 }
