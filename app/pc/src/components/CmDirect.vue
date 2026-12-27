@@ -18,7 +18,12 @@ import { api } from "../../../shared/api";
 import { type Task, label, today } from "../../../shared/field";
 import { simple, t } from "../language";
 defineProps<{
-  techs: { id: number; displayName: string; regionCode: string }[];
+  techs: {
+    id: number;
+    displayName: string;
+    regionCode: string;
+    todayCount: number;
+  }[];
 }>();
 const emit = defineEmits<{ saved: [day: string] }>();
 type Clash = {
@@ -27,9 +32,11 @@ type Clash = {
   startAt: string;
   endAt: string;
 };
+type Requeue = Pick<Task, "orderId" | "orderNo" | "problem"> &
+  Partial<Pick<Task, "technicianId">>;
 const dialog = ref(false),
   busy = ref(false),
-  original = ref<Task>(),
+  original = ref<Requeue>(),
   customerContracts = ref<{ id: number; contractNo: string; name: string }[]>(
     [],
   ),
@@ -53,7 +60,7 @@ async function find(q: string) {
     ElMessage.error(t("无法读取合同", "無法讀取合同"));
   }
 }
-function open(row?: Task) {
+function open(row?: Requeue) {
   original.value = row;
   contractId.value = undefined;
   technicianId.value = row?.technicianId;
@@ -205,7 +212,16 @@ async function dispatch() {
           ><el-option
             v-for="u in techs"
             :key="u.id"
-            :label="u.displayName + ' · ' + u.regionCode"
+            :label="
+              u.displayName +
+              ' · ' +
+              (u.regionCode || '—') +
+              ' · ' +
+              t('今日', '今日', 'Today') +
+              ' ' +
+              u.todayCount +
+              t(' 单', ' 單', ' jobs')
+            "
             :value="u.id" /></el-select
       ></el-form-item>
       <el-form-item :label="t('香港时间', '香港時間')" required

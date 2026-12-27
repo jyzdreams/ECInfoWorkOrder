@@ -4,6 +4,7 @@ import { onMounted, ref, computed } from "vue";
 import { api } from "../shared/api";
 import { today, label, type Task } from "../shared/field";
 import StatusTag from "../shared/StatusTag.vue";
+import JobSummary from "../shared/JobSummary.vue";
 import Completion from "./Completion.vue";
 const date = ref(today());
 const props = defineProps<{ simple: boolean; account: string }>();
@@ -16,7 +17,7 @@ const rows = ref<Task[]>([]),
   dialog = ref(false);
 // [F14~F15/门禁5] 以香港业务日刷新本人任务，失败保留弹窗内容。
 async function run(id?: number, action?: "start" | "block") {
-  if (busy.value) return;
+  if (busy.value || !canRead.value) return;
   error.value = "";
   if (action === "block" && !reason.value.trim()) {
     error.value = "REASON_REQUIRED";
@@ -31,6 +32,7 @@ async function run(id?: number, action?: "start" | "block") {
         action === "block" ? { reason: reason.value.trim() } : undefined,
       );
       dialog.value = false;
+      current.value = undefined;
     }
 
     rows.value = await api<Task[]>(
@@ -42,8 +44,24 @@ async function run(id?: number, action?: "start" | "block") {
     busy.value = false;
   }
 }
-onMounted(() => run());
-defineEmits(["contracts", "travel"]);
+const canExecute = ref<boolean>(),
+  current = ref<Task>(),
+  pane = ref(0);
+onMounted(async () => {
+  try {
+    const access = await api<{ read: boolean; execute: boolean }>(
+      "dispatches/access",
+    );
+    canExecute.value = access.execute;
+    canRead.value = access.read;
+    emit("role", access.execute);
+    await run();
+  } catch {
+    error.value = "ERROR";
+  }
+});
+const canRead = ref(false),
+  emit = defineEmits(["contracts", "travel", "role"]);
 const query = ref(""),
   tab = ref(0),
   calendar = ref(false);
@@ -71,11 +89,18 @@ const captions = computed(() => [
 </script>
 <template>
   <div class="desk">
+    <p v-if="canExecute === false">
+      {{
+        t("当前账号仅可查看任务", "目前帳號只可查看任務", "Read-only account")
+      }}
+    </p>
     <div class="hero">
       <div class="line">
         <strong
           ><van-icon name="user-circle-o" />
-          {{ rows[0]?.technicianName || account }}</strong
+          {{
+            canExecute ? rows[0]?.technicianName || account : account
+          }}</strong
         ><van-button size="small" @click="calendar = !calendar"
           >{{ date }} · {{ t("香港") }} <van-icon name="arrow-down"
         /></van-button>
@@ -125,9 +150,11 @@ const captions = computed(() => [
     <div class="quick">
       <van-button icon="records-o" @click="$emit('contracts')">{{
         t("合同查约", "合同查約")
-      }}</van-button><van-button icon="balance-o" @click="$emit('travel')">{{
-        t("车资记录", "車資記錄")
-      }}</van-button
+      }}</van-button><van-button
+        v-if="canExecute"
+        icon="balance-o"
+        @click="$emit('travel')"
+        >{{ t("车资记录", "車資記錄") }}</van-button
       ><van-button icon="replay" :loading="busy" @click="run()">{{
         t("刷新", "重新整理")
       }}</van-button>
@@ -148,6 +175,10 @@ const captions = computed(() => [
       }"
       v-for="r in groups[tab]"
       :key="r.id"
+      @click="
+        current = r;
+        pane = 0;
+      "
     >
       <div class="line">
         <strong class="time"
@@ -194,7 +225,7 @@ const captions = computed(() => [
       <p><van-icon name="location-o" /> {{ r.address || "—" }}</p>
       <div>
         {{ r.contact }}
-        <a v-if="r.phone" :href="'tel:' + r.phone"
+        <a @click.stop v-if="r.phone" :href="'tel:' + r.phone"
           ><van-icon name="phone-o" /> {{ r.phone }}</a
         >
       </div>
@@ -213,41 +244,140 @@ const captions = computed(() => [
         <StatusTag :status="r.status">{{ label(r.status, simple) }}</StatusTag>
       </p>
       <p v-if="r.blockedReason">{{ r.blockedReason }}</p>
-      <div
-        class="pair"
-        :class="{ single: r.status === 'SUBMITTED' }"
-        v-if="['ASSIGNED', 'STARTED', 'SUBMITTED'].includes(r.status)"
-      >
-        <Completion
-          v-if="r.status !== 'ASSIGNED'"
-          :task="r"
-          :simple="simple"
-          @saved="run()"
-        />
-        <van-button
-          type="primary"
-          v-if="r.status === 'ASSIGNED'"
-          :disabled="busy"
-          @click="run(r.id, 'start')"
-        >
-          {{ t("开工", "開工") }}
-        </van-button>
-        <van-button
-          v-if="r.status !== 'SUBMITTED'"
-          type="default"
-          :disabled="busy"
-          @click="
-            selected = r.id;
-            reason = '';
-            error = '';
-            dialog = true;
-          "
-        >
-          {{ t("受阻回排") }}
-        </van-button>
-      </div>
+      <van-button block size="small">{{
+        t("任务详情", "任務詳情", "Task details")
+      }}</van-button>
     </section>
   </div>
+  <van-popup
+    round
+    position="bottom"
+    closeable
+    :show="!!current"
+    @close="current = undefined"
+    style="
+      height: 88vh;
+      width: 100%;
+      overflow-wrap: anywhere;
+      padding: 40px 16px 24px;
+      box-sizing: border-box;
+    "
+  >
+    <template v-for="r in current ? [current] : []" :key="r.id">
+      <van-tabs v-model:active="pane" :ellipsis="false" color="var(--ec-brand)">
+        <van-tab :title="t('任务详情', '任務詳情', 'Details')">
+          <p>
+            {{ r.startAt.replace("T", " ").slice(0, 16) }} –
+            {{ r.endAt.slice(11, 16) }}
+          </p>
+          <h3>{{ r.customerName }}</h3>
+          <div v-if="r.visitId">
+            <strong
+              >{{ t("保养", "保養") }} · {{ r.visitNo }}/{{ r.totalVisits }}
+            </strong>
+            · {{ t("已完成") }} {{ r.completedVisits }}/{{ r.totalVisits
+            }}<br />{{ t("计划日期", "計劃日期") }}
+            {{ r.scheduledDate }}
+          </div>
+          <div>{{ r.contractNo }} · {{ r.orderNo }}</div>
+          <p v-if="r.problem" style="overflow-wrap: anywhere">
+            {{ r.problem }}
+          </p>
+          <p v-if="r.paidOnSite">
+            <StatusTag status="COMPLETED">{{
+              t("已现场收款 · 免二次收款", "已現場收款 · 免二次收款")
+            }}</StatusTag>
+          </p>
+          <p
+            v-if="r.photoWarning"
+            style="
+              background: #fff0ed;
+              color: #b42318;
+              padding: 10px;
+              font-weight: bold;
+            "
+          >
+            {{ t("不可拍照") }} · {{ r.photoWarning }}
+          </p>
+          <p><van-icon name="location-o" /> {{ r.address || "—" }}</p>
+          <div>
+            {{ r.contact }}
+            <a @click.stop v-if="r.phone" :href="'tel:' + r.phone"
+              ><van-icon name="phone-o" /> {{ r.phone }}</a
+            >
+          </div>
+          <p>
+            {{
+              r.stageName ||
+              (r.parentOrderId
+                ? t("返修", "返修")
+                : r.orderType === "CM"
+                  ? "CM"
+                  : r.orderType === "M"
+                    ? "M"
+                    : "P")
+            }}
+            ·
+            <StatusTag :status="r.status">{{
+              label(r.status, simple)
+            }}</StatusTag>
+          </p>
+          <p v-if="r.blockedReason">{{ r.blockedReason }}</p>
+          <div
+            class="pair"
+            :class="{ single: r.status === 'SUBMITTED' }"
+            v-if="
+              canExecute &&
+              ['ASSIGNED', 'STARTED', 'SUBMITTED'].includes(r.status)
+            "
+          >
+            <Completion
+              v-if="r.status !== 'ASSIGNED'"
+              :task="r"
+              :simple="simple"
+              @saved="
+                current = undefined;
+                run();
+              "
+            />
+            <van-button
+              type="primary"
+              v-if="r.status === 'ASSIGNED'"
+              :disabled="busy"
+              @click="run(r.id, 'start')"
+            >
+              {{ t("开工", "開工") }}
+            </van-button>
+            <van-button
+              v-if="r.status !== 'SUBMITTED'"
+              type="default"
+              :disabled="busy"
+              @click="
+                selected = r.id;
+                reason = '';
+                error = '';
+                dialog = true;
+              "
+            >
+              {{ t("受阻回排") }}
+            </van-button>
+          </div>
+          <p role="alert" v-if="error">{{ label(error, simple) }}</p>
+        </van-tab>
+        <van-tab :title="t('物料与阶段', '物料與階段', 'Materials')"
+          ><JobSummary :id="r.orderId" section="materials" :simple="simple"
+        /></van-tab>
+        <van-tab :title="t('已交单据', '已交單據', 'Reports')"
+          ><JobSummary
+            :id="r.orderId"
+            section="docs"
+            :tech="canExecute ? r.technicianId : undefined"
+            :simple="simple"
+        /></van-tab>
+        <van-tab :title="t('车资与动态', '車資與動態', 'Activity')"
+          ><JobSummary :id="r.orderId" section="activity" :simple="simple"
+        /></van-tab> </van-tabs></template
+  ></van-popup>
   <van-popup
     round
     v-model:show="dialog"

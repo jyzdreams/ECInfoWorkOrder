@@ -683,7 +683,7 @@ async function submit() {
                 >{{ t("已签署正本照片（必填）", "已簽署正本照片（必填）")
                 }}<van-uploader
                   v-model="original"
-                  accept="image/*"
+                  accept="image/*,.pdf"
                   :max-count="1" /></label
             ></template>
             <div class="photos">

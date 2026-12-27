@@ -74,6 +74,16 @@ const titles = computed<Record<string, string>>(() => ({
   pos: t("新建采购单", "新增採購單"),
   receipts: t("登记到货", "登記到貨"),
 }));
+function actionName(action: string) {
+  const names: Record<string, string> = {
+    RELEASE: t("放行", "放行", "Released"),
+    RECEIVE: t("收货", "收貨", "Received"),
+    CREATE_PO: t("创建采购单", "建立採購單", "Created PO"),
+    MANUAL_MR: t("手工建单", "手工建單", "Manual MR"),
+    DEMAND: t("物料需求", "物料需求", "Demand"),
+  };
+  return names[action] || action;
+}
 function state(s: string) {
   if (s === "PARTIAL_RELEASED") return t("部分放行");
   if (s === "ALL_RELEASED") return t("全部放行");
@@ -858,9 +868,14 @@ const movementRows = computed(() =>
     /><el-table-column prop="totalAmount" label="HK$" /><el-table-column
       :label="t('状态', '狀態')"
       ><template #default="{ row }"
-        >{{ row.status }} · {{ row.receivedLines }}/{{
-          row.totalLines
-        }}</template
+        ><StatusTag :status="row.status">{{
+          row.status === "COMPLETED"
+            ? t("已到齐", "已到齊", "Received")
+            : row.status === "PARTIAL_LOCKED"
+              ? t("部分到货", "部分到貨", "Partial")
+              : t("待到货", "待到貨", "Pending")
+        }}</StatusTag>
+        · {{ row.receivedLines }}/{{ row.totalLines }}</template
       ></el-table-column
     >
     <el-table-column label="GRN"
@@ -1506,7 +1521,7 @@ const movementRows = computed(() =>
               >{{ t("整单收货", "整單收貨", "Receive") }}</el-button
             >
             <p v-for="r in p.receipts" :key="r.id">
-              {{ r.grn }} · {{ r.receivedAt?.replace("T", " ") }} ·
+              {{ r.grn }} · {{ r.receivedAt?.replace("T", " ").slice(0, 19) }} ·
               {{
                 material(
                   p.lines.find((l) => l.id === r.poLineId)?.mrLineId || 0,
@@ -1725,7 +1740,7 @@ const movementRows = computed(() =>
           </div>
           <p v-for="a in mr.history" :key="a.id">
             {{ a.createdAt.replace("T", " ").slice(0, 16) }} · {{ a.actor }} ·
-            {{ a.action }}
+            {{ actionName(a.action) }}
           </p></el-tab-pane
         ></el-tabs
       ></template

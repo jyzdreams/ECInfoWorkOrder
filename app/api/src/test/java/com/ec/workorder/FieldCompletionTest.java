@@ -99,12 +99,42 @@ class FieldCompletionTest {
                 "technicianId", tech, "startAt", "2026-12-26T07:00", "endAt", "2026-12-26T08:00"));
     login("tech1");
     data(write("/dispatches/" + visit + "/start", Map.of()));
-    create(
-        "/dispatches/" + visit + "/sr",
-        Map.of("content", "已检修", "missingSignature", true, "missingReason", "现场无人"));
+    long unsignedId =
+        create(
+            "/dispatches/" + visit + "/sr",
+            Map.of("content", "已检修", "missingSignature", true, "missingReason", "现场无人"));
     assertEquals(
         1,
         lookup("select count(*) from work_orders where status='COMPLETED' and id=?", inspection));
+    login("sup_hk");
+    assertTrue(
+        data(get(API + "/field-reports?unsignedSr=true").session(session))
+            .toString()
+            .contains("现场无人"));
+    login("tech1");
+    var pdf =
+        new org.springframework.mock.web.MockMultipartFile(
+            "file", "signed.pdf", "application/pdf", "%PDF-1.4 test".getBytes());
+    long file =
+        data(multipart(API + "/files/upload")
+                .file(pdf)
+                .session(session)
+                .header("X-EC-Request", "1"))
+            .get("id")
+            .asLong();
+    String supplement = "/field-reports/SR/" + unsignedId + "/supplement";
+    login("tech2");
+    mvc.perform(write(supplement, Map.of("fileId", file))).andExpect(status().isForbidden());
+    login("tech1");
+    mvc.perform(write(supplement, Map.of("fileId", file))).andExpect(status().isOk());
+    assertEquals(0, lookup("select missing_signature from service_reports where id=?", unsignedId));
+    assertEquals(
+        1, lookup("select count(*) from file_links where category='ORIGINAL' and file_id=?", file));
+    assertEquals(
+        1,
+        lookup(
+            "select count(*) from audit_logs where action='SUPPLEMENT_SIGNATURE' and entity_id=?",
+            unsignedId));
     login("sup_hk");
     db.update(
         "insert into quotations(quote_no,contract_id,source_type,status)"
@@ -211,7 +241,7 @@ class FieldCompletionTest {
     var center = data(get(API + "/field-reports").session(session));
     assertTrue(center.toString().contains("completion_papers"));
     var unsigned = data(get(API + "/field-reports?unsignedSr=true").session(session));
-    assertTrue(unsigned.toString().contains("现场无人"));
+    assertFalse(unsigned.toString().contains("现场无人"));
     assertFalse(unsigned.toString().contains("completion_papers"));
     login("tech1");
     mvc.perform(get(API + "/field-reports").session(session)).andExpect(status().isForbidden());

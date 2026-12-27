@@ -91,7 +91,8 @@ class DispatchFieldTest {
             "/calls/" + call + "/route",
             Map.of("routeType", "DISPATCH", "supervisorId", supervisor)));
     login("sup_hk");
-    assertTrue(create("/work-orders", Map.of("callId", call)) > 0);
+    long inspection = create("/work-orders", Map.of("callId", call));
+    assertTrue(inspection > 0);
     db.update(
         "insert into quotations(quote_no,contract_id,source_type,status)"
             + " values('Q-PR06',?,'DIRECT','WON')",
@@ -137,6 +138,35 @@ class DispatchFieldTest {
     long id = data(write(path, f).header("X-Idempotency-Key", "schedule")).asLong();
     assertEquals(id, data(write(path, f).header("X-Idempotency-Key", "schedule")).asLong());
     conflict(path, f, "DISPATCH_EXISTS");
+    String another = "/work-orders/" + inspection + "/dispatches";
+    var same =
+        Map.of("technicianId", tech, "startAt", "2026-12-26T09:30", "endAt", "2026-12-26T10:00");
+    mvc.perform(write(another, same))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("SCHEDULE_CONFLICT"))
+        .andExpect(jsonPath("$.data.conflicts[0].orderNo").exists());
+    var confirmed = new java.util.HashMap<String, Object>(same);
+    confirmed.put("confirmConflict", true);
+    String change = "/dispatches/" + create(another, confirmed);
+    login("admin1");
+    long other = db.queryForObject("select id from users where login='tech2'", Long.class);
+    var move =
+        Map.of("technicianId", other, "startAt", "2026-12-26T14:00", "endAt", "2026-12-26T15:00");
+    mvc.perform(
+            put(API + change)
+                .session(session)
+                .header("X-EC-Request", "1")
+                .contentType("application/json")
+                .content(json.writeValueAsBytes(move)))
+        .andExpect(status().isOk());
+    assertEquals(
+        other, lookup("select technician_id from dispatches where order_id=?", inspection));
+    mvc.perform(write(change + "/cancel", Map.of())).andExpect(status().isOk());
+    conflict(change + "/cancel", Map.of(), "DISPATCH_LOCKED");
+    assertEquals(
+        1,
+        lookup(
+            "select count(*) from dispatches where status='CANCELLED' and order_id=?", inspection));
     String job = "/dispatches/" + id;
     login("tech1");
     assertTrue(data(get(API + "/contracts/search?q=PR06").session(session)).size() > 0);

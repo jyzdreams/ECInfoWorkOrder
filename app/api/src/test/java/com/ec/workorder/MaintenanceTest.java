@@ -177,6 +177,13 @@ class MaintenanceTest {
     sqlSession.clearCache();
     assertEquals("EXPIRED_INCOMPLETE", detail(id).at("/plan/status").asText());
     assertEquals("PLANNED", detail(id).at("/visits/3/status").asText());
+    long overdueVisit = detail(id).at("/visits/3/id").asLong();
+    mvc.perform(
+            update(
+                "/maintenance/visits/" + overdueVisit + "/schedule",
+                Map.of("scheduledDate", now.plusDays(1))))
+        .andExpect(status().isOk());
+    assertEquals(now.plusDays(1).toString(), detail(id).at("/visits/3/scheduledDate").asText());
     complete(id, 3);
     assertEquals("COMPLETED", detail(id).at("/plan/status").asText());
     assertEquals(
@@ -210,6 +217,8 @@ class MaintenanceTest {
   void paperFirst() throws Exception {
     long id = plan(true);
     long mr = detail(id).at("/repair/mrId").asLong();
+    assertEquals(
+        contract, lookup("select manual_contract_id from material_requests where id=?", mr));
     long order = lookup("select id from work_orders where mr_id=?", mr);
     db.update("update work_stages set status='DONE' where mr_id=?", mr);
     db.update(
@@ -334,5 +343,22 @@ class MaintenanceTest {
         .andExpect(status().isConflict());
     assertTrue(
         data(get(API + "/finance/periods").session(session)).toString().contains("BILL-" + period));
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void conflictingVisitsAndCancellation() throws Exception {
+    long id = plan(false);
+    var visits = detail(id).get("visits");
+    String first = root + "/" + id + "/visits/" + visits.get(0).get("id").asLong() + "/dispatch";
+    String second = root + "/" + id + "/visits/" + visits.get(1).get("id").asLong() + "/dispatch";
+    var job = Map.of("technicianId", tech, "startAt", now + "T11:00", "endAt", now + "T12:00");
+    long d = data(write(first, job)).get("id").asLong();
+    mvc.perform(write(second, job))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("SCHEDULE_CONFLICT"));
+    mvc.perform(write("/dispatches/" + d + "/cancel", Map.of())).andExpect(status().isOk());
+    assertEquals("PLANNED", detail(id).at("/visits/0/status").asText());
+    assertTrue(data(write(second, job)).get("id").asLong() > 0);
   }
 }

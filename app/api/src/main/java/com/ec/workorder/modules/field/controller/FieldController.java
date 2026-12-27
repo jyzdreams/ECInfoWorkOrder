@@ -28,8 +28,28 @@ public class FieldController {
     return Result.ok(service.orders(actor));
   }
 
-  // [F14~F15/门禁5] 师傅选项。
-  @GetMapping("/technicians")
+  @GetMapping("/dispatches/access")
+  @Permission("session")
+  public Result<java.util.Map<String, Boolean>> access(@RequestAttribute long actor) {
+    return Result.ok(service.access(actor));
+  }
+
+  @PutMapping("/dispatches/{id}")
+  @Permission("dispatch.write")
+  public Result<Void> update(
+      @RequestAttribute long actor, @PathVariable long id, @Valid @RequestBody Schedule f) {
+    service.change(actor, id, f);
+    return Result.ok(null);
+  }
+
+  @PostMapping("/dispatches/{id}/cancel")
+  @Permission("dispatch.write")
+  public Result<Void> cancel(@RequestAttribute long actor, @PathVariable long id) {
+    service.change(actor, id, null);
+    return Result.ok(null);
+  }
+
+  @GetMapping({"/technicians", "/work-orders/technicians"})
   @Permission("dispatch.write")
   public Result<List<Technician>> technicians(@RequestParam(defaultValue = "") String q) {
     return Result.ok(service.technicians(q));

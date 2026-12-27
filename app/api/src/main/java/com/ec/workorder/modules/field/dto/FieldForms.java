@@ -15,11 +15,12 @@ public class FieldForms {
       Long stageId,
       @NotNull Long technicianId,
       @NotNull LocalDateTime startAt,
-      @NotNull LocalDateTime endAt) {}
+      @NotNull LocalDateTime endAt,
+      boolean confirmConflict) {}
 
   public record Block(@Size(max = 4000) String reason) {}
 
-  public record Technician(long id, String displayName, String regionCode) {}
+  public record Technician(long id, String displayName, String regionCode, int todayCount) {}
 
   public record OrderView(
       long id,
@@ -35,7 +36,10 @@ public class FieldForms {
       String operatorName,
       Long callId,
       Long mrId,
-      Long parentOrderId) {}
+      Long parentOrderId,
+      String problem,
+      String regionCode,
+      String photoWarning) {}
 
   public record Phase(long mrId, String status) {}
 

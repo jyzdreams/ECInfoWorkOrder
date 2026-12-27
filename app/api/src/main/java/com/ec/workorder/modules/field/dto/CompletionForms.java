@@ -54,5 +54,6 @@ public class CompletionForms {
       List<TravelExpense> travelExpenses,
       List<Attachment> files,
       List<Material> materials,
-      List<WorkOrder> reworks) {}
+      List<WorkOrder> reworks,
+      List<java.util.Map<String, Object>> history) {}
 }

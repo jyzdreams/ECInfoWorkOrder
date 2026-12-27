@@ -1,0 +1,1 @@
+ALTER TABLE dispatches DROP CHECK dispatches_chk_1, ADD CONSTRAINT chk_dispatch_status CHECK(status IN ('ASSIGNED','STARTED','BLOCKED_REQUEUE','SUBMITTED','CANCELLED'));

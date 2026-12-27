@@ -12,7 +12,7 @@ public class FieldReports {
   private static final String SOURCE =
       """
 from field_documents r join work_orders o on o.id=r.order_id join order_regions g on g.id=o.id
-join contracts k on k.id=o.contract_id join customers c on c.id=k.customer_id join users u on u.id=r.submitted_by
+left join service_reports sr on r.entity='service_reports' and sr.id=r.id join contracts k on k.id=o.contract_id join customers c on c.id=k.customer_id join users u on u.id=r.submitted_by
 where (? or g.region_code=? or exists(select 1 from calls ca where ca.id=o.call_id and ca.created_by=?)
 or exists(select 1 from quotations q where q.owner_id=? and
 ((r.entity='service_reports' and q.source_sr_id=r.id) or q.source_call_id=o.call_id or q.id=(select quotation_id from material_requests where id=o.mr_id))))
@@ -31,8 +31,8 @@ or exists(select 1 from quotations q where q.owner_id=? and
     return db.queryForList(
         """
 select r.id,r.entity,o.id orderId,o.order_no orderNo,k.contract_no contractNo,c.name,u.display_name technician,
-date_format(r.submitted_at,'%Y-%m-%d %H:%i') submittedAt,r.missing_reason reason,cast(r.content_json as char) content,
-(select json_arrayagg(json_object('id',f.id,'name',f.original_name)) from file_links l join files f on f.id=l.file_id
+date_format(r.submitted_at,'%Y-%m-%d %H:%i') submittedAt,r.missing_reason reason,r.missing_signature missingSignature,sr.payment_amount paymentAmount,sr.payment_method paymentMethod,sr.payment_note paymentNote,sr.quote_items_json quoteItems,cast(r.content_json as char) content,
+(select json_arrayagg(json_object('id',f.id,'name',f.original_name,'category',l.category)) from file_links l join files f on f.id=l.file_id
 where l.entity_type=r.entity and l.entity_id=r.id and l.category in ('PHOTO','ORIGINAL','SIGNATURE')) attachments
 """
             + SOURCE

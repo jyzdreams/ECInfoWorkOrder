@@ -44,6 +44,7 @@ public class AttachmentService {
     if (!auth.granted(actor, "tenders.write")
         && !auth.granted(actor, "calls.write")
         && !auth.granted(actor, "quotes.write")
+        && !auth.granted(actor, "dispatch.write")
         && !auth.granted(actor, "field.execute"))
       throw new BizException(HttpStatus.FORBIDDEN, "ACCESS_DENIED");
     String name = Objects.toString(file.getOriginalFilename(), "");

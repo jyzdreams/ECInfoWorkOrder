@@ -1,5 +1,8 @@
 import { t, language } from "./preferences";
 export interface Order {
+  regionCode?: string;
+  problem?: string;
+  photoWarning?: string;
   customerName?: string;
   operatorName?: string;
   callId?: number;

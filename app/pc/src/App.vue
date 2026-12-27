@@ -445,6 +445,7 @@ watch(
         v-else-if="ready && page === 'settings' && access?.settings"
         :actor="access.actor"
       /><FieldReports
+        :write="access?.dispatchWrite ?? false"
         :key="routeKey"
         v-else-if="ready && page === 'field-reports' && access?.fieldReports"
         :dispatch="access.dispatch"

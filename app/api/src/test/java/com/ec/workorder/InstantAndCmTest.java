@@ -382,4 +382,30 @@ class InstantAndCmTest {
         data(get(API + "/travel-expenses/mine").session(session)).get("total").asDouble(),
         0.001);
   }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void physicalPdf() throws Exception {
+    login("sup_hk");
+    var result = data(write(cm, direct("2028-08-16", false)));
+    var base = "/work-orders/" + result.get("orderId").asLong();
+    login("tech1");
+    data(write("/dispatches/" + result.get("dispatchId").asLong() + "/start", Map.of()));
+    long file =
+        data(multipart(API + "/files/upload")
+                .file(
+                    new org.springframework.mock.web.MockMultipartFile(
+                        "file", "receipt.pdf", "application/pdf", "%PDF-1.5".getBytes()))
+                .session(session)
+                .header("X-EC-Request", "1"))
+            .get("id")
+            .asLong();
+
+    create(
+        base + "/completion-paper",
+        Map.of("content", Map.of("paperMode", "PHYSICAL", "work", "维修"), "originalFileId", file));
+    assertEquals(
+        "ORIGINAL",
+        data(get(API + base + "/summary").session(session)).at("/files/0/category").asText());
+  }
 }

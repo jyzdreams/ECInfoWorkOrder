@@ -22,6 +22,8 @@ public class FieldService {
   private final DispatchMapper jobs;
   private final AuthMapper auth;
   private final AuditService audit;
+  private final com.ec.workorder.modules.field.service.Scheduling scheduling;
+  private final org.springframework.jdbc.core.JdbcTemplate db;
   private final ReplayService replay;
 
   // [F14~F15/门禁5] 只列仍可建主单的来源。
@@ -142,6 +144,7 @@ public class FieldService {
                       .isNull(p == null, Dispatch::getStageId)
                       .in(Dispatch::getStatus, "ASSIGNED", "STARTED"))
               > 0) throw new BizException(CONFLICT, "DISPATCH_EXISTS");
+          scheduling.check(f.technicianId(), f.startAt(), f.endAt(), null, f.confirmConflict());
           var d = new Dispatch();
           d.setOrderId(id);
           d.setStageId(f.stageId());
@@ -158,6 +161,67 @@ public class FieldService {
           audit.append(actor, "DISPATCH", "dispatches", d.getId(), null, d);
           return d.getId();
         });
+  }
+
+  public Map<String, Boolean> access(long actor) {
+    boolean execute = technician(actor);
+    return Map.of("execute", execute, "read", execute || auth.granted(actor, "dispatch.read"));
+  }
+
+  private boolean technician(long actor) {
+    return jobs.role(actor, "TECHNICIAN");
+  }
+
+  public void change(long actor, long id, Schedule f) {
+    var ref = jobs.selectById(id);
+    if (ref == null) throw new BizException(NOT_FOUND, "DISPATCH_NOT_FOUND");
+    if (!jobs.visible(actor, ref.getOrderId()))
+      throw new BizException(FORBIDDEN, "REGION_FORBIDDEN");
+    if (f != null) {
+      if (!f.endAt().isAfter(f.startAt()) || !technician(f.technicianId()))
+        throw new BizException(BAD_REQUEST, "INVALID_SCHEDULE");
+      String region = jobs.scope(actor), target = jobs.lockTechnician(f.technicianId());
+      if (region != null && !region.equals(target))
+        throw new BizException(FORBIDDEN, "REGION_FORBIDDEN");
+    }
+    if (ref.getVisitId() != null)
+      db.queryForObject(
+          "select id from plan_visits where id=? for update", Long.class, ref.getVisitId());
+    var o = orders.lock(ref.getOrderId());
+    var d = jobs.lock(id);
+    if (!"ASSIGNED".equals(d.getStatus()) || "COMPLETED".equals(o.getStatus()))
+      throw new BizException(CONFLICT, "DISPATCH_LOCKED");
+    var before = jobs.selectById(id);
+    if (f == null) {
+      d.setStatus("CANCELLED");
+      if (d.getVisitId() != null)
+        db.update(
+            "update plan_visits set status='PLANNED',dispatch_id=null where id=? and dispatch_id=?",
+            d.getVisitId(),
+            id);
+      if ("CM".equals(o.getOrderType())) {
+        o.setStatus("BLOCKED_REQUEUE");
+        orders.updateById(o);
+      }
+    } else {
+      if (jobs.selectCount(
+              lambdaQuery(Dispatch.class)
+                  .ne(Dispatch::getId, id)
+                  .eq(Dispatch::getOrderId, d.getOrderId())
+                  .eq(Dispatch::getTechnicianId, f.technicianId())
+                  .eq(d.getStageId() != null, Dispatch::getStageId, d.getStageId())
+                  .isNull(d.getStageId() == null, Dispatch::getStageId)
+                  .isNull(Dispatch::getVisitId)
+                  .in(Dispatch::getStatus, "ASSIGNED", "STARTED"))
+          > 0) throw new BizException(CONFLICT, "DISPATCH_EXISTS");
+      scheduling.check(f.technicianId(), f.startAt(), f.endAt(), id, f.confirmConflict());
+      d.setTechnicianId(f.technicianId());
+      d.setStartAt(f.startAt());
+      d.setEndAt(f.endAt());
+    }
+    jobs.updateById(d);
+    audit.append(
+        actor, f == null ? "DISPATCH_CANCEL" : "DISPATCH_UPDATE", "dispatches", id, before, d);
   }
 
   // [F14~F15/门禁5] 先读不可变关联，再按阶段、工单、派工锁序重查。

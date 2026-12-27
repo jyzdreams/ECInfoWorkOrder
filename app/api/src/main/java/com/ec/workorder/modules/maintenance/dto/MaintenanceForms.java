@@ -16,7 +16,10 @@ public final class MaintenanceForms {
       @Positive Long mrId) {}
 
   public record Assign(
-      @Positive long technicianId, @NotNull LocalDateTime startAt, @NotNull LocalDateTime endAt) {}
+      @Positive long technicianId,
+      @NotNull LocalDateTime startAt,
+      @NotNull LocalDateTime endAt,
+      boolean confirmConflict) {}
 
   public record Row(
       long id,
@@ -59,5 +62,10 @@ public final class MaintenanceForms {
 
   public record Option(long id, String mrNo) {}
 
-  public record Detail(Row plan, List<Period> visits, Repair repair) {}
+  public record Detail(
+      Row plan,
+      List<Period> visits,
+      Repair repair,
+      List<java.util.Map<String, Object>> bills,
+      List<java.util.Map<String, Object>> history) {}
 }

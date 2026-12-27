@@ -27,6 +27,8 @@ public class MaintenanceService {
   private final QuotationService quotes;
   private final ReplayService replay;
   private final AuditService audit;
+  private final com.ec.workorder.modules.field.service.Scheduling scheduling;
+  private final org.springframework.jdbc.core.JdbcTemplate db;
 
   public void schedule(long actor, long id, LocalDate date) {
     var initial = visits.selectById(id);
@@ -38,7 +40,9 @@ public class MaintenanceService {
     if (!"PLANNED".equals(v.getStatus())
         || v.getDispatchId() != null
         || v.getServiceReportId() != null) throw new BizException(CONFLICT, "VISIT_LOCKED");
-    if (date.isBefore(plan.getStartDate()) || date.isAfter(plan.getEndDate()))
+    if (date.isBefore(plan.getStartDate())
+        || (date.isAfter(plan.getEndDate())
+            && !LocalDate.now(ZoneId.of("Asia/Hong_Kong")).isAfter(plan.getEndDate())))
       throw new BizException(BAD_REQUEST, "DATE_RANGE");
     var before = v.getScheduledDate();
     v.setScheduledDate(date);
@@ -59,7 +63,23 @@ public class MaintenanceService {
             .findFirst()
             .orElseThrow(() -> new BizException(NOT_FOUND, "PLAN_NOT_FOUND"));
     return new Detail(
-        row, plans.periods(id), row.groupId() == null ? null : plans.repair(row.groupId()));
+        row,
+        plans.periods(id),
+        row.groupId() == null ? null : plans.repair(row.groupId()),
+        db.queryForList(
+            "select b.seq,b.due_date dueDate,b.amount,i.invoice_no invoiceNo from billing_periods b"
+                + " left join invoices i on i.period_id=b.id where b.plan_id=? order by b.seq",
+            id),
+        db.queryForList(
+            "select a.action,a.created_at time,u.display_name operator from audit_logs a join users"
+                + " u on u.id=a.user_id where (a.entity='maintenance_plans' and a.entity_id=?) or"
+                + " (a.entity='plan_visits' and a.entity_id in(select id from plan_visits where"
+                + " plan_id=?)) or (a.entity='dispatches' and a.entity_id in(select d.id from"
+                + " dispatches d join plan_visits v on d.visit_id=v.id where v.plan_id=?)) order by"
+                + " a.id desc",
+            id,
+            id,
+            id));
   }
 
   // [F28] 仅列同合同未组合的中单或中标材料单。
@@ -97,8 +117,10 @@ public class MaintenanceService {
   // [F28] 可直接建维修 MR，或沿用同一合同的标书/报价 MR 及已有主工单。
   private void repair(long actor, Create f, String group) {
     Long mr = f.mrId();
-    if (mr == null) mr = quotes.material(actor, null, null, null, List.of("维修")).mrId();
-    else {
+    if (mr == null) {
+      mr = quotes.material(actor, null, null, null, List.of("维修")).mrId();
+      db.update("update material_requests set manual_contract_id=? where id=?", f.contractId(), mr);
+    } else {
       var origin = orders.mr(mr);
       if (origin == null || origin.contractId() != f.contractId())
         throw new BizException(CONFLICT, "INVALID_MR");
@@ -190,6 +212,7 @@ public class MaintenanceService {
               || v.getDispatchId() != null
                   && !"BLOCKED_REQUEUE".equals(jobs.lock(v.getDispatchId()).getStatus()))
             throw new BizException(CONFLICT, "VISIT_ASSIGNED");
+          scheduling.check(f.technicianId(), f.startAt(), f.endAt(), null, f.confirmConflict());
           var d = new Dispatch();
           d.setOrderId(o.getId());
           d.setVisitId(visit);

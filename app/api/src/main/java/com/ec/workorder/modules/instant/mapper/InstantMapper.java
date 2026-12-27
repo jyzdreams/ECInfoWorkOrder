@@ -34,7 +34,11 @@ WHERE s.id=#{id} AND s.report_type='P_INSTANT' AND o.parent_order_id IS NULL AND
       """
 SELECT o.order_no,o.order_type,d.start_at,d.end_at FROM dispatches d JOIN work_orders o ON o.id=d.order_id
 WHERE d.technician_id=#{tech} AND d.status IN ('ASSIGNED','STARTED') AND o.status<>'COMPLETED'
-AND d.start_at < #{until} AND d.end_at > #{since} ORDER BY d.start_at,d.id
+AND (#{exclude} IS NULL OR d.id<>#{exclude}) AND d.start_at < #{until} AND d.end_at > #{since} ORDER BY d.start_at,d.id
 """)
-  List<Clash> clashes(long tech, LocalDateTime since, LocalDateTime until);
+  List<Clash> clashes(long tech, LocalDateTime since, LocalDateTime until, Long exclude);
+
+  default List<Clash> clashes(long tech, LocalDateTime since, LocalDateTime until) {
+    return clashes(tech, since, until, null);
+  }
 }

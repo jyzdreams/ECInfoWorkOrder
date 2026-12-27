@@ -9,6 +9,19 @@ import org.springframework.web.bind.annotation.*;
 @lombok.RequiredArgsConstructor
 public class ReportsCenterController {
   private final FieldReports reports;
+  private final com.ec.workorder.modules.field.service.CompletionService completion;
+
+  public record Original(@jakarta.validation.constraints.Positive long fileId) {}
+
+  @PostMapping("/api/v1/field-reports/SR/{id}/supplement")
+  @Permission("session")
+  public Result<Void> supplement(
+      @RequestAttribute long actor,
+      @PathVariable long id,
+      @jakarta.validation.Valid @RequestBody Original original) {
+    completion.supplement(actor, id, original.fileId());
+    return Result.ok(null);
+  }
 
   @GetMapping("/api/v1/field-reports")
   @Permission("field.reports")

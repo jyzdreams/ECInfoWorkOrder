@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import { schedule as saveSchedule } from "../scheduling";
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
 import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import { computed, onMounted, ref, watch } from "vue";
 import {
   ElButton,
+  ElPagination,
+  ElTabs,
+  ElTabPane,
   ElDialog,
   ElDrawer,
   ElTable,
@@ -53,6 +57,8 @@ type Period = {
   quoteId?: number;
 };
 type Detail = {
+  bills: { seq: number; dueDate: string; amount: number; invoiceNo?: string }[];
+  history: { time: string; operator: string; action: string }[];
   plan: Plan;
   visits: Period[];
   repair?: {
@@ -92,6 +98,13 @@ const cards = computed(() =>
 const kind = ref(""),
   changing = ref<Period>(),
   newDate = ref("");
+const cycles = computed<Record<number, string>>(() => ({
+  1: t("按月", "按月", "Monthly"),
+  2: t("每两月", "每兩月", "Every 2 months"),
+  3: t("按季", "按季", "Quarterly"),
+  6: t("按半年", "按半年", "Half-yearly"),
+  12: t("按年", "按年", "Yearly"),
+}));
 function fill(months: number) {
   const f = form.value;
   if (!f.startDate) return;
@@ -103,8 +116,7 @@ function fill(months: number) {
     end.setUTCDate(Math.min(start.getUTCDate(), end.getUTCDate()));
     return end.toISOString().slice(0, 10);
   });
-  f.cycleDescription =
-    months === 1 ? t("按月", "按月") : months === 3 ? "按季" : "按半年";
+  f.cycleDescription = cycles.value[months];
 }
 async function reschedule() {
   if (!changing.value || !detail.value) return;
@@ -127,13 +139,14 @@ const filtered = computed(() =>
     (r) =>
       (!kind.value || (r.groupId ? "MP" : "M") === kind.value) &&
       (!metric.value || metric.value === r.status) &&
-      [r.contractNo, r.planNo, r.orderNo]
+      [r.contractNo, r.planNo, r.orderNo, r.customerName]
         .join(" ")
         .toLowerCase()
         .includes(query.value.trim().toLowerCase()),
   ),
 );
 function failure(e: unknown) {
+  if (e === "cancel" || e === "close") return;
   ElMessage.error(
     t("操作失败，请检查资料或刷新重试", "操作失敗，請檢查資料或刷新重試") +
       " · " +
@@ -162,7 +175,14 @@ async function show(row: { id: number }) {
 }
 const contracts = ref<{ id: number; name: string; contractNo: string }[]>([]),
   mrs = ref<{ id: number; mrNo: string }[]>([]),
-  techs = ref<{ id: number; displayName: string; regionCode: string }[]>([]);
+  techs = ref<
+    {
+      id: number;
+      displayName: string;
+      regionCode: string;
+      todayCount: number;
+    }[]
+  >([]);
 function blank() {
   return {
     contractId: undefined as number | undefined,
@@ -271,7 +291,7 @@ async function save(isNew: boolean) {
   }
   busy.value = true;
   try {
-    const res = await api<{ id: number }>(path, "POST", body, key);
+    const res = await saveSchedule<{ id: number }>(path, "POST", body, key);
     creating.value = assigning.value = false;
     await Promise.all([load(), show(isNew ? res : detail.value!.plan)]);
   } catch (e) {
@@ -281,6 +301,7 @@ async function save(isNew: boolean) {
   }
 }
 const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
+const page = ref(1);
 </script>
 <template>
   <Metrics v-model="metric" :items="cards" />
@@ -325,7 +346,10 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
         columns="计划编号=planNo 客户=customerName 合同=contractNo 开始=startDate 结束=endDate 已完成=completedVisits 总期数=totalVisits 状态=status"
       />
     </div>
-    <el-table :data="filtered" @row-click="show">
+    <el-table
+      :data="filtered.slice((page - 1) * 10, page * 10)"
+      @row-click="show"
+    >
       <el-table-column
         prop="planNo"
         :label="t('计划编号', '計劃編號')"
@@ -366,6 +390,12 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
         ></el-table-column
       ></el-table
     >
+    <el-pagination
+      v-model:current-page="page"
+      layout="total, prev, pager, next"
+      :total="filtered.length"
+      :page-size="10"
+    />
   </section>
   <el-drawer
     v-model="drawer"
@@ -373,118 +403,167 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
     :title="detail?.plan.planNo + ' · ' + detail?.plan.contractNo"
   >
     <template v-if="detail"
-      ><div class="tracks">
-        <article>
-          <b
-            >M · {{ t("周期保养", "週期保養") }}　{{
-              detail.plan.completedVisits
-            }}/{{ detail.plan.totalVisits }}</b
-          >
-          <p>
-            {{ detail.plan.customerName }} · {{ detail.plan.operatorName }} ·
-            <EntityLink
-              module="dispatch"
-              :id="detail.plan.workOrderId"
-              :number="detail.plan.orderNo"
+      ><el-tabs
+        ><el-tab-pane
+          :label="t('计划与双轨概览', '計劃與雙軌概覽', 'Plan overview')"
+          ><div class="tracks">
+            <article>
+              <b
+                >M · {{ t("周期保养", "週期保養") }}　{{
+                  detail.plan.completedVisits
+                }}/{{ detail.plan.totalVisits }}</b
+              >
+              <p>
+                {{ detail.plan.customerName }} ·
+                {{ detail.plan.operatorName }} ·
+                <EntityLink
+                  module="dispatch"
+                  :id="detail.plan.workOrderId"
+                  :number="detail.plan.orderNo"
+                />
+                · {{ detail.plan.cycleDescription }}
+              </p>
+              <StatusTag :status="detail.plan.status">{{
+                states[detail.plan.status]
+              }}</StatusTag>　余
+              {{ detail.plan.totalVisits - detail.plan.completedVisits }} 期
+            </article>
+            <article v-if="detail.repair">
+              <b
+                >P · {{ t("维修", "維修") }}　<EntityLink
+                  module="dispatch"
+                  :id="detail.repair.orderId"
+                  :number="detail.repair.orderNo"
+              /></b>
+              <p>
+                <EntityLink
+                  module="warehouse"
+                  :id="detail.repair.mrId"
+                  :number="detail.repair.mrNo"
+                />
+                ·
+                {{ label(detail.repair.mrStatus, simple) }}
+              </p>
+              <StatusTag :status="detail.repair.orderStatus">{{
+                label(detail.repair.orderStatus, simple)
+              }}</StatusTag>　{{ t("完工纸", "完工紙") }}
+              {{
+                detail.repair.paperId
+                  ? "#" + detail.repair.paperId
+                  : t("未交", "未交")
+              }}
+            </article>
+          </div> </el-tab-pane
+        ><el-tab-pane :label="t('保养期次排期', '保養期次排期', 'Visits')">
+          <h3>{{ t("期次与服务记录", "期次與服務記錄") }}</h3>
+          <el-table :data="detail.visits"
+            ><el-table-column
+              prop="visitNo"
+              :label="t('期')"
+              width="52"
+            /><el-table-column
+              prop="scheduledDate"
+              :label="t('计划日期', '計劃日期')"
+              width="116"
             />
-            · {{ detail.plan.cycleDescription }}
-          </p>
-          <StatusTag :status="detail.plan.status">{{
-            states[detail.plan.status]
-          }}</StatusTag>　余
-          {{ detail.plan.totalVisits - detail.plan.completedVisits }} 期
-        </article>
-        <article v-if="detail.repair">
-          <b
-            >P · {{ t("维修", "維修") }}　<EntityLink
+            <el-table-column
+              :label="t('派工时间 / 师傅', '派工時間 / 師傅')"
+              min-width="160"
+              ><template #default="{ row }"
+                >{{ time(row.startAt) }}<br />{{ row.technicianName }}
+                {{
+                  row.dispatchStatus
+                    ? label(row.dispatchStatus, simple)
+                    : t("待派工", "待派工")
+                }}</template
+              ></el-table-column
+            >
+            <el-table-column
+              :label="t('实交 SR / 报价', '實交 SR / 報價')"
+              min-width="165"
+              ><template #default="{ row }"
+                >{{ time(row.submittedAt) }}<br /><el-button
+                  link
+                  type="primary"
+                  v-if="row.serviceReportId"
+                  @click="
+                    openEntity('field-reports', row.serviceReportId, 'SR')
+                  "
+                  >SR #{{ row.serviceReportId }}</el-button
+                >
+                <EntityLink
+                  v-if="row.quoteNo"
+                  module="quotes"
+                  :id="row.quoteId"
+                  :number="row.quoteNo" /></template
+            ></el-table-column>
+            <el-table-column v-if="write" :label="t('操作')" width="126"
+              ><template #default="{ row }"
+                ><el-button
+                  link
+                  type="primary"
+                  v-if="row.status === 'PLANNED'"
+                  @click="
+                    changing = row as Period;
+                    newDate = row.scheduledDate;
+                  "
+                  >{{ t("改期") }}</el-button
+                ><el-button
+                  link
+                  type="primary"
+                  v-if="
+                    row.status === 'PLANNED' ||
+                    row.dispatchStatus === 'BLOCKED_REQUEUE'
+                  "
+                  @click="assign(row as Period)"
+                  >{{
+                    row.dispatchStatus
+                      ? t("回排", "回排", "Reschedule")
+                      : detail.plan.status === "EXPIRED_INCOMPLETE"
+                        ? t("补做派工", "補做派工")
+                        : "派工"
+                  }}</el-button
+                ></template
+              ></el-table-column
+            ></el-table
+          >
+        </el-tab-pane>
+        <el-tab-pane
+          :label="
+            t('P 维修与物料 (M+P)', 'P 維修與物料 (M+P)', 'Repair & materials')
+          "
+        >
+          <p v-if="detail.repair">
+            <EntityLink
               module="dispatch"
               :id="detail.repair.orderId"
               :number="detail.repair.orderNo"
-          /></b>
-          <p>
-            <EntityLink
+            />
+            · {{ label(detail.repair.orderStatus, simple) }}<br /><EntityLink
               module="warehouse"
               :id="detail.repair.mrId"
               :number="detail.repair.mrNo"
             />
-            ·
-            {{ label(detail.repair.mrStatus, simple) }}
+            · {{ label(detail.repair.mrStatus, simple) }}
           </p>
-          <StatusTag :status="detail.repair.orderStatus">{{
-            label(detail.repair.orderStatus, simple)
-          }}</StatusTag>　{{ t("完工纸", "完工紙") }}
-          {{
-            detail.repair.paperId
-              ? "#" + detail.repair.paperId
-              : t("未交", "未交")
-          }}
-        </article>
-      </div>
-      <h3>{{ t("期次与服务记录", "期次與服務記錄") }}</h3>
-      <el-table :data="detail.visits"
-        ><el-table-column
-          prop="visitNo"
-          :label="t('期')"
-          width="52"
-        /><el-table-column
-          prop="scheduledDate"
-          :label="t('计划日期', '計劃日期')"
-          width="116"
-        />
-        <el-table-column
-          :label="t('派工时间 / 师傅', '派工時間 / 師傅')"
-          min-width="160"
-          ><template #default="{ row }"
-            >{{ time(row.startAt) }}<br />{{ row.technicianName }}
-            {{
-              row.dispatchStatus
-                ? label(row.dispatchStatus, simple)
-                : t("待派工", "待派工")
-            }}</template
-          ></el-table-column
-        >
-        <el-table-column
-          :label="t('实交 SR / 报价', '實交 SR / 報價')"
-          min-width="165"
-          ><template #default="{ row }"
-            >{{ time(row.submittedAt) }}<br />{{
-              row.serviceReportId ? "SR #" + row.serviceReportId : ""
-            }}
-            <EntityLink
-              v-if="row.quoteNo"
-              module="quotes"
-              :id="row.quoteId"
-              :number="row.quoteNo" /></template
-        ></el-table-column>
-        <el-table-column v-if="write" :label="t('操作')" width="126"
-          ><template #default="{ row }"
-            ><el-button
-              link
-              type="primary"
-              v-if="row.status === 'PLANNED'"
-              @click="
-                changing = row as Period;
-                newDate = row.scheduledDate;
-              "
-              >{{ t("改期") }}</el-button
-            ><el-button
-              link
-              type="primary"
-              v-if="
-                row.status === 'PLANNED' ||
-                row.dispatchStatus === 'BLOCKED_REQUEUE'
-              "
-              @click="assign(row as Period)"
-              >{{
-                row.dispatchStatus
-                  ? t("回排", "回排", "Reschedule")
-                  : detail.plan.status === "EXPIRED_INCOMPLETE"
-                    ? t("补做派工", "補做派工")
-                    : "派工"
-              }}</el-button
-            ></template
-          ></el-table-column
-        ></el-table
+          <p v-else>—</p>
+        </el-tab-pane>
+        <el-tab-pane
+          :label="t('分期账单与开票', '分期帳單與開票', 'Billing & invoices')"
+          ><el-table :data="detail.bills"
+            ><el-table-column prop="seq" :label="t('期')" /><el-table-column
+              prop="dueDate"
+              :label="t('到期日')" /><el-table-column
+              prop="amount"
+              label="HK$" /><el-table-column
+              prop="invoiceNo"
+              :label="t('发票', '發票', 'Invoice')" /></el-table
+        ></el-tab-pane>
+        <el-tab-pane :label="t('变更记录', '變更記錄', 'Changes')"
+          ><p v-for="e in detail.history">
+            {{ time(e.time) }} · {{ e.operator }} · {{ e.action }}
+          </p></el-tab-pane
+        ></el-tabs
       >
     </template></el-drawer
   >
@@ -536,9 +615,10 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
         maxlength="200"
         :placeholder="t('周期说明', '週期說明')"
       />
-      <p>
+      <p style="display: flex; flex-wrap: wrap; gap: 6px">
         <el-button
-          v-for="(n, k) in { 1: '按月', 3: '按季', 6: '按半年' }"
+          style="margin: 0"
+          v-for="(n, k) in cycles"
           @click="fill(Number(k))"
           >{{ n }}</el-button
         >
@@ -574,7 +654,16 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
           v-for="u in techs"
           :key="u.id"
           :value="u.id"
-          :label="u.displayName + ' · ' + u.regionCode"
+          :label="
+            u.displayName +
+            ' · ' +
+            (u.regionCode || '—') +
+            ' · ' +
+            t('今日', '今日', 'Today') +
+            ' ' +
+            u.todayCount +
+            t(' 单', ' 單', ' jobs')
+          "
       /></el-select>
       <el-date-picker
         v-model="range"

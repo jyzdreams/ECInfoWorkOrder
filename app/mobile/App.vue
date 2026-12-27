@@ -4,7 +4,8 @@ import Session from "../shared/Session.vue";
 import ContractSearch from "../shared/ContractSearch.vue";
 import Travel from "./Travel.vue";
 import Tasks from "./Tasks.vue";
-const tasks = ref(0);
+const tasks = ref(0),
+  technician = ref(false);
 watch(tasks, () => window.scrollTo(0, 0), { flush: "post" });
 import { simple, t, language } from "../shared/preferences";
 import Languages from "../shared/Languages.vue";
@@ -27,11 +28,17 @@ watchEffect(() => {
           <Tasks
             :account="account"
             :simple="simple"
+            @role="
+              (v) => {
+                technician = v;
+                tasks = 0;
+              }
+            "
             @travel="tasks = 1"
             @contracts="tasks = 2"
           />
         </div>
-        <Travel v-if="tasks === 1" :simple="simple" />
+        <Travel v-if="technician && tasks === 1" :simple="simple" />
         <div class="lookup" v-if="tasks === 2">
           <ContractSearch readonly :simple="simple" />
         </div>
@@ -42,9 +49,9 @@ watchEffect(() => {
           safe-area-inset-bottom
         >
           <van-tabbar-item icon="wap-home-o">{{ t("工作台") }}</van-tabbar-item>
-          <van-tabbar-item icon="balance-o">{{
+          <van-tabbar-item v-if="technician" icon="balance-o">{{
             t("车资报销", "車資報銷")
-          }}</van-tabbar-item><van-tabbar-item icon="records-o">{{
+          }}</van-tabbar-item><van-tabbar-item :name="2" icon="records-o">{{
             t("合同查约", "合同查約")
           }}</van-tabbar-item>
         </van-tabbar></template

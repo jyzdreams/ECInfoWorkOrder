@@ -21,6 +21,31 @@ import org.springframework.transaction.annotation.*;
 @Transactional(isolation = Isolation.READ_COMMITTED)
 public class CompletionService {
   private final WorkOrderMapper orders;
+  private final org.springframework.jdbc.core.JdbcTemplate db;
+  private final com.ec.workorder.modules.auth.AuthMapper auth;
+
+  public void supplement(long actor, long id, long file) {
+    var rows =
+        db.queryForList(
+            "select d.order_id from service_reports s join dispatches d on d.id=s.dispatch_id where"
+                + " s.id=? for update",
+            Long.class,
+            id);
+    if (rows.isEmpty()) throw new BizException(NOT_FOUND, "REPORT_NOT_FOUND");
+    var sr = reports.selectById(id);
+    if (!(jobs.role(actor, "ADMIN")
+        || auth.granted(actor, "dispatch.write") && jobs.visible(actor, rows.get(0))
+        || jobs.role(actor, "TECHNICIAN") && sr.getSubmittedBy() == actor))
+      throw new BizException(FORBIDDEN, "FORBIDDEN");
+    if (!Boolean.TRUE.equals(sr.getMissingSignature()))
+      throw new BizException(CONFLICT, "ALREADY_SIGNED");
+    verify(actor, file, false);
+    link("service_reports", id, "ORIGINAL", file);
+    db.update(
+        "update service_reports set missing_signature=false,missing_reason=null where id=?", id);
+    audit.append(actor, "SUPPLEMENT_SIGNATURE", "service_reports", id, sr, Map.of("fileId", file));
+  }
+
   private final com.ec.workorder.modules.maintenance.service.MaintenanceService maintenance;
   private final DispatchMapper jobs;
   private final ServiceReportMapper reports;
@@ -249,7 +274,7 @@ public class CompletionService {
                   == 0) throw new BizException(CONFLICT, "STAGES_OPEN");
           var p = new CompletionPaper();
           p.setMissingReason(reason(f));
-          verify(actor, f.originalFileId(), true);
+          verify(actor, f.originalFileId(), false);
           p.setMissingSignature(f.missingSignature());
           verify(actor, f.signatureFileId(), true);
           p.setSignatureFileId(f.signatureFileId());
@@ -373,6 +398,19 @@ public class CompletionService {
         o.getMrId() == null ? List.of() : detail.materials(o.getMrId()),
         orders.selectList(lambdaQuery(WorkOrder.class).eq(WorkOrder::getParentOrderId, id)).stream()
             .filter(child -> access.readable(actor, child.getId()))
-            .toList());
+            .toList(),
+        db.queryForList(
+            """
+select a.action,a.created_at time,u.display_name operator from audit_logs a join users u on u.id=a.user_id
+where (a.entity='work_orders' and a.entity_id=?) or (a.entity='dispatches' and a.entity_id in(select id from dispatches where order_id=?))
+or (a.entity='service_reports' and a.entity_id in(select s.id from service_reports s join dispatches d on d.id=s.dispatch_id where d.order_id=?))
+or (a.entity='completion_papers' and a.entity_id in(select id from completion_papers where order_id=?))
+or (a.entity='travel_expenses' and a.entity_id in(select id from travel_expenses where order_id=?)) order by a.id desc
+""",
+            id,
+            id,
+            id,
+            id,
+            id));
   }
 }

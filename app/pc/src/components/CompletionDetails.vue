@@ -206,7 +206,7 @@ onMounted(() => show(props.orderId));
         :key="f.fileId"
         :href="'/api/v1/files/' + f.fileId"
         ><img
-          v-if="f.category !== 'PAYMENT'"
+          v-if="f.category !== 'PAYMENT' && !/[.]pdf$/i.test(f.originalName)"
           loading="lazy"
           :src="'/api/v1/files/' + f.fileId"
           :alt="f.originalName"

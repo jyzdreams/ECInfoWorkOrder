@@ -17,7 +17,8 @@ public class OrderAccess {
             ? jobs.selectCount(
                     lambdaQuery(Dispatch.class)
                         .eq(Dispatch::getOrderId, id)
-                        .eq(Dispatch::getTechnicianId, actor))
+                        .eq(Dispatch::getTechnicianId, actor)
+                        .ne(Dispatch::getStatus, "CANCELLED"))
                 > 0
             : jobs.role(actor, "SUPERVISOR")
                 ? jobs.visible(actor, id)
