@@ -41,8 +41,14 @@ public class CallService {
 
   // [F03] 先过滤数据权限再分页。
   public List<CallEntity> search(
-      long actor, String status, String priority, String q, long before) {
-    return calls.search(actor, status, priority, term(q), before);
+      long actor,
+      String status,
+      String priority,
+      String q,
+      long before,
+      String callType,
+      String regionCode) {
+    return calls.search(actor, status, priority, term(q), before, callType, regionCode);
   }
 
   // [F03] 越区禁止读取详情。
@@ -52,6 +58,17 @@ public class CallService {
     row.setHistory(calls.history(id));
     row.setQuoteId(notices.quote(id));
     row.setOrderId(notices.downstream(actor, id));
+    if (row.getQuoteId() != null) {
+      var q = calls.quote(row.getQuoteId());
+      row.setQuoteNo(q.getQuoteNo());
+      row.setQuoteStatus(q.getQuoteStatus());
+    }
+    if (row.getOrderId() != null) {
+      var o = calls.job(row.getOrderId());
+      row.setOrderNo(o.getOrderNo());
+      row.setOrderStatus(o.getOrderStatus());
+      row.setTechnicianName(o.getTechnicianName());
+    }
     return row;
   }
 
@@ -77,6 +94,18 @@ public class CallService {
             + "-"
             + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT));
     row.setCreatedBy(actor);
+    row.setStatus("PENDING_ROUTE");
+    apply(row, input);
+    calls.insert(row);
+    link(actor, row.getId(), input.fileIds());
+    audit.append(actor, "CREATE", "calls", row.getId(), null, calls.selectById(row.getId()));
+    if (input.route() != null) advance(actor, row.getId(), input.route());
+    return row.getId();
+  }
+
+  private void apply(CallEntity row, CallRequest input) {
+    row.setCallCode(input.callCode());
+    row.setJNumber(input.jNumber());
     row.setChannel(input.channel());
     row.setCallType(input.callType());
     row.setStatus("PENDING_ROUTE");
@@ -88,10 +117,46 @@ public class CallService {
     if (input.contactSnap() != null) row.setContactSnap(input.contactSnap());
     if (input.addressSnap() != null) row.setAddressSnap(input.addressSnap());
     if (input.phoneSnap() != null) row.setPhoneSnap(input.phoneSnap());
-    calls.insert(row);
-    audit.append(actor, "CREATE", "calls", row.getId(), null, calls.selectById(row.getId()));
-    if (input.route() != null) advance(actor, row.getId(), input.route());
-    return row.getId();
+  }
+
+  private CallEntity pending(long id) {
+    var row = calls.lock(id);
+    if (row == null) throw new BizException(NOT_FOUND, "CALL_NOT_FOUND");
+    if (!"PENDING_ROUTE".equals(row.getStatus())) throw new BizException(CONFLICT, "CALL_CLOSED");
+    return row;
+  }
+
+  private void link(long actor, long id, List<Long> ids) {
+    if (ids != null)
+      for (long file : new LinkedHashSet<>(ids))
+        if (calls.attach(actor, id, file) != 1) throw new BizException(BAD_REQUEST, "INVALID_FILE");
+  }
+
+  public CallEntity change(long actor, long id, CallRequest input, String reason) {
+    var before = pending(id);
+    var patch = new CallEntity();
+    patch.setId(id);
+    if (input != null) {
+      apply(patch, input);
+      link(actor, id, input.fileIds());
+    } else {
+      patch.setStatus("CANCELLED");
+      patch.setCloseResult(reason.strip());
+    }
+    calls.updateById(patch);
+    var after = calls.selectById(id);
+    audit.append(actor, input == null ? "CANCEL" : "UPDATE", "calls", id, before, after);
+    return after;
+  }
+
+  public Object files(long actor, long id, List<Long> ids) {
+    if (calls.visible(actor, id) == null) throw new BizException(FORBIDDEN, "FORBIDDEN");
+    if (ids != null) {
+      pending(id);
+      link(actor, id, ids);
+      audit.append(actor, "ATTACH", "calls", id, null, ids);
+    }
+    return calls.attachments(id);
   }
 
   // [F04] 重放须优先于终态判断。
@@ -123,7 +188,7 @@ public class CallService {
         patch.setStatus("CLOSED_ON_SPOT");
       }
       case "QUOTE_POOL" -> {
-        quotes.fromCall(actor, before.getContractId(), id);
+        quotes.fromCall(actor, calls.visible(actor, id));
         patch.setStatus("ROUTED_QUOTE");
       }
       case "DISPATCH" -> {

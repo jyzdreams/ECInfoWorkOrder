@@ -41,7 +41,9 @@ public class AttachmentService {
   // [F06] 原名仅作展示，物理路径使用独立随机键。
   public Attachment upload(long actor, MultipartFile file) throws IOException {
     // [F16~F18] 师傅可上传现场附件
-    if (!auth.granted(actor, "quotes.write") && !auth.granted(actor, "field.execute"))
+    if (!auth.granted(actor, "calls.write")
+        && !auth.granted(actor, "quotes.write")
+        && !auth.granted(actor, "field.execute"))
       throw new BizException(HttpStatus.FORBIDDEN, "ACCESS_DENIED");
     String name = Objects.toString(file.getOriginalFilename(), "");
     String mime = Objects.toString(file.getContentType(), "");
@@ -83,6 +85,7 @@ public class AttachmentService {
     if (f == null
         || (orders.isEmpty()
             ? (actor != f.getUploadedBy()
+                && !(auth.granted(actor, "calls.read") && files.callFile(actor, id))
                 && !(auth.granted(actor, "quotes.read") && files.linked(id)))
             : orders.stream().noneMatch(order -> access.readable(actor, order))
                 && !(auth.granted(actor, "field.reports") && reports.attachment(actor, id))))

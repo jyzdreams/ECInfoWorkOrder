@@ -113,8 +113,20 @@ public class QuotationService {
   }
 
   // [F05] 分流沿用已上锁的来电合同。
-  public void fromCall(long a, long contract, long call) {
-    insert(a, new Create(contract, "CALL", call, null, null, "P"));
+  public void fromCall(long a, com.ec.workorder.modules.call.entity.CallEntity call) {
+    String type = call.getCallType();
+    if (!Set.of("P", "M", "MP", "M+P").contains(Objects.toString(type, "")))
+      type = call.getBusinessCategory();
+    String category =
+        switch (Objects.toString(type, "")) {
+          case "M" -> "M";
+          case "MP", "M+P" -> "MP";
+          default -> "P";
+        };
+    insert(
+        a,
+        new Create(call.getContractId(), "CALL", call.getId(), null, null, category),
+        call.getDescription());
   }
 
   // [F05] 来源必须单一，禁止给即场关闭或其他合同的来电补建报价。
@@ -169,6 +181,10 @@ public class QuotationService {
   }
 
   private Quotation insert(long a, Create input) {
+    return insert(a, input, null);
+  }
+
+  private Quotation insert(long a, Create input, String summary) {
     var row = new Quotation();
     if (Boolean.FALSE.equals(registry.enabled(input.contractId())))
       throw new BizException(CONFLICT, "CUSTOMER_DISABLED");
@@ -176,6 +192,7 @@ public class QuotationService {
     row.setQuoteNo(number("Q"));
     row.setSourceType(Objects.requireNonNullElse(input.sourceType(), "DIRECT"));
     row.setSourceCallId(input.sourceCallId());
+    row.setCallSummary(summary);
     row.setSourceSrId(input.sourceSrId());
     row.setSourceTenderId(input.sourceTenderId());
     row.setCategory(Objects.requireNonNullElse(input.category(), "P"));

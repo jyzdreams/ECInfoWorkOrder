@@ -11,11 +11,24 @@ public class CallEntity {
   private Long id;
 
   @TableField(exist = false)
-  private Long quoteId, orderId;
+  private Long quoteId, orderId, customerId;
   private String callNo, channel, callType;
+  @TableField(exist = false)
+  private String contractNo,
+      supervisorName,
+      customerType,
+      customerRegion,
+      businessCategory,
+      quoteNo,
+      quoteStatus,
+      orderNo,
+      orderStatus,
+      technicianName;
 
   @TableField(exist = false)
-  private String contractNo;
+  private Boolean noPhoto;
+
+  private String callCode, jNumber;
 
   @TableField(exist = false)
   private java.util.List<Event> history;

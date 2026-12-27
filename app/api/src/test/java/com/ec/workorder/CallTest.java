@@ -153,4 +153,93 @@ class CallTest {
     login("quoter1");
     mvc.perform(get(API + "/calls").session(session)).andExpect(status().isForbidden());
   }
+
+  @Test
+  void editCancelAttachAndDashboard() throws Exception {
+    login("cs");
+    long customer = create("/customers", Map.of("name", "PR23"));
+    long contract = create("/contracts", Map.of("customer_id", customer, "contract_no", "PR23-C"));
+    var body = Map.of("contractId", contract, "description", "original");
+    long id = create("/calls", body);
+    String path = "/calls/" + id;
+    var file =
+        json.readTree(
+                mvc.perform(
+                        multipart(API + "/files/upload")
+                            .file(
+                                new org.springframework.mock.web.MockMultipartFile(
+                                    "file", "call.pdf", "application/pdf", "%PDF-1.5".getBytes()))
+                            .session(session)
+                            .header("X-EC-Request", "1"))
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString())
+            .at("/data/id")
+            .asLong();
+    mvc.perform(write(path + "/attachments", Map.of("fileIds", java.util.List.of(file))))
+        .andExpect(jsonPath("$.data[0].id").value(file));
+    mvc.perform(
+            put(API + path)
+                .session(session)
+                .header("X-EC-Request", "1")
+                .contentType("application/json")
+                .content(
+                    json.writeValueAsBytes(
+                        Map.of("description", "edited", "callType", "M+P", "callCode", "G"))))
+        .andExpect(jsonPath("$.data.callCode").value("G"));
+    mvc.perform(write(path + "/route", Map.of("routeType", "QUOTE_POOL")))
+        .andExpect(status().isOk());
+    assertEquals(
+        "MP:edited",
+        db.queryForObject(
+            "select concat(category,':',call_summary) from quotations where source_call_id=?",
+            String.class,
+            id));
+    mvc.perform(write(path + "/cancel", Map.of("reason", "x"))).andExpect(status().isConflict());
+    mvc.perform(
+            put(API + path)
+                .session(session)
+                .header("X-EC-Request", "1")
+                .contentType("application/json")
+                .content(json.writeValueAsBytes(body)))
+        .andExpect(status().isConflict());
+    long cancel = create("/calls", body);
+    mvc.perform(write("/calls/" + cancel + "/cancel", Map.of("reason", " ")))
+        .andExpect(status().isBadRequest());
+    mvc.perform(write("/calls/" + cancel + "/cancel", Map.of("reason", "duplicate")))
+        .andExpect(jsonPath("$.data.status").value("CANCELLED"));
+    long job = create("/calls", body);
+    long hk = db.queryForObject("select id from users where login='sup_hk'", Long.class);
+    mvc.perform(
+            write("/calls/" + job + "/route", Map.of("routeType", "DISPATCH", "supervisorId", hk)))
+        .andExpect(status().isOk());
+    for (int i = 0; i < 51; i++)
+      db.update(
+          "insert into calls(call_no,contract_id,customer_name_snap,description,created_by)"
+              + " values(?,?,'PR23','test',?)",
+          "PR23-" + i,
+          contract,
+          hk);
+    login("admin1");
+    mvc.perform(get(API + "/dashboard").session(session))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.data.counts.calls")
+                .value(
+                    db.queryForObject(
+                        "select count(*) from calls where status='PENDING_ROUTE'", Integer.class)));
+    login("sup_hk");
+    mvc.perform(get(API + "/dashboard").session(session))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.data.counts['dispatch:create']")
+                .value(org.hamcrest.Matchers.greaterThan(0)))
+        .andExpect(jsonPath("$.data.activity[0].action").value("ROUTE"))
+        .andExpect(jsonPath("$.data.activity[0].actor").isNotEmpty());
+    login("sup_kln");
+    mvc.perform(get(API + path + "/attachments").session(session))
+        .andExpect(status().isForbidden());
+    mvc.perform(get(API + "/files/" + file).session(session)).andExpect(status().isNotFound());
+  }
 }

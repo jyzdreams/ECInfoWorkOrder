@@ -10,7 +10,7 @@ public class Quotation {
   @TableId(type = IdType.AUTO)
   private Long id;
 
-  private String quoteNo, acceptanceNote, customerPoNo;
+  private String callSummary, quoteNo, acceptanceNote, customerPoNo;
   private Integer serviceEveryMonths;
   private java.time.LocalDate contractStart, contractEnd, customerAcceptedAt;
 

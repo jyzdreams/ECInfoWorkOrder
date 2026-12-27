@@ -15,4 +15,11 @@ public interface StoredFileMapper extends BaseMapper<StoredFile> {
       "select exists(select 1 from file_links where entity_type='quotation_versions' and"
           + " file_id=#{id})")
   boolean linked(long id);
+
+  @Select(
+      "select exists(select 1 from file_links l join calls c on c.id=l.entity_id where"
+          + " l.entity_type='calls' and l.file_id=#{id} and "
+          + com.ec.workorder.modules.call.mapper.CallMapper.VISIBLE
+          + ")")
+  boolean callFile(long actor, long id);
 }

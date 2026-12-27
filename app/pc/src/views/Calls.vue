@@ -6,6 +6,12 @@ import Metrics from "../components/Metrics.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 import { ref, computed, onMounted, reactive } from "vue";
 import {
+  ElTabs,
+  ElTabPane,
+  ElPagination,
+  ElMessageBox,
+  ElUpload,
+  ElImage,
   ElMessage,
   ElButton,
   ElTag,
@@ -26,7 +32,15 @@ import { directory, listCalls, register, routeCall } from "../api/calls";
 import type { Supervisor, CallRow } from "../types";
 import { useSearch } from "../../../shared/useSearch";
 const props = defineProps<{ writable: boolean }>();
+const actions = computed<Record<string, string>>(() => ({
+  CREATE: t("建单", "建單"),
+  UPDATE: t("编辑", "編輯"),
+  ROUTE: t("分流"),
+  CANCEL: t("取消"),
+  ATTACH: t("附件"),
+}));
 const statuses = computed<Record<string, string>>(() => ({
+  CANCELLED: t("已取消", "已取消", "Cancelled"),
   PENDING_ROUTE: t("待分流"),
   CLOSED_ON_SPOT: t("即场关闭", "即場關閉"),
   ROUTED_QUOTE: t("已转报价", "已轉報價"),
@@ -39,6 +53,8 @@ const rows = ref<CallRow[]>([]),
       : "",
     priority: currentRoute().tab === "urgent" ? "URGENT" : "",
     q: "",
+    callType: "",
+    regionCode: "",
   }),
   busy = ref(false),
   loading = ref(false),
@@ -67,23 +83,97 @@ const blank = () => ({
   phoneSnap: "",
   channel: "PHONE",
   callType: "REPAIR",
+  callCode: "",
+  jNumber: "",
 });
 const snapshot = ref(blank());
-const channels = computed<Record<string, string>>(() => ({
-  PHONE: t("电话", "電話"),
-  WHATSAPP: "WhatsApp",
-  EMAIL: t("邮件", "郵件"),
-  OTHER: t("其他"),
-}));
-const kinds = computed<Record<string, string>>(() => ({
-  REPAIR: t("维修", "維修"),
-  CM: t("紧急维修（CM）", "緊急維修（CM）"),
-  INQUIRY: t("咨询", "諮詢"),
-  COMPLAINT: t("投诉", "投訴"),
-  OTHER: t("其他"),
-}));
+
+import { upload } from "../api/quotation";
+import type { Attachment } from "../types/quotation";
+import { watch } from "vue";
+type Dict = { itemCode: string; nameCn: string; nameHk: string };
+const dict = ref<Record<string, Dict[]>>({});
+function options(group: string): Record<string, string> {
+  return Object.fromEntries(
+    (dict.value[group] || []).map((x) => [
+      group === "REGION" && /^[1-8]區$/.test(x.nameHk) ? x.nameHk : x.itemCode,
+      t(x.nameCn, x.nameHk, x.itemCode),
+    ]),
+  );
+}
+const channels = computed(() => options("CHANNEL")),
+  kinds = computed(() => options("CALL_TYPE"));
+const pageNo = ref(1),
+  editing = ref(false),
+  tab = ref("base"),
+  contactIndex = ref<number>(),
+  files = ref<Attachment[]>([]),
+  added = ref<Attachment[]>([]),
+  uploading = ref(0);
+
+let generation = 0;
+async function addFile(file: { raw?: File }) {
+  if (!file.raw) return;
+  const n = generation;
+  uploading.value++;
+  try {
+    const a = await upload(file.raw);
+    if (n === generation) added.value.push(a);
+  } catch (e) {
+    report(e);
+  } finally {
+    uploading.value--;
+  }
+}
+function edit(row: CallRow) {
+  editing.value = true;
+  route.value = "";
+  contract.value = row.contractId;
+  description.value = row.description;
+  urgent.value = row.priority === "URGENT";
+  profile.value = profiles.value.find((c) => c.id === row.customerId);
+  snapshot.value = {
+    contactSnap: row.contactSnap || "",
+    addressSnap: row.addressSnap || "",
+    phoneSnap: row.phoneSnap || "",
+    callCode: row.callCode || "",
+    jNumber: row.jNumber || "",
+    channel: row.channel,
+    callType: row.callType,
+  };
+}
+async function cancelCall(row: CallRow) {
+  const answer = await ElMessageBox.prompt(
+    t("取消原因", "取消原因", "Reason"),
+    t("取消 CALL", "取消 CALL", "Cancel CALL"),
+    { inputPattern: /\S/, inputErrorMessage: t("必填") },
+  ).catch(() => null);
+  if (!answer) return;
+  busy.value = true;
+  try {
+    await api("calls/" + row.id + "/cancel", "POST", { reason: answer.value });
+    dialog.value = false;
+    await load();
+  } catch (e) {
+    report(e);
+  } finally {
+    busy.value = false;
+  }
+}
 const profiles = ref<Customer[]>([]),
   profile = ref<Customer>();
+const contacts = computed(() =>
+  profile.value
+    ? [
+        { name: profile.value.contact, phone: profile.value.phone },
+        ...(profile.value.contacts_json || []).filter((c) => !c.primary),
+      ].filter((c) => c.name || c.phone)
+    : [],
+);
+function choose(i: number) {
+  snapshot.value.contactSnap = contacts.value[i].name || "";
+  snapshot.value.phoneSnap = contacts.value[i].phone || "";
+}
 const warning = computed(() =>
   profile.value?.addresses_json?.find(
     (a) =>
@@ -95,7 +185,10 @@ const warning = computed(() =>
 function autofill(id: number) {
   const c = contractRows.value.find((x) => x.id === id);
   profile.value = profiles.value.find((x) => x.id === c?.customer_id);
+  contactIndex.value = undefined;
   Object.assign(snapshot.value, {
+    jNumber: profile.value?.j_number || "",
+    callCode: "",
     addressSnap: c?.address ?? "",
     contactSnap: c?.contact ?? "",
     phoneSnap: c?.phone ?? "",
@@ -140,7 +233,10 @@ function report(e: unknown) {
   );
 }
 async function load(append = false) {
-  if (!append) metric.value = "";
+  if (!append) {
+    metric.value = "";
+    pageNo.value = 1;
+  }
   const n = ++seq;
   loading.value = true;
   if (!append) {
@@ -165,6 +261,21 @@ async function load(append = false) {
 import { api, type Customer } from "../../../shared/api";
 onMounted(async () => {
   load();
+  api<Record<string, Dict[]>>("dicts/active")
+    .then((x) => (dict.value = x))
+    .catch(report);
+  if (props.writable)
+    await api<Customer[]>("customers")
+      .then((x) => {
+        profiles.value = x;
+        const c = contractRows.value.find((x) => x.id === contract.value);
+        profile.value = x.find(
+          (p) => p.id === (target.value?.customerId ?? c?.customer_id),
+        );
+        if (!target.value && !snapshot.value.jNumber)
+          snapshot.value.jNumber = profile.value?.j_number || "";
+      })
+      .catch(report);
   const tab = currentRoute().tab || "";
   if (
     props.writable &&
@@ -177,7 +288,15 @@ onMounted(async () => {
       search.q.value = no;
       await search.search();
       const selected = search.rows.value.find((c) => c.contract_no === no);
-      if (selected && dialog.value && !target.value) {
+      if (
+        selected &&
+        dialog.value &&
+        !target.value &&
+        !contract.value &&
+        !snapshot.value.contactSnap &&
+        !snapshot.value.phoneSnap &&
+        !snapshot.value.addressSnap
+      ) {
         contract.value = selected.id;
         autofill(selected.id);
       }
@@ -210,11 +329,16 @@ function open(row?: CallRow) {
   attempted.value = false;
   target.value = row;
   profile.value = undefined;
-  if (!row)
-    api<Customer[]>("customers")
+  const n = ++generation;
+  tab.value = "base";
+  editing.value = false;
+  files.value = [];
+  added.value = [];
+  contactIndex.value = undefined;
+  if (row)
+    api<Attachment[]>("calls/" + row.id + "/attachments")
       .then((x) => {
-        profiles.value = x;
-        if (contract.value) autofill(contract.value);
+        if (n === generation) files.value = x;
       })
       .catch(report);
   if (row && !row.history)
@@ -239,12 +363,13 @@ function open(row?: CallRow) {
 async function submit() {
   if (
     busy.value ||
+    uploading.value ||
     !props.writable ||
     (target.value && target.value.status !== "PENDING_ROUTE")
   )
     return;
   const row = target.value;
-  if (!row) {
+  if (!row || editing.value) {
     attempted.value = true;
     if (!contract.value) return ElMessage.warning(contractRequired.value);
     if (!description.value.trim())
@@ -256,6 +381,7 @@ async function submit() {
     return report({ code: "SUPERVISOR_REQUIRED" });
   const signature = JSON.stringify([
     snapshot.value,
+    added.value,
     contract.value,
     description.value,
     urgent.value,
@@ -269,7 +395,14 @@ async function submit() {
   }
   busy.value = true;
   try {
-    if (row)
+    if (row && editing.value)
+      await api("calls/" + row.id, "PUT", {
+        ...snapshot.value,
+        description: description.value,
+        priority: urgent.value ? "URGENT" : "NORMAL",
+        fileIds: added.value.map((a) => a.id),
+      });
+    else if (row)
       await routeCall(
         row.id,
         {
@@ -286,6 +419,7 @@ async function submit() {
         {
           contractId: contract.value!,
           ...snapshot.value,
+          fileIds: added.value.map((a) => a.id),
           route: route.value
             ? {
                 routeType: route.value,
@@ -310,6 +444,7 @@ async function submit() {
   }
 }
 const metric = ref("");
+watch(metric, () => (pageNo.value = 1));
 function match(r: CallRow, code: string) {
   return (
     !code ||
@@ -362,60 +497,108 @@ const cards = computed(() =>
           value="URGENT"
           :label="t('紧急', '緊急')"
       /></el-select>
-      <el-button native-type="submit" :loading="loading">{{
-        t("查询", "查詢")
-      }}</el-button>
+      <el-select
+        v-model="filters.callType"
+        clearable
+        :placeholder="t('类型', '類型', 'Type')"
+        @change="load()"
+        ><el-option v-for="(label, key) in kinds" :label="label" :value="key"
+      /></el-select>
+      <el-select
+        v-model="filters.regionCode"
+        clearable
+        :placeholder="t('区域', '區域', 'Region')"
+        @change="load()"
+        ><el-option
+          v-for="(label, key) in options('REGION')"
+          :label="label"
+          :value="key"
+      /></el-select>
+      <el-button
+        @click="
+          Object.assign(filters, {
+            q: '',
+            priority: '',
+            status: '',
+            callType: '',
+            regionCode: '',
+          });
+          load();
+        "
+        >{{ t("重置", "重置", "Reset") }}</el-button
+      >
       <el-button v-if="writable" class="push" type="primary" @click="open()">{{
         t("新建 CALL")
       }}</el-button>
       <CsvExport
         name="CALL"
         :rows="ordered"
-        columns="单号=callNo 客户=customerNameSnap 联系人=contactSnap 电话=phoneSnap 地址=addressSnap 问题描述=description 优先级=priority 状态=status 结果=closeResult"
+        columns="单号=callNo 合同=contractNo 建立时间=createdAt 主管=supervisorName 区域=regionCode 类型=callType 客户=customerNameSnap 联系人=contactSnap 电话=phoneSnap 地址=addressSnap 问题描述=description 优先级=priority 状态=status 结果=closeResult"
     /></el-form>
-    <el-table :data="ordered" @row-click="open" row-key="id">
-      <el-table-column :label="t('客户 / 单号', '客戶 / 單號')" min-width="210"
+    <el-table
+      :data="ordered.slice((pageNo - 1) * 10, pageNo * 10)"
+      @row-click="open"
+      row-key="id"
+    >
+      <el-table-column
+        :label="t('CALL编号', 'CALL編號', 'CALL No.')"
+        min-width="176"
+        ><template #default="{ row }"
+          >{{ row.callNo }}
+          <el-tag v-if="row.priority === 'URGENT'" type="danger">{{
+            t("紧急", "緊急")
+          }}</el-tag></template
+        ></el-table-column
+      >
+      <el-table-column :label="t('建立时间', '建立時間', 'Created')" width="143"
+        ><template #default="{ row }">{{
+          row.createdAt?.replace("T", " ").slice(0, 16)
+        }}</template></el-table-column
+      >
+      <el-table-column
+        :label="t('客户与合约号', '客戶與合約號', 'Customer / contract')"
+        min-width="165"
         ><template #default="{ row }"
           ><b>{{ row.customerNameSnap }}</b>
-          <StatusTag v-if="row.priority === 'URGENT'" status="URGENT">{{
-            t("紧急", "緊急")
-          }}</StatusTag>
-          <div class="number">{{ row.callNo }}</div></template
+          <div class="number">{{ row.contractNo }}</div></template
         ></el-table-column
       >
-      <el-table-column
-        :label="t('联系人 / 地址', '聯絡人 / 地址')"
-        min-width="160"
-        ><template #default="{ row }"
-          >{{ row.contactSnap }} {{ row.phoneSnap }}
-          <div>{{ row.addressSnap }}</div></template
-        ></el-table-column
+      <el-table-column :label="t('类型', '類型', 'Type')" min-width="93"
+        ><template #default="{ row }">{{
+          kinds[row.callType] || row.callType
+        }}</template></el-table-column
       >
-      <el-table-column
-        prop="description"
-        :label="t('问题描述', '問題描述')"
-        min-width="170"
-      />
-      <el-table-column :label="t('状态 / 结果', '狀態 / 結果')" min-width="130"
+      <el-table-column :label="t('区域', '區域', 'Region')" width="86"
+        ><template #default="{ row }">{{
+          row.regionCode || row.customerRegion || "—"
+        }}</template></el-table-column
+      >
+      <el-table-column :label="t('状态', '狀態')" min-width="121"
         ><template #default="{ row }"
           ><StatusTag :status="row.status">{{
             statuses[row.status]
-          }}</StatusTag>
-          <div>{{ row.closeResult || region(row.regionCode) }}</div></template
+          }}</StatusTag></template
         ></el-table-column
       >
-      <el-table-column align="right" :label="t('操作')" width="128"
-        ><template #default="{ row }"
-          ><el-button link type="primary"
-            >{{
-              writable && row.status === "PENDING_ROUTE"
-                ? t("分流")
-                : t("查看详情", "查看詳情")
-            }}
-          </el-button></template
+      <el-table-column
+        :label="t('指派主管', '指派主管', 'Supervisor')"
+        prop="supervisorName"
+        min-width="110"
+      />
+      <el-table-column :label="t('操作')" width="90"
+        ><template #default
+          ><el-button link type="primary">{{
+            t("详情", "詳情", "Details")
+          }}</el-button></template
         ></el-table-column
-      >
-    </el-table>
+      ></el-table
+    >
+    <el-pagination
+      v-model:current-page="pageNo"
+      :page-size="10"
+      :total="ordered.length"
+      layout="total,prev,pager,next"
+    />
     <p class="work-note">
       {{ t("指标按已加载的筛选结果统计", "指標按已載入的篩選結果統計") }}
     </p>
@@ -432,8 +615,12 @@ const cards = computed(() =>
     :close-on-press-escape="!busy"
   >
     <el-form label-position="top" :disabled="busy" @submit.prevent="submit">
-      <template v-if="!target">
+      <template v-if="!target || editing"
+        ><b v-if="target"
+          >{{ target.customerNameSnap }} · {{ target.contractNo }}</b
+        >
         <el-form-item
+          v-if="!target"
           :label="t('合同')"
           required
           :error="attempted && !contract ? contractRequired : ''"
@@ -479,64 +666,95 @@ const cards = computed(() =>
             maxlength="16000"
             v-model="description"
         /></el-form-item>
+        <p v-if="profile || target">
+          {{
+            (profile?.customer_type || target?.customerType) === "GOVERNMENT"
+              ? t("政府")
+              : t("私人")
+          }}
+          · {{ profile?.region || target?.customerRegion }}
+        </p>
         <div class="pair">
-          <el-input
-            v-model="snapshot.contactSnap"
-            maxlength="100"
-            :placeholder="t('联系人', '聯絡人')"
-          />
-          <el-input
-            v-model="snapshot.phoneSnap"
-            maxlength="40"
-            :placeholder="t('电话', '電話')"
-          />
-          <el-input
-            style="grid-column: span 2"
-            maxlength="500"
-            v-model="snapshot.addressSnap"
-            :placeholder="t('地址')"
-          />
-          <el-select
+          <el-form-item
+            v-if="contacts.length"
+            :label="t('选择联系人', '選擇聯絡人', 'Choose contact')"
+            ><el-select v-model="contactIndex" @change="choose"
+              ><el-option
+                v-for="(c, i) in contacts"
+                :value="i"
+                :label="[c.name, c.phone].join(' ')" /></el-select
+          ></el-form-item>
+          <el-form-item
             v-if="profile?.addresses_json?.length"
-            v-model="snapshot.addressSnap"
-            :placeholder="t('选择地址', '選擇地址')"
-            ><el-option
-              v-for="a in profile.addresses_json"
-              :value="a.address" /></el-select
-          ><el-select
-            v-if="profile?.contacts_json?.length"
-            :placeholder="t('选择联系人', '選擇聯系人')"
-            @change="
-              (i: number) => {
-                const c = profile!.contacts_json![i];
-                snapshot.contactSnap = c.name;
-                snapshot.phoneSnap = c.phone;
-              }
+            :label="t('选择地址', '選擇地址', 'Choose address')"
+            ><el-select v-model="snapshot.addressSnap"
+              ><el-option
+                v-for="a in profile.addresses_json"
+                :value="a.address" /></el-select
+          ></el-form-item>
+          <el-form-item :label="t('联系人', '聯絡人')"
+            ><el-input v-model="snapshot.contactSnap" maxlength="100"
+          /></el-form-item>
+          <el-form-item :label="t('电话', '電話')"
+            ><el-input v-model="snapshot.phoneSnap" maxlength="40"
+          /></el-form-item>
+          <el-form-item style="grid-column: 1/-1" :label="t('地址')"
+            ><el-input maxlength="500" v-model="snapshot.addressSnap" /><el-tag
+              type="danger"
+              v-if="warning"
+              >{{ t("不可拍照") }} · {{ warning.reason }}</el-tag
+            ></el-form-item
+          >
+          <el-form-item :label="t('来源', '來源', 'Channel')"
+            ><el-select v-model="snapshot.channel"
+              ><el-option
+                v-for="(label, key) in channels"
+                :value="key"
+                :label="label" /></el-select
+          ></el-form-item>
+          <el-form-item :label="t('类型', '類型', 'Type')"
+            ><el-select
+              v-model="snapshot.callType"
+              @change="urgent = snapshot.callType === 'CM'"
+              ><el-option
+                v-for="(label, key) in kinds"
+                :value="key"
+                :label="label" /></el-select
+          ></el-form-item>
+          <template
+            v-if="
+              (profile?.customer_type || target?.customerType) === 'GOVERNMENT'
             "
-            ><el-option
-              v-for="(c, i) in profile.contacts_json"
-              :label="c.name + ' ' + c.phone"
-              :value="i" /></el-select
-          ><strong style="color: #b42318; grid-column: 1/-1" v-if="warning"
-            >{{ t("不可拍照") }} · {{ warning.reason }}</strong
-          ><el-select v-model="snapshot.channel" :aria-label="t('来源', '來源')"
-            ><el-option
-              v-for="(label, key) in channels"
-              :key="key"
-              :value="key"
-              :label="label"
-          /></el-select>
-          <el-select
-            v-model="snapshot.callType"
-            @change="urgent = snapshot.callType === 'CM'"
-            :aria-label="t('类型', '類型')"
-            ><el-option
-              v-for="(label, key) in kinds"
-              :key="key"
-              :value="key"
-              :label="label"
-          /></el-select>
+          >
+            <el-form-item :label="t('Call 代码', 'Call 代碼', 'Call code')"
+              ><el-input
+                maxlength="64"
+                v-model="snapshot.callCode" /></el-form-item
+            ><el-form-item label="J Number"
+              ><el-input
+                maxlength="80"
+                v-model="snapshot.jNumber" /></el-form-item
+          ></template>
         </div>
+        <el-form-item :label="t('附件')"
+          ><el-upload
+            multiple
+            :show-file-list="false"
+            :auto-upload="false"
+            accept=".png,.jpg,.jpeg,.pdf"
+            :on-change="addFile"
+            ><el-button :loading="!!uploading">{{
+              t("上传附件", "上傳附件", "Upload files")
+            }}</el-button></el-upload
+          >
+          <el-tag
+            v-for="(a, i) in added"
+            :key="a.id"
+            closable
+            @close="added.splice(i, 1)"
+            >{{ a.originalName }}</el-tag
+          ></el-form-item
+        >
         <el-checkbox
           style="display: flex; margin-bottom: 12px"
           v-model="urgent"
@@ -545,48 +763,99 @@ const cards = computed(() =>
         >
       </template>
       <template v-else>
-        <div class="doc-summary">
-          <b>{{ target.customerNameSnap }}</b> · {{ target.contractNo }} ·
-          {{ channels[target.channel] }} · {{ kinds[target.callType] }}
-          <p>
-            {{ target.createdAt?.replace("T", " ").slice(0, 16) }} ·
-            {{ target.history?.[0]?.actor }}
-          </p>
-          <EntityLink
-            v-if="target.quoteId"
-            module="quotes"
-            :id="target.quoteId"
-          /><EntityLink
-            v-if="target.orderId"
-            module="dispatch"
-            :id="target.orderId"
-          />
-        </div>
-        <p>{{ target.contactSnap }} · {{ target.phoneSnap }}</p>
-        <p>{{ target.addressSnap }}</p>
-        <p>{{ target.description }}</p>
-        <StatusTag :status="target.status">{{
-          statuses[target.status]
-        }}</StatusTag>
-        <p>{{ target.closeResult || region(target.regionCode || "") }}</p>
-        <h3>{{ t("处理记录", "處理記錄") }}</h3>
-        <ol class="history">
-          <li v-for="e in target.history" :key="e.action">
-            {{ e.createdAt.replace("T", " ").slice(0, 16) }} · {{ e.actor }} ·
-            {{ e.action === "CREATE" ? t("建单", "建單") : t("分流", "分流") }}
+        <el-tabs v-model="tab"
+          ><el-tab-pane
+            name="base"
+            :label="t('基础资料', '基礎資料', 'Details')"
+            ><div class="doc-summary">
+              <b>{{ target.customerNameSnap }}</b> · {{ target.contractNo }} ·
+              {{ channels[target.channel] }} · {{ kinds[target.callType] }}
+              <p>
+                {{ target.createdAt?.replace("T", " ").slice(0, 16) }} ·
+                {{ target.history?.[0]?.actor }}
+              </p>
+            </div>
+            <p>{{ target.contactSnap }} · {{ target.phoneSnap }}</p>
+            <p>{{ target.addressSnap }}</p>
+            <p>{{ target.description }}</p>
+            <StatusTag :status="target.status">{{
+              statuses[target.status]
+            }}</StatusTag>
+            <p>{{ target.closeResult || region(target.regionCode || "") }}</p>
             <p>
-              {{
-                e.note === "QUOTE_POOL"
-                  ? t("转报价公共池", "轉報價公共池")
-                  : e.note === "DISPATCH"
-                    ? t("指派主管上门", "指派主管上門")
-                    : e.note
-              }}
+              {{ target.customerType }} · {{ target.customerRegion }} ·
+              {{ target.priority }} · {{ target.supervisorName || "—" }}
             </p>
-          </li>
-        </ol> </template
+            <el-tag type="danger" v-if="target.noPhoto">{{
+              t("不可拍照")
+            }}</el-tag>
+            <p v-if="target.callCode || target.jNumber">
+              Call · {{ target.callCode }} / J Number · {{ target.jNumber }}
+            </p>
+            <h4>{{ t("附件") }}</h4>
+            <div v-for="a in files" :key="a.id">
+              <el-image
+                v-if="/[.](png|jpe?g)$/i.test(a.originalName)"
+                style="width: 80px; height: 60px"
+                fit="cover"
+                :src="'/api/v1/files/' + a.id"
+                :preview-src-list="['/api/v1/files/' + a.id]"
+                preview-teleported
+              /><a :href="'/api/v1/files/' + a.id" download>{{
+                a.originalName
+              }}</a>
+            </div> </el-tab-pane
+          ><el-tab-pane
+            name="history"
+            :label="t('处理记录', '處理記錄', 'History')"
+            ><div class="doc-summary">
+              {{ statuses[target.status] }} ·
+              {{
+                target.closeResult || target.supervisorName || target.quoteNo
+              }}
+            </div>
+            <ol class="history">
+              <li v-for="(e, i) in target.history" :key="i">
+                {{ e.createdAt.replace("T", " ").slice(0, 16) }} ·
+                {{ e.actor }} ·
+                {{ actions[e.action] || e.action }}
+                <p>
+                  {{
+                    e.note === "QUOTE_POOL"
+                      ? t("转报价公共池", "轉報價公共池")
+                      : e.note === "DISPATCH"
+                        ? t("指派主管上门", "指派主管上門")
+                        : e.note
+                  }}
+                </p>
+              </li>
+            </ol></el-tab-pane
+          ><el-tab-pane
+            name="related"
+            :label="
+              t('关联报价与工单', '關聯報價與工單', 'Quotes & work orders')
+            "
+          >
+            <EntityLink
+              v-if="target.quoteId"
+              module="quotes"
+              :id="target.quoteId"
+            /><EntityLink
+              v-if="target.orderId"
+              module="dispatch"
+              :id="target.orderId"
+            />
+            <p>
+              {{ target.quoteNo || target.orderNo || "—" }} ·
+              {{ target.quoteStatus || target.orderStatus }}
+              {{ target.technicianName }}
+            </p></el-tab-pane
+          ></el-tabs
+        > </template
       ><template
-        v-if="writable && (!target || target.status === 'PENDING_ROUTE')"
+        v-if="
+          !editing && writable && (!target || target.status === 'PENDING_ROUTE')
+        "
       >
         <el-radio-group v-model="route"
           ><el-radio v-if="!target" value="">{{
@@ -628,13 +897,27 @@ const cards = computed(() =>
         ></el-form-item> </template
     ></el-form>
     <template #footer
+      ><template
+        v-if="
+          target && writable && !editing && target.status === 'PENDING_ROUTE'
+        "
+        ><el-button :disabled="busy" @click="edit(target)">{{
+          t("编辑 CALL", "編輯 CALL", "Edit CALL")
+        }}</el-button
+        ><el-button
+          type="danger"
+          plain
+          :disabled="busy"
+          @click="cancelCall(target)"
+          >{{ t("取消 CALL", "取消 CALL", "Cancel CALL") }}</el-button
+        ></template
       ><el-button :disabled="busy" @click="dialog = false">{{
         t("取消")
       }}</el-button
       ><el-button
         v-if="!target || (writable && target.status === 'PENDING_ROUTE')"
         type="primary"
-        :loading="busy"
+        :loading="busy || !!uploading"
         @click="submit"
         >{{ t("确认", "確認") }}</el-button
       ></template

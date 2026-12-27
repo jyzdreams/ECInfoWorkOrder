@@ -37,8 +37,10 @@ public class CallController {
       @RequestParam(defaultValue = "") String status,
       @RequestParam(defaultValue = "") String priority,
       @RequestParam(defaultValue = "") String q,
+      @RequestParam(defaultValue = "") String callType,
+      @RequestParam(defaultValue = "") String regionCode,
       @RequestParam(defaultValue = "9223372036854775807") long before) {
-    return Result.ok(service.search(actor, status, priority, q, before));
+    return Result.ok(service.search(actor, status, priority, q, before, callType, regionCode));
   }
 
   // [F03] 按数据范围查单。
@@ -56,6 +58,41 @@ public class CallController {
       @RequestHeader(value = "X-Idempotency-Key", required = false) String key,
       @Valid @RequestBody CallRequest input) {
     return Result.ok(service.create(actor, key, input));
+  }
+
+  record Cancel(
+      @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 16000)
+          String reason) {}
+
+  record Files(
+      @jakarta.validation.constraints.NotEmpty @jakarta.validation.constraints.Size(max = 30)
+          List<@jakarta.validation.constraints.NotNull Long> fileIds) {}
+
+  @PutMapping("/calls/{id}")
+  @Permission("calls.write")
+  public Result<?> edit(
+      @RequestAttribute long actor, @PathVariable long id, @Valid @RequestBody CallRequest body) {
+    return Result.ok(service.change(actor, id, body, null));
+  }
+
+  @PostMapping("/calls/{id}/cancel")
+  @Permission("calls.write")
+  public Result<?> cancel(
+      @RequestAttribute long actor, @PathVariable long id, @Valid @RequestBody Cancel body) {
+    return Result.ok(service.change(actor, id, null, body.reason()));
+  }
+
+  @GetMapping("/calls/{id}/attachments")
+  @Permission("calls.read")
+  public Result<?> files(@RequestAttribute long actor, @PathVariable long id) {
+    return Result.ok(service.files(actor, id, null));
+  }
+
+  @PostMapping("/calls/{id}/attachments")
+  @Permission("calls.write")
+  public Result<?> attach(
+      @RequestAttribute long actor, @PathVariable long id, @Valid @RequestBody Files body) {
+    return Result.ok(service.files(actor, id, body.fileIds()));
   }
 
   // [门禁2] 三向分流。

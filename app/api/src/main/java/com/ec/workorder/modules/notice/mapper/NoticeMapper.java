@@ -35,7 +35,7 @@ select ur.user_id,r.code,'CALL_QUOTE','新报价待认领',q.quote_no,'quotes',q
 """
           + USERS
           + " where r.code='QUOTER' and q.source_call_id=#{id} union all select"
-          + " supervisor_id,'SUPERVISOR','CALL_DISPATCH','新派工待处理',call_no,'calls',id from calls"
+          + " supervisor_id,'SUPERVISOR','CALL_DISPATCH','新派工待处理',call_no,'dispatch',id from calls"
           + " where id=#{id} and status='ROUTED_DISPATCH'")
   void route(long id);
 

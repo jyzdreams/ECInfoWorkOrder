@@ -64,7 +64,8 @@ async function read(item?: Item, jump = false) {
       );
     if (item && jump) {
       visible.value = false;
-      openEntity(item.targetModule, item.targetId);
+      if (item.eventType === "CALL_DISPATCH") openEntity("dispatch");
+      else openEntity(item.targetModule, item.targetId);
     }
     await load();
   } catch {

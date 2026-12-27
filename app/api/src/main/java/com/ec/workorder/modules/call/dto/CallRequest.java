@@ -9,6 +9,9 @@ public record CallRequest(
     @Size(max = 500) String addressSnap,
     @Size(max = 100) String contactSnap,
     @Size(max = 40) String phoneSnap,
-    @Pattern(regexp = "PHONE|WHATSAPP|EMAIL|OTHER") String channel,
+    @Size(max = 24) String channel,
     @Size(max = 40) String callType,
+    @Size(max = 64) String callCode,
+    @Size(max = 80) String jNumber,
+    @Size(max = 30) java.util.List<@NotNull Long> fileIds,
     @jakarta.validation.Valid RouteRequest route) {}

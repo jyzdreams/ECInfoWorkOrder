@@ -7,6 +7,19 @@ export interface Supervisor {
   regionCode: string;
 }
 export interface CallRow {
+  contractId: number;
+  customerId: number;
+  customerType: string;
+  customerRegion: string;
+  supervisorName?: string;
+  callCode?: string;
+  jNumber?: string;
+  noPhoto?: boolean;
+  quoteNo?: string;
+  quoteStatus?: string;
+  orderNo?: string;
+  orderStatus?: string;
+  technicianName?: string;
   id: number;
   callNo: string;
   channel: string;

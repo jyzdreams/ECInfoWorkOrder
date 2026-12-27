@@ -3,8 +3,7 @@ import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import { computed, onMounted, ref, type Component } from "vue";
 import { ElInput, ElButton, ElIcon, ElEmpty } from "element-plus";
 import { ArrowRight, Refresh } from "@element-plus/icons-vue";
-import { type Ledger, money, cents } from "../types/finance";
-import StatusTag from "../../../shared/StatusTag.vue";
+import { money } from "../types/finance";
 import Metrics from "../components/Metrics.vue";
 import { api } from "../../../shared/api";
 import { today } from "../../../shared/field";
@@ -30,44 +29,37 @@ const jobs = computed(() => {
   const permitted = [
     {
       code: "finance",
-      path: "finance/ledger",
       title: t("应收余额 (HK$)", "應收餘額 (HK$)"),
       write: a.financeWrite,
     },
     {
       code: "maintenance",
-      path: "maintenance-plans",
       title: t("到期未满", "到期未滿"),
       write: a.maintenanceWrite,
     },
     {
       code: "calls",
       title: t("待分流 CALL", "待分流 CALL"),
-      path: "calls?status=PENDING_ROUTE",
       write: a.callWrite,
     },
     {
       code: "quotes",
       title: t("待认领报价", "待認領報價"),
-      path: "quotations?scope=pool",
       write: a.write,
     },
     {
       code: "tenders",
       title: t("待投标", "待投標"),
-      path: "tenders?status=PENDING_BID",
       write: a.tenderWrite,
     },
     {
       code: "warehouse",
       title: t("待核库 MR", "待核庫 MR"),
-      path: "mrs?status=PENDING_CHECK",
       write: a.warehouseWrite,
     },
     {
       code: "dispatch",
       title: t("受阻待回排", "受阻待回排"),
-      path: "work-orders",
       write: a.dispatchWrite,
     },
   ]
@@ -82,35 +74,40 @@ const jobs = computed(() => {
       {
         code: "tenders:submitted",
         title: t("已投标", "已投標"),
-        path: "tenders?status=SUBMITTED",
         write: a.tenderWrite,
       },
       {
         code: "tenders:won",
         title: t("已中标", "已中標"),
-        path: "tenders?status=WON",
         write: a.tenderWrite,
       },
     );
   }
-  function add(code: string, title: string, path: string) {
-    permitted.push({ code, title, path, write: true });
+  function add(code: string, title: string) {
+    permitted.push({ code, title, write: true });
   }
-  if (a.callWrite) add("calls:recent", t("近期来电", "近期來電"), "calls");
-  if (a.write) add("quotes:following", t("跟进中", "跟進中"), "quotations");
+  if (a.callWrite) add("calls:recent", t("全部来电", "全部來電", "All calls"));
+  if (a.write) add("quotes:following", t("跟进中", "跟進中"));
   if (a.warehouseWrite) {
-    add("warehouse:low", t("低库存预警", "低庫存預警"), "stock");
-    add("warehouse:incoming", t("待收货 PO", "待收貨 PO"), "stock/incoming");
+    add("warehouse:low", t("低库存预警", "低庫存預警"));
+    add("warehouse:incoming", t("待收货 PO", "待收貨 PO"));
   }
-  if (a.dispatchWrite) add("dispatch:pending", t("待派工"), "work-orders");
+  if (a.dispatchWrite)
+    add("dispatch:create", t("待建工单", "待建工單", "Awaiting work order"));
+  if (a.dispatchWrite) add("dispatch:pending", t("待派工"));
   if (a.financeWrite) {
-    add("finance:pending", t("待开票", "待開票"), "finance/pending");
-    add("finance:handover", t("待交款"), "finance/ledger");
+    add("finance:pending", t("待开票", "待開票"));
+    add("finance:handover", t("待交款"));
   }
-  return a.audit ? permitted.filter((j) => !j.code.includes(":")) : permitted;
+  return a.audit
+    ? permitted.filter(
+        (j) => !j.code.includes(":") || j.code === "dispatch:create",
+      )
+    : permitted;
 });
 const quick = ref("");
 function go(code: string, row?: Row) {
+  if (code === "dispatch:create") return openEntity("dispatch");
   const [module, k] = code.split(":");
   if (k === "pending" && module === "finance" && row?.number)
     return openEntity("finance", undefined, "issue:" + row.number);
@@ -139,6 +136,7 @@ function go(code: string, row?: Row) {
   );
 }
 type Row = {
+  deadline?: string;
   mrId?: number;
   poNo?: string;
   skuCode?: string;
@@ -159,85 +157,36 @@ type Row = {
   contractNo?: string;
   customerNameSnap?: string;
 };
+type EventRow = Row & {
+  eventId: number;
+  actor: string;
+  code: string;
+  label: string;
+  action: string;
+};
+const activity = ref<EventRow[]>([]),
+  counts = ref<Record<string, number>>({});
 const due = ref("—");
 const results = ref<Record<string, Row[] | null>>({}),
   busy = ref(false);
 async function load() {
   busy.value = true;
   try {
-    await Promise.all(
-      jobs.value.map(async (j) => {
-        try {
-          if (j.code === "finance") {
-            due.value = "—";
-            const data = await api<Ledger>(j.path);
-            due.value = money(data.outstanding);
-            results.value.finance = data.invoices
-              .filter((i) => cents(i.totals.balance) > 0n)
-              .map((i) => ({
-                id: i.original.id,
-                status: i.totals.status,
-                invoiceNo: i.original.invoiceNo,
-                title: "HK$ " + money(i.totals.balance),
-              }));
-            return;
-          }
-          if (j.code === "finance:handover") {
-            results.value[j.code] = (await api<Ledger>(j.path)).payments
-              .filter((p) => p.original.handoverStatus === "PENDING")
-              .map((p) => ({
-                id: p.original.id,
-                title: p.original.customerName,
-                number:
-                  p.original.referenceNo || t("收款") + " #" + p.original.id,
-                status: "PENDING",
-              }));
-            return;
-          }
-          let rows = await api<Row[]>(j.path);
-          if (j.code === "warehouse:low")
-            rows = rows
-              .filter((x) => x.availableQty! < x.safetyQty!)
-              .map((x) => ({ ...x, id: 0, number: x.skuCode }));
-          if (j.code === "warehouse:incoming")
-            rows = rows.map((x) => ({ ...x, id: x.mrId!, number: x.poNo }));
-          if (j.code === "quotes:following")
-            rows = rows.filter((x) =>
-              ["IN_PROGRESS", "CLIENT_ACCEPTED"].includes(x.status),
-            );
-          if (j.code === "dispatch:pending") {
-            const tasks =
-              await api<{ orderId: number; status: string }[]>("dispatches");
-            rows = Array.from(
-              new Map(
-                rows
-                  .filter(
-                    (o) =>
-                      o.status === "SCHEDULED" &&
-                      !tasks.some(
-                        (d) => d.orderId === o.id && d.status === "ASSIGNED",
-                      ),
-                  )
-                  .map((o) => [o.id, o]),
-              ).values(),
-            );
-          }
-          if (j.code === "maintenance")
-            rows = rows.filter((r) => r.status === "EXPIRED_INCOMPLETE");
-          if (j.code === "dispatch")
-            rows = Array.from(
-              new Map(
-                rows
-                  .filter((r) => r.status === "BLOCKED_REQUEUE")
-                  .map((r) => [r.id, r]),
-              ).values(),
-            );
-          results.value[j.code] = rows;
-        } catch {
-          results.value[j.code] = null;
-        }
-      }),
-    );
+    const data = await api<{
+      counts: Record<string, number>;
+      tasks: Record<string, Row[]>;
+      activity: EventRow[];
+      outstanding?: string;
+    }>("dashboard");
+    counts.value = data.counts;
+    activity.value = data.activity;
+    results.value = data.tasks;
+    due.value = data.outstanding == null ? "—" : money(data.outstanding);
+  } catch {
+    activity.value = [];
+    counts.value = {};
+    due.value = "—";
+    results.value = Object.fromEntries(jobs.value.map((j) => [j.code, null]));
   } finally {
     busy.value = false;
   }
@@ -247,7 +196,9 @@ const cards = computed(() =>
   jobs.value.map((j) => ({
     ...j,
     count:
-      j.code === "finance" ? due.value : (results.value[j.code]?.length ?? "—"),
+      j.code === "finance"
+        ? due.value
+        : (counts.value[j.code] ?? results.value[j.code]?.length ?? "—"),
   })),
 );
 const todo = computed(() =>
@@ -255,8 +206,7 @@ const todo = computed(() =>
     .filter((j) => j.code !== "tenders:won" && j.code !== "calls:recent")
     .flatMap((j) =>
       (results.value[j.code] || []).slice(0, 3).map((row) => ({ ...j, row })),
-    )
-    .slice(0, 9),
+    ),
 );
 function reference(row: Row) {
   return (
@@ -270,48 +220,10 @@ function reference(row: Row) {
     row.orderNo
   );
 }
-const activityStates = computed<Record<string, string>>(() => ({
-  PENDING_BID: t("待投标", "待投標"),
-  SUBMITTED: t("已投标", "已投標"),
-  WON: t("已中标", "已中標"),
-  PENDING_CHECK: t("待核库", "待核庫"),
-  PENDING_ARRIVAL: t("待到货", "待到貨"),
-  PARTIAL_LOCKED: t("部分到货锁定", "部分到貨鎖定"),
-  OPEN_POOL: t("待认领", "待認領"),
-  IN_PROGRESS: t("跟进中", "跟進中"),
-  CLIENT_ACCEPTED: t("客户已接受", "客戶已接受"),
-  EXPIRED_INCOMPLETE: t("到期未满", "到期未滿"),
-  UNPAID: t("未收"),
-  PARTIAL: t("部分收款"),
-  PENDING: t("待交款"),
-  BLOCKED_REQUEUE: t("受阻待回排"),
-  SCHEDULED: t("待派工"),
-  PENDING_ROUTE: t("待分流"),
-  CLOSED_ON_SPOT: t("即场关闭", "即場關閉"),
-  ROUTED_QUOTE: t("已转报价", "已轉報價"),
-  ROUTED_DISPATCH: t("已转派工", "已轉派工"),
-}));
-const activity = computed(() => {
-  const seen = new Set<string>();
-  return jobs.value
-    .flatMap((j) =>
-      (results.value[j.code] || []).map((row) => ({
-        row,
-        code: j.code,
-        title: j.title,
-      })),
-    )
-    .sort((a, b) =>
-      (b.row.createdAt || "").localeCompare(a.row.createdAt || ""),
-    )
-    .filter(({ row, code }) => {
-      const key = code.split(":")[0] + ":" + (reference(row) || row.id);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .slice(0, 6);
-});
+function countdown(d: string) {
+  const hours = Math.ceil((Date.parse(d) - Date.now()) / 3600000);
+  return hours < 0 ? t("已截标", "已截標", "Closed") : hours + " h";
+}
 const role = computed(() =>
   props.access.audit
     ? t("系统管理", "系統管理")
@@ -354,14 +266,6 @@ const role = computed(() =>
   <div class="desk">
     <section>
       <h3>{{ t("待办事项", "待辦事項") }}</h3>
-      <p class="work-note">
-        {{
-          t(
-            "各模块按首批返回数据统计，点击进入对应模块",
-            "各模組按首批回傳資料統計，點擊進入對應模組",
-          )
-        }}
-      </p>
       <p
         v-for="j in jobs.filter((x) => results[x.code] === null)"
         :key="j.code"
@@ -382,7 +286,9 @@ const role = computed(() =>
         ><em>{{ title }}</em>
         <div class="reference">
           <b>{{ reference(row) }}</b><span>{{
-            row.title || row.customerNameSnap || row.contractNo
+            row.deadline && code === "tenders"
+              ? countdown(row.deadline) + " · " + row.title
+              : row.title || row.customerNameSnap || row.contractNo
           }}</span>
         </div>
         <el-icon><ArrowRight /></el-icon
@@ -412,18 +318,14 @@ const role = computed(() =>
         >
       </form>
       <h3>{{ t("近期业务动态", "近期業務動態") }}</h3>
-      <p
-        v-for="{ row, code, title } in activity"
-        :key="code + (row.number || row.id)"
-      >
-        <el-button class="activity" link @click="go(code, row)">
-          <span class="identifier" :title="reference(row)">{{
-            reference(row)
-          }}</span>
-          <StatusTag :status="row.status || null">{{
-            activityStates[row.status] || title
-          }}</StatusTag>
-        </el-button>
+      <p v-for="e in activity" :key="e.eventId">
+        <el-button link @click="go(e.code, e)"
+          >{{ e.number }} · {{ e.label }}</el-button
+        ><br />
+        <small
+          >{{ e.actor }} ·
+          {{ e.createdAt?.replace("T", " ").slice(0, 16) }}</small
+        >
       </p>
       <h3>{{ t("快捷操作", "快捷操作") }}</h3>
       <el-button
@@ -574,7 +476,7 @@ h3 {
 .task :deep(> span) {
   width: 100%;
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr) 18px;
+  grid-template-columns: min(42%, 175px) minmax(0, 1fr) 18px;
   gap: 14px;
   align-items: center;
 }
@@ -592,7 +494,8 @@ h3 {
 em {
   font-style: normal;
   color: var(--ec-brand-text);
-  min-width: 96px;
+  min-width: 0;
+  white-space: normal;
   text-align: left;
 }
 @media (max-width: 950px) {
