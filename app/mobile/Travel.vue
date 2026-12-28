@@ -22,10 +22,10 @@ const tab = ref(0),
   account = ref<{ total: number; history: Fare[] }>({ total: 0, history: [] });
 const names = computed<Record<string, string>>(() => ({
   MTR: t("地铁", "地鐵"),
-  BUS: t("巴士"),
+  BUS: t("公共交通", "公共交通", "Public transport"),
   TAXI: t("出租车", "的士"),
-  VAN: t("客货车", "客貨車"),
-  OTHER: t("其他"),
+  VAN: t("公司车", "公司車", "Company car"),
+  OTHER: t("步行或其他", "步行或其他", "Walking or other"),
 }));
 async function refresh() {
   busy.value = true;
@@ -47,6 +47,12 @@ async function refresh() {
   }
 }
 onMounted(refresh);
+const pending = computed(
+  () =>
+    tasks.value.filter(
+      (r) => !account.value.history.some((e) => e.orderId === r.orderId),
+    ).length,
+);
 const entries = computed(() =>
   tasks.value
     .map((task) => {
@@ -71,9 +77,14 @@ const entries = computed(() =>
       {{ t("本月车资", "本月車資")
       }}<strong>HK$ {{ account.total.toFixed(2) }}</strong>
     </header>
+    <h3>
+      {{ t("待填报", "待填報", "Pending") }} {{ pending }}
+      {{ t("笔", "筆", "fares") }}
+    </h3>
     <van-tabs v-model:active="tab" color="var(--ec-brand)"
-      ><van-tab :title="t('全部')" /><van-tab
-        :title="t('待填报', '待填報')" /><van-tab :title="t('已提交')"
+      ><van-tab :title="t('全部') + ' · ' + tasks.length" /><van-tab
+        :title="t('待填报', '待填報') + ' · ' + pending" /><van-tab
+        :title="t('已提交') + ' · ' + (tasks.length - pending)"
     /></van-tabs>
     <van-button v-if="failed" @click="refresh">{{
       t("重新加载", "重新載入")

@@ -92,13 +92,78 @@ class FieldCompletionTest {
             Map.of("routeType", "DISPATCH", "supervisorId", supervisor)));
     login("sup_hk");
     long inspection = create("/work-orders", Map.of("callId", call));
+    long independent =
+        data(write(
+                    "/work-orders/direct",
+                    Map.of(
+                        "contractId",
+                        contract,
+                        "region",
+                        "HK",
+                        "priority",
+                        "URGENT",
+                        "problem",
+                        "緊急測試"))
+                .header("X-Idempotency-Key", "mobile-direct"))
+            .asLong();
+    login("tech1");
+    data(write("/mobile/claims/" + independent, Map.of()));
+    login("sup_hk");
+    long claim = lookup("select id from mobile_order_claims where order_id=?", independent);
+    data(
+        write(
+            "/mobile/claims/" + claim + "/review",
+            Map.of("approve", true, "startAt", "2027-02-04T10:00", "endAt", "2027-02-04T11:00")));
+    assertEquals(1, lookup("select count(*) from dispatches where order_id=?", independent));
     long visit =
         create(
             "/work-orders/" + inspection + "/dispatches",
             Map.of(
                 "technicianId", tech, "startAt", "2026-12-26T07:00", "endAt", "2026-12-26T08:00"));
     login("tech1");
-    data(write("/dispatches/" + visit + "/start", Map.of()));
+    String mobile = "/mobile/tasks/" + visit;
+    error(mobile + "/arrive", Map.of(), 409, "CONFIRM_FIRST");
+    data(write(mobile + "/confirm", Map.of()));
+    data(write(mobile + "/arrive", Map.of()));
+    assertTrue(
+        data(get(API + "/mobile/desk").session(session)).at("/times/0/arrivedAt").isTextual());
+    var scan =
+        new org.springframework.mock.web.MockMultipartFile(
+            "file", "SR-1234_CCTV.jpg", "image/jpeg", new byte[] {1, 2});
+    assertEquals(
+        "SR-1234",
+        data(multipart(API + "/mobile/ocr").file(scan).session(session).header("X-EC-Request", "1"))
+            .path("paperNo")
+            .asText());
+    try (var document = new org.apache.pdfbox.pdmodel.PDDocument();
+        var bytes = new java.io.ByteArrayOutputStream()) {
+      var page = new org.apache.pdfbox.pdmodel.PDPage();
+      document.addPage(page);
+      try (var stream = new org.apache.pdfbox.pdmodel.PDPageContentStream(document, page)) {
+        stream.beginText();
+        stream.setFont(
+            new org.apache.pdfbox.pdmodel.font.PDType1Font(
+                org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.HELVETICA),
+            12);
+        stream.newLineAtOffset(50, 500);
+        stream.showText("SR-7689 2026-12-28 CCTV Work: repaired reader");
+        stream.endText();
+      }
+      document.save(bytes);
+      var textPdf =
+          new org.springframework.mock.web.MockMultipartFile(
+              "file", "paper.pdf", "application/pdf", bytes.toByteArray());
+      var extracted =
+          data(
+              multipart(API + "/mobile/ocr")
+                  .file(textPdf)
+                  .session(session)
+                  .header("X-EC-Request", "1"));
+      assertEquals("SR-7689", extracted.path("paperNo").asText());
+      assertEquals("2026-12-28", extracted.path("day").asText());
+      assertEquals("CCTV", extracted.at("/systems/0").asText());
+      assertEquals("repaired reader", extracted.path("work").asText().trim());
+    }
     long unsignedId =
         create(
             "/dispatches/" + visit + "/sr",
@@ -106,7 +171,13 @@ class FieldCompletionTest {
     assertEquals(
         1,
         lookup("select count(*) from work_orders where status='COMPLETED' and id=?", inspection));
+    data(write("/mobile/reports/service_reports/" + unsignedId, Map.of("work", "已复核")));
+    assertEquals(
+        "已复核", data(get(API + "/mobile/desk").session(session)).at("/documents/0/work").asText());
+    login("cr1");
+    assertEquals("CR", data(get(API + "/mobile/desk").session(session)).path("role").asText());
     login("sup_hk");
+    assertEquals("TL", data(get(API + "/mobile/desk").session(session)).path("role").asText());
     assertTrue(
         data(get(API + "/field-reports?unsignedSr=true").session(session))
             .toString()

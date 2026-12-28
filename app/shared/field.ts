@@ -67,7 +67,7 @@ export function label(code: string | null, simple: boolean) {
     ORIGINAL_REQUIRED: ["请上传已签署正本照片", "請上傳已簽署正本照片"],
     SIGN_REQUIRED: ["请客户签字或勾选缺签", "請客戶簽字或勾選缺簽"],
     MISSING_REASON: ["请填写缺签原因", "請填寫缺簽原因"],
-    RECEIPT_REQUIRED: ["出租车必须上传收据", "計程車必須上傳收據"],
+    RECEIPT_REQUIRED: ["出租车必须上传收据", "的士必須上傳收據"],
     INVALID_FILE: [
       "请上传有效图片或收据（不超过 10 MB）",
       "請上傳有效圖片或收據（不超過 10 MB）",

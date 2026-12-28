@@ -256,6 +256,8 @@ public class FieldService {
                   .in(Dispatch::getStatus, "ASSIGNED", "STARTED"))
           > 0) throw new BizException(CONFLICT, "DISPATCH_EXISTS");
       scheduling.check(f.technicianId(), f.startAt(), f.endAt(), id, f.confirmConflict());
+      if (!java.util.Objects.equals(d.getTechnicianId(), f.technicianId()))
+        db.update("update dispatches set confirmed_at=null,arrived_at=null where id=?", id);
       d.setTechnicianId(f.technicianId());
       d.setStartAt(f.startAt());
       d.setEndAt(f.endAt());

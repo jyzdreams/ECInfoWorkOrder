@@ -23,13 +23,13 @@ public interface CompletionMapper {
 
   @Select(
       """
-select item_name name,model,required_qty qty from mr_lines where mr_id=#{mr}
+select item_name name,model,required_qty qty,null unit,null amount from mr_lines where mr_id=#{mr} and not exists(select 1 from material_requests where id=#{mr} and won_version_id is not null)
 union all
-select coalesce(j.item_name,j.model),j.model,j.qty from material_requests m
+select coalesce(j.item_name,j.model),j.model,j.qty,j.unit,round(j.qty*j.price*(100-coalesce(j.discount,0))/100,2) from material_requests m
 join quotation_versions v on v.id=m.won_version_id
 join json_table(v.items_json,'$[*]' columns(item_name varchar(200) path '$.itemName',model varchar(120) path '$.model',
-kind varchar(20) path '$.itemType',qty decimal(18,3) path '$.qty')) j
-where m.id=#{mr} and (j.kind='SERVICE' or not exists(select 1 from mr_lines l where l.mr_id=m.id))
+unit varchar(40) path '$.unit',price decimal(18,2) path '$.unitPrice',discount decimal(8,3) path '$.discountPercent',qty decimal(18,3) path '$.qty')) j
+where m.id=#{mr}
 """)
   List<Material> materials(long mr);
 

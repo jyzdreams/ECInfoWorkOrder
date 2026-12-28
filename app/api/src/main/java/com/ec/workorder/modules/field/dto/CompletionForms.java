@@ -28,7 +28,12 @@ public class CompletionForms {
       List<@NotNull @jakarta.validation.Valid Item> quoteItems,
       @Positive Long originalFileId) {}
 
-  public record Material(String name, String model, java.math.BigDecimal qty) {}
+  public record Material(
+      String name,
+      String model,
+      java.math.BigDecimal qty,
+      String unit,
+      java.math.BigDecimal amount) {}
 
   public record Travel(java.math.BigDecimal total, List<TravelExpense> history) {}
 

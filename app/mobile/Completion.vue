@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { t } from "../shared/preferences";
-import { showToast } from "vant";
+import { t, language } from "../shared/preferences";
+import { showToast, showConfirmDialog } from "vant";
 import type { UploaderFileListItem } from "vant";
-import { ref, computed, nextTick, watch, onMounted } from "vue";
+import { inject, ref, computed, nextTick, watch, onMounted } from "vue";
 import { api } from "../shared/api";
 import { today, label, type Task } from "../shared/field";
 const props = defineProps<{
@@ -11,18 +11,12 @@ const props = defineProps<{
   expenseOnly?: boolean;
   revisionId?: number;
 }>();
-const emit = defineEmits(["saved"]);
+const emit = defineEmits(["saved", "travel", "discard"]);
 
-const fareFailed = ref(false);
 const step = ref(0),
   expanded = ref(false),
   day = ref(today()),
-  before = ref<UploaderFileListItem[]>([]),
-  fare = ref(false),
-  fareAmount = ref(""),
-  fareType = ref("MTR"),
-  receipt = ref<UploaderFileListItem[]>([]);
-let fareKey = "";
+  before = ref<UploaderFileListItem[]>([]);
 const dialog = ref(false),
   canvas = ref<HTMLCanvasElement>(),
   files = ref<UploaderFileListItem[]>([]);
@@ -58,7 +52,7 @@ type Expense = {
 const revisions = ref<Expense[]>([]),
   prevId = ref<number>(),
   amount = ref<string>(),
-  transport = ref("MTR");
+  transport = ref("BUS");
 const base = computed(() => "work-orders/" + props.task.orderId + "/");
 const travel = computed(() => mode.value === "travel-expenses");
 const title = computed(() =>
@@ -74,6 +68,9 @@ function validAmount(value: string) {
 }
 const empty = () => ({
   paperNo: "",
+  otherSystem: "",
+  otherPurpose: "",
+  decision: "",
   systemTypes: [] as string[],
   workPurposes: [] as string[],
   followUpNote: "",
@@ -84,28 +81,129 @@ const empty = () => ({
 });
 const form = ref(empty()),
   original = ref<UploaderFileListItem[]>([]),
-  materials = ref<{ name: string; model: string; qty: number }[]>([]);
+  materials = ref<
+    {
+      name: string;
+      model: string;
+      qty: number;
+      unit?: string;
+      amount?: number;
+    }[]
+  >([]);
 const physical = computed(
   () =>
     mode.value === "completion-paper" && form.value.paperMode === "PHYSICAL",
 );
 const systems = [
-  "Access Control",
   "CCTV",
-  "PA",
+  "Access Control",
   "Intercom",
-  "Fire",
-  "HVAC",
-  "其他",
+  "PA",
+  "Alarm",
+  "SMATV",
+  "IT",
+  "Car Park",
+  "Doorphone",
+  "Others",
 ];
-const purposes = computed(() => ({
-  保养: t("保养", "保養"),
-  维修: t("维修", "維修"),
-  检查: t("检查", "檢查"),
-  安装: t("安装", "安裝"),
-  调试: t("调试", "調試"),
-}));
+const purposes = ["Routine Check", "Fault Report", "Emergency Call", "Others"];
+const leave = ref(false),
+  scanText = ref(""),
+  scanning = ref(false);
+function exitForm(discard = false) {
+  if (discard) {
+    localStorage.removeItem(draftKey(mode.value));
+    attachments.delete(draftKey(mode.value));
+  } else persist(true);
+  leave.value = false;
+  dialog.value = false;
+  scan();
+  if (discard) emit("discard");
+}
+function toggle(list: string[], s: string) {
+  const i = list.indexOf(s);
+  if (i < 0) list.push(s);
+  else list.splice(i, 1);
+}
+function speak(follow = false) {
+  const w = window as any,
+    Speech = w.SpeechRecognition || w.webkitSpeechRecognition;
+  const unavailable = () =>
+    showToast(
+      t(
+        "无法使用语音，请手动输入",
+        "無法使用語音，請手動輸入",
+        "Voice unavailable. Please type instead.",
+      ),
+    );
+  if (!Speech) return unavailable();
+  try {
+    const recognition = new Speech();
+    recognition.lang =
+      language.value === "zh-HK"
+        ? "yue-Hant-HK"
+        : language.value === "en"
+          ? "en-US"
+          : "zh-CN";
+    recognition.onerror = unavailable;
+    recognition.onresult = (e: any) => {
+      const text = e.results[0][0].transcript;
+      if (follow) form.value.followUpNote += text;
+      else content.value += text;
+    };
+    recognition.start();
+  } catch {
+    unavailable();
+  }
+}
+async function recognize(item: UploaderFileListItem | UploaderFileListItem[]) {
+  if (Array.isArray(item) || !item.file || scanning.value) return;
+  scanning.value = true;
+  const data = new FormData();
+  data.append("file", item.file);
+  try {
+    const r = await api<{
+      paperNo?: string;
+      day?: string;
+      work?: string;
+      systems: string[];
+      source: string;
+    }>("mobile/ocr", "POST", data);
+    if (r.paperNo) form.value.paperNo = r.paperNo;
+    if (r.day) day.value = r.day;
+    if (r.work) content.value = r.work;
+    form.value.systemTypes = [
+      ...new Set([...form.value.systemTypes, ...r.systems]),
+    ];
+    const result = [r.paperNo, r.day, r.work, ...r.systems]
+      .filter(Boolean)
+      .join(" · ");
+    scanText.value =
+      (r.source === "filename"
+        ? t("文件名提取", "檔案名稱提取", "Filename")
+        : r.source === "pdf"
+          ? "PDF"
+          : "OCR") +
+      " · " +
+      (result
+        ? t("请核对", "請核對", "Review") + " " + result
+        : t(
+            "未识别到字段，请手填",
+            "未識別到欄位，請手填",
+            "No fields recognized. Enter manually.",
+          ));
+  } catch {
+    scanText.value = t(
+      "识别失败，请手填",
+      "識別失敗，請手填",
+      "Recognition failed. Enter manually.",
+    );
+  } finally {
+    scanning.value = false;
+  }
+}
 const ratings = computed(() => ({
+  非常满意: t("非常满意", "非常滿意", "Very satisfied"),
   满意: t("满意", "滿意"),
   一般: t("一般", "一般", "Fair"),
   不满意: t("不满意", "不滿意"),
@@ -156,7 +254,8 @@ watch(prevId, (id) => {
   const entry = revisions.value.find((e) => e.id === id);
   if (entry) {
     amount.value = String(entry.amount);
-    transport.value = entry.transportMode;
+    transport.value =
+      entry.transportMode === "MTR" ? "BUS" : entry.transportMode;
     content.value = entry.remark || "";
   }
 });
@@ -173,16 +272,23 @@ const fields = {
   amount,
   method,
   note,
-  fare,
-  fareType,
-  fareAmount,
 };
+const attachments = inject<Map<string, UploaderFileListItem[][]>>(
+  "draft-files",
+  new Map(),
+);
 function persist(manual = false) {
   if (!dialog.value || !mode.value || travel.value || busy.value) return;
   const data = Object.fromEntries(
     Object.entries(fields).map(([k, v]) => [k, v.value]),
   );
   try {
+    attachments.set(draftKey(mode.value), [
+      before.value,
+      files.value,
+      original.value,
+      proof.value,
+    ]);
     localStorage.setItem(draftKey(mode.value), JSON.stringify(data));
     scan();
     if (manual)
@@ -194,7 +300,11 @@ function persist(manual = false) {
     tip.value = t("暂存失败，请勿离开", "暫存失敗，請勿離開");
   }
 }
-watch(Object.values(fields), () => persist(), { deep: true, flush: "sync" });
+watch(
+  [...Object.values(fields), before, files, original, proof],
+  () => persist(),
+  { deep: true, flush: "sync" },
+);
 let ink = "";
 async function open(action: string) {
   dialog.value = false;
@@ -207,11 +317,7 @@ async function open(action: string) {
   day.value = (props.task.startAt || "").slice(0, 10) || today();
   expanded.value = false;
   before.value = [];
-  fare.value = false;
-  fareAmount.value = "";
-  fareType.value = "MTR";
-  receipt.value = [];
-  fareKey = crypto.randomUUID();
+  scanText.value = "";
   mode.value = action;
   instant.value =
     action === "sr" && canRepair.value && props.task.orderType === "P_INSTANT";
@@ -223,7 +329,7 @@ async function open(action: string) {
   error.value = content.value = reason.value = "";
   missing.value = quote.value = signed.value = false;
   items.value = [item()];
-  transport.value = "MTR";
+  transport.value = "BUS";
   amount.value = undefined;
   prevId.value = 0;
   revisions.value = [];
@@ -238,6 +344,9 @@ async function open(action: string) {
       const data = JSON.parse(cached(action)!);
       for (const [k, v] of Object.entries(fields))
         if (k in data) v.value = data[k];
+      const saved = attachments.get(draftKey(action));
+      if (saved)
+        [before.value, files.value, original.value, proof.value] = saved;
       const previous: Record<string, string> = {
         保養: "保养",
         維修: "维修",
@@ -252,7 +361,13 @@ async function open(action: string) {
       );
       form.value.satisfaction =
         previous[form.value.satisfaction] || form.value.satisfaction;
-      tip.value = t("已恢复草稿，请补附件和签名", "已恢復草稿，請補附件和簽名");
+      tip.value = saved
+        ? t(
+            "已恢复草稿及本次会话附件，请重新签名",
+            "已恢復草稿及本次登入附件，請重新簽名",
+            "Draft and session files restored. Sign again.",
+          )
+        : t("已恢复草稿，请补附件和签名", "已恢復草稿，請補附件和簽名");
     } catch {
       tip.value = t("无法恢复草稿", "無法恢復草稿");
     }
@@ -334,16 +449,36 @@ async function submit() {
       error.value = "ORIGINAL_REQUIRED";
       return;
     }
-    if (step.value === 1 && fare.value) {
-      if (!validAmount(fareAmount.value)) {
-        error.value = "PAYMENT_REQUIRED";
-        return;
-      }
-      if (fareType.value === "TAXI" && !receipt.value[0]?.file) {
-        error.value = "RECEIPT_REQUIRED";
-        return;
-      }
+    if (step.value === 0) {
+      const f = form.value;
+      if (
+        !f.paperNo.trim() ||
+        !f.followUpNote.trim() ||
+        !f.systemTypes.length ||
+        !f.workPurposes.length ||
+        (f.systemTypes.includes("Others") && !f.otherSystem?.trim()) ||
+        (f.workPurposes.includes("Others") && !f.otherPurpose?.trim())
+      )
+        return void showToast(
+          t(
+            "请填写纸单号、系统、工作目的和跟进事项",
+            "請填寫紙單號、系統、工作目的和跟進事項",
+            "Complete paper number, systems, objectives and follow-up",
+          ),
+        );
     }
+    if (
+      step.value === 1 &&
+      mode.value === "completion-paper" &&
+      (!before.value.some((x) => x.file) || !files.value.some((x) => x.file))
+    )
+      return void showToast(
+        t(
+          "请上传施工前后照片",
+          "請上傳施工前後照片",
+          "Add before and after photos",
+        ),
+      );
     error.value = "";
     step.value++;
     if (step.value === 2 && ink && !physical.value) {
@@ -354,6 +489,31 @@ async function submit() {
     }
     return;
   }
+  if (
+    !travel.value &&
+    (physical.value || !missing.value) &&
+    !form.value.signerName.trim()
+  )
+    return void showToast(
+      t("请填写签署人姓名", "請填寫簽署人姓名", "Enter signer name"),
+    );
+  if (
+    mode.value === "sr" &&
+    !instant.value &&
+    (!form.value.decision ||
+      (quote.value &&
+        (!items.value.length ||
+          items.value.some(
+            (x) => !x.model.trim() || !x.location.trim() || !x.name.trim(),
+          ))))
+  )
+    return void showToast(
+      t(
+        "请选择是否报价并补齐货品、型号和位置",
+        "請選擇是否報價並補齊貨品、型號和位置",
+        "Select quote decision and complete item, model and location",
+      ),
+    );
   const selected = files.value.flatMap((item) =>
     item.file ? [item.file] : [],
   );
@@ -403,9 +563,16 @@ async function submit() {
           photoFileIds.push(await upload(file, prefix + "-"));
       }
       body = {
-        content: { ...form.value, day: day.value, work: content.value },
+        content: {
+          ...form.value,
+          satisfaction:
+            mode.value === "sr" ? form.value.satisfaction : undefined,
+          srOriginal: mode.value === "sr" && !!original.value[0]?.file,
+          day: day.value,
+          work: content.value,
+        },
         originalFileId:
-          physical.value && original.value[0]?.file
+          (physical.value || mode.value === "sr") && original.value[0]?.file
             ? await upload(original.value[0].file, "Original-")
             : undefined,
         missingSignature: !physical.value && missing.value,
@@ -442,6 +609,7 @@ async function submit() {
     await api(path, "POST", body, key);
     if (!travel.value) {
       try {
+        attachments.delete(draftKey(mode.value));
         localStorage.removeItem(draftKey(mode.value));
         if (props.task.orderType === "CM")
           localStorage.removeItem(
@@ -450,28 +618,25 @@ async function submit() {
       } catch {}
       scan();
     }
-    if (!travel.value && fare.value) {
-      try {
-        await api(
-          base.value + "travel-expenses",
-          "POST",
-          {
-            transportMode: fareType.value,
-            amount: Number(fareAmount.value),
-            receiptFileId: receipt.value[0]?.file
-              ? await upload(receipt.value[0].file)
-              : undefined,
-          },
-          fareKey,
-        );
-      } catch {
-        fareFailed.value = true;
-      }
-    }
     last = "";
-    if (travel.value) fareFailed.value = false;
+    const ask = !travel.value;
     notice.value = true;
     dialog.value = false;
+    if (
+      ask &&
+      (await showConfirmDialog({
+        message: t(
+          "是否立即填报车资？",
+          "是否立即填報車資？",
+          "Record fare now?",
+        ),
+        confirmButtonText: t("立即填报", "立即填報", "Record now"),
+        cancelButtonText: t("稍后", "稍後", "Later"),
+      })
+        .then(() => true)
+        .catch(() => false))
+    )
+      emit("travel");
     emit("saved");
   } catch (e) {
     const code = (e as { code: string }).code;
@@ -484,11 +649,6 @@ async function submit() {
 </script>
 <template>
   <div class="actions">
-    <p role="alert" v-if="fareFailed">
-      {{
-        t("已交单，车资未保存，请单独后补", "已交單，車資未儲存，請單獨後補")
-      }}
-    </p>
     <van-button
       block
       v-if="allowed"
@@ -513,11 +673,35 @@ async function submit() {
     class="wizard"
     round
     v-model:show="dialog"
-    :close-on-click-overlay="!busy"
+    :close-on-click-overlay="false"
+    @click-overlay="!busy && (travel ? (dialog = false) : (leave = true))"
     @closed="mode = ''"
   >
+    <van-popup round v-model:show="leave" style="width: 80%; padding: 20px"
+      ><van-button block type="primary" @click="exitForm()">{{
+        t("保存草稿", "儲存草稿", "Save draft")
+      }}</van-button
+      ><van-button block @click="leave = false">{{
+        t("继续编辑", "繼續編輯", "Keep editing")
+      }}</van-button
+      ><van-button block @click="exitForm(true)">{{
+        t("放弃离开", "放棄離開", "Discard")
+      }}</van-button></van-popup
+    >
     <van-form v-if="mode" @submit="submit">
       <h2>{{ title }}</h2>
+      <p
+        v-if="task.photoWarning"
+        role="alert"
+        style="
+          background: #a32727;
+          color: white;
+          padding: 12px;
+          border-radius: 8px;
+        "
+      >
+        {{ t("不可拍照") }} · {{ task.photoWarning }}
+      </p>
       <p v-if="tip">{{ tip }}</p>
       <details v-if="mode === 'completion-paper'">
         <summary>
@@ -526,7 +710,8 @@ async function submit() {
           }})
         </summary>
         <p v-for="(m, i) in materials" :key="i">
-          {{ m.name }} · {{ m.model }} × {{ m.qty }}
+          {{ m.name }} · {{ m.model }} × {{ m.qty }} {{ m.unit }} · HKD
+          {{ m.amount ?? "—" }}
         </p>
       </details>
       <template v-if="!travel">
@@ -562,13 +747,17 @@ async function submit() {
           <label
             >{{ t("交通方式", "交通方式")
             }}<van-radio-group direction="horizontal" v-model="transport">
-              <van-radio name="MTR">{{ t("地铁", "地鐵") }}</van-radio>
-              <van-radio name="BUS">{{ t("巴士") }}</van-radio>
-              <van-radio name="TAXI"
-                >{{ t("出租车", "計程車") }} (Taxi)</van-radio
-              >
-              <van-radio name="VAN">{{ t("客货车", "客貨車") }}</van-radio>
-              <van-radio name="OTHER">{{ t("其他") }}</van-radio>
+              <van-radio name="TAXI">{{
+                t("出租车", "的士", "Taxi")
+              }}</van-radio><van-radio name="BUS">{{
+                t("公共交通", "公共交通", "Public transport")
+              }}</van-radio
+              ><van-radio name="VAN">{{
+                t("公司车", "公司車", "Company car")
+              }}</van-radio
+              ><van-radio name="OTHER">{{
+                t("步行或其他", "步行或其他", "Walk or other")
+              }}</van-radio>
             </van-radio-group></label
           >
           <label
@@ -611,7 +800,21 @@ async function submit() {
                 t("完工纸", "完工紙")
               }}</van-radio></van-radio-group
             >
+            <template v-if="mode === 'sr'"
+              ><van-uploader
+                :after-read="recognize"
+                accept="image/*,application/pdf"
+                ><van-button
+                  :loading="scanning"
+                  icon="photograph"
+                  native-type="button"
+                  >{{ t("拍照识别", "拍照識別", "Scan") }} SR · OCR</van-button
+                ></van-uploader
+              >
+              <p role="status">{{ scanText }}</p></template
+            >
             <van-field
+              required
               v-model="form.paperNo"
               maxlength="100"
               :label="t('纸单号', '紙單號')"
@@ -635,26 +838,46 @@ async function submit() {
                 v-model.trim="content"
               />
             </label>
-            <h4>{{ t("涉及系统", "涉及系統") }}</h4>
+            <van-button native-type="button" size="small" @click="speak()"
+              >🎤 {{ t("语音输入", "語音輸入", "Dictate") }}</van-button
+            >
+            <h4>{{ t("系统", "系統", "Systems") }} *</h4>
             <div class="chips">
-              <label v-for="s in systems" :key="s"
-                ><input
-                  type="checkbox"
-                  v-model="form.systemTypes"
-                  :value="s"
-                />{{ s === "其他" ? t(s) : s }}</label
+              <button
+                type="button"
+                v-for="x in systems"
+                :aria-pressed="form.systemTypes.includes(x)"
+                @click="toggle(form.systemTypes, x)"
               >
+                {{ x }}
+              </button>
             </div>
-            <h4>{{ t("工作目的") }}</h4>
+            <van-field
+              v-if="form.systemTypes.includes('Others')"
+              required
+              v-model="form.otherSystem"
+              :label="t('其他系统', '其他系統', 'Other system')"
+            />
+            <h4>{{ t("工作目的", "工作目的", "Objective") }} *</h4>
             <div class="chips">
-              <label v-for="(caption, s) in purposes" :key="s"
-                ><input
-                  type="checkbox"
-                  v-model="form.workPurposes"
-                  :value="s"
-                />{{ caption }}</label
+              <button
+                type="button"
+                v-for="x in purposes"
+                :aria-pressed="form.workPurposes.includes(x)"
+                @click="toggle(form.workPurposes, x)"
               >
+                {{ x }}
+              </button>
             </div>
+            <van-field
+              v-if="form.workPurposes.includes('Others')"
+              required
+              v-model="form.otherPurpose"
+              :label="t('其他目的', '其他目的', 'Other objective')"
+            />
+            <van-button native-type="button" size="small" @click="speak(true)"
+              >🎤 {{ t("语音输入", "語音輸入", "Dictate") }}</van-button
+            >
             <van-field
               type="textarea"
               rows="2"
@@ -701,36 +924,12 @@ async function submit() {
                   accept="image/png,image/jpeg"
               /></label>
             </div>
-            <van-checkbox v-model="fare">{{
-              t("同时登记车资", "同時登記車資")
-            }}</van-checkbox>
-            <template v-if="fare"
-              ><van-radio-group
-                v-model="fareType"
-                direction="horizontal"
-                class="methods"
-                ><van-radio name="MTR">{{ t("地铁", "地鐵") }}</van-radio
-                ><van-radio name="BUS">{{ t("巴士") }}</van-radio
-                ><van-radio name="TAXI">{{ t("出租车", "計程車") }}</van-radio
-                ><van-radio name="VAN">{{ t("客货车", "客貨車") }}</van-radio
-                ><van-radio name="OTHER">{{
-                  t("其他")
-                }}</van-radio></van-radio-group
-              >
-              <van-field
-                v-model="fareAmount"
-                type="number"
-                required
-                :label="t('车资金额', '車資金額')"
-                placeholder="HKD"
-              />
-              <label
-                >{{ t("收据（出租车必填）", "收據（計程車必填）")
-                }}<van-uploader
-                  v-model="receipt"
-                  :max-count="1"
-                  accept="image/png,image/jpeg"
-              /></label> </template
+            <label v-if="mode === 'sr'"
+              >{{ t("已签署正本", "已簽署正本", "Signed original")
+              }}<van-uploader
+                v-model="original"
+                accept="image/*,application/pdf"
+                :max-count="1" /></label
           ></template>
           <div v-if="step === 2">
             <template v-if="mode === 'sr'">
@@ -801,9 +1000,19 @@ async function submit() {
                   </p>
                 </template></template
               >
-              <van-checkbox v-else v-model="quote">{{
-                t("现场需要报价", "現場需要報價")
-              }}</van-checkbox>
+              <label v-else
+                >{{ t("是否需要报价", "是否需要報價", "Quote required") }} *
+                <select
+                  v-model="form.decision"
+                  @change="quote = form.decision === 'yes'"
+                >
+                  <option disabled value="">
+                    {{ t("请选择", "請選擇", "Choose") }}
+                  </option>
+                  <option value="yes">{{ t("是", "是", "Yes") }}</option>
+                  <option value="no">{{ t("否", "否", "No") }}</option>
+                </select></label
+              >
               <template v-if="quote"
                 ><div v-for="(row, i) in items" :key="i">
                   <van-field
@@ -840,12 +1049,19 @@ async function submit() {
               maxlength="80"
               v-model="form.signerName"
             />
-            <h4>{{ t("客户满意度", "客戶滿意度") }}</h4>
-            <van-radio-group direction="horizontal" v-model="form.satisfaction"
-              ><van-radio v-for="(caption, s) in ratings" :key="s" :name="s">{{
-                caption
-              }}</van-radio></van-radio-group
-            >
+            <template v-if="mode === 'sr'"
+              ><h4>{{ t("客户满意度", "客戶滿意度") }}</h4>
+              <van-radio-group
+                direction="horizontal"
+                v-model="form.satisfaction"
+                ><van-radio
+                  v-for="(caption, s) in ratings"
+                  :key="s"
+                  :name="s"
+                  >{{ caption }}</van-radio
+                ></van-radio-group
+              >
+            </template>
             <p v-if="physical">{{ t("已使用实体正本", "已使用實體正本") }}</p>
             <template v-else
               ><van-checkbox v-model="missing">{{
@@ -893,7 +1109,9 @@ async function submit() {
             @click="
               !travel && step > 0
                 ? ((ink = canvas?.toDataURL() || ink), step--, (error = ''))
-                : (dialog = false)
+                : travel
+                  ? (dialog = false)
+                  : (leave = true)
             "
             >{{
               !travel && step > 0 ? t("上一步") : t("取消")
@@ -912,6 +1130,18 @@ async function submit() {
   </van-popup>
 </template>
 <style scoped>
+.chips button,
+select {
+  padding: 8px 10px;
+  border: 1px solid #8996a455;
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+}
+.chips button[aria-pressed="true"] {
+  background: var(--ec-brand);
+  color: white;
+}
 .wizard :deep(.van-field__label label) {
   margin: 0;
 }

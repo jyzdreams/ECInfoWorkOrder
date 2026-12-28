@@ -107,7 +107,8 @@ public class CompletionService {
         throw new BizException(BAD_REQUEST, "ORIGINAL_REQUIRED");
       return null;
     }
-    if (f.originalFileId() != null) throw new BizException(BAD_REQUEST, "INVALID_FILE");
+    if (f.originalFileId() != null && !f.content().path("srOriginal").asBoolean())
+      throw new BizException(BAD_REQUEST, "INVALID_FILE");
     if (f.missingSignature() == (f.signatureFileId() != null))
       throw new BizException(BAD_REQUEST, "SIGN_REQUIRED");
     if (f.missingSignature() && (f.missingReason() == null || f.missingReason().isBlank()))
@@ -202,7 +203,9 @@ public class CompletionService {
                   > 0) throw new BizException(CONFLICT, "SR_EXISTS");
           if (!"STARTED".equals(d.getStatus())) throw new BizException(CONFLICT, "INVALID_STATUS");
           var r = new ServiceReport();
-          if (f.originalFileId() != null) throw new BizException(BAD_REQUEST, "INVALID_FILE");
+          verify(actor, f.originalFileId(), false);
+          if ("PHYSICAL".equals(f.content().path("paperMode").asText()))
+            throw new BizException(BAD_REQUEST, "INVALID_FILE");
           r.setMissingReason(reason(f));
           r.setMissingSignature(f.missingSignature());
           verify(actor, f.signatureFileId(), true);
@@ -226,6 +229,7 @@ public class CompletionService {
           reports.insert(r);
           link("service_reports", r.getId(), "PAYMENT", r.getPaymentFileId());
           bind(actor, "service_reports", r.getId(), f);
+          link("service_reports", r.getId(), "ORIGINAL", f.originalFileId());
           if (f.needQuote())
             quotes.create(
                 actor, null, new Create(o.getContractId(), "SR", null, r.getId(), null, "P"));
@@ -294,6 +298,8 @@ public class CompletionService {
                           .eq(Dispatch::getOrderId, id)
                           .eq(Dispatch::getStatus, "SUBMITTED"))
                   == 0) throw new BizException(CONFLICT, "STAGES_OPEN");
+          if (f.content().path("srOriginal").asBoolean())
+            throw new BizException(BAD_REQUEST, "INVALID_FILE");
           var p = new CompletionPaper();
           p.setMissingReason(reason(f));
           verify(actor, f.originalFileId(), false);

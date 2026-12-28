@@ -72,7 +72,7 @@ const modes = computed<Record<string, string>>(() => ({
   TRANSFER: t("转账", "轉帳"),
   CHEQUE: t("支票"),
   MTR: t("地铁", "地鐵"),
-  TAXI: t("出租车", "計程車"),
+  TAXI: t("出租车", "的士"),
   VAN: t("客货车", "客貨車"),
   BUS: t("巴士"),
   OTHER: t("其他"),

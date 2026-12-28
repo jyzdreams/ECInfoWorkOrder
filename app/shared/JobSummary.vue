@@ -77,7 +77,14 @@ function work(content: string) {
           ...(data.completionPaper ? [data.completionPaper] : []),
         ]"
       >
-        <b>{{ doc === data.completionPaper ? "CP" : "SR" }} #{{ doc.id }}</b>
+        <b
+          >{{
+            doc === data.completionPaper
+              ? t("完工纸", "完工紙", "Completion Paper")
+              : "SR"
+          }}
+          #{{ doc.id }}</b
+        >
         <p>{{ work(doc.contentJson) }}</p>
         {{ doc.missingReason }}
         <ReportFiles

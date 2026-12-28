@@ -1,17 +1,24 @@
 <script setup lang="ts">
+import { watch } from "vue";
 import { t } from "../shared/preferences";
 import logo from "./logo_ecinfo.svg";
 import { useSession } from "./useSession";
 defineProps<{ simple?: boolean }>();
 const { login, password, active, failed, busy, submit, logout } = useSession();
+const emit = defineEmits(["clear"]);
+watch(active, (v) => {
+  if (!v) emit("clear");
+});
 </script>
 <template>
   <van-nav-bar
-    ><template #left>EC {{ t("师傅工作台", "師傅工作台") }}</template
+    ><template #left>EC {{ t("工作台", "工作台", "Home") }}</template
     ><template #right
-      ><slot name="language" /><van-button v-if="active" @click="logout">{{
-        t("退出", "登出")
-      }}</van-button></template
+      ><slot name="language" :active="active" /><van-button
+        v-if="active"
+        @click="logout"
+        >{{ t("退出", "登出") }}</van-button
+      ></template
     ></van-nav-bar
   >
   <p v-if="failed" role="alert">
@@ -47,5 +54,5 @@ const { login, password, active, failed, busy, submit, logout } = useSession();
       t("登录", "登入")
     }}</van-button>
   </van-form>
-  <slot v-else :account="login" />
+  <slot v-else :account="login" :logout="logout" />
 </template>
