@@ -31,7 +31,7 @@ const positions: Record<string, string> = {
   ADMIN:
     "warehouse warehouse:low warehouse:incoming calls dispatch finance:pending",
   BOSS: "warehouse warehouse:low warehouse:incoming calls dispatch finance:pending",
-  CS: "calls:today calls calls:urgent calls:ROUTED_DISPATCH calls:ROUTED_QUOTE calls:CLOSED_ON_SPOT calls:open",
+  CS: "calls:today calls:urgent calls:ROUTED_DISPATCH calls:ROUTED_QUOTE calls:CLOSED_ON_SPOT calls:open",
   CR: "calls:open dispatch quotes warehouse",
   PUR: "warehouse warehouse:incoming warehouse:low",
   TENDER: "tenders tenders:submitted tenders:won",
@@ -425,88 +425,148 @@ const role = computed(
         <el-icon><ArrowRight /></el-icon
       ></el-button>
     </section>
-    <section>
-      <h3 v-if="access.audit">
-        {{ t("全局经营概览", "全局經營概覽") }}
-        <el-button link @click="openEntity('reports')"
-          >{{ t("查看经营看板", "查看經營看板") }} →</el-button
+    <aside class="dashboard-sidebar">
+      <section class="side-card quick-card">
+        <div class="card-heading">
+          <h3>
+            {{
+              t(
+                "快捷操作与合同快查",
+                "快捷操作與合同快查",
+                "Quick actions & contract lookup",
+              )
+            }}
+          </h3>
+          <el-button v-if="access.audit" link @click="openEntity('reports')"
+            >{{ t("查看经营看板", "查看經營看板") }} →</el-button
+          >
+        </div>
+        <div class="quick-actions">
+          <el-button
+            v-if="access.callWrite"
+            type="primary"
+            @click="openEntity('calls', undefined, 'new')"
+            >{{ t("+ 新建 CALL", "+ 新建 CALL", "+ New CALL") }}</el-button
+          >
+          <el-button
+            v-if="access.write"
+            @click="openEntity('quotes', undefined, 'new')"
+            >{{ t("新建报价", "新增報價", "New quotation") }}</el-button
+          >
+          <el-button
+            v-if="access.tenderWrite"
+            @click="openEntity('tenders', undefined, 'new')"
+            >{{ t("新建标书", "新增標書", "New tender") }}</el-button
+          >
+          <el-button
+            v-if="access.dispatchWrite"
+            @click="openEntity('dispatch', undefined, 'cm')"
+            >{{ t("CM 直派", "CM 直派", "Direct CM") }}</el-button
+          >
+          <el-button
+            v-if="access.warehouseWrite"
+            @click="openEntity('warehouse')"
+            >{{ t("核对备料", "核對備料", "Check materials") }}</el-button
+          >
+          <el-button
+            v-if="access.financeWrite"
+            @click="openEntity('finance', undefined, 'payments')"
+            >{{ t("核对收款", "核對收款", "Reconcile payment") }}</el-button
+          >
+        </div>
+        <form
+          v-if="access.callWrite"
+          @submit.prevent="openEntity('registry', undefined, 'search:' + quick)"
         >
-      </h3>
-      <form
-        v-if="access.callWrite"
-        @submit.prevent="openEntity('registry', undefined, 'search:' + quick)"
-      >
-        <el-input
-          v-model="quick"
-          :placeholder="
-            t('合同快查 · 客户 / 合同号', '合同快查 · 客戶 / 合同號')
-          "
-          ><template #append
-            ><el-button native-type="submit">{{
-              t("查询", "查詢")
-            }}</el-button></template
-          ></el-input
-        >
-      </form>
-      <p v-for="c in contracts">
+          <el-input
+            v-model="quick"
+            :placeholder="
+              t(
+                '合同快查 · 客户 / 合同号',
+                '合同快查 · 客戶 / 合同號',
+                'Contract, customer or number',
+              )
+            "
+          >
+            <template #append
+              ><el-button native-type="submit">{{
+                t("查询", "查詢", "Search")
+              }}</el-button></template
+            >
+          </el-input>
+        </form>
+        <div class="contract-hits">
+          <p v-for="c in contracts" :key="c.contract_no">
+            <el-button
+              link
+              @click="
+                openEntity('registry', undefined, 'search:' + c.contract_no)
+              "
+              >{{ c.contract_no }} · {{ c.name }}</el-button
+            >
+          </p>
+        </div>
+      </section>
+      <section class="side-card notices-card">
+        <div class="card-heading">
+          <h3>
+            {{ t("最新未读通知", "最新未讀通知", "Unread notifications") }}
+          </h3>
+          <span>{{ unread }}</span>
+        </div>
+        <p v-if="!latest.length" class="quiet">
+          {{ t("暂无未读通知", "暫無未讀通知", "No unread notifications") }}
+        </p>
+        <div class="notice-row" v-for="n in latest.slice(0, 3)" :key="n.id">
+          <el-button class="news" text @click="$emit('read', n)"
+            >{{ n.title }} · {{ n.body }}</el-button
+          >
+        </div>
         <el-button
+          v-if="unread > 3"
           link
-          @click="openEntity('registry', undefined, 'search:' + c.contract_no)"
-          >{{ c.contract_no }} · {{ c.name }}</el-button
-        >
-      </p>
-      <h3>{{ t("近期业务动态", "近期業務動態") }}</h3>
-      <p v-for="e in activity" :key="e.eventId">
-        <el-button link @click="go(e.code, e)"
-          >{{ e.number }} · {{ auditNames[e.action] || e.action }}</el-button
-        ><br />
-        <small
-          >{{ e.actor }} ·
-          {{ e.createdAt?.replace("T", " ").slice(0, 16) }}</small
-        >
-      </p>
-      <h3>{{ t("快捷操作", "快捷操作") }}</h3>
-      <el-button
-        v-if="access.callWrite"
-        @click="openEntity('calls', undefined, 'new')"
-        >{{ t("新建 CALL") }}</el-button
-      >
-      <el-button
-        v-if="access.write"
-        @click="openEntity('quotes', undefined, 'new')"
-        >{{ t("新建报价", "新增報價") }}</el-button
-      >
-      <el-button
-        v-if="access.tenderWrite"
-        @click="openEntity('tenders', undefined, 'new')"
-        >{{ t("新建标书", "新增標書") }}</el-button
-      >
-      <el-button
-        v-if="access.dispatchWrite"
-        @click="openEntity('dispatch', undefined, 'cm')"
-        >{{ t("CM 直派") }}</el-button
-      >
-      <el-button
-        v-if="access.warehouseWrite"
-        @click="openEntity('warehouse')"
-        >{{ t("核对备料", "核對備料") }}</el-button
-      >
-      <el-button
-        v-if="access.financeWrite"
-        @click="openEntity('finance', undefined, 'payments')"
-        >{{ t("核对收款", "核對收款") }}</el-button
-      >
-      <h3 style="margin-top: 24px">{{ t("最新未读通知", "最新未讀通知") }}</h3>
-      <p v-if="!latest.length">{{ t("暂无未读通知", "暫無未讀通知") }}</p>
-      <el-button
-        class="news"
-        text
-        v-for="n in latest"
-        :key="n.id"
-        @click="$emit('read', n)"
-        >{{ n.title }} · {{ n.body }}</el-button
-      >
-    </section>
+          class="view-all"
+          @click="$emit('inbox')"
+          >{{ t("查看全部", "查看全部", "View all") }}
+          <el-icon><ArrowRight /></el-icon
+        ></el-button>
+      </section>
+      <section class="side-card activity-card">
+        <div class="card-heading">
+          <h3>{{ t("近期业务动态", "近期業務動態", "Recent activity") }}</h3>
+          <el-button
+            v-if="access.reports"
+            link
+            @click="openEntity('reports')"
+            >{{ t("查看全部", "查看全部", "View all") }}</el-button
+          >
+        </div>
+        <ol class="activity-timeline">
+          <li v-for="e in activity.slice(0, 5)" :key="e.eventId">
+            <i></i>
+            <div>
+              <el-button link class="event-link" @click="go(e.code, e)"
+                >{{ e.number }} ·
+                {{
+                  auditNames[e.action] ||
+                  e.label ||
+                  t("业务更新", "業務更新", "Business update")
+                }}</el-button
+              >
+              <small
+                >{{ e.actor }} ·
+                {{ e.createdAt?.replace("T", " ").slice(0, 16) }}</small
+              >
+            </div>
+          </li>
+        </ol>
+        <el-empty
+          v-if="!activity.length && !busy"
+          :description="t('暂无近期动态', '暫無近期動態', 'No recent activity')"
+          :image-size="48"
+        />
+      </section>
+    </aside>
   </div>
 </template>
 <style scoped>
@@ -548,6 +608,115 @@ const role = computed(
   overflow-wrap: anywhere;
   justify-content: start;
   text-align: left;
+}
+.side-card {
+  border: 1px solid var(--ec-border);
+  border-radius: 14px;
+  padding: 18px;
+  background: var(--ec-surface);
+  box-shadow: 0 3px 14px #1739530a;
+}
+.side-card + .side-card {
+  margin-top: 16px;
+}
+.quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.quick-actions :deep(.el-button) {
+  margin: 0;
+}
+.contract-hits p {
+  margin: 8px 0;
+}
+.card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.card-heading h3 {
+  margin: 0;
+}
+.card-heading > span {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 20px;
+  background: var(--ec-brand-soft);
+  color: var(--ec-brand-text);
+  font-weight: 700;
+}
+.quiet {
+  color: var(--ec-muted);
+  font-size: 14px;
+  margin: 12px 0 0;
+}
+.notice-row {
+  border-top: 1px solid var(--ec-border);
+  margin-top: 10px;
+  padding-top: 8px;
+}
+.news {
+  margin: 0;
+  width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  justify-content: start;
+  text-align: left;
+}
+.activity-timeline {
+  list-style: none;
+  padding: 0 0 0 4px;
+  margin: 12px 0 0;
+}
+.activity-timeline li {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 0 0 14px 0;
+  min-height: 44px;
+}
+.activity-timeline li:not(:last-child):before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 13px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--ec-border);
+}
+.activity-timeline li > i {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin-top: 5px;
+  border: 2px solid var(--ec-brand);
+  background: var(--ec-surface);
+  border-radius: 50%;
+}
+.activity-timeline li > div {
+  min-width: 0;
+}
+.activity-timeline .event-link {
+  margin: 0;
+  white-space: normal;
+  text-align: left;
+  height: auto;
+  line-height: 1.45;
+}
+.activity-timeline small {
+  display: block;
+  color: var(--ec-muted);
+  font-size: 12px;
+  padding-top: 3px;
 }
 .welcome {
   display: flex;

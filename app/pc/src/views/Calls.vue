@@ -467,7 +467,7 @@ function open(row?: CallRow) {
   priority.value = "NORMAL";
   prefix.value = "+852";
   note.value = "";
-  route.value = row ? "CLOSED_ON_SPOT" : "";
+  route.value = row ? "CLOSED_ON_SPOT" : "DISPATCH";
   snapshot.value = blank();
   last = "";
   dialog.value = true;
