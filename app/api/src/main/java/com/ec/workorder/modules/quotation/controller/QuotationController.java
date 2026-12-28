@@ -53,6 +53,12 @@ public class QuotationController {
 
   private final com.ec.workorder.modules.registry.service.CustomerService customers;
 
+  @GetMapping("/quotations/finance-contacts")
+  @Permission("quotes.write")
+  public Result<?> financeContacts() {
+    return Result.ok(customers.finance());
+  }
+
   @PostMapping("/quotations/customers")
   @Permission("quotes.write")
   public Result<?> customer(
@@ -133,5 +139,59 @@ public class QuotationController {
   @Permission("session")
   public ResponseEntity<byte[]> download(@RequestAttribute long actor, @PathVariable long id) {
     return attachments.download(actor, id);
+  }
+
+  private final org.springframework.jdbc.core.JdbcTemplate db;
+
+  @GetMapping("/quotations/stock")
+  @Permission("quotes.write")
+  public Result<?> stock(@RequestParam String q) {
+    return Result.ok(
+        db.queryForList(
+            "select sku_code skuCode,max(item_name) itemName,max(sales_price)"
+                + " price,sum(on_hand_qty-reserved_qty) available from stock_balances where"
+                + " instr(sku_code,?) or instr(item_name,?) group by sku_code order by sku_code"
+                + " limit 30",
+            q,
+            q));
+  }
+
+  @PostMapping("/quotations/complete")
+  @Permission("quotes.write")
+  public Result<?> complete(
+      @RequestAttribute long actor,
+      @RequestHeader(value = "X-Idempotency-Key", required = false) String key,
+      @Valid @RequestBody Complete f) {
+    return Result.ok(service.complete(actor, key, f));
+  }
+
+  @PostMapping("/quotations/{id}/confirm")
+  @Permission("quotes.write")
+  public Result<?> confirm(
+      @RequestAttribute long actor,
+      @PathVariable long id,
+      @RequestHeader(value = "X-Idempotency-Key", required = false) String key,
+      @Valid @RequestBody Win f) {
+    return Result.ok(service.confirm(actor, id, key, f));
+  }
+
+  @PostMapping("/quotations/{id}/send")
+  @Permission("quotes.write")
+  public Result<?> send(
+      @RequestAttribute long actor, @PathVariable long id, @Valid @RequestBody Send f) {
+    service.send(actor, id, f);
+    return logs(id);
+  }
+
+  @GetMapping("/quotations/{id}/send")
+  @Permission("quotes.read")
+  public Result<?> logs(@PathVariable long id) {
+    return Result.ok(
+        db.queryForList(
+            "select v.version_no versionNo,l.channel,l.recipient,l.created_at"
+                + " createdAt,u.display_name sender from quotation_send_logs l join users u on"
+                + " u.id=l.sender_id join quotation_versions v on v.id=l.version_id where"
+                + " l.quotation_id=? order by l.id desc",
+            id));
   }
 }

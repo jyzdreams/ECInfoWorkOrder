@@ -1,8 +1,13 @@
 export interface Option {
+  region?: string;
   id: number;
   name: string;
 }
 export interface Tender {
+  linkedQuoteId?: number;
+  projectDescription?: string;
+  bidDate?: string;
+  replyDate?: string;
   linkedMrId?: number;
   quoteNo?: string;
   tenderCategory?: string;

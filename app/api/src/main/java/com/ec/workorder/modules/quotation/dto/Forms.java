@@ -46,8 +46,24 @@ public final class Forms {
       @Size(max = 30) String unit,
       @NotNull @Positive @Digits(integer = 9, fraction = 3) BigDecimal qty,
       @NotNull @PositiveOrZero @Digits(integer = 16, fraction = 2) BigDecimal unitPrice,
-      @PositiveOrZero @Digits(integer = 16, fraction = 2) BigDecimal discount) {
+      @PositiveOrZero @Digits(integer = 16, fraction = 2) BigDecimal discount,
+      @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2)
+          BigDecimal discountPercent,
+      @Size(max = 200) String location,
+      @Size(max = 500) String lineNote,
+      @Size(max = 80) String skuCode) {
     public Item {
+      if (discountPercent != null
+          && qty != null
+          && unitPrice != null
+          && discountPercent.signum() >= 0
+          && discountPercent.compareTo(BigDecimal.valueOf(100)) <= 0)
+        discount =
+            qty.multiply(unitPrice)
+                .setScale(2, java.math.RoundingMode.HALF_UP)
+                .multiply(discountPercent)
+                .movePointLeft(2)
+                .setScale(2, java.math.RoundingMode.HALF_UP);
       if (itemType == null) itemType = "MATERIAL";
       if (itemName == null || itemName.isBlank()) itemName = model;
     }
@@ -78,7 +94,8 @@ public final class Forms {
 
   public record Attachment(Long id, String originalName) {}
 
-  public record ContractOption(long id, String contractNo, String name) {}
+  public record ContractOption(
+      long id, String contractNo, String name, String region, String customerType) {}
 
   public record Access(
       long actor,
@@ -115,4 +132,19 @@ public final class Forms {
       @com.fasterxml.jackson.annotation.JsonUnwrapped Quotation quotation,
       List<Version> versions,
       List<String> stages) {}
+
+  public record Complete(
+      @Valid @NotNull Create quote,
+      @Valid @NotNull Add version,
+      @NotNull java.time.LocalDate quoteDate,
+      java.time.LocalDate replyDue,
+      boolean inviteTender,
+      boolean generateTender,
+      @Size(max = 100) String emsdRef,
+      boolean splitBilling) {}
+
+  public record Send(
+      long versionId,
+      @NotNull @Pattern(regexp = "EMAIL|FAX|WHATSAPP|PDF|SIGNATURE") String channel,
+      @NotBlank @Size(max = 200) String recipient) {}
 }

@@ -31,6 +31,13 @@ public class Quotation {
   @TableField(exist = false)
   private String sourceOrderNo;
 
+  private java.time.LocalDate quoteDate, replyDue;
+  private String projectJobNo, emsdRef;
+  private Boolean splitBilling;
+
+  @TableField(exist = false)
+  private String mrStatus;
+
   private Long contractId;
   private String sourceType;
   private Long sourceCallId;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch, onMounted, computed } from "vue";
 import {
   ElButton,
   ElDialog,
@@ -26,8 +26,14 @@ interface Entry {
   description?: string;
   amount?: number;
 }
-const dialog = ref(false),
-  rows = ref<Entry[]>([]),
+const props = defineProps<{ mode: string }>();
+const emit = defineEmits<{ counts: [pending: number, done: number] }>();
+onMounted(() => load());
+watch(
+  () => props.mode,
+  () => (active.value = undefined),
+);
+const rows = ref<Entry[]>([]),
   active = ref<Entry>(),
   q = ref(""),
   busy = ref(false),
@@ -46,6 +52,11 @@ async function load(append = false) {
     );
     rows.value = append ? [...rows.value, ...page] : page;
     more.value = page.length === 50;
+    if (more.value) await load(true);
+    else {
+      const done = rows.value.filter((r) => r.quoteNo).length;
+      emit("counts", rows.value.length - done, done);
+    }
   } catch {
     ElMessage.error(t("读取即时维修单失败", "讀取即時維修單失敗"));
   } finally {
@@ -90,21 +101,7 @@ async function save() {
 }
 </script>
 <template>
-  <el-button
-    class="entry"
-    @click="
-      dialog = true;
-      active = undefined;
-      load();
-    "
-    >{{ t("即时维修 · 后补报价", "即時維修 · 後補報價") }}</el-button
-  >
-  <el-dialog
-    v-model="dialog"
-    :title="t('即时维修报价归档', '即時維修報價歸檔')"
-    width="890px"
-    :close-on-click-modal="false"
-  >
+  <section v-if="['instant', 'archived'].includes(mode)">
     <p>
       {{
         t(
@@ -128,7 +125,17 @@ async function save() {
         t("查询", "查詢")
       }}</el-button></el-form
     >
-    <el-table :data="rows">
+    <el-table :data="rows.filter((r) => !!r.quoteNo === (mode === 'archived'))"
+      ><el-table-column type="expand"
+        ><template #default="{ row }"
+          ><div
+            v-for="(v, k) in JSON.parse(row.contentJson)"
+            style="padding: 6px 16px; overflow-wrap: anywhere"
+          >
+            {{ k }} · {{ v }}
+          </div></template
+        ></el-table-column
+      >
       <el-table-column
         prop="orderNo"
         :label="t('工单', '工單')"
@@ -183,7 +190,7 @@ async function save() {
         >{{ t("确认归档", "確認歸檔") }}</el-button
       >
     </el-form>
-  </el-dialog>
+  </section>
 </template>
 <style scoped>
 .entry {

@@ -8,7 +8,9 @@ const pageNo = ref(1),
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
 import { route, openEntity, syncDrawer, type Related } from "../navigation";
-import Metrics from "../components/Metrics.vue";
+import QuoteComposer from "../components/QuoteComposer.vue";
+import QuoteDocuments from "../components/QuoteDocuments.vue";
+import { today } from "../../../shared/field";
 import InstantArchive from "../components/InstantArchive.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 import { computed, ref, onMounted } from "vue";
@@ -43,7 +45,6 @@ import { api, type Customer } from "../../../shared/api";
 const inline = ref(false),
   regions = ref<string[]>([]),
   terms = ref<Partial<Quote>>({}),
-  draft = ref<Partial<Quote>>({}),
   proof = ref<UploadUserFile[]>([]);
 async function createCustomer(data: Customer) {
   const created = await api<{ id: number; contract_no: string }>(
@@ -83,17 +84,6 @@ const missingPeriod = computed(
       !current.value?.contractStart ||
       !current.value?.contractEnd),
 );
-const material = computed(() => {
-  const version = current.value?.versions.find(
-    (v) => v.id === current.value?.acceptedVersionId,
-  );
-  return (
-    version &&
-    (JSON.parse(version.itemsJson) as Item[]).some(
-      (i) => i.itemType !== "SERVICE",
-    )
-  );
-});
 const props = defineProps<{ access: Access }>();
 const scopes = computed(() => ({
   pool: t("公共待办池", "公共待辦池"),
@@ -111,7 +101,13 @@ const creating = ref(false),
   pane = ref("versions"),
   scope = ref("all"),
   q = ref(""),
-  status = ref(/^[A-Z_]+$/.test(route().tab || "") ? route().tab! : ""),
+  status = ref(
+    route().tab === "instant"
+      ? "instant"
+      : /^[A-Z_]+$/.test(route().tab || "")
+        ? route().tab!
+        : "",
+  ),
   rows = ref<Quote[]>([]),
   more = ref(false),
   busy = ref(false),
@@ -126,8 +122,7 @@ const fresh = () => ({
   contractStart: "",
   contractEnd: "",
 });
-const initial = ref(fresh()),
-  period = ref(fresh());
+const period = ref(fresh());
 const acceptance = ref({
   customerAcceptedAt: "",
   customerPoNo: "",
@@ -139,7 +134,11 @@ function subtotal(i: Item) {
       (Math.round((i.qty || 0) * 1000) * Math.round((i.unitPrice || 0) * 100)) /
         1000,
     ) -
-      Math.round((i.discount || 0) * 100)) /
+      (i.discountPercent == null
+        ? Math.round((i.discount || 0) * 100)
+        : Math.round(
+            (Math.round(i.qty * i.unitPrice * 100) * i.discountPercent) / 100,
+          ))) /
     100
   );
 }
@@ -156,7 +155,6 @@ const items = ref([line()]),
   discount = ref(0),
   remark = ref(""),
   files = ref<UploadUserFile[]>([]),
-  plan = ref(""),
   reason = ref("");
 const owner = computed(
   () => props.access.write && current.value?.ownerId === props.access.actor,
@@ -190,9 +188,9 @@ async function refresh(append = false) {
   const filter: Record<string, string> = {
     scope: scope.value,
     q: q.value,
-    status: status.value,
+    status: "",
   };
-  if (!append) metric.value = "";
+
   if (append) filter.before = String(rows.value.at(-1)?.id);
   else {
     rows.value = [];
@@ -203,12 +201,17 @@ async function refresh(append = false) {
     if (n === sequence) {
       rows.value.push(...page);
       more.value = page.length === 50;
+      if (more.value) await refresh(true);
     }
   } catch (e) {
     message(e);
   }
 }
 onMounted(() => {
+  if (props.access.write)
+    api<string[]>("quotations/finance-contacts")
+      .then((x) => (finance.value = x))
+      .catch(message);
   if (props.access.write)
     api<string[]>("customers/regions")
       .then((x) => (regions.value = x))
@@ -256,7 +259,7 @@ function reset() {
   discount.value = 0;
   remark.value = "";
   files.value = [];
-  plan.value = "";
+
   reason.value = "";
 }
 async function open(id: number) {
@@ -296,7 +299,7 @@ async function submit(
         attachmentFileIds,
       };
     }
-    if (action === "win") {
+    if (action === "confirm") {
       const confirmFileIds = [];
       for (const f of proof.value)
         if (f.raw) confirmFileIds.push((await upload(f.raw)).id);
@@ -310,32 +313,19 @@ async function submit(
     const result = await save(
       path,
       body,
-      action === "win" || !action ? key : undefined,
+      action === "confirm" ? key : undefined,
     );
-    if (action === "win" && result.reused)
+    if (action === "confirm" && result.reused)
       ElMessage.success(t("已复用原 MR", "已復用原 MR") + " " + result.mrNo);
     previous = "";
     creating.value = false;
-    metric.value = "";
-    pane.value =
-      action === "accept" || action === "win"
-        ? "actions"
-        : action
-          ? "versions"
-          : "base";
-    if (!action) {
-      draft.value = {};
-      area.value = kind.value = "";
-      scope.value = "pool";
-      contractId.value = undefined;
-      q.value = "";
-      status.value = "";
-    }
+    winning.value = false;
+    pane.value = action === "confirm" ? "actions" : "versions";
     if (action === "claim") scope.value = "mine";
     await refresh();
-    current.value = await detail(action ? id! : result.id);
+    current.value = await detail(id!);
     reset();
-    initial.value = fresh();
+
     visible.value = true;
   } catch (e) {
     message(e);
@@ -354,12 +344,6 @@ async function confirmAction(action: string, body: unknown) {
   }
   await submit(action, body);
 }
-const stages = computed(() =>
-  plan.value
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean),
-);
 let queryId = 0;
 async function search(q: string) {
   const n = ++queryId;
@@ -371,6 +355,10 @@ async function search(q: string) {
   }
 }
 onMounted(() => {
+  if (props.access.write)
+    api<string[]>("quotations/finance-contacts")
+      .then((x) => (finance.value = x))
+      .catch(message);
   if (props.access.write && !creating.value) search("");
 });
 const sources = computed<Record<string, string>>(() => ({
@@ -379,41 +367,92 @@ const sources = computed<Record<string, string>>(() => ({
   TENDER: t("标书", "標書"),
   SR: t("服务报告", "服務報告"),
 }));
-const metric = ref("");
-watch([metric, kind, area, q, status], () => (pageNo.value = 1));
-const filtered = computed(() =>
+const size = ref(10),
+  pending = ref(0),
+  archived = ref(0),
+  winning = ref(false),
+  versionId = ref<number>(),
+  finance = ref<string[]>([]);
+const tabs = computed<Record<string, string>>(() => ({
+  "": t("全部"),
+  OPEN_POOL: t("待报价", "待報價", "Pending"),
+  IN_PROGRESS: t("修订中", "修訂中", "Revising"),
+  WON: t("已中单", "已中單", "Won"),
+  LOST_CLOSED: t("丢单", "丟單", "Lost"),
+  instant: t("待后补归档", "待後補歸檔", "To archive"),
+  archived: t("已后补归档", "已後補歸檔", "Archived"),
+}));
+function matches(r: Quote, k: string) {
+  return (
+    !k ||
+    r.status === k ||
+    (k === "IN_PROGRESS" && r.status === "CLIENT_ACCEPTED")
+  );
+}
+function count(k: string) {
+  return k === "instant"
+    ? pending.value
+    : k === "archived"
+      ? archived.value
+      : matching.value.filter((r) => matches(r, k)).length;
+}
+function win(id: number) {
+  versionId.value = id;
+  acceptance.value.customerAcceptedAt = today();
+  winning.value = true;
+}
+async function created(id: number) {
+  creating.value = false;
+  contractId.value = undefined;
+  area.value = kind.value = status.value = q.value = "";
+  scope.value = "all";
+  await refresh();
+  await open(id);
+}
+const mrNames = computed<Record<string, string>>(() => ({
+  PENDING_CHECK: t("待核库", "待核庫", "Checking"),
+  PREPARING: t("备料中", "備料中", "Preparing"),
+  FULLY_ISSUED: t("已领完", "已領完", "Issued"),
+  READY: t("已备齐", "已備齊", "Ready"),
+}));
+
+watch([size, kind, area, q, status], () => (pageNo.value = 1));
+const matching = computed(() =>
   rows.value.filter(
     (r) =>
       (!kind.value || kind.value === r.category) &&
-      (!area.value || r.customerName === area.value) &&
+      (!area.value || r.region === area.value) &&
       (route().tab !== "following" ||
-        ["IN_PROGRESS", "CLIENT_ACCEPTED"].includes(r.status)) &&
-      (!metric.value || r.status === metric.value),
+        ["IN_PROGRESS", "CLIENT_ACCEPTED"].includes(r.status)),
   ),
 );
-const cards = computed(() =>
-  ["", "OPEN_POOL", "IN_PROGRESS", "WON"].map((code) => ({
-    code,
-    title: code ? states.value[code] : t("全部报价", "全部報價"),
-    count: rows.value.filter((r) => !code || r.status === code).length,
-  })),
+const filtered = computed(() =>
+  matching.value.filter((r) => matches(r, status.value)),
 );
 </script>
 <template>
   <CustomerEditor
     v-if="inline"
     :areas="regions"
-    :finance="[]"
+    :finance="finance"
     :create="createCustomer"
     @close="inline = false"
-  /><Metrics v-model="metric" :items="cards" />
+  />
   <section class="work-list">
     <el-dialog
       v-model="creating"
-      width="580px"
+      width="min(1190px,96vw)"
+      top="3vh"
+      destroy-on-close
       :title="t('新建报价', '新建報價')"
     >
-      <el-form label-position="top" v-if="access.write" @submit.prevent>
+      <QuoteComposer
+        v-if="access.write"
+        :region="contracts.find((x) => x.id === contractId)?.region"
+        :contract-id="contractId"
+        :references="rows"
+        @created="created"
+      >
         <el-select
           v-model="contractId"
           remote
@@ -431,48 +470,8 @@ const cards = computed(() =>
         </el-select>
         <el-button link type="primary" @click="inline = true"
           >+ {{ t("新增客户", "新增客戶", "New customer") }}</el-button
-        ><QuoteTerms v-model="draft" /><el-select
-          v-model="category"
-          style="width: 100px"
-          ><el-option v-for="v in ['P', 'M', 'MP']" :key="v" :value="v"
-        /></el-select>
-        <div class="period" v-if="category !== 'P'">
-          <label
-            >{{ t("周期（月）", "週期（月）")
-            }}<el-input-number
-              :min="1"
-              :max="120"
-              :precision="0"
-              v-model="initial.serviceEveryMonths"
-          /></label>
-          <label
-            >{{ t("合约开始", "合約開始")
-            }}<el-input type="date" v-model="initial.contractStart"
-          /></label>
-          <label
-            >{{ t("合约结束", "合約結束")
-            }}<el-input type="date" v-model="initial.contractEnd"
-          /></label>
-        </div>
-        <el-button
-          type="primary"
-          :disabled="busy || !contractId"
-          @click="
-            submit(
-              '',
-              {
-                ...draft,
-                contractId,
-                category,
-                ...(category === 'P' ? {} : initial),
-              },
-              undefined,
-            )
-          "
-          >{{ t("新建报价", "新建報價") }}</el-button
-        >
-      </el-form>
-      <template v-else-if="access.callWrite">
+        ></QuoteComposer
+      ><template v-else-if="access.callWrite">
         <p>
           {{ q }} ·
           {{
@@ -490,142 +489,158 @@ const cards = computed(() =>
         >
       </template>
     </el-dialog>
-    <div class="work-tools">
-      <el-select
-        v-model="scope"
-        @change="
-          metric = '';
-          refresh();
-        "
-        ><el-option
-          v-for="(label, k) in scopes"
-          :key="k"
-          :value="k"
-          :label="label"
-      /></el-select>
-      <el-input
-        v-model="q"
-        clearable
-        style="width: 200px"
-        :placeholder="t('报价号或合同号', '報價號或合同號')"
-        @keyup.enter="refresh()"
-        @clear="refresh()"
-      />
-      <el-select
-        v-model="status"
-        clearable
-        style="width: 160px"
-        :placeholder="t('全部状态', '全部狀態')"
-        @change="refresh()"
-        ><el-option
-          v-for="(label, k) in states"
-          :key="k"
-          :label="label"
-          :value="k"
-      /></el-select>
-      <el-select
-        clearable
-        v-model="kind"
-        :placeholder="t('类别', '類別', 'Category')"
-        ><el-option v-for="x in ['P', 'M', 'MP']" :value="x" /></el-select
-      ><el-select
-        v-model="area"
-        filterable
-        clearable
-        :placeholder="t('客户', '客戶')"
-        ><el-option
-          v-for="name in [...new Set(rows.map((r) => r.customerName))]"
-          :value="name" /></el-select
-      ><el-button @click="refresh()">{{ t("查询", "查詢") }}</el-button>
-      <InstantArchive v-if="access.write" /><el-button
-        v-if="access.write"
-        type="primary"
-        @click="
-          creating = true;
-          search('');
-        "
-        >{{ t("新建报价", "新建報價") }}</el-button
+    <el-tabs v-model="status"
+      ><el-tab-pane
+        v-for="(label, k) in tabs"
+        :name="k"
+        :label="label + ' · ' + count(k)" /></el-tabs
+    ><InstantArchive
+      v-if="access.write"
+      :mode="status"
+      @counts="
+        (a, b) => {
+          pending = a;
+          archived = b;
+        }
+      "
+    /><template v-if="!['instant', 'archived'].includes(status)"
+      ><div class="work-tools">
+        <el-select v-model="scope" @change="refresh()"
+          ><el-option
+            v-for="(label, k) in scopes"
+            :key="k"
+            :value="k"
+            :label="label"
+        /></el-select>
+        <el-input
+          v-model="q"
+          clearable
+          style="width: 200px"
+          :placeholder="t('报价号或合同号', '報價號或合同號')"
+          @keyup.enter="refresh()"
+          @clear="refresh()"
+        />
+        <el-select
+          clearable
+          v-model="kind"
+          :placeholder="t('类别', '類別', 'Category')"
+          ><el-option v-for="x in ['P', 'M', 'MP']" :value="x" /></el-select
+        ><el-select
+          v-model="area"
+          filterable
+          clearable
+          :placeholder="t('区域', '區域', 'Region')"
+          ><el-option
+            v-for="name in [
+              ...new Set(rows.map((r) => r.region).filter(Boolean)),
+            ]"
+            :value="name!" /></el-select
+        ><el-button @click="refresh()">{{ t("查询", "查詢") }}</el-button>
+        <el-button
+          @click="
+            status = kind = area = q = '';
+            scope = 'all';
+            refresh();
+          "
+          >{{ t("重置", "重設", "Reset") }}</el-button><el-button
+          v-if="access.write"
+          type="primary"
+          @click="
+            creating = true;
+            search('');
+          "
+          >{{ t("新建报价", "新建報價") }}</el-button
+        >
+        <CsvExport
+          name="报价"
+          :rows="filtered"
+          columns="报价号=quoteNo 客户=customerName 标题=title 类别=category 金额=latestAmount CALL=callNo 合同=contractNo 来源=sourceType 接手人=ownerName 状态=status MR=mrNo"
+        />
+      </div>
+      <el-table
+        :data="filtered.slice((pageNo - 1) * size, pageNo * size)"
+        @row-click="(row: Quote) => open(row.id)"
       >
-      <CsvExport
-        name="报价"
-        :rows="filtered"
-        columns="报价号=quoteNo 客户=customerName 标题=title 类别=category 金额=latestAmount CALL=callNo 合同=contractNo 来源=sourceType 接手人=ownerName 状态=status MR=mrNo"
+        <el-table-column
+          prop="quoteNo"
+          :label="t('报价号', '報價號')"
+          min-width="108"
+        />
+        <el-table-column
+          prop="contractNo"
+          :label="t('合同号', '合同號')"
+          min-width="100"
+        />
+        <el-table-column
+          prop="title"
+          :label="t('标题', '標題', 'Title')"
+        /><el-table-column
+          prop="customerName"
+          :label="t('客户名称', '客戶名稱', 'Customer')"
+          min-width="103"
+        /><el-table-column
+          prop="category"
+          :label="t('类别', '類別', 'Type')"
+          width="72"
+        /><el-table-column
+          prop="latestAmount"
+          :label="t('金额', '金額', 'Amount')"
+        />
+        <el-table-column label="CALL"
+          ><template #default="{ row }"
+            ><el-button
+              link
+              v-if="row.sourceCallId"
+              @click.stop="openEntity('calls', row.sourceCallId)"
+              >{{ row.callNo }}</el-button
+            ><span v-else>{{ sources[row.sourceType] }}</span></template
+          ></el-table-column
+        ><el-table-column
+          :label="t('报价日期', '報價日期', 'Quote date')"
+          :formatter="(r) => r.quoteDate || r.createdAt?.slice(0, 10)"
+        /><el-table-column :label="t('备货状态', '備貨狀態', 'Stock status')"
+          ><template #default="{ row }"
+            >{{ mrNames[row.mrStatus] || row.mrStatus || "—"
+            }}<EntityLink
+              v-if="row.mrId"
+              module="warehouse"
+              :id="row.mrId"
+              :number="row.mrNo" /></template></el-table-column
+        ><el-table-column prop="ownerName" :label="t('接手人', '接手人')" />
+        <el-table-column :label="t('状态', '狀態')" width="102"
+          ><template #default="{ row }"
+            ><StatusTag :status="row.status">{{
+              states[row.status]
+            }}</StatusTag></template
+          ></el-table-column
+        >
+        <el-table-column width="110" align="right" :label="t('操作')"
+          ><template #default="{ row }"
+            ><el-button link type="primary" @click.stop="open(row.id)">{{
+              t("查看详情", "查看詳情")
+            }}</el-button
+            ><el-button
+              v-if="access.write && row.status === 'OPEN_POOL'"
+              :disabled="busy"
+              @click.stop="submit('claim', {}, row.id)"
+              >{{ t("认领", "認領") }}</el-button
+            ></template
+          ></el-table-column
+        > </el-table
+      ><el-pagination
+        v-model:current-page="pageNo"
+        layout="total,sizes,prev,pager,next"
+        :total="filtered.length"
+        v-model:page-size="size"
+        :page-sizes="[10, 20, 50]"
       />
-    </div>
-    <el-table
-      :data="filtered.slice((pageNo - 1) * 10, pageNo * 10)"
-      @row-click="(row: Quote) => open(row.id)"
-    >
-      <el-table-column
-        prop="quoteNo"
-        :label="t('报价号', '報價號')"
-        min-width="122"
-      />
-      <el-table-column
-        prop="contractNo"
-        :label="t('合同号', '合同號')"
-        min-width="120"
-      />
-      <el-table-column
-        prop="title"
-        :label="t('标题', '標題', 'Title')"
-      /><el-table-column
-        prop="customerName"
-        :label="t('客户名称', '客戶名稱', 'Customer')"
-        min-width="103"
-      /><el-table-column
-        prop="category"
-        :label="t('类别', '類別', 'Type')"
-        width="72"
-      /><el-table-column
-        prop="latestAmount"
-        :label="t('金额', '金額', 'Amount')"
-      />
-      <el-table-column :label="t('来源', '來源')"
-        ><template #default="{ row }">{{
-          [sources[row.sourceType], row.callNo].filter(Boolean).join(" · ")
-        }}</template></el-table-column
-      >
-      <el-table-column prop="ownerName" :label="t('接手人', '接手人')" />
-      <el-table-column :label="t('状态', '狀態')" width="120"
-        ><template #default="{ row }"
-          ><StatusTag :status="row.status">{{
-            states[row.status]
-          }}</StatusTag></template
-        ></el-table-column
-      >
-      <el-table-column label="MR" min-width="90"
-        ><template #default="{ row }"
-          ><EntityLink
-            module="warehouse"
-            :id="row.mrId"
-            :number="row.mrNo" /></template
-      ></el-table-column>
-      <el-table-column width="133" align="right" :label="t('操作')"
-        ><template #default="{ row }"
-          ><el-button link type="primary" @click.stop="open(row.id)">{{
-            t("查看详情", "查看詳情")
-          }}</el-button
-          ><el-button
-            v-if="access.write && row.status === 'OPEN_POOL'"
-            :disabled="busy"
-            @click.stop="submit('claim', {}, row.id)"
-            >{{ t("认领", "認領") }}</el-button
-          ></template
-        ></el-table-column
-      > </el-table
-    ><el-pagination
-      v-model:current-page="pageNo"
-      layout="total,prev,pager,next"
-      :total="filtered.length"
-      :page-size="10"
-    />
-    <p class="work-note">
-      {{ t("指标按已加载的筛选结果统计", "指標按已載入的篩選結果統計") }}
-    </p>
-    <el-button v-if="more" @click="refresh(true)">{{
-      t("加载更多", "載入更多")
-    }}</el-button>
+      <p class="work-note">
+        {{ t("指标按已加载的筛选结果统计", "指標按已載入的篩選結果統計") }}
+      </p>
+      <el-button v-if="more" @click="refresh(true)">{{
+        t("加载更多", "載入更多")
+      }}</el-button>
+    </template>
   </section>
   <el-drawer
     v-model="visible"
@@ -636,7 +651,26 @@ const cards = computed(() =>
     :close-on-press-escape="!busy"
   >
     <template v-if="current"
-      ><el-tabs v-model="pane"
+      ><el-tag v-if="current.splitBilling"
+        >{{ t("分拆到会计部", "分拆到會計部", "Split for accounting") }} ·
+        {{ current.serviceEveryMonths || "—" }}
+        {{ t("个月", "個月", "months") }}</el-tag
+      ><QuoteDocuments :quote="current" :owner="owner" />
+      <p v-if="current.projectJobNo">
+        Project Job No · {{ current.projectJobNo }}　EMSD ·
+        {{ current.emsdRef }}
+      </p>
+      <el-button
+        v-if="
+          owner &&
+          ['IN_PROGRESS', 'CLIENT_ACCEPTED'].includes(current.status) &&
+          current.versions.length
+        "
+        type="primary"
+        :disabled="missingPeriod"
+        @click="win(current.acceptedVersionId || current.versions.at(-1)!.id)"
+        >{{ t("标记中单", "標記中單", "Mark won") }}</el-button><el-tabs
+        v-model="pane"
         ><el-tab-pane
           name="base"
           :label="t('基本信息与条款', '基本資訊與條款', 'Terms')"
@@ -803,8 +837,8 @@ const cards = computed(() =>
                     )
                   : ''
               "
-              @click="confirmAction('accept', { versionId: v.id })"
-              >{{ t("标记客户接受", "標記客戶接受") }} V{{
+              @click="win(v.id)"
+              >{{ t("标记中单", "標記中單", "Mark won") }} V{{
                 v.versionNo
               }}</el-button
             >
@@ -852,10 +886,19 @@ const cards = computed(() =>
                     >{{ t("小计", "小計") }} HK$ {{ subtotal(i).toFixed(2) }}</b
                   >
                 </div>
+                <div class="pair">
+                  <el-input
+                    v-model="i.location"
+                    :placeholder="t('具体位置', '具體位置', 'Location')"
+                  /><el-input
+                    v-model="i.lineNote"
+                    :placeholder="t('行备注', '行備註', 'Notes')"
+                  />
+                </div>
                 <div class="lines">
                   {{ t("型号", "型號") }}<span>{{ t("数量", "數量") }}</span
                   ><span>{{ t("单价", "單價") }}</span
-                  ><span>{{ t("行折扣金额", "行折扣金額") }}</span>
+                  ><span>{{ t("折扣 %", "折扣 %", "Discount %") }}</span>
                 </div>
                 <div class="lines">
                   <el-input v-model="i.model" maxlength="120" /><el-input-number
@@ -869,7 +912,9 @@ const cards = computed(() =>
                     :precision="2"
                     :controls="false"
                   /><el-input-number
-                    v-model="i.discount"
+                    v-model="i.discountPercent"
+                    :max="100"
+                    @change="i.discount = 0"
                     :min="0"
                     :precision="2"
                     :controls="false"
@@ -942,57 +987,7 @@ const cards = computed(() =>
             kind="orders"
             :path="'quotations/' + current.id"
           /><el-form v-if="owner" :disabled="busy" @submit.prevent
-            ><template v-if="current.status === 'CLIENT_ACCEPTED'"
-              ><label
-                >{{ t("客户接受日期", "客戶接受日期")
-                }}<el-input type="date" v-model="acceptance.customerAcceptedAt"
-              /></label>
-              <el-input
-                :placeholder="t('客户 PO', '客戶 PO')"
-                maxlength="128"
-                v-model="acceptance.customerPoNo"
-              /><el-input
-                :placeholder="t('接受依据说明', '接受依據說明')"
-                maxlength="500"
-                v-model="acceptance.acceptanceNote"
-              />
-              <el-upload
-                :auto-upload="false"
-                multiple
-                accept=".png,.jpg,.jpeg,.pdf"
-                v-model:file-list="proof"
-                ><el-button>{{
-                  t("客户确认附件", "客戶確認附件", "Acceptance files")
-                }}</el-button></el-upload
-              >
-              <el-input
-                v-if="material"
-                type="textarea"
-                v-model="plan"
-                :placeholder="t('计划阶段，每行一个', '計劃階段，每行一個')"
-              />
-              <el-button
-                type="primary"
-                :disabled="
-                  (material && !stages.length) ||
-                  !acceptance.customerAcceptedAt ||
-                  !acceptance.acceptanceNote.trim() ||
-                  (current.category !== 'P' &&
-                    (!current.serviceEveryMonths ||
-                      !current.contractStart ||
-                      !current.contractEnd))
-                "
-                @click="
-                  confirmAction('win', {
-                    versionId: current.acceptedVersionId,
-                    ...acceptance,
-                    stages,
-                  })
-                "
-                >{{ t("确认中单", "確認中單") }}</el-button
-              >
-            </template>
-            <div
+            ><div
               class="bar"
               v-if="['IN_PROGRESS', 'CLIENT_ACCEPTED'].includes(current.status)"
             >
@@ -1024,8 +1019,51 @@ const cards = computed(() =>
             kind="history"
             :path="'quotations/' + current.id" /></el-tab-pane
       ></el-tabs>
-    </template>
-  </el-drawer>
+    </template> </el-drawer
+  ><el-dialog
+    v-model="winning"
+    width="510px"
+    :title="t('确认中单', '確認中單', 'Confirm win')"
+    ><el-form v-if="current" label-position="top"
+      ><el-select v-model="versionId" :disabled="!!current.acceptedVersionId"
+        ><el-option
+          v-for="v in current.versions"
+          :label="'V' + v.versionNo + ' · HKD ' + v.totalAmount"
+          :value="v.id" /></el-select
+      ><label
+        >{{ t("确认日期", "確認日期", "Confirmed on")
+        }}<el-input
+          type="date"
+          v-model="acceptance.customerAcceptedAt" /></label
+      ><el-input
+        v-model="acceptance.customerPoNo"
+        maxlength="128"
+        :placeholder="t('客户 PO', '客戶 PO', 'Customer PO')"
+      /><el-input
+        type="textarea"
+        maxlength="500"
+        v-model="acceptance.acceptanceNote"
+        :placeholder="t('接受依据', '接受依據', 'Acceptance evidence')"
+      /><el-upload
+        multiple
+        drag
+        :auto-upload="false"
+        :limit="30"
+        v-model:file-list="proof"
+        >{{ t("上传附件", "上傳附件", "Upload files") }}</el-upload
+      ><el-button
+        type="primary"
+        :loading="busy"
+        :disabled="
+          !versionId ||
+          !acceptance.customerAcceptedAt ||
+          !acceptance.acceptanceNote.trim()
+        "
+        @click="submit('confirm', { versionId, ...acceptance })"
+        >{{ t("确认中单", "確認中單", "Confirm win") }}</el-button
+      ></el-form
+    ></el-dialog
+  >
 </template>
 <style scoped>
 .period,

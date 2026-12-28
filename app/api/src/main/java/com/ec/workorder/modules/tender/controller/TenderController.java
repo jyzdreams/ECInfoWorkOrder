@@ -98,4 +98,62 @@ public class TenderController {
   public Result<Quotation> quote(@RequestAttribute long actor, @PathVariable long id) {
     return Result.ok(service.quote(actor, id));
   }
+
+  private final org.springframework.jdbc.core.JdbcTemplate db;
+  private final com.ec.workorder.common.AuditService audit;
+
+  record Schedule(
+      @jakarta.validation.constraints.NotNull java.time.LocalDate firstDate,
+      @jakarta.validation.constraints.NotNull
+          @jakarta.validation.constraints.Pattern(regexp = "ONCE|DAILY|WEEKLY|MONTHLY|BIMONTHLY")
+          String frequency,
+      @jakarta.validation.constraints.NotNull java.time.LocalDate endDate,
+      long technicianId) {}
+
+  @GetMapping("/{id}/schedule")
+  @Permission("tenders.read")
+  public Result<?> schedule(@PathVariable long id) {
+    return Result.ok(
+        db.queryForList(
+            "select s.first_date firstDate,s.end_date endDate,s.frequency,u.display_name technician"
+                + " from tender_schedules s join users u on u.id=s.technician_id where"
+                + " s.tender_id=? order by first_date",
+            id));
+  }
+
+  @GetMapping("/{id}/technicians")
+  @Permission("tenders.write")
+  public Result<?> technicians(@PathVariable long id) {
+    return Result.ok(
+        db.queryForList(
+            "select u.id,u.display_name name from users u join user_roles ur on ur.user_id=u.id"
+                + " join roles r on r.id=ur.role_id join tenders t on t.region_code=u.region_code"
+                + " where t.id=? and u.enabled and r.code='TECHNICIAN'",
+            id));
+  }
+
+  @PostMapping("/{id}/schedule")
+  @Permission("tenders.write")
+  @org.springframework.transaction.annotation.Transactional
+  public Result<?> book(
+      @RequestAttribute long actor, @PathVariable long id, @Valid @RequestBody Schedule s) {
+    if (s.endDate().isBefore(s.firstDate())
+        || db.update(
+                "insert into"
+                    + " tender_schedules(tender_id,first_date,frequency,end_date,technician_id,created_by)"
+                    + " select t.id,?,?,?,u.id,? from tenders t join users u on"
+                    + " u.region_code=t.region_code join user_roles ur on ur.user_id=u.id join"
+                    + " roles r on r.id=ur.role_id where t.id=? and u.enabled and"
+                    + " r.code='TECHNICIAN' and u.id=?",
+                s.firstDate(),
+                s.frequency(),
+                s.endDate(),
+                actor,
+                id,
+                s.technicianId())
+            != 1)
+      throw new BizException(org.springframework.http.HttpStatus.BAD_REQUEST, "INVALID_SCHEDULE");
+    audit.append(actor, "SCHEDULE", "tenders", id, null, s);
+    return schedule(id);
+  }
 }

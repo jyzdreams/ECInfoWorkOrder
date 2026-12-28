@@ -489,15 +489,27 @@ function updateContract() {
                 <small>{{ k }}</small>{{ val || "—" }}
               </div>
             </div>
-            <p v-for="x in c.contacts_json?.filter((x) => !x.primary)">
-              {{
-                [x.name, x.position, x.phone, x.whatsapp, x.email]
-                  .filter(Boolean)
-                  .join(" · ")
-              }}
-            </p>
+            <div
+              class="facts address"
+              v-for="x in c.contacts_json?.filter((x) => !x.primary)"
+            >
+              <div>
+                <small>{{ t("联系人", "聯絡人") }}</small>{{ x.name }} ·
+                {{ x.position }}
+              </div>
+              <div>
+                <small>{{ t("电话", "電話") }} / WhatsApp</small>{{ x.phone }} ·
+                {{ x.whatsapp }}
+              </div>
+              <div><small>Email</small>{{ x.email }}</div>
+            </div>
             <p v-if="!c.addresses_json?.length">{{ c.address }}</p>
             <div class="facts address" v-for="a in c.addresses_json">
+              <div v-if="a.defaultTl">
+                <small>{{
+                  t("默认主管", "預設主管", "Default supervisor")
+                }}</small>{{ a.defaultTl }}
+              </div>
               <div>
                 <small>{{ t("中文地址") }}</small>{{
                   addressNames[a.region] || a.region

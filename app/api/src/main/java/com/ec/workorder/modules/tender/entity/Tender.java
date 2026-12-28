@@ -11,7 +11,12 @@ public class Tender {
   private Long id;
 
   private String tenderCategory, tenderSource, replyMethod, regionCode, receiptNo, remark;
-  private java.time.LocalDate receivedDate;
+  private java.time.LocalDate receivedDate, bidDate;
+  private String projectDescription;
+
+  @TableField(exist = false)
+  private Long linkedQuoteId;
+
   private java.math.BigDecimal submittedAmount;
 
   @TableField(exist = false)

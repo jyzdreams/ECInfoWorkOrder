@@ -271,4 +271,167 @@ class AdminSettingsTest {
       }
     }
   }
+
+  long contract29() throws Exception {
+    login("admin1");
+    long c = create("/customers", Map.of("name", "PR29", "phone", "12345678", "contact", "Lee"));
+    return create("/contracts", Map.of("customer_id", c, "contract_no", "PR29-" + c));
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void followUp() throws Exception {
+    long k = contract29();
+    data(write("/calls/codes", Map.of("itemCode", "CALL-029", "name", "測試")));
+    for (String p : new String[] {"NORMAL", "URGENT", "VERY_URGENT"}) {
+      long id =
+          create(
+              "/calls",
+              Map.of(
+                  "contractId",
+                  k,
+                  "description",
+                  "test",
+                  "priority",
+                  p,
+                  "callCode",
+                  "CALL-029",
+                  "route",
+                  Map.of("routeType", "CLOSED_ON_SPOT", "closeResult", "ok")));
+      data(write("/calls/" + id + "/notes", Map.of("note", "follow")));
+      var call = data(get(API + "/calls/" + id).session(session));
+      assertEquals(p, call.path("priority").asText());
+      assertTrue(call.path("history").toString().contains("follow"));
+      assertEquals("CLOSED_ON_SPOT", call.path("status").asText());
+    }
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void tenderSchedule() throws Exception {
+    long k = contract29();
+    long customer =
+        db.queryForObject("select customer_id from contracts where id=?", Long.class, k);
+    var form =
+        Map.of(
+            "customerId",
+            customer,
+            "contractId",
+            k,
+            "title",
+            "test",
+            "deadlineAt",
+            "2028-04-05T17:00:00",
+            "regionCode",
+            "HK",
+            "tenderCategory",
+            "MP",
+            "bidDate",
+            "2028-03-01");
+    String path = "/tenders/" + data(write("/tenders", form)).required("id").asLong();
+    var tech =
+        data(get(API + path + "/technicians").session(session)).get(0).required("id").asLong();
+    data(
+        write(
+            path + "/schedule",
+            Map.of(
+                "firstDate",
+                "2028-03-01",
+                "endDate",
+                "2028-03-31",
+                "frequency",
+                "WEEKLY",
+                "technicianId",
+                tech)));
+    assertEquals(1, data(get(API + path + "/schedule").session(session)).size());
+    data(write(path + "/submit", Map.of("replyDate", "2028-03-01")));
+    assertEquals(
+        "MP",
+        data(write(path + "/decide", Map.of("status", "WON"))).required("winCategory").asText());
+  }
+
+  @Test
+  void extractTender() throws Exception {
+    login("admin1");
+    try (var doc = new org.apache.pdfbox.pdmodel.PDDocument();
+        var bytes = new java.io.ByteArrayOutputStream()) {
+      var page = new org.apache.pdfbox.pdmodel.PDPage();
+      doc.addPage(page);
+      try (var stream = new org.apache.pdfbox.pdmodel.PDPageContentStream(doc, page)) {
+        stream.beginText();
+        stream.setFont(
+            new org.apache.pdfbox.pdmodel.font.PDType1Font(
+                org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.HELVETICA),
+            12);
+        stream.newLineAtOffset(20, 700);
+        stream.showText("HKD 12,345.67  Deadline: 2028-03-12  M+P");
+        stream.endText();
+      }
+      doc.save(bytes);
+      var fields =
+          data(
+              multipart(API + "/ocr/tender")
+                  .file(
+                      new org.springframework.mock.web.MockMultipartFile(
+                          "file", "Tower.pdf", "application/pdf", bytes.toByteArray()))
+                  .session(session)
+                  .header("X-EC-Request", "1"));
+      assertEquals("12345.67", fields.path("tenderAmount").asText());
+      assertEquals("2028-03-12", fields.path("deadlineAt").asText());
+      assertEquals("MP", fields.path("tenderCategory").asText());
+    }
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void directQuote() throws Exception {
+    long k = contract29();
+    login("quoter1");
+    for (boolean invite : new boolean[] {true, false}) {
+      var body =
+          Map.of(
+              "quote",
+              Map.of("contractId", k, "title", "Q29", "category", "P"),
+              "version",
+              Map.of(
+                  "items",
+                  java.util.List.of(
+                      Map.of(
+                          "itemName",
+                          "Panel",
+                          "qty",
+                          2,
+                          "unitPrice",
+                          40,
+                          "discountPercent",
+                          12.5,
+                          "location",
+                          "G/F"))),
+              "quoteDate",
+              "2028-01-01",
+              "replyDue",
+              "2028-02-01",
+              "inviteTender",
+              invite,
+              "generateTender",
+              invite);
+      var row = data(write("/quotations/complete", body));
+      assertEquals("IN_PROGRESS", row.path("status").asText());
+      String path = "/quotations/" + row.required("id").asLong();
+      var version = data(get(API + path).session(session)).required("versions").get(0);
+      assertEquals(70, version.path("totalAmount").asInt());
+      long id = version.required("id").asLong();
+      data(write(path + "/send", Map.of("channel", "PDF", "recipient", "Lee", "versionId", id)));
+      assertEquals(1, data(get(API + path + "/send").session(session)).size());
+      var confirm =
+          Map.of("versionId", id, "customerAcceptedAt", "2028-01-05", "acceptanceNote", "PO");
+      if (invite) {
+        assertTrue(row.path("projectJobNo").asText().startsWith("PJ"));
+        mvc.perform(write(path + "/confirm", confirm)).andExpect(status().isConflict());
+      } else {
+        data(write(path + "/confirm", confirm));
+        assertEquals("WON", data(get(API + path).session(session)).required("status").asText());
+      }
+    }
+  }
 }

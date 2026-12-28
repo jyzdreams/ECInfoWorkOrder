@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { listCustomers } from "../api";
+import { api } from "../../../shared/api";
+import { ElAutocomplete } from "element-plus";
+import { computed, onMounted, ref } from "vue";
 import {
   ElForm,
   ElFormItem,
@@ -73,8 +76,10 @@ const codes = [
   "+1",
   "+81",
   "+82",
+  "+66",
+  "+61",
 ];
-const phones = ref(
+const parsePhones = () =>
   (["phone", "whatsapp"] as const).map((key) => {
     const raw = c.value[key] || "";
     const code = codes.find((x) => raw.startsWith(x));
@@ -84,10 +89,11 @@ const phones = ref(
       number: code ? raw.slice(code.length).trim() : raw,
       raw,
     };
-  }),
-);
+  });
+const phones = ref(parsePhones());
 const contacts = ref((c.value.contacts_json || []).filter((x) => !x.primary));
 const emptyAddress = () => ({
+  defaultTl: "",
   region: "",
   address: "",
   addressEn: "",
@@ -100,10 +106,100 @@ const addresses = ref(
     : [{ ...emptyAddress(), address: c.value.address || "" }],
 );
 const government = computed(() => c.value.customer_type === "GOVERNMENT");
+const clients = ref<Customer[]>([]),
+  leaders = ref<string[]>([]);
+onMounted(async () => {
+  clients.value = await listCustomers().catch(() => []);
+  leaders.value = await api<string[]>("customers/supervisors").catch(() => []);
+});
+function suggest(
+  query: string,
+  cb: (a: { value: string; customer: Customer }[]) => void,
+) {
+  cb(
+    query.trim()
+      ? clients.value
+          .filter((x) => x.name.includes(query.trim()))
+          .slice(0, 15)
+          .map((x) => ({ value: x.name, customer: x }))
+      : [],
+  );
+}
+function fillCustomer(x: Record<string, any>) {
+  const copy: Customer = JSON.parse(JSON.stringify(x.customer));
+  c.value = { ...copy, id: 0, enabled: true, primary_contract_no: undefined };
+  region.value = props.areas.includes(copy.region || "")
+    ? copy.region!
+    : "other";
+  phones.value = parsePhones();
+  contacts.value = copy.contacts_json?.filter((c) => !c.primary) || [];
+  addresses.value = copy.addresses_json?.length
+    ? copy.addresses_json
+    : [{ ...emptyAddress(), address: copy.address }];
+  expanded.value = addresses.value.length > 1;
+}
+const locations: Record<string, string[][]> = {
+  HK: [
+    ["中環德輔道中88號", "88 Des Voeux Road Central"],
+    ["銅鑼灣軒尼詩道500號", "500 Hennessy Road, Causeway Bay"],
+    [
+      "中環金融街8號國際金融中心二期",
+      "Two International Finance Centre, 8 Finance Street, Central",
+    ],
+    [
+      "中環皇后大道中99號中環中心",
+      "The Center, 99 Queen’s Road Central, Central",
+    ],
+    ["灣仔港灣道18號中環廣場", "Central Plaza, 18 Harbour Road, Wan Chai"],
+    ["金鐘金鐘道88號太古廣場", "Pacific Place, 88 Queensway, Admiralty"],
+  ],
+  KLN: [
+    ["尖沙咀彌敦道123號", "123 Nathan Road, Tsim Sha Tsui"],
+    ["九龍灣宏照道38號", "38 Wang Chiu Road, Kowloon Bay"],
+    ["尖沙咀廣東道3號海港城", "Harbour City, 3 Canton Road, Tsim Sha Tsui"],
+    ["旺角亞皆老街8號朗豪坊", "Langham Place, 8 Argyle Street, Mong Kok"],
+    [
+      "西九龍柯士甸道西1號環球貿易廣場",
+      "International Commerce Centre, 1 Austin Road West, West Kowloon",
+    ],
+  ],
+  NT: [
+    ["荃灣大河道88號", "88 Tai Ho Road, Tsuen Wan"],
+    [
+      "沙田正街18號新城市廣場",
+      "New Town Plaza, 18 Sha Tin Centre Street, Sha Tin",
+    ],
+    ["荃灣楊屋道1號荃新天地", "Citywalk, 1 Yeung Uk Road, Tsuen Wan"],
+    ["葵芳興芳路223號新都會廣場", "Metroplaza, 223 Hing Fong Road, Kwai Fong"],
+  ],
+};
+function suggestAddress(region: string) {
+  return (q: string, cb: (a: object[]) => void) => {
+    const choices = new Map(
+      (locations[region] || []).map(([zh, en]) => [zh, en]),
+    );
+    for (const client of clients.value)
+      for (const a of client.addresses_json || [])
+        if (
+          a.region === region &&
+          a.address &&
+          a.addressEn &&
+          !choices.has(a.address)
+        )
+          choices.set(a.address, a.addressEn);
+    cb(
+      [...choices]
+        .filter(([cn]) => cn.includes(q.trim()))
+        .slice(0, 20)
+        .map(([value, en]) => ({ value, en })),
+    );
+  };
+}
 async function submit() {
   if (busy.value) return;
   if (
     !area.value?.trim() ||
+    (props.finance.length && !c.value.accounting_contact) ||
     !c.value.business_category ||
     !c.value.grade ||
     !c.value.customer_type ||
@@ -194,7 +290,20 @@ async function submit() {
               t("客户名称（中文）", "客戶名稱（中文）", "Chinese name")
             }}
             *</template
-          ><el-input required maxlength="160" v-model.trim="c.name"
+          ><el-autocomplete
+            v-if="!c.id"
+            required
+            maxlength="160"
+            v-model="c.name"
+            :fetch-suggestions="suggest"
+            @select="fillCustomer"
+            ><template #default="{ item }"
+              >{{ item.value }} ·
+              {{
+                item.customer.primary_contract_no || item.customer.phone
+              }}</template
+            ></el-autocomplete
+          ><el-input v-else required maxlength="160" v-model.trim="c.name"
         /></el-form-item>
         <el-form-item
           ><template #label>{{
@@ -360,12 +469,12 @@ async function submit() {
           ><el-input type="email" maxlength="160" v-model="c.email"
         /></el-form-item>
         <el-form-item
-          ><template #label>{{
-            t("会计部联系人", "會計部聯絡人", "Accounting contact")
-          }}</template
+          ><template #label
+            >{{ t("会计部联系人", "會計部聯絡人", "Accounting contact")
+            }}{{ finance.length ? " *" : "" }}</template
           ><el-select
             filterable
-            allow-create
+            :allow-create="!finance.length"
             default-first-option
             clearable
             v-model="c.accounting_contact"
@@ -437,15 +546,21 @@ async function submit() {
                   <el-option value="HK" :label="t('港岛', '港島')" />
                   <el-option value="KLN" :label="t('九龙', '九龍')" />
                   <el-option value="NT" :label="t('新界')" /></el-select
-                ><el-input
+                ><el-autocomplete
+                  :fetch-suggestions="suggestAddress(a.region)"
+                  @select="(x) => (a.addressEn = x.en)"
                   maxlength="500"
                   :required="i > 0"
                   v-model="a.address" /></span
             ></el-form-item>
             <el-form-item
               ><template #label>{{ t("英文地址") }}</template
-              ><el-input maxlength="500" v-model="a.addressEn"
-            /></el-form-item>
+              ><el-input maxlength="500" v-model="a.addressEn" /></el-form-item
+            ><el-form-item
+              :label="t('默认主管', '預設主管', 'Default supervisor')"
+              ><el-select clearable filterable v-model="a.defaultTl"
+                ><el-option v-for="n in leaders" :value="n" /></el-select
+            ></el-form-item>
             <el-form-item
               ><template #label>{{
                 t("是否不可拍照", "是否不可拍照", "Photography prohibited")

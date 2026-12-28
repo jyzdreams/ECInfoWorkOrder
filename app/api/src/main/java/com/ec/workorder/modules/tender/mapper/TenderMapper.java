@@ -11,23 +11,27 @@ public interface TenderMapper extends BaseMapper<Tender> {
   @Select("select * from tenders where id=#{id} for update")
   Tender lock(long id);
 
+  @Select("select coalesce(customer_type='GOVERNMENT',false) from customers where id=#{id}")
+  boolean government(long id);
+
   @Select("select id from customers where id=#{id} for share")
   Long customer(long id);
 
   @Select("select customer_id from contracts where id=#{id} for share")
   Long customerOf(long id);
 
-  @Select("select id,name from customers where instr(name,#{q})>0 order by id desc limit 100")
+  @Select(
+      "select id,name,region from customers where instr(name,#{q})>0 order by id desc limit 100")
   List<Option> customers(String q);
 
   @Select(
-      "select id,contract_no name from contracts where customer_id=#{customer} and"
+      "select id,contract_no name,null region from contracts where customer_id=#{customer} and"
           + " instr(contract_no,#{q})>0 order by id desc limit 100")
   List<Option> contracts(long customer, String q);
 
   @Select(
-      "select id, display_name name from users where display_name is not null order by"
-          + " display_name")
+      "select id, display_name name,region_code region from users where enabled and display_name is"
+          + " not null order by display_name")
   List<Option> owners();
 
   @Update("update tenders set owner_id=#{owner},tender_amount=#{amount} where id=#{id}")
@@ -35,7 +39,7 @@ public interface TenderMapper extends BaseMapper<Tender> {
 
   String VIEW =
       """
-select t.*,(select quote_no from quotations where source_tender_id=t.id order by id desc limit 1) quote_no,u.display_name owner_name,c.name customer_name,k.contract_no,m.mr_no,m.id linked_mr_id from tenders t left join users u on u.id=t.owner_id
+select t.*,(select id from quotations where source_tender_id=t.id order by id desc limit 1) linked_quote_id,(select quote_no from quotations where source_tender_id=t.id order by id desc limit 1) quote_no,u.display_name owner_name,c.name customer_name,k.contract_no,m.mr_no,m.id linked_mr_id from tenders t left join users u on u.id=t.owner_id
 join customers c on c.id=t.customer_id left join contracts k on k.id=t.contract_id
 left join material_requests m on m.tender_id=t.id
 """;

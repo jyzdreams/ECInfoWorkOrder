@@ -8,12 +8,17 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface CallMapper extends BaseMapper<CallEntity> {
+  @Select(
+      "select exists(select 1 from sys_dicts where category='CALL_CODE' and item_code=#{code} and"
+          + " enabled)")
+  boolean validCode(String code);
+
   @Select("SELECT * FROM calls WHERE id=#{id} FOR UPDATE")
   CallEntity lock(long id);
 
   @Select(
       """
-SELECT c.name AS customer_name_snap,c.address AS address_snap,c.phone AS phone_snap,c.contact AS contact_snap
+SELECT c.customer_type,c.name AS customer_name_snap,c.address AS address_snap,c.phone AS phone_snap,c.contact AS contact_snap
 FROM contracts k JOIN customers c ON c.id=k.customer_id WHERE k.id=#{id} FOR SHARE
 """)
   CallEntity snapshot(long id);
@@ -21,7 +26,7 @@ FROM contracts k JOIN customers c ON c.id=k.customer_id WHERE k.id=#{id} FOR SHA
   @Select(
       """
 select u.display_name actor,a.action,a.created_at,
-  case when a.action in ('CREATE','UPDATE') then a.after_data->>'$.description' else coalesce(nullif(a.after_data->>'$.closeResult','null'),a.after_data->>'$.routeType') end note
+  case when a.action='NOTE' then a.after_data->>'$.note' when a.action in ('CREATE','UPDATE') then a.after_data->>'$.description' else coalesce(nullif(a.after_data->>'$.closeResult','null'),a.after_data->>'$.routeType') end note
 from audit_logs a join users u on u.id=a.user_id
 where a.entity='calls' and a.entity_id=#{id} order by a.id
 """)
@@ -47,7 +52,7 @@ where a.entity='calls' and a.entity_id=#{id} order by a.id
       """
       (EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
         JOIN users u ON u.id=ur.user_id WHERE u.id=#{actor} AND
-        (r.code IN ('ADMIN','CS') OR (r.code='SUPERVISOR' AND
+        (r.code IN ('ADMIN','CS','CR','BOSS') OR (r.code='SUPERVISOR' AND
          (c.supervisor_id=u.id OR c.region_code=u.region_code)))))
       """;
 
@@ -73,9 +78,10 @@ from calls c join contracts k on k.id=c.contract_id join customers b on b.id=k.c
   int attach(long actor, long id, long file);
 
   @Select(
-      "select f.id,f.original_name from files f join file_links l on l.file_id=f.id where"
-          + " l.entity_type='calls' and l.entity_id=#{id}")
-  List<com.ec.workorder.modules.quotation.dto.Forms.Attachment> attachments(long id);
+      "select f.id,f.original_name originalName,f.mime_type mimeType,u.display_name"
+          + " uploader,f.created_at createdAt from files f join users u on u.id=f.uploaded_by join"
+          + " file_links l on l.file_id=f.id where l.entity_type='calls' and l.entity_id=#{id}")
+  List<java.util.Map<String, Object>> attachments(long id);
 
   @Select(
       BASE

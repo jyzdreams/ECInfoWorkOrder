@@ -105,4 +105,49 @@ public class CallController {
       @Valid @RequestBody RouteRequest input) {
     return Result.ok(service.route(actor, id, key, input));
   }
+
+  record Note(
+      @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 2000)
+          String note) {}
+
+  @PostMapping("/calls/{id}/notes")
+  @Permission("calls.write")
+  public Result<?> note(
+      @RequestAttribute long actor, @PathVariable long id, @Valid @RequestBody Note body) {
+    service.note(actor, id, body.note());
+    return Result.ok(true);
+  }
+
+  record Code(
+      @jakarta.validation.constraints.Pattern(regexp = "CALL-[0-9]{3,12}")
+          @jakarta.validation.constraints.NotNull
+          String itemCode,
+      @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 100)
+          String name) {}
+
+  private final org.springframework.jdbc.core.JdbcTemplate db;
+  private final com.ec.workorder.common.AuditService audit;
+
+  @PostMapping("/calls/codes")
+  @Permission("calls.write")
+  @org.springframework.transaction.annotation.Transactional
+  public Result<?> code(@RequestAttribute long actor, @Valid @RequestBody Code code) {
+    db.update(
+        "insert into sys_dicts(category,item_code,name_cn,name_hk,sort_order,enabled)"
+            + " values('CALL_CODE',?,?,?,100,1)",
+        code.itemCode(),
+        code.name(),
+        code.name());
+    audit.append(
+        actor,
+        "DICT_SAVE",
+        "sys_dicts",
+        db.queryForObject(
+            "select id from sys_dicts where category='CALL_CODE' and item_code=?",
+            Long.class,
+            code.itemCode()),
+        null,
+        code);
+    return Result.ok(code);
+  }
 }

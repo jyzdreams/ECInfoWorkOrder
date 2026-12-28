@@ -14,7 +14,7 @@ public interface QuotationMapper extends BaseMapper<Quotation> {
 
   @Select(
       """
-select c.id,c.contract_no,u.name from contracts c join customers u on u.id=c.customer_id
+select c.id,c.contract_no,u.name,u.region,u.customer_type from contracts c join customers u on u.id=c.customer_id
 where u.enabled=1 and (c.contract_no like #{term} escape '!' or u.name like #{term} escape '!')
 order by c.id desc limit 50
 """)
@@ -40,7 +40,7 @@ left join dispatches d on d.id=s.dispatch_id left join work_orders o on o.id=d.o
 
   @Select(
       """
-select a.*,x.name customer_name,x.customer_type,x.region,ca.call_no,(select total_amount from quotation_versions where quotation_id=a.id order by version_no desc limit 1) latest_amount,c.contract_no,u.display_name owner_name,m.mr_no,m.id mr_id from quotations a join contracts c on c.id=a.contract_id
+select a.*,x.name customer_name,x.customer_type,x.region,ca.call_no,(select total_amount from quotation_versions where quotation_id=a.id order by version_no desc limit 1) latest_amount,c.contract_no,u.display_name owner_name,m.mr_no,m.id mr_id,m.status mr_status from quotations a join contracts c on c.id=a.contract_id
 join customers x on x.id=c.customer_id left join calls ca on ca.id=a.source_call_id left join users u on u.id=a.owner_id left join material_requests m on m.quotation_id=a.id
 where a.id < #{before} and (#{scope}='all' or (#{scope}='mine' and a.owner_id=#{actor}) or (#{scope}='pool' and a.owner_id is null and a.status='OPEN_POOL'))
 and (#{status}='' or a.status=#{status}) and (x.name like #{term} escape '!' or a.title like #{term} escape '!' or a.quote_no like #{term} escape '!' or c.contract_no like #{term} escape '!')

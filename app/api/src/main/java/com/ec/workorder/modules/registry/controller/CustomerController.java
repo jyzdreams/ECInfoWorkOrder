@@ -13,6 +13,13 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class CustomerController {
   private final CustomerService service;
+  private final com.ec.workorder.modules.call.mapper.CallMapper calls;
+
+  @GetMapping("/supervisors")
+  @Permission("contracts.read")
+  public Result<?> supervisors() {
+    return Result.ok(calls.directory("%").stream().map(x -> x.displayName()).distinct().toList());
+  }
 
   // [F01] 读取可选客户。
   @GetMapping

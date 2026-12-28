@@ -80,5 +80,6 @@ public record CustomerRequest(
       @NotBlank @Size(max = 500) String address,
       @Size(max = 500) String addressEn,
       boolean noPhoto,
-      @Size(max = 500) String reason) {}
+      @Size(max = 500) String reason,
+      @Size(max = 100) String defaultTl) {}
 }

@@ -18,6 +18,12 @@ export async function upload(file: File): Promise<Attachment> {
   return (await response.json()).data;
 }
 export const options = (q: string) =>
-  api<{ id: number; name: string; contractNo: string }[]>(
-    "quotations/contracts?q=" + encodeURIComponent(q),
-  );
+  api<
+    {
+      id: number;
+      name: string;
+      contractNo: string;
+      region?: string;
+      customerType?: string;
+    }[]
+  >("quotations/contracts?q=" + encodeURIComponent(q));

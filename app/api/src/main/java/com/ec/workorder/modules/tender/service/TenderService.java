@@ -103,13 +103,15 @@ public class TenderService {
     row.setTenderSource(f.tenderSource());
     row.setReplyMethod(f.replyMethod());
     row.setReceivedDate(f.receivedDate());
+    row.setBidDate(f.bidDate());
+    row.setProjectDescription(f.projectDescription());
     row.setRegionCode(f.regionCode());
     row.setRemark(f.remark());
     row.setSubmissionNote(f.submissionNote());
     row.setCustomerId(f.customerId());
     row.setContractId(f.contractId());
     row.setTitle(f.title().strip());
-    row.setIsGovernment(f.isGovernment());
+    row.setIsGovernment(f.isGovernment() || mapper.government(f.customerId()));
     row.setDeadlineAt(f.deadlineAt());
     row.setStatus("PENDING_BID");
     mapper.insert(row);
@@ -148,6 +150,8 @@ public class TenderService {
             && f.tenderSource() == null
             && f.replyMethod() == null
             && f.receivedDate() == null
+            && f.bidDate() == null
+            && f.projectDescription() == null
             && f.regionCode() == null
             && f.remark() == null
             && (f.fileIds() == null || f.fileIds().isEmpty())
@@ -167,6 +171,8 @@ public class TenderService {
     patch.setTenderSource(f.tenderSource());
     patch.setReplyMethod(f.replyMethod());
     patch.setReceivedDate(f.receivedDate());
+    patch.setBidDate(f.bidDate());
+    patch.setProjectDescription(f.projectDescription());
     patch.setRegionCode(f.regionCode());
     patch.setRemark(f.remark());
     patch.setSubmissionNote(f.submissionNote());
@@ -186,7 +192,10 @@ public class TenderService {
       patch.setReceiptNo(body.receiptNo());
       patch.setSubmissionNote(body.submissionNote());
     }
-    patch.setSubmittedAt(LocalDateTime.now(HK));
+    patch.setSubmittedAt(
+        body != null && body.replyDate() != null
+            ? body.replyDate().atStartOfDay()
+            : LocalDateTime.now(HK));
     patch.setStatus("SUBMITTED");
     return save(actor, row, patch, "SUBMIT");
   }
@@ -199,10 +208,11 @@ public class TenderService {
         && !("PENDING_BID".equals(row.getStatus())
             && Set.of("CANCELLED", "NO_BID").contains(f.status())))
       throw new BizException(CONFLICT, "TENDER_STATE");
-    if (won && f.winCategory() == null) throw new BizException(BAD_REQUEST, "CATEGORY_REQUIRED");
+    String category = row.getTenderCategory() == null ? f.winCategory() : row.getTenderCategory();
+    if (won && category == null) throw new BizException(BAD_REQUEST, "CATEGORY_REQUIRED");
     var patch = new Tender();
     patch.setStatus(f.status());
-    patch.setWinCategory(won ? f.winCategory() : null);
+    patch.setWinCategory(won ? category : null);
     patch.setCloseReason(won ? null : f.closeReason());
     var result = save(actor, row, patch, "DECIDE");
     if (won) notices.publish("TENDER_WON", id);

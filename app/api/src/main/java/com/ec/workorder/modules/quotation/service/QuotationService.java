@@ -320,6 +320,25 @@ public class QuotationService {
     }
     versions.insert(v);
     linkFiles(a, v, input.attachmentFileIds());
+    var unknown =
+        input.items().stream()
+            .filter(
+                i ->
+                    "MATERIAL".equals(i.itemType())
+                        && i.location() != null
+                        && (i.skuCode() == null || i.skuCode().isBlank()))
+            .map(Item::itemName)
+            .distinct()
+            .limit(2)
+            .toList();
+    if (!unknown.isEmpty())
+      db.update(
+          "insert into"
+              + " notifications(recipient_user_id,recipient_role,event_type,title,body,target_module,target_id)"
+              + " select u.id,'PUR','UNKNOWN_SKU','待核對新貨品',?,'warehouse',0 from users u join"
+              + " user_roles ur on ur.user_id=u.id join roles r on r.id=ur.role_id where u.enabled"
+              + " and r.code='PUR'",
+          row.getQuoteNo() + " V" + v.getVersionNo() + " · " + String.join(", ", unknown));
     audit.append(a, "VERSION", "quotation_versions", v.getId(), null, v);
     return v;
   }
@@ -390,11 +409,26 @@ public class QuotationService {
           linkFiles(a, version, input.confirmFileIds());
           change(a, row, patch, "WON", "WIN");
           notices.publish("WIN", id);
+          if (Boolean.TRUE.equals(row.getSplitBilling()))
+            db.update(
+                "insert into"
+                    + " notifications(recipient_user_id,recipient_role,event_type,title,body,target_module,target_id)"
+                    + " select u.id,'FINANCE','BILLING_SPLIT','中單報價分拆申請',?,'quotes',? from users u"
+                    + " join user_roles ur on ur.user_id=u.id join roles r on r.id=ur.role_id where"
+                    + " u.enabled and r.code='FINANCE'",
+                row.getQuoteNo()
+                    + " · HKD "
+                    + version.getTotalAmount()
+                    + " · "
+                    + Objects.toString(row.getContractStart(), "")
+                    + " – "
+                    + Objects.toString(row.getContractEnd(), ""),
+                id);
           if (materials.isEmpty()) return new Won(id, null, null, false);
           var result = material(a, source, id, input.versionId(), input.stages());
           if (!result.reused() || lines.emptyPending(result.mrId()))
             for (var item : materials)
-              demand(result.mrId(), item.itemName(), item.model(), null, item.qty());
+              demand(result.mrId(), item.itemName(), item.model(), item.skuCode(), item.qty());
           return result;
         });
   }
@@ -476,5 +510,114 @@ public class QuotationService {
     var patch = new Quotation();
     patch.setRejectReason(input.reason().strip());
     return change(a, row, patch, "LOST_CLOSED", "REJECT");
+  }
+
+  private final org.springframework.jdbc.core.JdbcTemplate db;
+
+  public Quotation complete(long a, String key, Complete f) {
+    return replay.once(
+        a,
+        "QUOTE_COMPLETE",
+        key,
+        f,
+        Quotation.class,
+        () -> {
+          var input = f.quote();
+          if (!"DIRECT".equals(Objects.requireNonNullElse(input.sourceType(), "DIRECT"))
+              || input.sourceCallId() != null
+              || input.sourceTenderId() != null
+              || input.sourceSrId() != null
+              || input.title() == null
+              || input.title().isBlank()
+              || f.version().items().stream()
+                  .anyMatch(i -> i.location() == null || i.location().isBlank()))
+            throw new BizException(BAD_REQUEST, "INVALID_QUOTE");
+          if (input.category() != null
+              && !"P".equals(input.category())
+              && (input.serviceEveryMonths() == null
+                  || !Set.of(1, 3, 6, 12).contains(input.serviceEveryMonths())))
+            throw new BizException(BAD_REQUEST, "INVALID_PERIOD");
+          var customer = tenders.customerOf(input.contractId());
+          if (customer == null) throw new BizException(BAD_REQUEST, "CONTRACT_REQUIRED");
+          var row = insert(a, input);
+          row.setQuoteDate(f.quoteDate());
+          row.setReplyDue(f.replyDue());
+          row.setSplitBilling(f.splitBilling());
+          if (f.inviteTender()) {
+            row.setProjectJobNo(number("PJ"));
+            row.setEmsdRef(f.emsdRef());
+          }
+          if (f.generateTender()) {
+            if (f.replyDue() == null) throw new BizException(BAD_REQUEST, "DEADLINE_REQUIRED");
+            var t = new com.ec.workorder.modules.tender.entity.Tender();
+            t.setTenderNo(number("TD"));
+            t.setCustomerId(customer);
+            t.setContractId(input.contractId());
+            t.setCreatedBy(a);
+            t.setTitle(input.title());
+            t.setTenderCategory(row.getCategory());
+            t.setIsGovernment(f.inviteTender());
+            t.setDeadlineAt(f.replyDue().atTime(17, 0));
+            t.setStatus("PENDING_BID");
+            t.setRegionCode(
+                db.queryForObject(
+                    "select region from customers where id=?", String.class, customer));
+            tenders.insert(t);
+            audit.append(a, "CREATE", "tenders", t.getId(), null, t);
+            row.setSourceTenderId(t.getId());
+            row.setSourceType("TENDER");
+          }
+          quotes.updateById(row);
+          claim(a, row.getId());
+          add(a, row.getId(), f.version());
+          return quotes.detail(row.getId());
+        });
+  }
+
+  @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+  public Won confirm(long a, long id, String key, Win input) {
+    return replay.once(
+        a,
+        "QUOTE_CONFIRM",
+        key,
+        List.of(id, input),
+        Won.class,
+        () -> {
+          Long source = required(quotes.selectById(id)).getSourceTenderId();
+          if (source != null) tenders.lock(source);
+          if (input.customerAcceptedAt() == null
+              || input.acceptanceNote() == null
+              || input.acceptanceNote().isBlank())
+            throw new BizException(BAD_REQUEST, "ACCEPTANCE_REQUIRED");
+          if ("IN_PROGRESS".equals(owned(a, id).getStatus()))
+            accept(a, id, new Accept(input.versionId()));
+          return win(
+              a,
+              id,
+              null,
+              new Win(
+                  input.versionId(),
+                  List.of("施工"),
+                  input.customerAcceptedAt(),
+                  input.acceptanceNote(),
+                  input.customerPoNo(),
+                  input.confirmFileIds()));
+        });
+  }
+
+  public void send(long a, long id, Send f) {
+    var row = owned(a, id);
+    check(row, "IN_PROGRESS", "CLIENT_ACCEPTED", "WON");
+    if (db.update(
+            "insert into quotation_send_logs(quotation_id,version_id,channel,recipient,sender_id)"
+                + " select quotation_id,id,?,?,? from quotation_versions where id=? and"
+                + " quotation_id=?",
+            f.channel(),
+            f.recipient(),
+            a,
+            f.versionId(),
+            id)
+        != 1) throw new BizException(BAD_REQUEST, "INVALID_VERSION");
+    audit.append(a, "SEND", "quotations", id, null, f);
   }
 }

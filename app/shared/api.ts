@@ -26,6 +26,7 @@ export interface Customer {
     email?: string;
   }[];
   addresses_json?: {
+    defaultTl?: string;
     region: string;
     address: string;
     addressEn: string;

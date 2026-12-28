@@ -75,7 +75,11 @@ public class DashboardController {
       task(f, "calls:open", calls, "calls where status not in ('CLOSED_ON_SPOT','CANCELLED')");
       for (String code : List.of("ROUTED_DISPATCH", "ROUTED_QUOTE", "CLOSED_ON_SPOT"))
         task(f, "calls:" + code, calls, "calls where status=?", code);
-      task(f, "calls:urgent", calls, "calls where priority='URGENT' and status='PENDING_ROUTE'");
+      task(
+          f,
+          "calls:urgent",
+          calls,
+          "calls where priority in ('URGENT','VERY_URGENT') and status='PENDING_ROUTE'");
       task(
           f,
           "calls:today",

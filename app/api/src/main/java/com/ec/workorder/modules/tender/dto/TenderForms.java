@@ -17,6 +17,8 @@ public final class TenderForms {
       @PositiveOrZero @Digits(integer = 16, fraction = 2) java.math.BigDecimal tenderAmount,
       @Pattern(regexp = "M|P|MP") String tenderCategory,
       java.time.LocalDate receivedDate,
+      java.time.LocalDate bidDate,
+      @Size(max = 2000) String projectDescription,
       @Size(max = 64) String tenderSource,
       @Size(max = 64) String replyMethod,
       @Size(max = 32) String regionCode,
@@ -33,6 +35,8 @@ public final class TenderForms {
       @PositiveOrZero @Digits(integer = 16, fraction = 2) java.math.BigDecimal tenderAmount,
       @Pattern(regexp = "M|P|MP") String tenderCategory,
       java.time.LocalDate receivedDate,
+      java.time.LocalDate bidDate,
+      @Size(max = 2000) String projectDescription,
       @Size(max = 64) String tenderSource,
       @Size(max = 64) String replyMethod,
       @Size(max = 32) String regionCode,
@@ -45,6 +49,7 @@ public final class TenderForms {
   public record Submission(
       @PositiveOrZero @Digits(integer = 12, fraction = 2) java.math.BigDecimal submittedAmount,
       @Size(max = 80) String receiptNo,
+      java.time.LocalDate replyDate,
       @Size(max = 500) String submissionNote) {}
 
   public record Decision(
@@ -62,7 +67,7 @@ public final class TenderForms {
       @Size(max = 80) String skuCode,
       @NotNull @Positive @Digits(integer = 15, fraction = 3) java.math.BigDecimal qty) {}
 
-  public record Option(long id, String name) {}
+  public record Option(long id, String name, String region) {}
 
   public record Quote(long id, String quoteNo, String status) {}
 

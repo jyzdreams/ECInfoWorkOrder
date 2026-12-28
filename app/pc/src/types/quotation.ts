@@ -26,6 +26,13 @@ export interface Access {
   settings: boolean;
 }
 export interface Quote {
+  region?: string;
+  quoteDate?: string;
+  replyDue?: string;
+  projectJobNo?: string;
+  emsdRef?: string;
+  splitBilling?: boolean;
+  mrStatus?: string;
   title?: string;
   validUntil?: string;
   leadTime?: string;
@@ -63,6 +70,11 @@ export interface Quote {
   rejectReason: string;
 }
 export interface Item {
+  location?: string;
+  skuCode?: string;
+  lineNote?: string;
+  discountPercent?: number;
+  available?: number;
   itemName: string;
   itemType: string;
   unit: string;

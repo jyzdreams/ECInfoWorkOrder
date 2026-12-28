@@ -95,12 +95,21 @@ public class CallService {
             + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT));
     row.setCreatedBy(actor);
     row.setStatus("PENDING_ROUTE");
+    validateIntake(row, input);
     apply(row, input);
     calls.insert(row);
     link(actor, row.getId(), input.fileIds());
     audit.append(actor, "CREATE", "calls", row.getId(), null, calls.selectById(row.getId()));
     if (input.route() != null) advance(actor, row.getId(), input.route());
     return row.getId();
+  }
+
+  private void validateIntake(CallEntity snapshot, CallRequest input) {
+    if (input.contactSnap() != null && input.contactSnap().isBlank())
+      throw new BizException(BAD_REQUEST, "CONTACT_REQUIRED");
+    if ("GOVERNMENT".equals(snapshot.getCustomerType())
+        && (input.callCode() == null || !calls.validCode(input.callCode())))
+      throw new BizException(BAD_REQUEST, "CALL_CODE_REQUIRED");
   }
 
   private void apply(CallEntity row, CallRequest input) {
@@ -111,7 +120,7 @@ public class CallService {
     row.setStatus("PENDING_ROUTE");
     row.setDescription(input.description().strip());
     row.setPriority(
-        "CM".equals(input.callType())
+        "CM".equals(input.callType()) && !"VERY_URGENT".equals(input.priority())
             ? "URGENT"
             : Objects.requireNonNullElse(input.priority(), "NORMAL"));
     if (input.contactSnap() != null) row.setContactSnap(input.contactSnap());
@@ -137,6 +146,7 @@ public class CallService {
     var patch = new CallEntity();
     patch.setId(id);
     if (input != null) {
+      validateIntake(calls.snapshot(before.getContractId()), input);
       apply(patch, input);
       link(actor, id, input.fileIds());
     } else {
@@ -152,7 +162,7 @@ public class CallService {
   public Object files(long actor, long id, List<Long> ids) {
     if (calls.visible(actor, id) == null) throw new BizException(FORBIDDEN, "FORBIDDEN");
     if (ids != null) {
-      pending(id);
+      calls.lock(id);
       link(actor, id, ids);
       audit.append(actor, "ATTACH", "calls", id, null, ids);
     }
@@ -207,5 +217,11 @@ public class CallService {
     notices.publish("ROUTE", id);
     audit.append(actor, "ROUTE", "calls", id, before, after);
     return after;
+  }
+
+  public void note(long actor, long id, String note) {
+    if (calls.visible(actor, id) == null) throw new BizException(FORBIDDEN, "FORBIDDEN");
+    calls.lock(id);
+    audit.append(actor, "NOTE", "calls", id, null, java.util.Map.of("note", note.strip()));
   }
 }
