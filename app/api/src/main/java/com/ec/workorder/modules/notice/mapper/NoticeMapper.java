@@ -17,9 +17,10 @@ public interface NoticeMapper {
   int read(long actor, Long id);
 
   @Select(
-      "select u.display_name,group_concat(r.code order by r.code) roles,u.region_code from users u"
-          + " join user_roles ur on ur.user_id=u.id join roles r on r.id=ur.role_id where"
-          + " u.id=#{actor} group by u.id")
+      "select u.display_name,group_concat(r.code order by r.code)"
+          + " roles,u.region_code,u.employee_no,u.phone,u.email,(select display_name from users"
+          + " where id=u.manager_id) manager_name,u.last_login_at from users u join user_roles ur"
+          + " on ur.user_id=u.id join roles r on r.id=ur.role_id where u.id=#{actor} group by u.id")
   Profile profile(long actor);
 
   String ADD =

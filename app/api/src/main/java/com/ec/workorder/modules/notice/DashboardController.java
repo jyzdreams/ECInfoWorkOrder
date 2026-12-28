@@ -65,13 +65,28 @@ public class DashboardController {
     var out = new HashMap<String, Object>();
     out.put("counts", f.counts);
     out.put("tasks", f.tasks);
-    String calls = "id,call_no as number,status,customer_name_snap title";
-    if (auth.granted(actor, "calls.write")) {
+    boolean boss = dispatch.role(actor, "BOSS"),
+        cr = dispatch.role(actor, "CR"),
+        pur = dispatch.role(actor, "PUR");
+    String calls =
+        "id,call_no as number,status,customer_name_snap title,contact_snap contact,phone_snap"
+            + " phone,description,priority,created_at createdAt";
+    if ((boss || cr || auth.granted(actor, "calls.write")) && auth.granted(actor, "calls.read")) {
+      task(f, "calls:open", calls, "calls where status not in ('CLOSED_ON_SPOT','CANCELLED')");
+      for (String code : List.of("ROUTED_DISPATCH", "ROUTED_QUOTE", "CLOSED_ON_SPOT"))
+        task(f, "calls:" + code, calls, "calls where status=?", code);
+      task(f, "calls:urgent", calls, "calls where priority='URGENT' and status='PENDING_ROUTE'");
+      task(
+          f,
+          "calls:today",
+          calls,
+          "calls where date(created_at)=date(utc_timestamp()+interval 8 hour)");
       task(f, "calls", calls, "calls where status='PENDING_ROUTE'");
       task(f, "calls:recent", calls, "calls");
       source(f, "calls", "calls", "call_no", "true");
     }
-    if (auth.granted(actor, "dispatch.write")) {
+    if (auth.granted(actor, "dispatch.write")
+        || ((boss || cr) && auth.granted(actor, "dispatch.read"))) {
       String region = dispatch.scope(actor);
       String scope =
           region == null
@@ -79,6 +94,11 @@ public class DashboardController {
               : "region_code=(select region_code from users where id=" + actor + ")";
       String visible =
           region == null ? "true" : "id in (select id from order_regions where " + scope + ")";
+      task(
+          f,
+          "dispatch:team",
+          "id,order_no number,status,problem title",
+          "work_orders where status!='COMPLETED' and " + visible);
       String assigned = "(" + scope + " or supervisor_id=" + actor + ")";
       task(
           f,
@@ -104,17 +124,31 @@ public class DashboardController {
               + " and not exists(select 1 from dispatches d where d.order_id=work_orders.id and"
               + " d.status='ASSIGNED')");
     }
-    if (auth.granted(actor, "quotes.write")) {
+    if (auth.granted(actor, "quotes.write")
+        || ((cr || boss) && auth.granted(actor, "quotes.read"))) {
+      if (auth.granted(actor, "quotes.write"))
+        task(
+            f,
+            "quotes:instant",
+            "id,concat('SR-',id) number,submitted_at createdAt",
+            "service_reports where report_type='P_INSTANT' and not exists(select 1 from"
+                + " instant_quotes iq where iq.report_id=service_reports.id)");
       source(f, "quotes", "quotations", "quote_no", "true");
-      task(f, "quotes", "id,quote_no as number,status", "quotations where status='OPEN_POOL'");
+      task(
+          f,
+          "quotes",
+          "id,quote_no as number,status,category,created_at createdAt,(select contract_no from"
+              + " contracts where id=quotations.contract_id) contractNo",
+          "quotations where status='OPEN_POOL'");
       task(
           f,
           "quotes:following",
-          "id,quote_no as number,status",
+          "id,quote_no as number,status,category,created_at createdAt,(select contract_no from"
+              + " contracts where id=quotations.contract_id) contractNo",
           "quotations where status in ('IN_PROGRESS','CLIENT_ACCEPTED') and owner_id=?",
           actor);
     }
-    if (auth.granted(actor, "tenders.write")) {
+    if (auth.granted(actor, "tenders.write") || boss && auth.granted(actor, "tenders.read")) {
       source(f, "tenders", "tenders", "tender_no", "true");
       for (String state : List.of("PENDING_BID", "SUBMITTED", "WON"))
         task(
@@ -124,7 +158,16 @@ public class DashboardController {
             "tenders where status=?",
             state);
     }
-    if (auth.granted(actor, "warehouse.write")) {
+    if (auth.granted(actor, "warehouse.write")
+        || (boss || pur || cr) && auth.granted(actor, "warehouse.read")) {
+      String today = "stock_movements where date(created_at)=date(utc_timestamp()+interval 8 hour)";
+      task(f, "warehouse:in", "id,sku_code number,qty", today + " and qty>0");
+      task(f, "warehouse:out", "id,sku_code number,qty", today + " and qty<0");
+      task(
+          f,
+          "warehouse:flow",
+          "id,sku_code number,qty,location,kind status,created_at createdAt",
+          "stock_movements");
       source(f, "warehouse", "material_requests", "mr_no", "true");
       task(
           f,
@@ -150,6 +193,11 @@ public class DashboardController {
               .filter(r -> "EXPIRED_INCOMPLETE".equals(r.status()))
               .toList());
     if (auth.granted(actor, "finance.read")) {
+      task(
+          f,
+          "finance:recent",
+          "id,reference_no number,channel title,amount,received_at createdAt",
+          "payments");
       var ledger = finance.ledger();
       out.put("outstanding", ledger.outstanding());
       derived(f, "finance:pending", finance.pending());
@@ -192,8 +240,7 @@ public class DashboardController {
             ? List.of()
             : db.queryForList(
                 """
-select a.id eventId,s.code,s.entity,s.id,s.ref as number,u.display_name actor,a.action,a.created_at createdAt,
-case a.action when 'INVOICE_CREATE' then '开票' when 'PAYMENT_CREATE' then '收款' when 'PRINT' then '打印' when 'CREATE' then '新增' when 'UPDATE' then '修改' when 'CANCEL' then '取消' when 'ROUTE' then '分流' when 'CLAIM' then '认领' when 'ATTACH' then '添加附件' else concat('操作 · ',a.action) end label
+select a.id eventId,s.code,s.entity,s.id,s.ref as number,u.display_name actor,a.action,a.created_at createdAt
 from audit_logs a join users u on u.id=a.user_id join (
 """
                     + String.join(" union all ", f.sources)

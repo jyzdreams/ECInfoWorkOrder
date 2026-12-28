@@ -1,0 +1,72 @@
+ALTER TABLE users ADD employee_no VARCHAR(40), ADD phone VARCHAR(40), ADD email VARCHAR(160),
+ ADD manager_id BIGINT, ADD FOREIGN KEY(manager_id) REFERENCES users(id),
+ ADD last_login_at TIMESTAMP NULL, ADD employment_status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE'
+ CHECK(employment_status IN ('ACTIVE','DISABLED','RESIGNED'));
+UPDATE users SET employment_status='DISABLED' WHERE NOT enabled;
+INSERT INTO roles(code) VALUES ('CR'),('PUR'),('BOSS');
+INSERT INTO role_permissions SELECT r.id,p.permission FROM roles r CROSS JOIN permission_catalog p WHERE
+ (r.code='BOSS' AND (p.permission LIKE '%.read' OR p.permission IN ('changes.review','field.reports','contracts.search')))
+ OR (r.code='PUR' AND p.permission IN ('warehouse.read','reports.read'))
+ OR (r.code='CR' AND p.permission IN ('calls.read','dispatch.read','quotes.read','warehouse.read','reports.read','field.reports','contracts.read','contracts.search'));
+ALTER TABLE sys_dicts ADD description VARCHAR(500), ADD channel VARCHAR(80), ADD created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+UPDATE sys_dicts SET enabled=FALSE WHERE (category='REGION' AND item_code IN ('HK','KLN','NT')) OR (category='CALL_TYPE' AND item_code IN ('REPAIR','INQUIRY','COMPLAINT','OTHER'));
+UPDATE sys_dicts SET sort_order=9 WHERE category='REGION' AND item_code='AREA8';
+INSERT INTO sys_dicts(category,item_code,name_cn,name_hk,sort_order,description,channel) VALUES
+('QUOTE_CATEGORY','M','M（保养）','M（保養）',1,'保養類別',NULL),
+('QUOTE_CATEGORY','P','P（工程）','P（工程）',2,'工程類別',NULL),
+('QUOTE_CATEGORY','M+P','M+P（保养＋工程）','M+P（保養＋工程）',3,'保養加工程類別',NULL),
+('REGION','7A','7A区','7A區',8,'用於分派和統計',NULL),
+('REGION','MTR','MTR','MTR',10,'港鐵',NULL),
+('REGION','EMSD','EMSD','EMSD',11,'機電署',NULL),
+('REGION','ASD','ASD','ASD',12,'建築署',NULL),
+('REGION','SW','软件组','軟件組',13,'軟件組',NULL),
+('REGION','EV','EV Charge','EV Charge',14,'電動車充電組',NULL),
+('REGION','HTCL','Maintenance-HTCL','Maintenance-HTCL',15,'保養-HTCL',NULL),
+('REGION','P1S','Project 1(生)','Project 1(生)',16,'Project 1(生)',NULL),
+('REGION','P1M','Project 1 MTR','Project 1 MTR',17,'Project 1 MTR',NULL),
+('REGION','P1SM','Project 1(Sam)','Project 1(Sam)',18,'Project 1(Sam)',NULL),
+('REGION','P1J','Project 1(Johnny)','Project 1(Johnny)',19,'Project 1(Johnny)',NULL),
+('REGION','P1R','Project 1(Roy)','Project 1(Roy)',20,'Project 1(Roy)',NULL),
+('REGION','P1E','Project 1(Eric)','Project 1(Eric)',21,'Project 1(Eric)',NULL),
+('REGION','P2J','Project 2(Joe)','Project 2(Joe)',22,'Project 2(Joe)',NULL),
+('REGION','P11541','Project 1-1541','Project 1-1541',23,'Project 1-1541',NULL),
+('REGION','P11962','Project 1-1962EM20T','Project 1-1962EM20T',24,'Project 1-1962EM20T',NULL),
+('REGION','P11105','Project 1-1105','Project 1-1105',25,'Project 1-1105',NULL),
+('REGION','P12489','Project 1-2489','Project 1-2489',26,'Project 1-2489',NULL),
+('REGION','P12458','Project 1-2458','Project 1-2458',27,'Project 1-2458',NULL),
+('REGION','PM','Project/Maintenance','Project/Maintenance',28,'Project/Maintenance',NULL),
+('NOTIFY_RULE','DN001','待分派通知','待分派通知',1,'進入待分派後提醒 Team Leader','系統內提醒'),
+('NOTIFY_RULE','DN002','分派通知','分派通知',2,'分派後提醒師傅','系統內提醒'),
+('NOTIFY_RULE','DN003','待确认通知','待確認通知',3,'師傅提交後提醒 TL / 主管','系統內提醒'),
+('TENDER_SOURCE','EMAIL','电子邮件','電子郵件',1,'透過電子郵件接收標書',NULL),
+('TENDER_SOURCE','TEL','电话','電話',2,'透過電話接收標書',NULL),
+('TENDER_SOURCE','FAX','传真','傳真',3,'透過傳真接收標書',NULL),
+('TENDER_SOURCE','MAIL','邮寄','郵寄',4,'透過郵寄接收標書',NULL),
+('TENDER_SOURCE','COURIER','专人递送','專人遞送',5,'專人遞送標書',NULL),
+('REPLY_METHOD','EMAIL','电子邮件','電子郵件',1,'透過電子郵件回標',NULL),
+('REPLY_METHOD','TEL','电话','電話',2,'透過電話回標',NULL),
+('REPLY_METHOD','FAX','传真','傳真',3,'透過傳真回標',NULL),
+('REPLY_METHOD','MAIL','邮寄','郵寄',4,'透過郵寄回標',NULL),
+('REPLY_METHOD','COURIER','专人递送','專人遞送',5,'專人遞送回標',NULL),
+('TENDER_STATUS','PENDING','待投标','待投標',1,'尚未投標',NULL),
+('TENDER_STATUS','SUBMITTED','已投标','已投標',2,'已提交標書',NULL),
+('TENDER_STATUS','WON','已中标','已中標',3,'已中標',NULL),
+('TENDER_STATUS','LOST','未中标','未中標',4,'未中標',NULL),
+('TENDER_STATUS','CANCELLED','已取消','已取消',5,'已取消投標',NULL),
+('TENDER_STATUS','NOBID','不投标','不投標',6,'決定不參與投標',NULL),
+('CALL_CODE','CALL-001','门禁系统维修','門禁系統維修',1,'',NULL),
+('CALL_CODE','CALL-002','CCTV监控维修','CCTV監控維修',2,'',NULL),
+('CALL_CODE','CALL-003','广播系统维修','廣播系統維修',3,'',NULL),
+('CALL_CODE','CALL-004','停车场闸机维修','停車場閘機維修',4,'',NULL),
+('CALL_CODE','CALL-005','警报/水浸检查','警報/水浸檢查',5,'',NULL),
+('CALL_CODE','CALL-006','拍卡系统维修','拍卡系統維修',6,'',NULL),
+('CALL_CODE','CALL-007','天线系统维修','天線系統維修',7,'',NULL),
+('CALL_CODE','CALL-008','对讲机维修','對講機維修',8,'',NULL),
+('STATUS_DESC','DS001','待分派','待分派',1,'工單流程狀態',NULL),
+('STATUS_DESC','DS002','待确认','待確認',2,'工單流程狀態',NULL),
+('STATUS_DESC','DS003','待处理','待處理',3,'工單流程狀態',NULL),
+('STATUS_DESC','DS004','处理中','處理中',4,'工單流程狀態',NULL),
+('STATUS_DESC','DS005','待审批','待審批',5,'工單流程狀態',NULL),
+('STATUS_DESC','DS006','已完成','已完成',6,'工單流程狀態',NULL),
+('STATUS_DESC','DS007','已取消','已取消',7,'工單流程狀態',NULL),
+('CHANNEL','ONSITE','现场沟通','現場溝通',35,'',NULL);

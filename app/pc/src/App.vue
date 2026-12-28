@@ -62,18 +62,22 @@ function group(key: string) {
 }
 const modules = computed(() =>
   [
-    { key: "dashboard", title: t("工作台"), show: true },
+    { key: "dashboard", title: t("首页", "首頁", "Home"), show: true },
     {
       key: "reports",
-      title: t("经营看板与异常", "經營看板與異常"),
+      title: t("统计报表", "統計報表", "Reports"),
       show: access.value?.reports,
     },
     {
       key: "registry",
-      title: t("客户与合同", "客戶與合同"),
+      title: t("客户管理", "客戶管理", "Customers"),
       show: access.value?.registryRead,
     },
-    { key: "calls", title: t("CALL 受理"), show: access.value?.calls },
+    {
+      key: "calls",
+      title: t("CALL管理", "CALL管理", "Calls"),
+      show: access.value?.calls,
+    },
     {
       key: "tenders",
       title: t("标书管理", "標書管理"),
@@ -86,10 +90,14 @@ const modules = computed(() =>
     },
     {
       key: "warehouse",
-      title: t("内部仓库", "內部倉庫"),
+      title: t("仓库管理", "倉庫管理", "Warehouse"),
       show: access.value?.warehouse,
     },
-    { key: "dispatch", title: t("排期派工"), show: access.value?.dispatch },
+    {
+      key: "dispatch",
+      title: t("分派中心", "分派中心", "Dispatch"),
+      show: access.value?.dispatch,
+    },
     {
       key: "maintenance",
       title: t("保养与 M+P", "保養與 M+P"),
@@ -102,12 +110,12 @@ const modules = computed(() =>
     },
     {
       key: "finance",
-      title: t("财务管理", "財務管理"),
+      title: t("会计管理", "會計管理", "Accounting"),
       show: access.value?.finance,
     },
     {
       key: "settings",
-      title: t("基础设置", "基礎設定"),
+      title: t("基础设置", "基礎設置", "Settings"),
       show: access.value?.settings,
     },
   ].filter((m) => m.show),
@@ -176,6 +184,9 @@ const profile = ref<Profile>(),
   preview = ref(false);
 const identity = computed(() => {
   const roles: Record<string, string> = {
+    CR: t("客户关系部", "客戶關係部", "Customer Relations"),
+    PUR: t("采购部", "採購部", "Purchasing"),
+    BOSS: t("管理层", "管理層", "Management"),
     ADMIN: t("管理员", "管理員"),
     CS: t("客服"),
     SUPERVISOR: t("主管"),
@@ -195,6 +206,47 @@ const identity = computed(() => {
     .filter(Boolean)
     .join(" · ");
 });
+const expanded = ref(""),
+  section = ref("");
+const children = computed<Record<string, string[]>>(() => ({
+  warehouse: ["stock", "prices", "mr", "po", "kit"],
+  finance: ["invoices", "payments", "profiles", "periods"],
+  settings: [
+    "dict",
+    ...(access.value?.registryRead ? ["registry"] : []),
+    "users",
+    "roles",
+    "import",
+  ],
+}));
+const titles = computed<Record<string, string>>(() => ({
+  stock: t("库存台账", "庫存台賬", "Inventory"),
+  prices: t("供应商价目", "供應商價目", "Supplier prices"),
+  mr: t("材料需求", "材料需求", "Materials"),
+  po: t("采购收货", "採購收貨", "Purchasing"),
+  kit: t("备料领退", "備料領退", "Kitting & returns"),
+  flow: t("出入库流水", "出入庫流水", "Movements"),
+  notices: t("通知", "通知", "Notices"),
+  invoices: t("发票管理", "發票管理", "Invoices"),
+  payments: t("收款记录", "收款記錄", "Payments"),
+  profiles: t("客户档案", "客戶檔案", "Billing profiles"),
+  periods: t("保养合约", "保養合約", "Service contracts"),
+  pending: t("待开票", "待開票", "Pending invoices"),
+  red: t("红冲记录", "紅沖記錄", "Reversals"),
+  dict: t("字典管理", "字典管理", "Dictionaries"),
+  registry: t("客户管理", "客戶管理", "Customers"),
+  users: t("用户管理", "用戶管理", "Users"),
+  roles: t("角色权限", "角色權限", "Roles"),
+  import: t("Excel 导入", "Excel 導入", "Excel import"),
+}));
+function choose(key: string, child?: string) {
+  menu.value = false;
+  openEntity(
+    child === "registry" ? "registry" : key,
+    undefined,
+    child === "registry" ? undefined : child,
+  );
+}
 async function sync() {
   if (!active.value || !access.value) return;
   const { module, id } = route();
@@ -220,6 +272,8 @@ async function sync() {
     return;
   }
   page.value = module || "dashboard";
+  section.value = "";
+  expanded.value = children.value[page.value] ? page.value : "";
   routeKey.value++;
 }
 onMounted(async () => {
@@ -272,19 +326,73 @@ watch(
             >
               {{ group(m.key) }}
             </div>
-            <el-tooltip :content="m.title" placement="right" :disabled="!small">
+            <el-popover
+              v-if="children[m.key]"
+              :disabled="!small"
+              :trigger="['hover', 'click']"
+              placement="right-start"
+              :width="200"
+            >
+              <template #reference
+                ><el-button
+                  text
+                  :aria-label="m.title"
+                  :aria-expanded="expanded === m.key"
+                  :aria-current="page === m.key ? 'page' : undefined"
+                  @click="expanded = expanded === m.key ? '' : m.key"
+                  ><el-icon :size="18"><component :is="icons[m.key]" /></el-icon
+                  ><b
+                    >{{ m.title }} {{ expanded === m.key ? "▴" : "▾" }}</b
+                  ></el-button
+                ></template
+              >
               <el-button
+                v-for="c in children[m.key]"
+                style="width: 100%; justify-content: flex-start; margin: 0"
+                text
+                @click="choose(m.key, c)"
+                >{{ titles[c] }}</el-button
+              >
+            </el-popover>
+            <el-tooltip
+              v-else
+              :content="m.title"
+              placement="right"
+              :disabled="!small"
+              ><el-button
                 text
                 :aria-label="m.title"
                 :aria-current="page === m.key ? 'page' : undefined"
-                @click="
-                  openEntity(m.key);
-                  menu = false;
-                "
+                @click="choose(m.key)"
                 ><el-icon :size="18"><component :is="icons[m.key]" /></el-icon
                 ><b>{{ m.title }}</b></el-button
-              >
-            </el-tooltip></template
+              ></el-tooltip
+            >
+            <template v-if="!small && expanded === m.key"
+              ><el-button
+                text
+                v-for="c in children[m.key]"
+                style="padding-left: 42px; font-size: 13px; height: 32px"
+                :aria-current="section === c ? 'page' : undefined"
+                @click="choose(m.key, c)"
+                >{{ titles[c] }}</el-button
+              ></template
+            >
+            <el-tooltip
+              v-if="m.key === 'warehouse'"
+              :content="t('备货管理', '備貨管理', 'Provisioning')"
+              placement="right"
+              :disabled="!small"
+              ><el-button
+                text
+                :aria-label="t('备货管理', '備貨管理', 'Provisioning')"
+                @click="choose('warehouse', 'po')"
+                ><el-icon><Tickets /></el-icon
+                ><b>{{
+                  t("备货管理", "備貨管理", "Provisioning")
+                }}</b></el-button
+              ></el-tooltip
+            ></template
           >
         </nav>
         <footer>
@@ -326,7 +434,9 @@ watch(
           :icon="Menu"
           text
           @click="menu = !menu"
-        /><strong>{{ modules.find((m) => m.key === page)?.title }}</strong>
+        /><strong>{{
+          titles[section] || modules.find((m) => m.key === page)?.title
+        }}</strong>
         <Inbox v-if="ready" ref="inbox" @count="unread = $event" />
         <el-dropdown trigger="click" @command="theme = $event">
           <el-button text :aria-label="t('切换主题', '切換主題')"
@@ -367,6 +477,23 @@ watch(
               ><el-icon><ArrowDown /></el-icon></button
           ></template>
           <b>{{ profile?.displayName || login }}</b>
+          <details>
+            <summary style="cursor: pointer; margin-top: 10px">
+              {{ t("个人信息", "個人信息", "Personal information") }}
+            </summary>
+            <p
+              v-for="(value, key) in {
+                [t('工号', '工號', 'Employee ID')]: profile?.employeeNo,
+                [t('电话', '電話', 'Phone')]: profile?.phone,
+                Email: profile?.email,
+                [t('主管', '主管', 'Manager')]: profile?.managerName,
+                [t('最后登录', '最後登錄', 'Last login')]:
+                  profile?.lastLoginAt?.replace('T', ' '),
+              }"
+            >
+              {{ key }} · {{ value || "—" }}
+            </p>
+          </details>
           <p>{{ t("账号", "帳號") }} · {{ login }}</p>
           <p>
             {{ t("角色与区域", "角色與區域", "Role & region") }} ·
@@ -423,6 +550,7 @@ watch(
         }}</el-button></el-form
       >
       <Dashboard
+        :roles="profile?.roles || ''"
         :latest="inbox?.latest || []"
         @read="inbox?.read($event, true)"
         :key="routeKey"
@@ -441,6 +569,7 @@ watch(
         :access="access"
       />
       <Settings
+        @section="section = $event"
         :key="routeKey"
         v-else-if="ready && page === 'settings' && access?.settings"
         :actor="access.actor"
@@ -450,6 +579,7 @@ watch(
         v-else-if="ready && page === 'field-reports' && access?.fieldReports"
         :dispatch="access.dispatch"
       /><Finance
+        @section="section = $event"
         :key="routeKey"
         v-else-if="ready && page === 'finance' && access?.finance"
         :write="access.financeWrite"
@@ -466,6 +596,7 @@ watch(
         :completion="access.completion"
       />
       <Warehouse
+        @section="section = $event"
         :manual="access!.warehouseWrite || access!.dispatchWrite"
         :key="routeKey"
         v-else-if="ready && page === 'warehouse' && access?.warehouse"

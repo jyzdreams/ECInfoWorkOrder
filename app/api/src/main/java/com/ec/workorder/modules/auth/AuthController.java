@@ -41,6 +41,7 @@ public class AuthController {
     if (version == null)
       throw new BizException(
           org.springframework.http.HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS");
+    accounts.loggedIn(id);
     req.getSession().setAttribute("version", version);
     req.getSession().setAttribute("uid", id);
     return Result.ok();

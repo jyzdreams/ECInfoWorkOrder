@@ -394,6 +394,8 @@ onMounted(async () => {
     else query.value = t.slice(6);
   }
   if (t === "invoices" || id) tab.value = "INVOICE";
+  if (t === "profiles") select("PROFILE");
+  if (t === "periods") select("PERIOD");
   if (t === "due") select("DUE");
   if (t === "red") select("RED");
   if (t === "handover") select("PAYMENT");
@@ -826,6 +828,23 @@ const invoiceLines = computed<Line[]>(() => {
     ? JSON.parse(i.itemsJson || "null") || [line(i.invoiceNo, i.amount)]
     : [];
 });
+const emitSection = defineEmits<{ section: [name: string] }>();
+watch(
+  tab,
+  (value) =>
+    emitSection(
+      "section",
+      (
+        {
+          INVOICE: "invoices",
+          PAYMENT: "payments",
+          PROFILE: "profiles",
+          PERIOD: "periods",
+        } as Record<string, string>
+      )[value] || value.toLowerCase(),
+    ),
+  { immediate: true },
+);
 </script>
 <template>
   <div class="finance">

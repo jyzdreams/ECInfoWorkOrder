@@ -42,6 +42,11 @@ export interface UserProfile {
   displayName: string;
   roles: string;
   regionCode?: string;
+  employeeNo?: string;
+  phone?: string;
+  email?: string;
+  managerName?: string;
+  lastLoginAt?: string;
   avatarUrl?: string;
   dingtalkUserId?: string;
 }

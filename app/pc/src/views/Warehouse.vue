@@ -493,6 +493,11 @@ import type { Contract } from "../../../shared/api";
 const page = ref(
     (
       {
+        stock: "stock",
+        prices: "prices",
+        po: "po",
+        kit: "kit",
+        flow: "flow",
         incoming: "po",
         partial: "po",
         low: "stock",
@@ -787,6 +792,8 @@ const movementRows = computed(() =>
       (route().tab !== "returns" || x.kind === "RETURN"),
   ),
 );
+const emitSection = defineEmits<{ section: [name: string] }>();
+watch(page, (value) => emitSection("section", value), { immediate: true });
 </script>
 <template>
   <el-tabs v-model="page" @tab-change="() => run(extras)"

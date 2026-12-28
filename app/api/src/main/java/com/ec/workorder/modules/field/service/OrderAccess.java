@@ -12,7 +12,9 @@ public class OrderAccess {
 
   // [F16~F18] 摘要和文件共用工单可见范围
   public boolean readable(long actor, long id) {
-    return jobs.role(actor, "ADMIN")
+    return jobs.role(actor, "BOSS")
+        || jobs.role(actor, "CR")
+        || jobs.role(actor, "ADMIN")
         || (jobs.role(actor, "TECHNICIAN")
             ? jobs.selectCount(
                     lambdaQuery(Dispatch.class)

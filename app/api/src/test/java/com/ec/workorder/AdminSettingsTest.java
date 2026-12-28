@@ -205,4 +205,70 @@ class AdminSettingsTest {
         db.queryForObject(
             "select count(*) from supplier_prices where sku_code='PR18-L'", Integer.class));
   }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void prototypeSettings() throws Exception {
+    login("admin1");
+    var admin = data(get(API + "/admin").session(session));
+    assertEquals(11, admin.required("roles").size());
+    for (String role : new String[] {"CR", "BOSS", "PUR"}) {
+      var permissions =
+          db.queryForList(
+              "select permission from role_permissions p join roles r on p.role_id=r.id where"
+                  + " r.code=?",
+              String.class,
+              role);
+      assertTrue(permissions.containsAll(java.util.List.of("warehouse.read", "reports.read")));
+      assertEquals(role.equals("BOSS"), permissions.contains("changes.review"));
+      assertEquals(!role.equals("PUR"), permissions.contains("calls.read"));
+      assertTrue(
+          permissions.stream().noneMatch(x -> x.endsWith(".write") || x.equals("admin.manage")));
+    }
+    var dict = data(get(API + "/dicts/active").session(session));
+    assertEquals(28, dict.required("REGION").size());
+    assertEquals(4, dict.required("CALL_TYPE").size());
+    for (String k :
+        "CALL_CODE QUOTE_CATEGORY TENDER_SOURCE TENDER_STATUS REPLY_METHOD STATUS_DESC NOTIFY_RULE"
+            .split(" ")) assertFalse(dict.required(k).isEmpty());
+    long id =
+        create(
+            "/admin/users",
+            Map.of(
+                "login",
+                "former28",
+                "password",
+                password,
+                "displayName",
+                "Former",
+                "employeeNo",
+                "E28",
+                "role",
+                "CR",
+                "employmentStatus",
+                "RESIGNED",
+                "enabled",
+                true));
+    assertEquals(
+        "E28",
+        db.queryForObject(
+            "select employee_no from users where id=? and not enabled", String.class, id));
+    assertEquals(
+        0,
+        data(get(API + "/admin/users/" + id + "/stats").session(session))
+            .required("completed")
+            .asInt());
+    mvc.perform(write("/auth/login", Map.of("login", "former28", "password", password)))
+        .andExpect(status().isUnauthorized());
+    for (String role : new String[] {"cr1", "pur1", "boss1"}) {
+      login(role);
+      var dash = data(get(API + "/dashboard").session(session));
+      assertTrue(dash.required("counts").has("warehouse"));
+      assertEquals(!role.equals("pur1"), dash.required("counts").has("calls"));
+      for (var e : dash.required("activity")) {
+        assertTrue(e.has("action"));
+        assertFalse(e.has("label"));
+      }
+    }
+  }
 }

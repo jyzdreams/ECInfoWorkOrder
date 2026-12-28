@@ -15,8 +15,9 @@ public class DictionaryController {
   public Result<Map<String, List<Map<String, Object>>>> active() {
     var rows =
         db.queryForList(
-            "select category,item_code itemCode,name_cn nameCn,name_hk nameHk,sort_order sortOrder"
-                + " from sys_dicts where enabled=1 order by category,sort_order,id");
+            "select id,description,channel,created_at createdAt,category,item_code itemCode,name_cn"
+                + " nameCn,name_hk nameHk,sort_order sortOrder from sys_dicts where enabled=1 order"
+                + " by category,sort_order,id");
     return Result.ok(
         rows.stream()
             .collect(java.util.stream.Collectors.groupingBy(r -> r.get("category").toString())));

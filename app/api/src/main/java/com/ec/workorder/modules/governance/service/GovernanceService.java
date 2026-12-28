@@ -29,7 +29,7 @@ public class GovernanceService {
   private final com.fasterxml.jackson.databind.ObjectMapper json;
 
   private boolean admin(long a) {
-    return jobs.role(a, "ADMIN");
+    return jobs.role(a, "ADMIN") || jobs.role(a, "BOSS");
   }
 
   private boolean supervisor(long a) {
@@ -162,11 +162,13 @@ public class GovernanceService {
       money = new Finance(l.invoiced(), l.received(), l.outstanding(), l.reversals().size());
     }
     return new Overview(
-        all || jobs.role(a, "CS") ? reports.calls() : null,
+        all || jobs.role(a, "CS") || jobs.role(a, "CR") ? reports.calls() : null,
         all || jobs.role(a, "TENDER") ? reports.tenders() : null,
         all || jobs.role(a, "QUOTER") ? reports.quotes(a, all) : null,
         all || sup ? reports.field(all, jobs.scope(a)) : null,
-        all || jobs.role(a, "WAREHOUSE") ? reports.warehouse() : null,
+        all || jobs.role(a, "WAREHOUSE") || jobs.role(a, "PUR") || jobs.role(a, "CR")
+            ? reports.warehouse()
+            : null,
         money,
         auth.granted(a, "changes.read") ? changes.counts(a, all, sup, jobs.scope(a)) : null);
   }

@@ -20,7 +20,10 @@ or exists(select 1 from quotations q where q.owner_id=? and
 
   private Object[] scope(long actor) {
     return new Object[] {
-      jobs.role(actor, "ADMIN") || jobs.role(actor, "FINANCE"),
+      jobs.role(actor, "CR")
+          || jobs.role(actor, "BOSS")
+          || jobs.role(actor, "ADMIN")
+          || jobs.role(actor, "FINANCE"),
       jobs.role(actor, "SUPERVISOR") ? jobs.scope(actor) : null,
       jobs.role(actor, "CS") ? actor : null,
       jobs.role(actor, "QUOTER") ? actor : null

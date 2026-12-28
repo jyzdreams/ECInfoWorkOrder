@@ -236,6 +236,7 @@ class CallTest {
             jsonPath("$.data.counts['dispatch:create']")
                 .value(org.hamcrest.Matchers.greaterThan(0)))
         .andExpect(jsonPath("$.data.activity[0].action").value("ROUTE"))
+        .andExpect(jsonPath("$.data.activity[0].label").doesNotExist())
         .andExpect(jsonPath("$.data.activity[0].actor").isNotEmpty());
     login("sup_kln");
     mvc.perform(get(API + path + "/attachments").session(session))

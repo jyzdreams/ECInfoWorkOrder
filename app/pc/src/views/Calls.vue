@@ -82,7 +82,7 @@ const blank = () => ({
   contactSnap: "",
   phoneSnap: "",
   channel: "PHONE",
-  callType: "REPAIR",
+  callType: "M",
   callCode: "",
   jNumber: "",
 });
@@ -96,7 +96,7 @@ const dict = ref<Record<string, Dict[]>>({});
 function options(group: string): Record<string, string> {
   return Object.fromEntries(
     (dict.value[group] || []).map((x) => [
-      group === "REGION" && /^[1-8]區$/.test(x.nameHk) ? x.nameHk : x.itemCode,
+      group === "REGION" ? x.nameHk : x.itemCode,
       t(x.nameCn, x.nameHk, x.itemCode),
     ]),
   );

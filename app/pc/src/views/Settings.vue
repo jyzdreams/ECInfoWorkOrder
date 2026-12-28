@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { route } from "../navigation";
 import { computed, ref, watch, onMounted } from "vue";
 import {
   ElPagination,
@@ -25,6 +26,9 @@ import CsvExport from "../components/CsvExport.vue";
 defineProps<{ actor: number }>();
 type Dict = {
   id?: number;
+  description?: string;
+  channel?: string;
+  createdAt?: string;
   category: string;
   itemCode: string;
   nameCn: string;
@@ -34,6 +38,12 @@ type Dict = {
 };
 type User = {
   id?: number;
+  employeeNo?: string;
+  phone?: string;
+  email?: string;
+  managerId?: number;
+  lastLoginAt?: string;
+  employmentStatus: string;
   login: string;
   displayName: string;
   role: string;
@@ -54,7 +64,7 @@ type Data = {
   roles: string[];
   grants: { code: string; permission: string }[];
 };
-const tab = ref("dict"),
+const tab = ref(route().tab || "dict"),
   data = ref<Data>(),
   busy = ref(false),
   category = ref("REGION"),
@@ -66,16 +76,19 @@ const tab = ref("dict"),
   grants = ref<Record<string, string[]>>({});
 const categories = computed<Record<string, string>>(() => ({
   REGION: t("区域", "區域"),
-  CUSTOMER: t("客户类型", "客戶類型"),
-  CHANNEL: t("CALL 来源", "CALL 來源"),
-  CALL_TYPE: t("CALL 类型", "CALL 類型"),
-  SYSTEM: t("系统类别", "系統類別"),
-  PURPOSE: t("工作目的"),
-  TRANSPORT: t("车资交通方式", "車資交通方式"),
-  TERMS: t("付款数期", "付款數期"),
-  PAYMENT: t("付款方式"),
+  CALL_TYPE: t("CALL 类型", "CALL 類型", "Call types"),
+  CALL_CODE: t("CALL 编号", "CALL 編號", "Call codes"),
+  QUOTE_CATEGORY: t("报价类别", "報價類別", "Quote categories"),
+  TENDER_SOURCE: t("标书来源", "標書來源", "Tender sources"),
+  TENDER_STATUS: t("标书状态", "標書狀態", "Tender status"),
+  REPLY_METHOD: t("回复方式", "回覆方式", "Reply methods"),
+  STATUS_DESC: t("状态说明", "狀態說明", "Status notes"),
+  NOTIFY_RULE: t("通知规则", "通知規則", "Notifications"),
 }));
 const roles = computed<Record<string, string>>(() => ({
+  CR: t("客户关系部", "客戶關係部", "CRM"),
+  PUR: t("采购部", "採購部", "Purchasing"),
+  BOSS: t("管理层", "管理層", "Management"),
   ADMIN: t("管理员", "管理員"),
   CS: t("客服"),
   TECHNICIAN: t("师傅", "師傅"),
@@ -85,16 +98,69 @@ const roles = computed<Record<string, string>>(() => ({
   TENDER: t("标书", "標書"),
   WAREHOUSE: t("仓管", "倉管"),
 }));
-const items = computed(
-  () => data.value?.dicts.filter((x) => x.category === category.value) || [],
+const keyword = ref(""),
+  roleQuery = ref(""),
+  dictSize = ref(10),
+  userSize = ref(10);
+const states = computed<Record<string, string>>(() => ({
+  ACTIVE: t("启用", "啟用", "Active"),
+  DISABLED: t("禁用", "禁用", "Disabled"),
+  RESIGNED: t("离职", "離職", "Resigned"),
+}));
+const shownRoles = computed(() =>
+  data.value?.roles.filter((r) =>
+    (r + roles.value[r])
+      .toLowerCase()
+      .includes(roleQuery.value.trim().toLowerCase()),
+  ),
 );
+function entries(k: string) {
+  return (
+    data.value?.dicts.filter(
+      (x) =>
+        x.category === k &&
+        !(k === "REGION" && ["HK", "KLN", "NT"].includes(x.itemCode)) &&
+        !(
+          k === "CALL_TYPE" &&
+          ["REPAIR", "INQUIRY", "COMPLAINT", "OTHER"].includes(x.itemCode)
+        ),
+    ) || []
+  );
+}
+const items = computed(() =>
+  entries(category.value).filter((x) =>
+    [x.id, x.nameCn, x.nameHk, x.itemCode]
+      .join(" ")
+      .toLowerCase()
+      .includes(keyword.value.trim().toLowerCase()),
+  ),
+);
+const stats = ref<{
+  completed: number;
+  processing: number;
+  overdue: number;
+  satisfaction?: number;
+}>();
+watch(user, async (u) => {
+  stats.value = undefined;
+  if (!u?.id) return;
+  try {
+    const result = await api<NonNullable<typeof stats.value>>(
+      "admin/users/" + u.id + "/stats",
+    );
+    if (user.value === u) stats.value = result;
+  } catch (e) {
+    ElMessage.error(failure(e));
+  }
+});
 const users = computed(
   () =>
     data.value?.users.filter(
       (x) =>
         (!role.value || x.role === role.value) &&
-        (!state.value || String(x.enabled) === state.value) &&
-        (x.login + " " + x.displayName)
+        (!state.value || x.employmentStatus === state.value) &&
+        [x.login, x.displayName, x.phone, x.employeeNo, x.email]
+          .join(" ")
           .toLowerCase()
           .includes(q.value.trim().toLowerCase()),
     ) || [],
@@ -218,8 +284,8 @@ const permissionNames = computed<Record<string, string>>(() => ({
 const dictPage = ref(1),
   userPage = ref(1),
   userTab = ref("account");
-watch([category, tab], () => (dictPage.value = 1));
-watch([q, role, state, tab], () => (userPage.value = 1));
+watch([category, tab, keyword, dictSize], () => (dictPage.value = 1));
+watch([q, role, state, tab, userSize], () => (userPage.value = 1));
 watch(user, () => (userTab.value = "account"));
 const requiredRegion = computed(() =>
   ["SUPERVISOR", "TECHNICIAN"].includes(user.value?.role || ""),
@@ -237,7 +303,7 @@ const regions = computed(() => {
       ),
     }));
   for (const key of legacy)
-    if (!options.some((x) => x.value === key))
+    if (user.value?.regionCode === key && !options.some((x) => x.value === key))
       options.push({ value: key, label: key });
   return options;
 });
@@ -247,6 +313,8 @@ const effective = computed(
       .filter((g) => g.code === user.value?.role)
       .map((g) => permissionNames.value[g.permission] || g.permission) || [],
 );
+const emitSection = defineEmits<{ section: [name: string] }>();
+watch(tab, (value) => emitSection("section", value), { immediate: true });
 </script>
 <template>
   <section class="work-list settings">
@@ -266,14 +334,34 @@ const effective = computed(
         <el-button
           v-for="(n, k) in categories"
           :type="category === k ? 'primary' : 'default'"
-          @click="category = k"
-          >{{ n }}</el-button
+          @click="
+            category = k;
+            keyword = '';
+          "
+          >{{ n }}
+          <el-tag size="small" style="margin-left: 6px">{{
+            entries(k).length
+          }}</el-tag></el-button
         >
       </nav>
       <div>
         <div class="work-tools">
           <b>{{ categories[category] }} · {{ items.length }}</b
-          ><el-button
+          ><el-input
+            v-model="keyword"
+            clearable
+            style="width: 200px"
+            :placeholder="
+              t('名称 / 编码 / 编号', '名稱 / 編碼 / 編號', 'Name / code / ID')
+            "
+          /><el-button @click="keyword = ''">{{
+            t("重置", "重設", "Reset")
+          }}</el-button
+          ><CsvExport
+            :rows="items"
+            name="字典"
+            columns="编码=itemCode 简体=nameCn 繁体=nameHk 说明=description 渠道=channel 启用=enabled 时间=createdAt"
+          /><el-button
             class="push"
             type="primary"
             @click="
@@ -289,7 +377,8 @@ const effective = computed(
             >{{ t("新增字典项", "新增字典項") }}</el-button
           >
         </div>
-        <el-table :data="items.slice((dictPage - 1) * 10, dictPage * 10)"
+        <el-table
+          :data="items.slice((dictPage - 1) * dictSize, dictPage * dictSize)"
           ><el-table-column
             prop="itemCode"
             :label="t('编码', '編碼')"
@@ -299,6 +388,18 @@ const effective = computed(
           /><el-table-column
             prop="nameHk"
             :label="t('繁体名称', '繁體名稱')"
+          /><el-table-column
+            prop="description"
+            show-overflow-tooltip
+            :label="t('说明', '說明', 'Description')"
+          /><el-table-column
+            v-if="category === 'NOTIFY_RULE'"
+            prop="channel"
+            :label="t('渠道', '渠道', 'Channel')"
+          /><el-table-column
+            width="146"
+            :formatter="(r) => r.createdAt?.replace('T', ' ').slice(0, 16)"
+            :label="t('建立时间', '建立時間', 'Created')"
           /><el-table-column
             prop="sortOrder"
             :label="t('排序')"
@@ -325,7 +426,9 @@ const effective = computed(
           style="margin-top: 14px"
           v-model:current-page="dictPage"
           :total="items.length"
-          layout="total,prev,pager,next"
+          v-model:page-size="dictSize"
+          :page-sizes="[10, 20, 50]"
+          layout="total,sizes,prev,pager,next"
         />
       </div>
     </div>
@@ -335,7 +438,13 @@ const effective = computed(
           style="width: 220px"
           v-model="q"
           clearable
-          :placeholder="t('账号 / 真实姓名', '帳號 / 真實姓名')"
+          :placeholder="
+            t(
+              '姓名 / 工号 / 电话 / 邮箱',
+              '姓名 / 工號 / 電話 / 郵箱',
+              'Name / ID / phone / email',
+            )
+          "
         /><el-select
           v-model="role"
           style="width: 155px"
@@ -350,14 +459,19 @@ const effective = computed(
           clearable
           style="width: 128px"
           :placeholder="t('全部状态', '全部狀態')"
-          ><el-option value="true" :label="t('启用', '啟用')" /><el-option
-            value="false"
-            :label="t('停用')" /></el-select
+          ><el-option
+            v-for="(n, k) in states"
+            :value="k"
+            :label="n" /></el-select
+        ><el-button @click="q = role = state = ''">{{
+          t("重置", "重設", "Reset")
+        }}</el-button
         ><el-button
           type="primary"
           class="push"
           @click="
             user = {
+              employmentStatus: 'ACTIVE',
               login: '',
               displayName: '',
               role: 'CS',
@@ -375,33 +489,48 @@ const effective = computed(
         />
       </div>
       <el-table
-        :data="users.slice((userPage - 1) * 10, userPage * 10)"
+        :data="users.slice((userPage - 1) * userSize, userPage * userSize)"
         @row-click="(r) => (user = { ...r, password: '' })"
         ><el-table-column
-          prop="login"
-          :label="t('账号', '帳號')"
-        /><el-table-column :label="t('真实姓名', '真實姓名')"
+          min-width="170"
+          show-overflow-tooltip
+          :label="t('用户', '用戶', 'User')"
           ><template #default="{ row }"
-            ><span class="initial">{{ row.displayName?.slice(0, 1) }}</span
-            >{{ row.displayName }}</template
+            ><span class="initial">{{ row.displayName?.[0] }}</span
+            >{{ row.displayName }}<br /><small>{{
+              row.email || row.login
+            }}</small></template
           ></el-table-column
-        ><el-table-column :label="t('角色')"
+        ><el-table-column
+          prop="employeeNo"
+          :label="t('工号', '工號', 'Staff ID')"
+        /><el-table-column :label="t('角色')"
           ><template #default="{ row }">{{
             roles[row.role] || row.role
           }}</template></el-table-column
         ><el-table-column
           prop="regionCode"
+          show-overflow-tooltip
           :label="t('所属区域', '所屬區域')"
+        /><el-table-column
+          prop="phone"
+          :label="t('电话', '電話', 'Phone')"
         /><el-table-column :label="t('状态', '狀態')"
           ><template #default="{ row }"
             ><el-tag :type="row.enabled ? 'success' : 'info'">{{
-              row.enabled ? t("启用", "啟用") : "停用"
+              states[row.employmentStatus]
             }}</el-tag></template
           ></el-table-column
-        ><el-table-column align="right" :label="t('操作')"
+        ><el-table-column
+          width="155"
+          :formatter="
+            (r) => r.lastLoginAt?.replace('T', ' ').slice(0, 16) || '—'
+          "
+          :label="t('最后登录', '最後登錄', 'Last login')"
+        /><el-table-column align="right" :label="t('操作')"
           ><template #default
             ><el-button link type="primary">{{
-              t("编辑 / 重置密码", "編輯 / 重設密碼")
+              t("详情", "詳情", "Details")
             }}</el-button></template
           ></el-table-column
         ></el-table
@@ -409,11 +538,23 @@ const effective = computed(
         style="margin-top: 14px"
         v-model:current-page="userPage"
         :total="users.length"
-        layout="total,prev,pager,next"
+        v-model:page-size="userSize"
+        :page-sizes="[10, 20, 50]"
+        layout="total,sizes,prev,pager,next"
     /></template>
     <template v-else-if="tab === 'roles' && data"
       ><div class="work-tools">
-        <span>{{ t("选择要调整的角色", "選擇要調整的角色") }}</span><el-select
+        <el-input
+          style="width: 180px"
+          v-model="roleQuery"
+          :placeholder="t('搜索角色', '搜尋角色', 'Search roles')"
+        /><el-button @click="roleQuery = ''">{{
+          t("重置", "重設", "Reset")
+        }}</el-button
+        ><span
+          >{{ t("用户数量", "用戶數量", "User count") }} ·
+          {{ t("选择要调整的角色", "選擇要調整的角色") }}</span
+        ><el-select
           style="width: 180px"
           v-model="activeRole"
           :disabled="busy"
@@ -444,8 +585,12 @@ const effective = computed(
           prop="label"
           :label="t('权限点', '權限點')"
           width="225" /><el-table-column
-          v-for="r in data.roles"
-          :label="roles[r] || r"
+          v-for="r in shownRoles"
+          :label="
+            (roles[r] || r) +
+            ' · ' +
+            data.users.filter((u) => u.role === r).length
+          "
           align="center"
           ><template #default="{ row }"
             ><el-checkbox
@@ -549,10 +694,10 @@ const effective = computed(
           prop="rowCount"
           :label="t('行数', '行數', 'Rows')" /></el-table
     ></template>
-    <el-dialog
+    <el-drawer
       :model-value="!!dict"
       @close="dict = undefined"
-      width="450px"
+      size="450px"
       :title="t('字典项', '字典項')"
       ><form
         v-if="dict"
@@ -565,8 +710,7 @@ const effective = computed(
             v-model.trim="dict.itemCode"
             :disabled="!!dict.id"
             required
-            maxlength="60"
-            pattern="[A-Za-z0-9_-]+" /></label
+            maxlength="60" /></label
         ><label
           >{{ t("简体名称", "簡體名稱")
           }}<el-input
@@ -580,6 +724,15 @@ const effective = computed(
             v-model.trim="dict.nameHk"
             maxlength="100" /></label
         ><label
+          >{{ t("说明", "說明", "Description")
+          }}<el-input
+            type="textarea"
+            maxlength="500"
+            v-model="dict.description" /></label
+        ><label v-if="dict.category === 'NOTIFY_RULE'"
+          >{{ t("渠道", "渠道", "Channel")
+          }}<el-input maxlength="80" v-model="dict.channel" /></label
+        ><label
           >{{ t("排序") }}
           <el-input-number :precision="0" v-model="dict.sortOrder" /></label
         ><label
@@ -587,7 +740,7 @@ const effective = computed(
         ><el-button type="primary" native-type="submit" :loading="busy">{{
           t("保存", "儲存")
         }}</el-button>
-      </form></el-dialog
+      </form></el-drawer
     >
     <el-drawer
       :model-value="!!user"
@@ -597,7 +750,7 @@ const effective = computed(
       ><el-tabs v-if="user" v-model="userTab"
         ><el-tab-pane
           name="account"
-          :label="t('基本与账号', '基本與帳號', 'Account')"
+          :label="t('基本信息', '基本信息', 'Account')"
           ><form
             class="edit-settings"
             @submit.prevent="
@@ -617,6 +770,29 @@ const effective = computed(
                 v-model.trim="user.displayName"
                 required
                 maxlength="80" /></label
+            ><label
+              >{{ t("工号", "工號", "Staff ID")
+              }}<el-input
+                maxlength="40"
+                v-model.trim="user.employeeNo" /></label
+            ><label
+              >{{ t("手机号", "手機號", "Mobile")
+              }}<el-input maxlength="40" v-model.trim="user.phone" /></label
+            ><label
+              >{{ t("邮箱", "郵箱", "Email")
+              }}<el-input
+                type="email"
+                maxlength="160"
+                v-model.trim="user.email" /></label
+            ><label
+              >{{ t("直属主管", "直屬主管", "Manager")
+              }}<el-select clearable filterable v-model="user.managerId"
+                ><el-option
+                  v-for="u in data?.users.filter(
+                    (x) => x.id !== user?.id && x.enabled,
+                  )"
+                  :value="u.id!"
+                  :label="u.displayName" /></el-select></label
             ><label
               >{{ t("角色")
               }}<el-select v-model="user.role" :disabled="user.id === actor"
@@ -657,22 +833,46 @@ const effective = computed(
                   )
                 " /></label
             ><label
-              >{{ t("启用", "啟用") }}
-              <el-switch
-                v-model="user.enabled"
-                :disabled="user.id === actor" /></label
+              >{{ t("状态", "狀態")
+              }}<el-select
+                v-model="user.employmentStatus"
+                :disabled="user.id === actor"
+                @change="user.enabled = user.employmentStatus === 'ACTIVE'"
+                ><el-option
+                  v-for="(n, k) in states"
+                  :value="k"
+                  :label="n" /></el-select></label
             ><el-button :loading="busy" native-type="submit" type="primary">{{
               t("保存用户", "儲存用戶")
             }}</el-button>
           </form></el-tab-pane
         ><el-tab-pane
           name="permissions"
-          :label="t('生效权限预览', '生效權限預覽', 'Effective permissions')"
+          :label="t('权限信息', '權限信息', 'Permissions')"
           ><h3>{{ roles[user.role] }}</h3>
           <p v-if="!user.enabled">{{ t("停用") }}</p>
           <template v-else
             ><p v-for="permission in effective" :key="permission">
               {{ permission }}
+            </p></template
+          ></el-tab-pane
+        ><el-tab-pane
+          v-if="user.id"
+          name="stats"
+          :label="t('工作统计', '工作統計', 'Work stats')"
+          ><template v-if="stats"
+            ><p>
+              {{ t("本月完成", "本月完成", "Completed this month") }} ·
+              {{ stats.completed }}
+            </p>
+            <p>
+              {{ t("处理中", "處理中", "In progress") }} ·
+              {{ stats.processing }}
+            </p>
+            <p>{{ t("超时", "超時", "Overdue") }} · {{ stats.overdue }}</p>
+            <p>
+              {{ t("满意度", "滿意度", "Satisfaction") }} ·
+              {{ stats.satisfaction == null ? "—" : stats.satisfaction + "%" }}
             </p></template
           ></el-tab-pane
         ></el-tabs

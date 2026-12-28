@@ -6,7 +6,13 @@ import org.apache.ibatis.annotations.*;
 public interface AuthMapper {
   record Account(long id, String passwordHash, boolean enabled) {}
 
-  @Select("select auth_version from users where id=#{id} and enabled=1")
+  @Update(
+      "update users set last_login_at=current_timestamp where id=#{id} and enabled and"
+          + " employment_status='ACTIVE'")
+  void loggedIn(long id);
+
+  @Select(
+      "select auth_version from users where id=#{id} and enabled=1 and employment_status='ACTIVE'")
   Integer version(long id);
 
   // [F01/F02] 仅取认证所需字段。
