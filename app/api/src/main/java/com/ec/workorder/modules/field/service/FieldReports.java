@@ -33,7 +33,7 @@ or exists(select 1 from quotations q where q.owner_id=? and
   public List<Map<String, Object>> list(long actor, boolean unsignedSr) {
     return db.queryForList(
         """
-select r.id,r.entity,o.id orderId,o.order_no orderNo,k.contract_no contractNo,c.name,u.display_name technician,
+select r.id,r.entity,o.id orderId,o.order_no orderNo,g.region_code region,o.status orderStatus,o.order_type orderType,c.contact,c.phone,c.address,k.contract_no contractNo,c.name,u.display_name technician,
 date_format(r.submitted_at,'%Y-%m-%d %H:%i') submittedAt,r.missing_reason reason,r.missing_signature missingSignature,sr.payment_amount paymentAmount,sr.payment_method paymentMethod,sr.payment_note paymentNote,sr.quote_items_json quoteItems,cast(r.content_json as char) content,
 (select json_arrayagg(json_object('id',f.id,'name',f.original_name,'category',l.category)) from file_links l join files f on f.id=l.file_id
 where l.entity_type=r.entity and l.entity_id=r.id and l.category in ('PHOTO','ORIGINAL','SIGNATURE')) attachments
@@ -43,6 +43,43 @@ where l.entity_type=r.entity and l.entity_id=r.id and l.category in ('PHOTO','OR
             + " order by r.submitted_at desc",
         scope(actor));
   }
+
+  public List<Map<String, Object>> logs(long actor, String entity, long id, Delivery delivery) {
+    var args = Arrays.copyOf(scope(actor), 6);
+    args[4] = entity;
+    args[5] = id;
+    var customer =
+        db.queryForList(
+            "select c.name " + SOURCE + " and r.entity=? and r.id=?", String.class, args);
+    if (customer.isEmpty())
+      throw new com.ec.workorder.common.BizException(
+          org.springframework.http.HttpStatus.NOT_FOUND, "REPORT_NOT_FOUND");
+    if (delivery != null)
+      db.update(
+          "insert into field_report_send_logs(entity,report_id,channel,recipient,actor,remark)"
+              + " values(?,?,?,?,?,?)",
+          entity,
+          id,
+          delivery.channel(),
+          delivery.recipient().trim(),
+          actor,
+          delivery.remark());
+    return db.queryForList(
+        "select l.id,? customer,l.channel,l.recipient,u.display_name operatorName,l.sent_at"
+            + " sentAt,l.remark from field_report_send_logs l join users u on u.id=l.actor where"
+            + " entity=? and report_id=? order by l.id desc",
+        customer.getFirst(),
+        entity,
+        id);
+  }
+
+  public record Delivery(
+      @jakarta.validation.constraints.NotNull
+          @jakarta.validation.constraints.Pattern(regexp = "EMAIL|WHATSAPP")
+          String channel,
+      @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 254)
+          String recipient,
+      @jakarta.validation.constraints.Size(max = 500) String remark) {}
 
   public boolean attachment(long actor, long file) {
     var args = Arrays.copyOf(scope(actor), 5);

@@ -28,6 +28,9 @@ import { today, label } from "../../../shared/field";
 import { simple, t } from "../language";
 defineProps<{ write: boolean }>();
 type Plan = {
+  region?: string;
+  latestSr?: number;
+  amount?: number;
   id: number;
   planNo: string;
   customerName: string;
@@ -44,6 +47,7 @@ type Plan = {
   status: string;
 };
 type Period = {
+  missingSignature?: boolean;
   id: number;
   visitNo: number;
   scheduledDate: string;
@@ -134,9 +138,86 @@ async function reschedule() {
     busy.value = false;
   }
 }
+const customer = ref(""),
+  frequency = ref(""),
+  period = ref<string[]>([]),
+  material = ref<import("../types/warehouse").Detail>();
+const batchOpen = ref(false),
+  batch = ref<{ visit: Period; tech?: number; range: string[]; key: string }[]>(
+    [],
+  );
+function outside(range: string[]) {
+  const p = detail.value?.plan;
+  return (
+    p &&
+    range?.length &&
+    p.status !== "EXPIRED_INCOMPLETE" &&
+    (range[1].slice(0, 10) > p.endDate || range[0].slice(0, 10) < p.startDate)
+  );
+}
+async function batchStart() {
+  try {
+    techs.value = await api("technicians");
+    batch.value = detail
+      .value!.visits.filter(
+        (v) => v.status === "PLANNED" || v.dispatchStatus === "BLOCKED_REQUEUE",
+      )
+      .map((visit) => ({
+        visit,
+        range: [
+          visit.scheduledDate + "T09:00:00",
+          visit.scheduledDate + "T10:00:00",
+        ],
+        key: crypto.randomUUID(),
+      }));
+    batchOpen.value = true;
+  } catch (e) {
+    failure(e);
+  }
+}
+async function batchSave() {
+  const plan = detail.value!.plan;
+  const chosen = batch.value.filter((r) => r.tech);
+  if (
+    !chosen.length ||
+    chosen.some(
+      (r) => !r.range?.[1] || outside(r.range) || r.range[0] >= r.range[1],
+    )
+  )
+    return ElMessage.error(
+      t(
+        "请选择师傅及合约内的有效时间",
+        "請選擇師傅及合約內的有效時間",
+        "Select technicians and valid times within the contract",
+      ),
+    );
+  busy.value = true;
+  try {
+    for (const r of chosen) {
+      await saveSchedule(
+        root + "/" + plan.id + "/visits/" + r.visit.id + "/dispatch",
+        "POST",
+        { technicianId: r.tech, startAt: r.range[0], endAt: r.range[1] },
+        r.key,
+      );
+      batch.value = batch.value.filter((x) => x !== r);
+    }
+    batchOpen.value = false;
+    ElMessage.success(t("已分派"));
+  } catch (e) {
+    failure(e);
+  } finally {
+    busy.value = false;
+    await Promise.all([load(), show(plan)]);
+  }
+}
 const filtered = computed(() =>
   rows.value.filter(
     (r) =>
+      (!customer.value || r.customerName?.includes(customer.value)) &&
+      (!frequency.value || r.cycleDescription === frequency.value) &&
+      (!period.value?.length ||
+        (r.endDate >= period.value[0] && r.startDate <= period.value[1])) &&
       (!kind.value || (r.groupId ? "MP" : "M") === kind.value) &&
       (!metric.value || metric.value === r.status) &&
       [r.contractNo, r.planNo, r.orderNo, r.customerName]
@@ -168,6 +249,12 @@ syncDrawer("maintenance", drawer, () => detail.value?.plan.id);
 async function show(row: { id: number }) {
   try {
     detail.value = await api<Detail>(root + "/" + row.id);
+    material.value = undefined;
+    const mrId = detail.value.repair?.mrId;
+    if (mrId)
+      material.value = await api<import("../types/warehouse").Detail>(
+        "mrs/" + mrId,
+      ).catch(() => undefined);
     drawer.value = true;
   } catch (e) {
     failure(e);
@@ -269,6 +356,10 @@ async function assign(v: Period) {
 }
 async function save(isNew: boolean) {
   if (busy.value) return;
+  if (!isNew && outside(range.value))
+    return void ElMessage.error(
+      t("超出合约期间", "超出合約期間", "Outside contract period"),
+    );
   const path = isNew
     ? root
     : root +
@@ -304,7 +395,6 @@ const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
 const page = ref(1);
 </script>
 <template>
-  <Metrics v-model="metric" :items="cards" />
   <section class="work-list">
     <el-dialog
       :model-value="!!changing"
@@ -323,6 +413,33 @@ const page = ref(1);
       ></el-dialog
     >
     <div class="work-tools">
+      <el-input
+        style="width: 145px"
+        v-model="customer"
+        clearable
+        :placeholder="t('客户', '客戶', 'Customer')"
+      /><el-select
+        style="width: 140px"
+        clearable
+        v-model="frequency"
+        :placeholder="t('开单频率', '開單頻率', 'Frequency')"
+        ><el-option
+          v-for="x in new Set(rows.map((r) => r.cycleDescription))"
+          :value="x" /></el-select
+      ><el-date-picker
+        v-model="period"
+        type="daterange"
+        value-format="YYYY-MM-DD"
+        :start-placeholder="t('合约开始', '合約開始', 'From')"
+        :end-placeholder="t('合约结束', '合約結束', 'To')"
+      /><el-button
+        @click="
+          query = kind = metric = frequency = customer = '';
+          period = [];
+          page = 1;
+        "
+        >{{ t("重置", "重置", "Reset") }}</el-button
+      >
       <el-select v-model="kind" style="width: 155px"
         ><el-option value="" :label="t('全部类型', '全部類型')" /><el-option
           value="M"
@@ -370,7 +487,18 @@ const page = ref(1);
           >{{ row.startDate }} {{ t("至") }} {{ row.endDate }}</template
         ></el-table-column
       >
-      <el-table-column :label="t('已完成')" width="94"
+      <el-table-column
+        prop="region"
+        :label="t('区域', '區域', 'Region')"
+      /><el-table-column
+        prop="latestSr"
+        :label="t('最新 SR', '最新 SR', 'Latest SR')"
+      /><el-table-column
+        :label="t('开单频率 / 金额', '開單頻率 / 金額', 'Billing')"
+        ><template #default="{ row }"
+          >{{ row.cycleDescription }} · {{ row.amount ?? "—" }}</template
+        ></el-table-column
+      ><el-table-column :label="t('已完成')" width="94"
         ><template #default="{ row }"
           ><b>{{ row.completedVisits }}/{{ row.totalVisits }}</b></template
         ></el-table-column
@@ -456,7 +584,13 @@ const page = ref(1);
           </div> </el-tab-pane
         ><el-tab-pane :label="t('保养期次排期', '保養期次排期', 'Visits')">
           <h3>{{ t("期次与服务记录", "期次與服務記錄") }}</h3>
-          <el-table :data="detail.visits"
+          <el-button v-if="write" @click="batchStart">{{
+            t("多期批量排程", "多期批量排程", "Batch schedule")
+          }}</el-button><el-table :data="detail.visits"
+            ><el-table-column :label="t('欠签', '欠簽', 'Unsigned')"
+              ><template #default="{ row }">{{
+                row.missingSignature ? "⚠ SR" : "—"
+              }}</template></el-table-column
             ><el-table-column
               prop="visitNo"
               :label="t('期')"
@@ -533,6 +667,26 @@ const page = ref(1);
             t('P 维修与物料 (M+P)', 'P 維修與物料 (M+P)', 'Repair & materials')
           "
         >
+          <template v-if="material"
+            ><h3>{{ material.mrNo }} · {{ label(material.status, simple) }}</h3>
+            <p v-for="stage in material.stages">
+              {{ stage.name }} ·
+              {{
+                material.releases
+                  .filter((r) => r.stageId === stage.id)
+                  .map((r) => r.batchNo)
+                  .join(", ") || t("未放行")
+              }}
+            </p>
+            <el-table :data="material.mrLines"
+              ><el-table-column prop="skuCode" label="SKU" /><el-table-column
+                prop="itemName"
+                :label="t('物料')" /><el-table-column
+                prop="model"
+                :label="t('规格', '規格', 'Model')" /><el-table-column
+                prop="requiredQty"
+                :label="t('需求量')" /></el-table
+          ></template>
           <p v-if="detail.repair">
             <EntityLink
               module="dispatch"
@@ -551,6 +705,11 @@ const page = ref(1);
         <el-tab-pane
           :label="t('分期账单与开票', '分期帳單與開票', 'Billing & invoices')"
           ><el-table :data="detail.bills"
+            ><el-table-column
+              :label="t('服务期间', '服務期間', 'Service period')"
+              ><template #default="{ row }"
+                >{{ row.startDate }} – {{ row.endDate }}</template
+              ></el-table-column
             ><el-table-column prop="seq" :label="t('期')" /><el-table-column
               prop="dueDate"
               :label="t('到期日')" /><el-table-column
@@ -643,6 +802,34 @@ const page = ref(1);
         >{{ t("创建计划", "建立計劃") }}</el-button
       ></template
     ></el-dialog
+  >
+  <el-dialog
+    v-model="batchOpen"
+    width="min(810px,95vw)"
+    :title="t('多期批量排程', '多期批量排程', 'Batch schedule')"
+    ><p v-if="!batch.length">
+      {{ t("没有待排期次", "沒有待排期次", "No pending visits") }}
+    </p>
+    <div v-for="r in batch" :key="r.key" style="margin: 12px 0">
+      #{{ r.visit.visitNo }}
+      <el-select
+        style="width: 175px"
+        clearable
+        v-model="r.tech"
+        :placeholder="t('选择师傅', '選擇師傅', 'Technician')"
+        ><el-option v-for="u in techs" :value="u.id" :label="u.displayName"
+      /></el-select>
+      <el-date-picker
+        v-model="r.range"
+        type="datetimerange"
+        value-format="YYYY-MM-DDTHH:mm:ss"
+      /><strong role="alert" v-if="outside(r.range)">{{
+        t("超出合约期间", "超出合約期間", "Outside contract period")
+      }}</strong>
+    </div>
+    <el-button type="primary" :loading="busy" @click="batchSave">{{
+      t("确认派工", "確認派工", "Confirm")
+    }}</el-button></el-dialog
   >
   <el-dialog
     v-model="assigning"

@@ -35,7 +35,10 @@ public final class MaintenanceForms {
       String groupId,
       String status,
       String customerName,
-      String operatorName) {}
+      String operatorName,
+      String region,
+      Long latestSr,
+      java.math.BigDecimal amount) {}
 
   public record Period(
       long id,
@@ -49,7 +52,8 @@ public final class MaintenanceForms {
       Long serviceReportId,
       LocalDateTime submittedAt,
       String quoteNo,
-      Long quoteId) {}
+      Long quoteId,
+      Boolean missingSignature) {}
 
   public record Repair(
       long mrId,

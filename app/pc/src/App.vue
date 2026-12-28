@@ -220,6 +220,7 @@ const children = computed<Record<string, string[]>>(() => ({
   ],
 }));
 const titles = computed<Record<string, string>>(() => ({
+  sp: t("备货管理", "備貨管理", "Provisioning"),
   stock: t("库存台账", "庫存台賬", "Inventory"),
   prices: t("供应商价目", "供應商價目", "Supplier prices"),
   mr: t("材料需求", "材料需求", "Materials"),
@@ -386,7 +387,7 @@ watch(
               ><el-button
                 text
                 :aria-label="t('备货管理', '備貨管理', 'Provisioning')"
-                @click="choose('warehouse', 'po')"
+                @click="choose('warehouse', 'sp')"
                 ><el-icon><Tickets /></el-icon
                 ><b>{{
                   t("备货管理", "備貨管理", "Provisioning")

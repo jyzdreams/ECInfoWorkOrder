@@ -46,6 +46,28 @@ public class CompletionService {
     audit.append(actor, "SUPPLEMENT_SIGNATURE", "service_reports", id, sr, Map.of("fileId", file));
   }
 
+  public void supplementPaper(long actor, long id, long file) {
+    var rows =
+        db.queryForList(
+            "select s.order_id from completion_papers s where" + " s.id=? for update",
+            Long.class,
+            id);
+    if (rows.isEmpty()) throw new BizException(NOT_FOUND, "REPORT_NOT_FOUND");
+    var sr = papers.selectById(id);
+    if (!(jobs.role(actor, "ADMIN")
+        || auth.granted(actor, "dispatch.write") && jobs.visible(actor, rows.get(0))
+        || jobs.role(actor, "TECHNICIAN") && sr.getSubmittedBy() == actor))
+      throw new BizException(FORBIDDEN, "FORBIDDEN");
+    if (!Boolean.TRUE.equals(sr.getMissingSignature()))
+      throw new BizException(CONFLICT, "ALREADY_SIGNED");
+    verify(actor, file, false);
+    link("completion_papers", id, "ORIGINAL", file);
+    db.update(
+        "update completion_papers set missing_signature=false,missing_reason=null where id=?", id);
+    audit.append(
+        actor, "SUPPLEMENT_SIGNATURE", "completion_papers", id, sr, Map.of("fileId", file));
+  }
+
   private final com.ec.workorder.modules.maintenance.service.MaintenanceService maintenance;
   private final DispatchMapper jobs;
   private final ServiceReportMapper reports;

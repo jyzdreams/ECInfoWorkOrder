@@ -111,7 +111,16 @@ class FieldCompletionTest {
         data(get(API + "/field-reports?unsignedSr=true").session(session))
             .toString()
             .contains("现场无人"));
+    String logs = "/field-reports/service_reports/" + unsignedId + "/logs";
+    assertEquals(
+        "EMAIL",
+        data(write(logs, Map.of("channel", "EMAIL", "recipient", "qa@example.org")))
+            .get(0)
+            .get("channel")
+            .asText());
+    assertEquals(1, data(get(API + logs).session(session)).size());
     login("tech1");
+    mvc.perform(get(API + logs).session(session)).andExpect(status().isForbidden());
     var pdf =
         new org.springframework.mock.web.MockMultipartFile(
             "file", "signed.pdf", "application/pdf", "%PDF-1.4 test".getBytes());

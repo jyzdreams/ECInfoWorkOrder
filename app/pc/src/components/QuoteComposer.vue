@@ -6,6 +6,7 @@ import {
   ElOption,
   ElButton,
   ElInput,
+  ElDatePicker,
   ElInputNumber,
   ElSwitch,
   ElTable,
@@ -265,15 +266,17 @@ async function create(generateTender: boolean) {
           >{{ t("负责人", "負責人")
           }}<el-input readonly :model-value="person" /></label
         ><label
-          >{{ t("报价日期", "報價日期", "Quote date") }} *<el-input
-            type="date"
+          >{{ t("报价日期", "報價日期", "Quote date") }} *<el-date-picker
+            value-format="YYYY-MM-DD"
             v-model="date" /></label
         ><label
           >{{ t("回复截止日", "回覆截止日", "Reply by")
-          }}<el-input type="date" v-model="reply" /></label
+          }}<el-date-picker value-format="YYYY-MM-DD" v-model="reply" /></label
         ><label
           >{{ t("有效期至", "有效期至", "Valid until")
-          }}<el-input type="date" v-model="draft.validUntil"
+          }}<el-date-picker
+            value-format="YYYY-MM-DD"
+            v-model="draft.validUntil"
         /></label>
         <label
           >{{ t("货期", "貨期", "Lead time")
@@ -435,10 +438,14 @@ async function create(generateTender: boolean) {
                 :label="name" /></el-select></label
           ><label
             >{{ t("合约开始", "合約開始")
-            }}<el-input type="date" v-model="start" /></label
+            }}<el-date-picker
+              value-format="YYYY-MM-DD"
+              v-model="start" /></label
           ><label
             >{{ t("合约结束", "合約結束")
-            }}<el-input type="date" v-model="end" /></label></template
+            }}<el-date-picker
+              value-format="YYYY-MM-DD"
+              v-model="end" /></label></template
         ><label
           >{{ t("分拆到会计部", "分拆到會計部", "Split for accounting") }}
           <el-switch v-model="split"

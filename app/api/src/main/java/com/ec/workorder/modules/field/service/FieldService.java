@@ -26,6 +26,47 @@ public class FieldService {
   private final org.springframework.jdbc.core.JdbcTemplate db;
   private final ReplayService replay;
 
+  public record Direct(
+      @jakarta.validation.constraints.Positive long contractId,
+      @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 40)
+          String region,
+      @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 1000)
+          String problem,
+      @jakarta.validation.constraints.NotNull
+          @jakarta.validation.constraints.Pattern(regexp = "NORMAL|HIGH|URGENT")
+          String priority) {}
+
+  public Long direct(long actor, Direct f, String key) {
+    return replay.once(
+        actor,
+        "DIRECT_INSPECTION",
+        key,
+        f,
+        Long.class,
+        () -> {
+          String scope = jobs.scope(actor);
+          if (scope != null && !scope.equals(f.region()))
+            throw new BizException(FORBIDDEN, "FORBIDDEN");
+          if (db.queryForList("select id from contracts where id=?", Long.class, f.contractId())
+              .isEmpty()) throw new BizException(NOT_FOUND, "CONTRACT_NOT_FOUND");
+          var o = new WorkOrder();
+          o.setContractId(f.contractId());
+          o.setCreatedBy(actor);
+          o.setProblem(f.problem());
+          o.setUrgent("URGENT".equals(f.priority()));
+          o.setRegionCode(f.region());
+          o.setOrderType("INSPECTION");
+          o.setStatus("SCHEDULED");
+          o.setOrderNo("WO-" + UUID.randomUUID());
+          orders.insert(o);
+          o.setOrderNo("WO-D-" + o.getId());
+          orders.updateById(o);
+          db.update("update work_orders set direct_priority=? where id=?", f.priority(), o.getId());
+          audit.append(actor, "DIRECT_INSPECTION", "work_orders", o.getId(), null, f);
+          return o.getId();
+        });
+  }
+
   // [F14~F15/门禁5] 只列仍可建主单的来源。
   public List<Option> sources(long actor) {
     return orders.sources(jobs.scope(actor));

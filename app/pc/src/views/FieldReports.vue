@@ -3,6 +3,7 @@ import CsvExport from "../components/CsvExport.vue";
 import { ref, computed, onMounted } from "vue";
 import {
   ElButton,
+  ElDialog,
   ElPagination,
   ElTabs,
   ElTabPane,
@@ -25,7 +26,14 @@ import { simple } from "../language";
 import { route, openEntity } from "../navigation";
 import logo from "../../../shared/logo_ecinfo.svg";
 defineProps<{ write: boolean; dispatch: boolean }>();
+import { label } from "../../../shared/field";
 type Report = {
+  region: string;
+  orderStatus: string;
+  orderType: string;
+  contact: string;
+  phone: string;
+  address: string;
   id: number;
   entity: string;
   orderId: number;
@@ -85,9 +93,74 @@ const signs = computed<Record<string, string>>(() => ({
   missing: t("缺签", "缺簽"),
   original: t("实体正本", "實體正本"),
 }));
+const area = ref(""),
+  status = ref(""),
+  purpose = ref(""),
+  sending = ref(false),
+  channel = ref("EMAIL"),
+  recipient = ref(""),
+  remark = ref(""),
+  logs = ref<Record<string, string>[]>([]);
+async function delivery(save = false) {
+  const r = active.value;
+  if (!r || busy.value) return;
+  if (!save) {
+    recipient.value = remark.value = "";
+    logs.value = [];
+    sending.value = true;
+  }
+  busy.value = true;
+  try {
+    const result = await api<typeof logs.value>(
+      "field-reports/" + r.entity + "/" + r.id + "/logs",
+      save ? "POST" : "GET",
+      save
+        ? {
+            channel: channel.value,
+            recipient: recipient.value,
+            remark: remark.value,
+          }
+        : undefined,
+    );
+    if (active.value === r) {
+      logs.value = result;
+      if (save) {
+        remark.value = recipient.value = "";
+        ElMessage.success(t("已登记", "已登記", "Recorded"));
+      }
+    }
+  } catch {
+    ElMessage.error(
+      t(
+        "发送日志读取或登记失败",
+        "發送日誌讀取或登記失敗",
+        "Could not access send log",
+      ),
+    );
+  } finally {
+    busy.value = false;
+  }
+}
+function draft() {
+  const to = recipient.value.trim(),
+    text = encodeURIComponent(
+      active.value!.number + " · " + active.value!.name,
+    );
+  window.open(
+    channel.value === "EMAIL"
+      ? "mailto:" + encodeURIComponent(to) + "?subject=" + text
+      : "https://wa.me/" + to.replace(/[^0-9]/g, "") + "?text=" + text,
+    "_blank",
+    "noopener,noreferrer",
+  );
+}
 const filtered = computed(() =>
   rows.value.filter(
     (r) =>
+      (!area.value || area.value === r.region) &&
+      (!status.value || status.value === r.orderStatus) &&
+      (!purpose.value ||
+        String(r.body.workPurposes || "").includes(purpose.value)) &&
       (!metric.value ||
         (metric.value === "missing"
           ? r.kind === "SR" && r.missingSignature
@@ -117,6 +190,8 @@ const fields = computed(() => ({
   satisfaction: t("满意度", "滿意度"),
 }));
 function reset() {
+  area.value = status.value = purpose.value = "";
+  page.value = 1;
   metric.value = q.value = kind.value = sign.value = "";
   dates.value = [];
 }
@@ -155,9 +230,10 @@ const cards = computed(() => [
   },
 ]);
 async function saved() {
-  const id = active.value?.id;
+  const id = active.value?.id,
+    entity = active.value?.entity;
   await load();
-  active.value = rows.value.find((r) => r.kind === "SR" && r.id === id);
+  active.value = rows.value.find((r) => r.entity === entity && r.id === id);
 }
 onMounted(async () => {
   await load();
@@ -175,6 +251,29 @@ const page = ref(1);
   <Metrics :items="cards" v-model="metric" />
   <section class="work-list">
     <div class="work-tools">
+      <el-select
+        v-model="area"
+        clearable
+        style="width: 120px"
+        :placeholder="t('区域', '區域', 'Region')"
+        ><el-option
+          v-for="x in new Set(rows.map((r) => r.region).filter(Boolean))"
+          :value="x" /></el-select
+      ><el-select
+        clearable
+        v-model="status"
+        style="width: 150px"
+        :placeholder="t('工单状态', '工單狀態', 'Status')"
+        ><el-option
+          v-for="x in new Set(rows.map((r) => r.orderStatus))"
+          :value="x"
+          :label="label(x, simple)" /></el-select
+      ><el-input
+        style="width: 145px"
+        v-model="purpose"
+        clearable
+        :placeholder="t('工作目的', '工作目的', 'Objective')"
+      />
       <el-input
         clearable
         v-model="q"
@@ -264,6 +363,31 @@ const page = ref(1);
           }}</el-tag>
           <div>{{ row.reason }}</div></template
         ></el-table-column
+      ><el-table-column
+        prop="region"
+        :label="t('区域', '區域', 'Region')"
+      /><el-table-column :label="t('系统', '系統', 'System')"
+        ><template #default="{ row }">{{
+          String(row.body.systemTypes || "—")
+        }}</template></el-table-column
+      ><el-table-column :label="t('工作目的', '工作目的', 'Objective')"
+        ><template #default="{ row }">{{
+          String(row.body.workPurposes || "—")
+        }}</template></el-table-column
+      ><el-table-column :label="t('保养类型', '保養類型', 'Type')"
+        ><template #default="{ row }">{{
+          label(row.orderType, simple)
+        }}</template></el-table-column
+      ><el-table-column :label="t('工单状态', '工單狀態', 'Status')"
+        ><template #default="{ row }">{{
+          label(row.orderStatus, simple)
+        }}</template></el-table-column
+      ><el-table-column v-if="dispatch"
+        ><template #default="{ row }"
+          ><el-button link @click.stop="openEntity('dispatch', row.orderId)">{{
+            t("查看工单", "查看工單", "Order")
+          }}</el-button></template
+        ></el-table-column
       ><el-table-column :label="t('操作')" align="right" width="110"
         ><template #default
           ><el-button link type="primary">{{
@@ -289,8 +413,147 @@ const page = ref(1);
     "
   >
     <template v-if="active">
+      <el-button type="primary" @click="delivery()">{{
+        t("发送客户", "發送客戶", "Send to customer")
+      }}</el-button>
+      <el-dialog
+        append-to-body
+        v-model="sending"
+        width="min(960px,95vw)"
+        :title="
+          active.number + ' · ' + t('发送客户', '發送客戶', 'Send to customer')
+        "
+        ><div class="work-tools">
+          <el-select style="width: 130px" v-model="channel"
+            ><el-option label="Email" value="EMAIL" /><el-option
+              label="WhatsApp"
+              value="WHATSAPP" /></el-select
+          ><el-input
+            style="width: 200px"
+            v-model="recipient"
+            maxlength="254"
+            :placeholder="t('收件人')"
+          /><el-input
+            style="width: 160px"
+            v-model="remark"
+            maxlength="500"
+            :placeholder="t('备注', '備註', 'Note')"
+          /><el-button :disabled="!recipient.trim()" @click="draft">{{
+            t("打开草稿", "開啟草稿", "Open draft")
+          }}</el-button
+          ><el-button
+            type="primary"
+            :loading="busy"
+            :disabled="!recipient.trim()"
+            @click="delivery(true)"
+            >{{
+              t("确认已发送并登记", "確認已發送並登記", "Record sent message")
+            }}</el-button
+          >
+        </div>
+        <h3>{{ t("发送日志", "發送日誌", "Delivery log") }}</h3>
+        <el-table :data="logs"
+          ><el-table-column
+            prop="id"
+            :label="t('编号', '編號', 'ID')" /><el-table-column
+            :label="t('报告号', '報告號', 'Report')"
+            ><template #default>{{ active.number }}</template></el-table-column
+          ><el-table-column
+            prop="customer"
+            :label="t('客户', '客戶', 'Customer')" /><el-table-column
+            :label="t('渠道', '渠道', 'Channel')"
+            ><template #default="{ row }">{{
+              row.channel === "EMAIL" ? "Email" : "WhatsApp"
+            }}</template></el-table-column
+          ><el-table-column
+            prop="recipient"
+            :label="t('收件人')" /><el-table-column
+            prop="operatorName"
+            :label="t('操作人')" /><el-table-column
+            prop="sentAt"
+            :label="t('时间', '時間', 'Time')" /><el-table-column
+            prop="remark"
+            :label="t('备注', '備註', 'Note')" /></el-table
+      ></el-dialog>
       <el-tabs v-model="pane">
-        <el-tab-pane name="body" :label="t('报告正文', '報告正文', 'Report')" />
+        <el-tab-pane
+          v-for="n in ['body', 'print']"
+          :name="n"
+          :label="
+            n === 'body'
+              ? t('报告正文', '報告正文', 'Report')
+              : t('A4 打印预览', 'A4 列印預覽', 'A4 print preview')
+          "
+          ><template v-if="pane === n"
+            ><el-button v-if="preview" @click="print">{{
+              t("打印", "列印", "Print")
+            }}</el-button>
+            <div
+              v-if="preview || pane === 'body'"
+              class="report-sheet"
+              :class="{ printing: preview }"
+            >
+              <img v-if="preview" :src="logo" width="180" alt="EC InfoTech" />
+              <h2>{{ types[active.kind] }} · {{ active.number }}</h2>
+              <b>{{ active.name }}</b>
+              <p>
+                {{ active.contact }} · {{ active.phone }} ·
+                {{ active.region }} · {{ active.address }}
+              </p>
+              <p>
+                {{ label(active.orderType, simple) }} ·
+                {{ label(active.orderStatus, simple) }}
+              </p>
+              <p>{{ active.contractNo }} · {{ active.orderNo }}</p>
+              <p>
+                {{ active.technician }} ·
+                {{ active.submittedAt?.slice(0, 16).replace("T", " ") }} ·
+                {{ signs[active.signature] }} {{ active.reason }}
+              </p>
+              <dl>
+                <template v-for="(n, k) in fields"
+                  ><dt>{{ n }}</dt>
+                  <dd>
+                    {{
+                      Array.isArray(active.body[k])
+                        ? active.body[k].join(" / ")
+                        : active.body[k] || "—"
+                    }}
+                  </dd></template
+                >
+              </dl>
+              <p v-if="active.paymentAmount">
+                {{ t("现场收款", "現場收款", "Payment") }} · HK$
+                {{ active.paymentAmount }} · {{ active.paymentMethod }}
+                {{ active.paymentNote }}
+              </p>
+              <div v-if="active.quoteItems">
+                <b>{{ t("报价明细", "報價明細", "Quote items") }}</b>
+                <p v-for="item in JSON.parse(active.quoteItems)">
+                  {{ item.name }} {{ item.model }} ·
+                  {{ item.location }}
+                </p>
+              </div>
+              <template v-if="preview"
+                ><footer>1 / 2</footer>
+                <div style="break-before: page">
+                  <h3>
+                    {{ active.number }} ·
+                    {{
+                      t(
+                        "现场照片与签名",
+                        "現場照片與簽名",
+                        "Photos & signature",
+                      )
+                    }}
+                  </h3>
+                  <ReportFiles :files="active.files" />
+                  <footer>2 / 2</footer>
+                </div></template
+              >
+            </div></template
+          ></el-tab-pane
+        >
         <el-tab-pane
           name="photos"
           :label="t('现场照片与签名', '現場照片與簽名', 'Photos & signature')"
@@ -298,21 +561,13 @@ const page = ref(1);
           <ReportFiles
             v-if="pane === 'photos'"
             :files="active.files"
+            :cp="active.kind !== 'SR'"
             :supplement="
-              write && active.kind === 'SR' && active.missingSignature
-                ? active.id
-                : undefined
+              write && active.missingSignature ? active.id : undefined
             "
             @saved="saved"
           />
         </el-tab-pane>
-        <el-tab-pane
-          name="print"
-          :label="t('A4 打印预览', 'A4 打印預覽', 'A4 print preview')"
-          ><el-button type="primary" @click="print">{{
-            t("打印", "列印")
-          }}</el-button></el-tab-pane
-        >
         <el-tab-pane
           name="links"
           :label="t('关联工单与流转', '關聯工單與流轉', 'Order & timeline')"
@@ -334,47 +589,7 @@ const page = ref(1);
             :simple="simple"
             section="history"
           /> </el-tab-pane
-      ></el-tabs>
-      <div
-        v-if="preview || pane === 'body'"
-        class="report-sheet"
-        :class="{ printing: preview }"
-      >
-        <img v-if="preview" :src="logo" width="180" alt="EC InfoTech" />
-        <h2>{{ types[active.kind] }} · {{ active.number }}</h2>
-        <b>{{ active.name }}</b>
-        <p>{{ active.contractNo }} · {{ active.orderNo }}</p>
-        <p>
-          {{ active.technician }} ·
-          {{ active.submittedAt?.slice(0, 16).replace("T", " ") }} ·
-          {{ signs[active.signature] }} {{ active.reason }}
-        </p>
-        <dl>
-          <template v-for="(n, k) in fields"
-            ><dt>{{ n }}</dt>
-            <dd>
-              {{
-                Array.isArray(active.body[k])
-                  ? active.body[k].join(" / ")
-                  : active.body[k] || "—"
-              }}
-            </dd></template
-          >
-        </dl>
-        <p v-if="active.paymentAmount">
-          {{ t("现场收款", "現場收款", "Payment") }} · HK$
-          {{ active.paymentAmount }} · {{ active.paymentMethod }}
-          {{ active.paymentNote }}
-        </p>
-        <div v-if="active.quoteItems">
-          <b>{{ t("报价明细", "報價明細", "Quote items") }}</b>
-          <p v-for="item in JSON.parse(active.quoteItems)">
-            {{ item.name }} {{ item.model }} ·
-            {{ item.location }}
-          </p>
-        </div>
-        <ReportFiles v-if="preview" :files="active.files" />
-      </div> </template
+      ></el-tabs> </template
   ></el-drawer>
 </template>
 <style>
@@ -416,7 +631,7 @@ const page = ref(1);
     width: 100% !important;
     transform: none !important;
   }
-  body:has(.report-sheet.printing) .el-tabs {
+  body:has(.report-sheet.printing) .el-tabs__header {
     display: none;
   }
   .report-sheet.printing {

@@ -67,9 +67,9 @@ public class MaintenanceService {
         plans.periods(id),
         row.groupId() == null ? null : plans.repair(row.groupId()),
         db.queryForList(
-            "select b.seq,b.due_date dueDate,b.amount,i.invoice_no invoiceNo from billing_periods b"
-                + " left join active_period_invoices i on i.period_id=b.id where b.plan_id=? order"
-                + " by b.seq",
+            "select b.seq,b.start_date startDate,b.end_date endDate,b.due_date"
+                + " dueDate,b.amount,i.invoice_no invoiceNo from billing_periods b left join"
+                + " active_period_invoices i on i.period_id=b.id where b.plan_id=? order by b.seq",
             id),
         db.queryForList(
             "select a.action,a.created_at time,u.display_name operator from audit_logs a join users"

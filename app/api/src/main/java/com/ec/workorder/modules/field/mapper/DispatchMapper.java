@@ -50,7 +50,7 @@ from plan_visits v join dispatches d on d.id=v.dispatch_id where v.work_order_id
 
   @Select(
       """
-SELECT u.id,u.display_name,u.region_code,(select count(*) from dispatches d where d.technician_id=u.id and d.status<>'CANCELLED' and date(d.start_at)=date(utc_timestamp()+interval 8 hour)) today_count FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
+SELECT u.id,u.display_name,u.region_code,(select count(*) from dispatches d where d.technician_id=u.id and d.status<>'CANCELLED' and date(d.start_at)=date(utc_timestamp()+interval 8 hour)) today_count,u.technician_skills,u.phone,u.email,ifnull(u.leave_until>=date(utc_timestamp()+interval 8 hour),false) on_leave FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id
 WHERE u.enabled AND r.code='TECHNICIAN' AND u.display_name LIKE CONCAT('%',#{q},'%') ORDER BY u.id
 """)
   List<Technician> technicians(String q);

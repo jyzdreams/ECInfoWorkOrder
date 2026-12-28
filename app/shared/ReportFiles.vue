@@ -1,17 +1,18 @@
 <script setup lang="ts">
+import { ElUpload, ElButton } from "element-plus";
 import { ref } from "vue";
 import { api } from "./api";
 import { t } from "./preferences";
 const props = defineProps<{
   files: { id: number; name: string; category: string }[];
   supplement?: number;
+  cp?: boolean;
 }>();
 const emit = defineEmits(["saved"]);
 const busy = ref(false),
   failed = ref(false);
-async function save(e: Event) {
-  const input = e.target as HTMLInputElement,
-    file = input.files?.[0],
+async function save(e: { raw?: File }) {
+  const file = e.raw,
     id = props.supplement;
   if (!file || !id) return;
   const form = new FormData();
@@ -20,15 +21,18 @@ async function save(e: Event) {
   failed.value = false;
   try {
     const uploaded = await api<{ id: number }>("files/upload", "POST", form);
-    await api("field-reports/SR/" + id + "/supplement", "POST", {
-      fileId: uploaded.id,
-    });
+    await api(
+      "field-reports/" + (props.cp ? "CP" : "SR") + "/" + id + "/supplement",
+      "POST",
+      {
+        fileId: uploaded.id,
+      },
+    );
     emit("saved");
   } catch {
     failed.value = true;
   } finally {
     busy.value = false;
-    input.value = "";
   }
 }
 </script>
@@ -56,15 +60,17 @@ async function save(e: Event) {
       · {{ f.name }}</a
     >
   </div>
-  <label v-if="supplement"
-    >{{ t("补传签字正本", "補傳簽字正本", "Upload signed original")
-    }}<input
-      style="display: block; max-width: 100%; margin: 12px 0"
-      type="file"
-      :disabled="busy"
-      accept="image/*,.pdf"
-      @change="save"
-  /></label>
+  <el-upload
+    v-if="supplement"
+    :auto-upload="false"
+    :show-file-list="false"
+    :disabled="busy"
+    accept="image/*,.pdf"
+    :on-change="save"
+    ><el-button :loading="busy">{{
+      t("补传签字正本", "補傳簽字正本", "Upload signed original")
+    }}</el-button></el-upload
+  >
   <p v-if="failed" role="alert">
     {{ t("上传失败", "上傳失敗", "Upload failed") }}
   </p>

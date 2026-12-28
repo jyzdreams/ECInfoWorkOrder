@@ -20,7 +20,15 @@ public class FieldForms {
 
   public record Block(@Size(max = 4000) String reason) {}
 
-  public record Technician(long id, String displayName, String regionCode, int todayCount) {}
+  public record Technician(
+      long id,
+      String displayName,
+      String regionCode,
+      int todayCount,
+      String skills,
+      String phone,
+      String email,
+      boolean onLeave) {}
 
   public record OrderView(
       long id,

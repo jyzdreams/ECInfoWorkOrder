@@ -247,6 +247,22 @@ function items(json: string): Item[] {
   gap: 6px;
   flex-wrap: wrap;
 }
+.ec-quote-print,
+.ec-quote-print > section {
+  display: block !important;
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+}
+.ec-quote-print th {
+  white-space: nowrap;
+}
+.ec-quote-print th:first-child {
+  width: 23%;
+}
+.ec-quote-print th:nth-child(3) {
+  width: 11%;
+}
 .ec-quote-print {
   color: #172839;
   background: white;
@@ -257,6 +273,8 @@ function items(json: string): Item[] {
 .ec-quote-print table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
 }
 .ec-quote-print :is(th, td) {
   padding: 8px;

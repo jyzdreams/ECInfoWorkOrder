@@ -14,6 +14,15 @@ import org.springframework.web.bind.annotation.*;
 public class FieldController {
   private final FieldService service;
 
+  @PostMapping("/work-orders/direct")
+  @Permission("dispatch.write")
+  public Result<Long> direct(
+      @RequestAttribute long actor,
+      @Valid @RequestBody FieldService.Direct form,
+      @RequestHeader("X-Idempotency-Key") String key) {
+    return Result.ok(service.direct(actor, form, key));
+  }
+
   // [F14~F15/门禁5] 可建单来源。
   @GetMapping("/work-orders/sources")
   @Permission("dispatch.write")
