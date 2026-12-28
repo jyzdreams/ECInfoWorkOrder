@@ -6,7 +6,7 @@
     SELECT c.id, c.customer_id, c.contract_no, c.eca_code, c.legacy_no,
            u.name, u.contact, u.phone, u.address
     FROM contracts c JOIN customers u ON u.id = c.customer_id
-    WHERE c.id &lt; #{before}
+    WHERE (#{includeDisabled} OR u.enabled=1) AND c.id &lt; #{before}
       AND (c.contract_no LIKE #{term} ESCAPE '!'
         OR u.name LIKE #{term} ESCAPE '!'
         OR c.eca_code LIKE #{term} ESCAPE '!'

@@ -16,11 +16,12 @@ public class ContractController {
 
   // [F02] 单输入框检索，按编号翻页。
   @GetMapping("/search")
-  @Permission("contracts.read")
+  @Permission("contracts.search")
   public Result<List<ContractVO>> search(
       @RequestParam(defaultValue = "") String q,
-      @RequestParam(defaultValue = "9223372036854775807") long before) {
-    return Result.ok(service.search(q, before));
+      @RequestParam(defaultValue = "9223372036854775807") long before,
+      @RequestParam(defaultValue = "false") boolean includeDisabled) {
+    return Result.ok(service.search(q, before, includeDisabled));
   }
 
   // [F02] 校验建档字段，返回合同编号。
@@ -29,6 +30,16 @@ public class ContractController {
   public Result<Long> create(
       @RequestAttribute long actor, @Valid @RequestBody ContractRequest input) {
     return Result.ok(service.create(actor, input));
+  }
+
+  @PutMapping("/{id}")
+  @Permission("contracts.write")
+  public Result<Void> update(
+      @RequestAttribute long actor,
+      @PathVariable long id,
+      @Valid @RequestBody ContractRequest.Edit input) {
+    service.update(actor, id, input);
+    return Result.ok();
   }
 
   // [F02] 按编号删除合同。

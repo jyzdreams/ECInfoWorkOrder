@@ -17,9 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class CallService {
   private final CallMapper calls;
+  private final com.ec.workorder.modules.quotation.service.QuotationService quotes;
   private final AuthMapper auth;
   private final ReplayService replay;
   private final AuditService audit;
+  private final com.ec.workorder.modules.registry.mapper.ContractMapper registry;
+  private final com.ec.workorder.modules.notice.service.NoticeService notices;
 
   // [F03] 按实时授权显示写操作。
   public boolean canWrite(long actor) {
@@ -38,14 +41,34 @@ public class CallService {
 
   // [F03] 先过滤数据权限再分页。
   public List<CallEntity> search(
-      long actor, String status, String priority, String q, long before) {
-    return calls.search(actor, status, priority, term(q), before);
+      long actor,
+      String status,
+      String priority,
+      String q,
+      long before,
+      String callType,
+      String regionCode) {
+    return calls.search(actor, status, priority, term(q), before, callType, regionCode);
   }
 
   // [F03] 越区禁止读取详情。
   public CallEntity detail(long actor, long id) {
     var row = calls.visible(actor, id);
     if (row == null) throw new BizException(FORBIDDEN, "FORBIDDEN");
+    row.setHistory(calls.history(id));
+    row.setQuoteId(notices.quote(id));
+    row.setOrderId(notices.downstream(actor, id));
+    if (row.getQuoteId() != null) {
+      var q = calls.quote(row.getQuoteId());
+      row.setQuoteNo(q.getQuoteNo());
+      row.setQuoteStatus(q.getQuoteStatus());
+    }
+    if (row.getOrderId() != null) {
+      var o = calls.job(row.getOrderId());
+      row.setOrderNo(o.getOrderNo());
+      row.setOrderStatus(o.getOrderStatus());
+      row.setTechnicianName(o.getTechnicianName());
+    }
     return row;
   }
 
@@ -61,18 +84,89 @@ public class CallService {
             ? calls.snapshot(input.contractId())
             : null;
     if (row == null) throw new BizException(BAD_REQUEST, "CONTRACT_REQUIRED");
+    if (Boolean.FALSE.equals(registry.enabled(input.contractId())))
+      throw new BizException(CONFLICT, "CUSTOMER_DISABLED");
     row.setContractId(input.contractId());
-    row.setCallNo("CALL-" + UUID.randomUUID());
+    row.setCallNo(
+        "CALL-"
+            + java.time.LocalDate.now(java.time.ZoneId.of("Asia/Hong_Kong"))
+                .format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
+            + "-"
+            + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT));
     row.setCreatedBy(actor);
     row.setStatus("PENDING_ROUTE");
+    validateIntake(row, input);
+    apply(row, input);
+    calls.insert(row);
+    link(actor, row.getId(), input.fileIds());
+    audit.append(actor, "CREATE", "calls", row.getId(), null, calls.selectById(row.getId()));
+    if (input.route() != null) advance(actor, row.getId(), input.route());
+    return row.getId();
+  }
+
+  private void validateIntake(CallEntity snapshot, CallRequest input) {
+    if (input.contactSnap() != null && input.contactSnap().isBlank())
+      throw new BizException(BAD_REQUEST, "CONTACT_REQUIRED");
+    if ("GOVERNMENT".equals(snapshot.getCustomerType())
+        && (input.callCode() == null || !calls.validCode(input.callCode())))
+      throw new BizException(BAD_REQUEST, "CALL_CODE_REQUIRED");
+  }
+
+  private void apply(CallEntity row, CallRequest input) {
+    row.setCallCode(input.callCode());
+    row.setJNumber(input.jNumber());
+    row.setChannel(input.channel());
+    row.setCallType(input.callType());
+    row.setStatus("PENDING_ROUTE");
     row.setDescription(input.description().strip());
-    row.setPriority(Objects.requireNonNullElse(input.priority(), "NORMAL"));
+    row.setPriority(
+        "CM".equals(input.callType()) && !"VERY_URGENT".equals(input.priority())
+            ? "URGENT"
+            : Objects.requireNonNullElse(input.priority(), "NORMAL"));
     if (input.contactSnap() != null) row.setContactSnap(input.contactSnap());
     if (input.addressSnap() != null) row.setAddressSnap(input.addressSnap());
     if (input.phoneSnap() != null) row.setPhoneSnap(input.phoneSnap());
-    calls.insert(row);
-    audit.append(actor, "CREATE", "calls", row.getId(), null, calls.selectById(row.getId()));
-    return row.getId();
+  }
+
+  private CallEntity pending(long id) {
+    var row = calls.lock(id);
+    if (row == null) throw new BizException(NOT_FOUND, "CALL_NOT_FOUND");
+    if (!"PENDING_ROUTE".equals(row.getStatus())) throw new BizException(CONFLICT, "CALL_CLOSED");
+    return row;
+  }
+
+  private void link(long actor, long id, List<Long> ids) {
+    if (ids != null)
+      for (long file : new LinkedHashSet<>(ids))
+        if (calls.attach(actor, id, file) != 1) throw new BizException(BAD_REQUEST, "INVALID_FILE");
+  }
+
+  public CallEntity change(long actor, long id, CallRequest input, String reason) {
+    var before = pending(id);
+    var patch = new CallEntity();
+    patch.setId(id);
+    if (input != null) {
+      validateIntake(calls.snapshot(before.getContractId()), input);
+      apply(patch, input);
+      link(actor, id, input.fileIds());
+    } else {
+      patch.setStatus("CANCELLED");
+      patch.setCloseResult(reason.strip());
+    }
+    calls.updateById(patch);
+    var after = calls.selectById(id);
+    audit.append(actor, input == null ? "CANCEL" : "UPDATE", "calls", id, before, after);
+    return after;
+  }
+
+  public Object files(long actor, long id, List<Long> ids) {
+    if (calls.visible(actor, id) == null) throw new BizException(FORBIDDEN, "FORBIDDEN");
+    if (ids != null) {
+      calls.lock(id);
+      link(actor, id, ids);
+      audit.append(actor, "ATTACH", "calls", id, null, ids);
+    }
+    return calls.attachments(id);
   }
 
   // [F04] 重放须优先于终态判断。
@@ -103,7 +197,10 @@ public class CallService {
         patch.setCloseResult(input.closeResult().strip());
         patch.setStatus("CLOSED_ON_SPOT");
       }
-      case "QUOTE_POOL" -> patch.setStatus("ROUTED_QUOTE");
+      case "QUOTE_POOL" -> {
+        quotes.fromCall(actor, calls.visible(actor, id));
+        patch.setStatus("ROUTED_QUOTE");
+      }
       case "DISPATCH" -> {
         // [F04] 仅落主管及所属区域，不自动派师傅。
         var supervisor =
@@ -117,7 +214,14 @@ public class CallService {
     }
     calls.updateById(patch);
     var after = calls.selectById(id);
+    notices.publish("ROUTE", id);
     audit.append(actor, "ROUTE", "calls", id, before, after);
     return after;
+  }
+
+  public void note(long actor, long id, String note) {
+    if (calls.visible(actor, id) == null) throw new BizException(FORBIDDEN, "FORBIDDEN");
+    calls.lock(id);
+    audit.append(actor, "NOTE", "calls", id, null, java.util.Map.of("note", note.strip()));
   }
 }

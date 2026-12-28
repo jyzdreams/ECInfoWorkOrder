@@ -1,4 +1,38 @@
 export interface Customer {
+  business_category?: string;
+  peachtree_id?: string;
+  gov_prefix?: string;
+  gov_contract_no?: string;
+  building_address?: string;
+  whatsapp?: string;
+  email?: string;
+  contract_area_code?: string;
+  primary_contract_no?: string;
+  created_by_name?: string;
+  created_at?: string;
+  name_en?: string;
+  customer_type?: string;
+  region?: string;
+  grade?: string;
+  enabled?: boolean;
+  accounting_contact?: string;
+  j_number?: string;
+  contacts_json?: {
+    name: string;
+    position: string;
+    phone: string;
+    primary: boolean;
+    whatsapp?: string;
+    email?: string;
+  }[];
+  addresses_json?: {
+    defaultTl?: string;
+    region: string;
+    address: string;
+    addressEn: string;
+    noPhoto: boolean;
+    reason: string;
+  }[];
   id: number;
   name: string;
   address: string;
@@ -26,17 +60,20 @@ export async function api(
   const response = await fetch("/api/v1/" + path, {
     method,
     headers: {
-      "Content-Type": "application/json",
+      ...(body instanceof FormData
+        ? {}
+        : { "Content-Type": "application/json" }),
       "X-EC-Request": "1",
       ...(key ? { "X-Idempotency-Key": key } : {}),
     },
-    body: JSON.stringify(body),
+    body: body instanceof FormData ? body : JSON.stringify(body),
   });
   if (response.status === 401) window.dispatchEvent(new Event("signed-out"));
   if (!response.ok) {
     const error = await response.json().catch(() => null);
     throw Object.assign(new Error(String(response.status)), {
       code: error?.code,
+      data: error?.data,
     });
   }
   const text = await response.text();

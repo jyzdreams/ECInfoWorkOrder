@@ -9,4 +9,10 @@ public record ContractRequest(
     @NotNull @Positive Long customerId,
     @NotBlank @Size(max = 128) String contractNo,
     @Size(max = 128) String ecaCode,
-    @Size(max = 128) String legacyNo) {}
+    @Size(max = 128) String legacyNo) {
+  @JsonNaming(SnakeCaseStrategy.class)
+  public record Edit(
+      @NotBlank @Size(max = 128) String contractNo,
+      @Size(max = 128) String ecaCode,
+      @Size(max = 128) String legacyNo) {}
+}

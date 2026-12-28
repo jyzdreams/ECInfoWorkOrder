@@ -51,6 +51,126 @@ class RegistryTest {
   }
 
   @Test
+  void prototypeCustomer() throws Exception {
+    session =
+        (MockHttpSession)
+            mvc.perform(write("/auth/login", Map.of("login", "admin1", "password", password)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getRequest()
+                .getSession();
+    var data =
+        json.readTree(
+                mvc.perform(
+                        write(
+                            "/customers",
+                            Map.of(
+                                "name",
+                                "PR21",
+                                "region",
+                                "1區",
+                                "business_category",
+                                "M+P",
+                                "gov_prefix",
+                                "ECP")))
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString())
+            .get("data");
+    long id = data.get("id").asLong();
+    String number = data.get("contract_no").asText();
+    assertTrue(number.matches("1P[0-9]{7}"));
+    create("/contracts", Map.of("customer_id", id, "contract_no", "PR21-second"));
+    assertEquals(
+        2,
+        db.queryForObject("select count(*) from contracts where customer_id=?", Integer.class, id));
+    mvc.perform(delete(API + "/customers/" + id).session(session).header("X-EC-Request", "1"))
+        .andExpect(status().isOk());
+    mvc.perform(get(API + "/customers/finance-contacts").session(session))
+        .andExpect(status().isOk());
+    mvc.perform(
+            write(
+                "/customers",
+                Map.of(
+                    "name",
+                    "Custom",
+                    "region",
+                    "Other",
+                    "business_category",
+                    "M",
+                    "contract_area_code",
+                    " ab - 1 ")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.contract_no").value(org.hamcrest.Matchers.startsWith("AB-1M")));
+  }
+
+  @Test
+  void contractAlignment() throws Exception {
+    session =
+        (MockHttpSession)
+            mvc.perform(write("/auth/login", Map.of("login", "admin1", "password", password)))
+                .andReturn()
+                .getRequest()
+                .getSession();
+    mvc.perform(get(API + "/dicts/active").session(session))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.REGION[0].nameHk").value("1區"));
+    mvc.perform(
+            write(
+                "/admin/users",
+                Map.of(
+                    "login",
+                    "pr22tech",
+                    "role",
+                    "TECHNICIAN",
+                    "displayName",
+                    "PR22",
+                    "enabled",
+                    true,
+                    "regionCode",
+                    "1區",
+                    "password",
+                    password)))
+        .andExpect(status().isOk());
+    long c = create("/customers", Map.of("name", "Disabled", "enabled", false));
+    var body = Map.of("customer_id", c, "contract_no", "PR22");
+    long k = create("/contracts", body);
+    mvc.perform(write("/contracts", body))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("DUPLICATE_CONTRACT_NO"));
+    mvc.perform(
+            put(API + "/contracts/" + k)
+                .session(session)
+                .header("X-EC-Request", "1")
+                .contentType("application/json")
+                .content("{\"contract_no\":\"PR22B\"}"))
+        .andExpect(status().isOk());
+    mvc.perform(
+            write("/calls", Map.of("contractId", k, "description", "test"))
+                .header("X-Idempotency-Key", "pr22-disabled"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CUSTOMER_DISABLED"));
+    mvc.perform(
+            write("/quotations", Map.of("contractId", k)).header("X-Idempotency-Key", "pr22-quote"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CUSTOMER_DISABLED"));
+    long other = create("/contracts", body);
+    mvc.perform(
+            put(API + "/contracts/" + other)
+                .session(session)
+                .header("X-EC-Request", "1")
+                .contentType("application/json")
+                .content("{\"contract_no\":\"PR22B\"}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("DUPLICATE_CONTRACT_NO"));
+    mvc.perform(delete(API + "/customers/" + c).session(session).header("X-EC-Request", "1"))
+        .andExpect(status().isOk());
+    assertEquals(
+        0, db.queryForObject("select count(*) from contracts where id=?", Integer.class, k));
+  }
+
+  @Test
   void lifecycle() throws Exception {
     mvc.perform(get(API + "/customers")).andExpect(status().isUnauthorized());
     mvc.perform(post(API + "/auth/login").contentType("application/json").content("{}"))
@@ -73,12 +193,15 @@ class RegistryTest {
     mvc.perform(write("/customers", Map.of("name", " ")))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("HTTP_400"));
+    // 并发分摊测试使用真实提交，按本用例新增量校验，避免依赖测试类执行顺序。
+    int existingCustomers = db.queryForObject("SELECT COUNT(*) FROM customers", Integer.class);
+    int existingLogs = db.queryForObject("SELECT COUNT(*) FROM audit_logs", Integer.class);
     var customer = Map.of("name", "九龍中心", "address", "旺角", "contact", "测试");
     long a = create("/customers", customer);
     long b = create("/customers", customer);
     assertNotEquals(a, b);
     mvc.perform(get(API + "/customers").session(session))
-        .andExpect(jsonPath("$.data.length()").value(2));
+        .andExpect(jsonPath("$.data.length()").value(existingCustomers + 2));
     long id =
         create(
             "/contracts",
@@ -105,10 +228,15 @@ class RegistryTest {
         .andExpect(jsonPath("$.data[0].contract_no").value("HK-501"));
     mvc.perform(get(API + "/contracts/search?q=501").session(session))
         .andExpect(jsonPath("$.data[0].legacy_no").value("001234"));
+    db.execute(
+        "CREATE TABLE test_calls (contract_id BIGINT, FOREIGN KEY(contract_id) REFERENCES"
+            + " contracts(id)) ENGINE=InnoDB");
+    db.update("INSERT INTO test_calls VALUES(?)", id);
     mvc.perform(delete(API + "/customers/" + a).session(session)).andExpect(status().isForbidden());
     mvc.perform(delete(API + "/customers/" + a).session(session).header("X-EC-Request", "1"))
         .andExpect(status().isConflict());
-    assertEquals(4, db.queryForObject("SELECT COUNT(*) FROM audit_logs", Integer.class));
+    assertEquals(
+        existingLogs + 4, db.queryForObject("SELECT COUNT(*) FROM audit_logs", Integer.class));
     assertEquals(
         "001234",
         db.queryForObject(
@@ -121,10 +249,6 @@ SELECT after_data->>'$.legacy_no' FROM audit_logs WHERE entity='contracts' AND e
     mvc.perform(get(API + "/contracts/search").param("q", "!_%").session(session))
         .andExpect(jsonPath("$.data.length()").value(1))
         .andExpect(jsonPath("$.data[0].contract_no").value("HK-50!_%"));
-    db.execute(
-        "CREATE TABLE test_calls (contract_id BIGINT, FOREIGN KEY(contract_id) REFERENCES"
-            + " contracts(id)) ENGINE=InnoDB");
-    db.update("INSERT INTO test_calls VALUES(?)", id);
     mvc.perform(delete(API + "/contracts/" + id).session(session).header("X-EC-Request", "1"))
         .andExpect(status().isConflict());
     mvc.perform(
@@ -138,16 +262,25 @@ SELECT after_data->>'$.legacy_no' FROM audit_logs WHERE entity='contracts' AND e
     assertEquals(
         "觀塘",
         db.queryForObject(
-            "SELECT after_data->>'$.address' FROM audit_logs WHERE action='UPDATE'", String.class));
+            "SELECT after_data->>'$.address' FROM audit_logs WHERE action='UPDATE' AND"
+                + " entity='customers' AND entity_id=?",
+            String.class,
+            a));
     assertEquals(
         "旺角",
         db.queryForObject(
-            "SELECT before_data->>'$.address' FROM audit_logs WHERE action='UPDATE'",
-            String.class));
+            "SELECT before_data->>'$.address' FROM audit_logs WHERE action='UPDATE' AND"
+                + " entity='customers' AND entity_id=?",
+            String.class,
+            a));
     mvc.perform(delete(API + "/customers/" + b).session(session).header("X-EC-Request", "1"))
         .andExpect(status().isOk());
     assertEquals(
         1,
-        db.queryForObject("SELECT COUNT(*) FROM audit_logs WHERE action='DELETE'", Integer.class));
+        db.queryForObject(
+            "SELECT COUNT(*) FROM audit_logs WHERE action='DELETE' AND entity='customers' AND"
+                + " entity_id=?",
+            Integer.class,
+            b));
   }
 }

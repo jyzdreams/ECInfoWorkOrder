@@ -18,6 +18,10 @@ public class ContractEntity {
 
   private Long customerId;
   private String contractNo;
+
+  @TableField(updateStrategy = FieldStrategy.ALWAYS)
   private String ecaCode;
+
+  @TableField(updateStrategy = FieldStrategy.ALWAYS)
   private String legacyNo;
 }

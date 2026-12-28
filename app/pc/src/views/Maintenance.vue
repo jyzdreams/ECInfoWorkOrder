@@ -1,0 +1,906 @@
+<script setup lang="ts">
+import { schedule as saveSchedule } from "../scheduling";
+import CsvExport from "../components/CsvExport.vue";
+import EntityLink from "../components/EntityLink.vue";
+import { route, openEntity, syncDrawer, type Related } from "../navigation";
+import { computed, onMounted, ref, watch } from "vue";
+import {
+  ElButton,
+  ElPagination,
+  ElTabs,
+  ElTabPane,
+  ElDialog,
+  ElDrawer,
+  ElTable,
+  ElTableColumn,
+  ElSelect,
+  ElOption,
+  ElInput,
+  ElInputNumber,
+  ElSwitch,
+  ElDatePicker,
+  ElMessage,
+} from "element-plus";
+import Metrics from "../components/Metrics.vue";
+import StatusTag from "../../../shared/StatusTag.vue";
+import { api } from "../../../shared/api";
+import { today, label } from "../../../shared/field";
+import { simple, t } from "../language";
+defineProps<{ write: boolean }>();
+type Plan = {
+  region?: string;
+  latestSr?: number;
+  amount?: number;
+  id: number;
+  planNo: string;
+  customerName: string;
+  operatorName: string;
+  workOrderId: number;
+  contractNo: string;
+  orderNo: string;
+  groupId?: string;
+  cycleDescription: string;
+  startDate: string;
+  endDate: string;
+  completedVisits: number;
+  totalVisits: number;
+  status: string;
+};
+type Period = {
+  missingSignature?: boolean;
+  id: number;
+  visitNo: number;
+  scheduledDate: string;
+  status: string;
+  dispatchStatus?: string;
+  technicianName?: string;
+  startAt?: string;
+  serviceReportId?: number;
+  submittedAt?: string;
+  quoteNo?: string;
+  quoteId?: number;
+};
+type Detail = {
+  bills: { seq: number; dueDate: string; amount: number; invoiceNo?: string }[];
+  history: { time: string; operator: string; action: string }[];
+  plan: Plan;
+  visits: Period[];
+  repair?: {
+    mrId: number;
+    orderId: number;
+    mrNo: string;
+    mrStatus: string;
+    orderNo: string;
+    orderStatus: string;
+    paperId?: number;
+  };
+};
+const root = "maintenance-plans",
+  rows = ref<Plan[]>([]),
+  detail = ref<Detail>(),
+  drawer = ref(false),
+  metric = ref(
+    /^[A-Z_]+$|^pending$/.test(route().tab || "") ? route().tab! : "",
+  ),
+  query = ref(""),
+  busy = ref(false),
+  creating = ref(false),
+  assigning = ref(false);
+const states = computed<Record<string, string>>(() => ({
+  "": t("全部计划", "全部計劃"),
+  ACTIVE: t("执行中", "執行中"),
+  EXPIRED_INCOMPLETE: t("合约过期 / 服务未全完成", "合約過期 / 服務未全完成"),
+  COMPLETED: t("已完成"),
+}));
+const cards = computed(() =>
+  Object.entries(states.value).map(([code, title]) => ({
+    code,
+    title,
+    count: rows.value.filter((r) => !code || r.status === code).length,
+  })),
+);
+const kind = ref(""),
+  changing = ref<Period>(),
+  newDate = ref("");
+const cycles = computed<Record<number, string>>(() => ({
+  1: t("按月", "按月", "Monthly"),
+  2: t("每两月", "每兩月", "Every 2 months"),
+  3: t("按季", "按季", "Quarterly"),
+  6: t("按半年", "按半年", "Half-yearly"),
+  12: t("按年", "按年", "Yearly"),
+}));
+function fill(months: number) {
+  const f = form.value;
+  if (!f.startDate) return;
+  const start = new Date(f.startDate + "T00:00:00Z");
+  f.scheduledDates = Array.from({ length: f.totalVisits }, (_, i) => {
+    const end = new Date(
+      Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + i * months + 1, 0),
+    );
+    end.setUTCDate(Math.min(start.getUTCDate(), end.getUTCDate()));
+    return end.toISOString().slice(0, 10);
+  });
+  f.cycleDescription = cycles.value[months];
+}
+async function reschedule() {
+  if (!changing.value || !detail.value) return;
+  busy.value = true;
+  try {
+    await api("maintenance/visits/" + changing.value.id + "/schedule", "PUT", {
+      scheduledDate: newDate.value,
+    });
+    changing.value = undefined;
+    await show(detail.value.plan);
+    ElMessage.success(t("已改期", "已改期"));
+  } catch (e) {
+    failure(e);
+  } finally {
+    busy.value = false;
+  }
+}
+const customer = ref(""),
+  frequency = ref(""),
+  period = ref<string[]>([]),
+  material = ref<import("../types/warehouse").Detail>();
+const batchOpen = ref(false),
+  batch = ref<{ visit: Period; tech?: number; range: string[]; key: string }[]>(
+    [],
+  );
+function outside(range: string[]) {
+  const p = detail.value?.plan;
+  return (
+    p &&
+    range?.length &&
+    p.status !== "EXPIRED_INCOMPLETE" &&
+    (range[1].slice(0, 10) > p.endDate || range[0].slice(0, 10) < p.startDate)
+  );
+}
+async function batchStart() {
+  try {
+    techs.value = await api("technicians");
+    batch.value = detail
+      .value!.visits.filter(
+        (v) => v.status === "PLANNED" || v.dispatchStatus === "BLOCKED_REQUEUE",
+      )
+      .map((visit) => ({
+        visit,
+        range: [
+          visit.scheduledDate + "T09:00:00",
+          visit.scheduledDate + "T10:00:00",
+        ],
+        key: crypto.randomUUID(),
+      }));
+    batchOpen.value = true;
+  } catch (e) {
+    failure(e);
+  }
+}
+async function batchSave() {
+  const plan = detail.value!.plan;
+  const chosen = batch.value.filter((r) => r.tech);
+  if (
+    !chosen.length ||
+    chosen.some(
+      (r) => !r.range?.[1] || outside(r.range) || r.range[0] >= r.range[1],
+    )
+  )
+    return ElMessage.error(
+      t(
+        "请选择师傅及合约内的有效时间",
+        "請選擇師傅及合約內的有效時間",
+        "Select technicians and valid times within the contract",
+      ),
+    );
+  busy.value = true;
+  try {
+    for (const r of chosen) {
+      await saveSchedule(
+        root + "/" + plan.id + "/visits/" + r.visit.id + "/dispatch",
+        "POST",
+        { technicianId: r.tech, startAt: r.range[0], endAt: r.range[1] },
+        r.key,
+      );
+      batch.value = batch.value.filter((x) => x !== r);
+    }
+    batchOpen.value = false;
+    ElMessage.success(t("已分派"));
+  } catch (e) {
+    failure(e);
+  } finally {
+    busy.value = false;
+    await Promise.all([load(), show(plan)]);
+  }
+}
+const filtered = computed(() =>
+  rows.value.filter(
+    (r) =>
+      (!customer.value || r.customerName?.includes(customer.value)) &&
+      (!frequency.value || r.cycleDescription === frequency.value) &&
+      (!period.value?.length ||
+        (r.endDate >= period.value[0] && r.startDate <= period.value[1])) &&
+      (!kind.value || (r.groupId ? "MP" : "M") === kind.value) &&
+      (!metric.value || metric.value === r.status) &&
+      [r.contractNo, r.planNo, r.orderNo, r.customerName]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.value.trim().toLowerCase()),
+  ),
+);
+function failure(e: unknown) {
+  if (e === "cancel" || e === "close") return;
+  ElMessage.error(
+    t("操作失败，请检查资料或刷新重试", "操作失敗，請檢查資料或刷新重試") +
+      " · " +
+      ((e as { code?: string }).code || "NETWORK"),
+  );
+}
+async function load() {
+  try {
+    rows.value = await api<Plan[]>(root);
+  } catch (e) {
+    failure(e);
+  }
+}
+onMounted(() => {
+  load();
+  if (route().id) show({ id: route().id });
+});
+syncDrawer("maintenance", drawer, () => detail.value?.plan.id);
+async function show(row: { id: number }) {
+  try {
+    detail.value = await api<Detail>(root + "/" + row.id);
+    material.value = undefined;
+    const mrId = detail.value.repair?.mrId;
+    if (mrId)
+      material.value = await api<import("../types/warehouse").Detail>(
+        "mrs/" + mrId,
+      ).catch(() => undefined);
+    drawer.value = true;
+  } catch (e) {
+    failure(e);
+  }
+}
+const contracts = ref<{ id: number; name: string; contractNo: string }[]>([]),
+  mrs = ref<{ id: number; mrNo: string }[]>([]),
+  techs = ref<
+    {
+      id: number;
+      displayName: string;
+      regionCode: string;
+      todayCount: number;
+    }[]
+  >([]);
+function blank() {
+  return {
+    contractId: undefined as number | undefined,
+    startDate: today(),
+    endDate: "",
+    totalVisits: 4,
+    cycleDescription: "",
+    scheduledDates: Array<string>(4).fill(""),
+    combined: false,
+    mrId: undefined as number | undefined,
+  };
+}
+const form = ref(blank()),
+  visit = ref<Period>(),
+  tech = ref<number>(),
+  range = ref<string[]>([]);
+watch(
+  () => form.value.totalVisits,
+  (n) => {
+    if (n > 0 && n <= 1000) form.value.scheduledDates.length = n;
+  },
+);
+let searchId = 0;
+async function search(q: string) {
+  const id = ++searchId;
+  try {
+    const list = await api<typeof contracts.value>(
+      "work-orders/cm/contracts?q=" + encodeURIComponent(q),
+    );
+    if (id === searchId) contracts.value = list;
+  } catch (e) {
+    failure(e);
+  }
+}
+watch(
+  () => [form.value.contractId, form.value.combined] as const,
+  async ([id, on]) => {
+    form.value.mrId = undefined;
+    mrs.value = [];
+    if (id && on)
+      try {
+        const list = await api<typeof mrs.value>(
+          root + "/mrs?contractId=" + id,
+        );
+        if (form.value.contractId === id && form.value.combined)
+          mrs.value = list;
+      } catch (e) {
+        failure(e);
+      }
+  },
+);
+const valid = computed(() => {
+  const f = form.value;
+  return (
+    f.contractId &&
+    f.startDate &&
+    f.endDate &&
+    f.cycleDescription.trim() &&
+    f.totalVisits === f.scheduledDates.length &&
+    Array.from(f.scheduledDates).every(
+      (d) => d && d >= f.startDate && d <= f.endDate,
+    )
+  );
+});
+let key = "",
+  last = "";
+function open() {
+  form.value = blank();
+  creating.value = true;
+  last = "";
+  search("");
+}
+async function assign(v: Period) {
+  visit.value = v;
+  tech.value = undefined;
+  range.value = [];
+  last = "";
+  try {
+    techs.value = await api<typeof techs.value>("technicians");
+    assigning.value = true;
+  } catch (e) {
+    failure(e);
+  }
+}
+async function save(isNew: boolean) {
+  if (busy.value) return;
+  if (!isNew && outside(range.value))
+    return void ElMessage.error(
+      t("超出合约期间", "超出合約期間", "Outside contract period"),
+    );
+  const path = isNew
+    ? root
+    : root +
+      "/" +
+      detail.value!.plan.id +
+      "/visits/" +
+      visit.value!.id +
+      "/dispatch";
+  const body = isNew
+    ? form.value
+    : {
+        technicianId: tech.value,
+        startAt: range.value[0],
+        endAt: range.value[1],
+      };
+  const token = path + JSON.stringify(body);
+  if (token !== last) {
+    last = token;
+    key = crypto.randomUUID();
+  }
+  busy.value = true;
+  try {
+    const res = await saveSchedule<{ id: number }>(path, "POST", body, key);
+    creating.value = assigning.value = false;
+    await Promise.all([load(), show(isNew ? res : detail.value!.plan)]);
+  } catch (e) {
+    failure(e);
+  } finally {
+    busy.value = false;
+  }
+}
+const time = (v?: string) => v?.replace("T", " ").slice(0, 16) || "—";
+const page = ref(1);
+</script>
+<template>
+  <section class="work-list">
+    <el-dialog
+      :model-value="!!changing"
+      @close="changing = undefined"
+      :title="t('修改计划日期', '修改計劃日期')"
+      width="380px"
+      ><el-date-picker v-model="newDate" value-format="YYYY-MM-DD" /><template
+        #footer
+        ><el-button
+          type="primary"
+          :disabled="!newDate"
+          :loading="busy"
+          @click="reschedule"
+          >{{ t("确认改期", "確認改期") }}</el-button
+        ></template
+      ></el-dialog
+    >
+    <div class="work-tools">
+      <el-input
+        style="width: 145px"
+        v-model="customer"
+        clearable
+        :placeholder="t('客户', '客戶', 'Customer')"
+      /><el-select
+        style="width: 140px"
+        clearable
+        v-model="frequency"
+        :placeholder="t('开单频率', '開單頻率', 'Frequency')"
+        ><el-option
+          v-for="x in new Set(rows.map((r) => r.cycleDescription))"
+          :value="x" /></el-select
+      ><el-date-picker
+        v-model="period"
+        type="daterange"
+        value-format="YYYY-MM-DD"
+        :start-placeholder="t('合约开始', '合約開始', 'From')"
+        :end-placeholder="t('合约结束', '合約結束', 'To')"
+      /><el-button
+        @click="
+          query = kind = metric = frequency = customer = '';
+          period = [];
+          page = 1;
+        "
+        >{{ t("重置", "重置", "Reset") }}</el-button
+      >
+      <el-select v-model="kind" style="width: 155px"
+        ><el-option value="" :label="t('全部类型', '全部類型')" /><el-option
+          value="M"
+          :label="t('M 保养', 'M 保養')" /><el-option
+          value="MP"
+          :label="t('M+P 组合', 'M+P 組合')"
+      /></el-select>
+      <el-input
+        v-model="query"
+        clearable
+        :placeholder="t('搜索合同、计划或工单号', '搜尋合同、計劃或工單號')"
+        style="width: 280px"
+      />
+      <el-button @click="load">{{ t("刷新", "重新整理") }}</el-button>
+      <el-button v-if="write" class="push" type="primary" @click="open"
+        >＋ {{ t("新建保养计划", "新建保養計劃") }}</el-button
+      >
+      <CsvExport
+        name="保养计划"
+        :rows="filtered"
+        columns="计划编号=planNo 客户=customerName 合同=contractNo 开始=startDate 结束=endDate 已完成=completedVisits 总期数=totalVisits 状态=status"
+      />
+    </div>
+    <el-table
+      :data="filtered.slice((page - 1) * 10, page * 10)"
+      @row-click="show"
+    >
+      <el-table-column
+        prop="planNo"
+        :label="t('计划编号', '計劃編號')"
+        min-width="165"
+      />
+      <el-table-column
+        prop="customerName"
+        :label="t('客户', '客戶')"
+        min-width="125"
+      /><el-table-column prop="contractNo" :label="t('合同')" min-width="120" />
+      <el-table-column :label="t('类型', '類型')" width="90"
+        ><template #default="{ row }">{{
+          row.groupId ? "M+P" : "M"
+        }}</template></el-table-column
+      >
+      <el-table-column :label="t('计划周期', '計劃週期')" min-width="184"
+        ><template #default="{ row }"
+          >{{ row.startDate }} {{ t("至") }} {{ row.endDate }}</template
+        ></el-table-column
+      >
+      <el-table-column
+        prop="region"
+        :label="t('区域', '區域', 'Region')"
+      /><el-table-column
+        prop="latestSr"
+        :label="t('最新 SR', '最新 SR', 'Latest SR')"
+      /><el-table-column
+        :label="t('开单频率 / 金额', '開單頻率 / 金額', 'Billing')"
+        ><template #default="{ row }"
+          >{{ row.cycleDescription }} · {{ row.amount ?? "—" }}</template
+        ></el-table-column
+      ><el-table-column :label="t('已完成')" width="94"
+        ><template #default="{ row }"
+          ><b>{{ row.completedVisits }}/{{ row.totalVisits }}</b></template
+        ></el-table-column
+      >
+      <el-table-column :label="t('保养状态', '保養狀態')" min-width="205"
+        ><template #default="{ row }"
+          ><StatusTag :status="row.status">{{
+            states[row.status]
+          }}</StatusTag></template
+        ></el-table-column
+      >
+      <el-table-column width="116" align="right" :label="t('操作')"
+        ><template #default="{ row }"
+          ><el-button link type="primary" @click.stop="show({ id: row.id })">{{
+            t("查看详情", "查看詳情")
+          }}</el-button></template
+        ></el-table-column
+      ></el-table
+    >
+    <el-pagination
+      v-model:current-page="page"
+      layout="total, prev, pager, next"
+      :total="filtered.length"
+      :page-size="10"
+    />
+  </section>
+  <el-drawer
+    v-model="drawer"
+    size="min(920px,96vw)"
+    :title="detail?.plan.planNo + ' · ' + detail?.plan.contractNo"
+  >
+    <template v-if="detail"
+      ><el-tabs
+        ><el-tab-pane
+          :label="t('计划与双轨概览', '計劃與雙軌概覽', 'Plan overview')"
+          ><div class="tracks">
+            <article>
+              <b
+                >M · {{ t("周期保养", "週期保養") }}　{{
+                  detail.plan.completedVisits
+                }}/{{ detail.plan.totalVisits }}</b
+              >
+              <p>
+                {{ detail.plan.customerName }} ·
+                {{ detail.plan.operatorName }} ·
+                <EntityLink
+                  module="dispatch"
+                  :id="detail.plan.workOrderId"
+                  :number="detail.plan.orderNo"
+                />
+                · {{ detail.plan.cycleDescription }}
+              </p>
+              <StatusTag :status="detail.plan.status">{{
+                states[detail.plan.status]
+              }}</StatusTag>　余
+              {{ detail.plan.totalVisits - detail.plan.completedVisits }} 期
+            </article>
+            <article v-if="detail.repair">
+              <b
+                >P · {{ t("维修", "維修") }}　<EntityLink
+                  module="dispatch"
+                  :id="detail.repair.orderId"
+                  :number="detail.repair.orderNo"
+              /></b>
+              <p>
+                <EntityLink
+                  module="warehouse"
+                  :id="detail.repair.mrId"
+                  :number="detail.repair.mrNo"
+                />
+                ·
+                {{ label(detail.repair.mrStatus, simple) }}
+              </p>
+              <StatusTag :status="detail.repair.orderStatus">{{
+                label(detail.repair.orderStatus, simple)
+              }}</StatusTag>　{{ t("完工纸", "完工紙") }}
+              {{
+                detail.repair.paperId
+                  ? "#" + detail.repair.paperId
+                  : t("未交", "未交")
+              }}
+            </article>
+          </div> </el-tab-pane
+        ><el-tab-pane :label="t('保养期次排期', '保養期次排期', 'Visits')">
+          <h3>{{ t("期次与服务记录", "期次與服務記錄") }}</h3>
+          <el-button v-if="write" @click="batchStart">{{
+            t("多期批量排程", "多期批量排程", "Batch schedule")
+          }}</el-button><el-table :data="detail.visits"
+            ><el-table-column :label="t('欠签', '欠簽', 'Unsigned')"
+              ><template #default="{ row }">{{
+                row.missingSignature ? "⚠ SR" : "—"
+              }}</template></el-table-column
+            ><el-table-column
+              prop="visitNo"
+              :label="t('期')"
+              width="52"
+            /><el-table-column
+              prop="scheduledDate"
+              :label="t('计划日期', '計劃日期')"
+              width="116"
+            />
+            <el-table-column
+              :label="t('派工时间 / 师傅', '派工時間 / 師傅')"
+              min-width="160"
+              ><template #default="{ row }"
+                >{{ time(row.startAt) }}<br />{{ row.technicianName }}
+                {{
+                  row.dispatchStatus
+                    ? label(row.dispatchStatus, simple)
+                    : t("待派工", "待派工")
+                }}</template
+              ></el-table-column
+            >
+            <el-table-column
+              :label="t('实交 SR / 报价', '實交 SR / 報價')"
+              min-width="165"
+              ><template #default="{ row }"
+                >{{ time(row.submittedAt) }}<br /><el-button
+                  link
+                  type="primary"
+                  v-if="row.serviceReportId"
+                  @click="
+                    openEntity('field-reports', row.serviceReportId, 'SR')
+                  "
+                  >SR #{{ row.serviceReportId }}</el-button
+                >
+                <EntityLink
+                  v-if="row.quoteNo"
+                  module="quotes"
+                  :id="row.quoteId"
+                  :number="row.quoteNo" /></template
+            ></el-table-column>
+            <el-table-column v-if="write" :label="t('操作')" width="126"
+              ><template #default="{ row }"
+                ><el-button
+                  link
+                  type="primary"
+                  v-if="row.status === 'PLANNED'"
+                  @click="
+                    changing = row as Period;
+                    newDate = row.scheduledDate;
+                  "
+                  >{{ t("改期") }}</el-button
+                ><el-button
+                  link
+                  type="primary"
+                  v-if="
+                    row.status === 'PLANNED' ||
+                    row.dispatchStatus === 'BLOCKED_REQUEUE'
+                  "
+                  @click="assign(row as Period)"
+                  >{{
+                    row.dispatchStatus
+                      ? t("回排", "回排", "Reschedule")
+                      : detail.plan.status === "EXPIRED_INCOMPLETE"
+                        ? t("补做派工", "補做派工")
+                        : "派工"
+                  }}</el-button
+                ></template
+              ></el-table-column
+            ></el-table
+          >
+        </el-tab-pane>
+        <el-tab-pane
+          :label="
+            t('P 维修与物料 (M+P)', 'P 維修與物料 (M+P)', 'Repair & materials')
+          "
+        >
+          <template v-if="material"
+            ><h3>{{ material.mrNo }} · {{ label(material.status, simple) }}</h3>
+            <p v-for="stage in material.stages">
+              {{ stage.name }} ·
+              {{
+                material.releases
+                  .filter((r) => r.stageId === stage.id)
+                  .map((r) => r.batchNo)
+                  .join(", ") || t("未放行")
+              }}
+            </p>
+            <el-table :data="material.mrLines"
+              ><el-table-column prop="skuCode" label="SKU" /><el-table-column
+                prop="itemName"
+                :label="t('物料')" /><el-table-column
+                prop="model"
+                :label="t('规格', '規格', 'Model')" /><el-table-column
+                prop="requiredQty"
+                :label="t('需求量')" /></el-table
+          ></template>
+          <p v-if="detail.repair">
+            <EntityLink
+              module="dispatch"
+              :id="detail.repair.orderId"
+              :number="detail.repair.orderNo"
+            />
+            · {{ label(detail.repair.orderStatus, simple) }}<br /><EntityLink
+              module="warehouse"
+              :id="detail.repair.mrId"
+              :number="detail.repair.mrNo"
+            />
+            · {{ label(detail.repair.mrStatus, simple) }}
+          </p>
+          <p v-else>—</p>
+        </el-tab-pane>
+        <el-tab-pane
+          :label="t('分期账单与开票', '分期帳單與開票', 'Billing & invoices')"
+          ><el-table :data="detail.bills"
+            ><el-table-column
+              :label="t('服务期间', '服務期間', 'Service period')"
+              ><template #default="{ row }"
+                >{{ row.startDate }} – {{ row.endDate }}</template
+              ></el-table-column
+            ><el-table-column prop="seq" :label="t('期')" /><el-table-column
+              prop="dueDate"
+              :label="t('到期日')" /><el-table-column
+              prop="amount"
+              label="HK$" /><el-table-column
+              prop="invoiceNo"
+              :label="t('发票', '發票', 'Invoice')" /></el-table
+        ></el-tab-pane>
+        <el-tab-pane :label="t('变更记录', '變更記錄', 'Changes')"
+          ><p v-for="e in detail.history">
+            {{ time(e.time) }} · {{ e.operator }} · {{ e.action }}
+          </p></el-tab-pane
+        ></el-tabs
+      >
+    </template></el-drawer
+  >
+  <el-dialog
+    v-model="creating"
+    :title="t('新建保养计划', '新建保養計劃')"
+    width="600px"
+  >
+    <div class="fields">
+      <el-select
+        v-model="form.contractId"
+        filterable
+        remote
+        :remote-method="search"
+        :placeholder="t('搜索合同', '搜尋合同')"
+        ><el-option
+          v-for="c in contracts"
+          :key="c.id"
+          :value="c.id"
+          :label="c.contractNo + ' · ' + c.name"
+      /></el-select>
+      <div>
+        {{ t("起止日期") }}　<el-date-picker
+          v-model="form.startDate"
+          value-format="YYYY-MM-DD"
+        />
+        {{ t("至") }}
+        <el-date-picker v-model="form.endDate" value-format="YYYY-MM-DD" />
+      </div>
+      <div>
+        {{ t("总次数", "總次數") }}　<el-input-number
+          v-model="form.totalVisits"
+          :min="1"
+          :max="1000"
+          :precision="0"
+        />　M+P <el-switch v-model="form.combined" />
+      </div>
+      <el-select
+        v-if="form.combined"
+        v-model="form.mrId"
+        clearable
+        :placeholder="
+          t('留空新建 MR / 关联已有 MR', '留空新建 MR / 關聯已有 MR')
+        "
+        ><el-option v-for="m in mrs" :key="m.id" :value="m.id" :label="m.mrNo"
+      /></el-select>
+      <el-input
+        v-model="form.cycleDescription"
+        maxlength="200"
+        :placeholder="t('周期说明', '週期說明')"
+      />
+      <p style="display: flex; flex-wrap: wrap; gap: 6px">
+        <el-button
+          style="margin: 0"
+          v-for="(n, k) in cycles"
+          @click="fill(Number(k))"
+          >{{ n }}</el-button
+        >
+      </p>
+      <div class="dates">
+        <label v-for="(_, i) in form.scheduledDates" :key="i"
+          >第 {{ i + 1 }} 期
+          <el-date-picker
+            v-model="form.scheduledDates[i]"
+            value-format="YYYY-MM-DD"
+            style="width: 172px"
+            :placeholder="t('周期内计划日', '週期內計劃日')"
+        /></label>
+      </div>
+    </div>
+    <template #footer
+      ><el-button
+        type="primary"
+        :loading="busy"
+        :disabled="!valid"
+        @click="save(true)"
+        >{{ t("创建计划", "建立計劃") }}</el-button
+      ></template
+    ></el-dialog
+  >
+  <el-dialog
+    v-model="batchOpen"
+    width="min(810px,95vw)"
+    :title="t('多期批量排程', '多期批量排程', 'Batch schedule')"
+    ><p v-if="!batch.length">
+      {{ t("没有待排期次", "沒有待排期次", "No pending visits") }}
+    </p>
+    <div v-for="r in batch" :key="r.key" style="margin: 12px 0">
+      #{{ r.visit.visitNo }}
+      <el-select
+        style="width: 175px"
+        clearable
+        v-model="r.tech"
+        :placeholder="t('选择师傅', '選擇師傅', 'Technician')"
+        ><el-option v-for="u in techs" :value="u.id" :label="u.displayName"
+      /></el-select>
+      <el-date-picker
+        v-model="r.range"
+        type="datetimerange"
+        value-format="YYYY-MM-DDTHH:mm:ss"
+      /><strong role="alert" v-if="outside(r.range)">{{
+        t("超出合约期间", "超出合約期間", "Outside contract period")
+      }}</strong>
+    </div>
+    <el-button type="primary" :loading="busy" @click="batchSave">{{
+      t("确认派工", "確認派工", "Confirm")
+    }}</el-button></el-dialog
+  >
+  <el-dialog
+    v-model="assigning"
+    :title="'第 ' + visit?.visitNo + ' 期 · 派工'"
+    width="500px"
+    ><div class="fields">
+      <el-select v-model="tech" :placeholder="t('选择师傅', '選擇師傅')"
+        ><el-option
+          v-for="u in techs"
+          :key="u.id"
+          :value="u.id"
+          :label="
+            u.displayName +
+            ' · ' +
+            (u.regionCode || '—') +
+            ' · ' +
+            t('今日', '今日', 'Today') +
+            ' ' +
+            u.todayCount +
+            t(' 单', ' 單', ' jobs')
+          "
+      /></el-select>
+      <el-date-picker
+        v-model="range"
+        type="datetimerange"
+        value-format="YYYY-MM-DDTHH:mm:ss"
+        start-placeholder="开始"
+        end-placeholder="结束"
+      />
+    </div>
+    <template #footer
+      ><el-button
+        type="primary"
+        :loading="busy"
+        :disabled="!tech || !range?.[1] || range[0] >= range[1]"
+        @click="save(false)"
+        >{{ t("确认派工", "確認派工") }}</el-button
+      ></template
+    ></el-dialog
+  >
+</template>
+<style scoped>
+.fields,
+.dates,
+.tracks {
+  display: grid;
+  gap: 16px;
+}
+.dates {
+  grid-template-columns: 1fr 1fr;
+  max-height: 32vh;
+  overflow: auto;
+}
+.tracks {
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+.tracks article {
+  display: block;
+  line-height: 1.6;
+  padding: 18px;
+  background: var(--el-fill-color-light);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+article b {
+  color: var(--el-color-primary);
+}
+article p {
+  font-size: 14px;
+}
+.push {
+  margin-left: auto;
+}
+</style>

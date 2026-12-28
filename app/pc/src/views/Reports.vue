@@ -1,0 +1,988 @@
+<script setup lang="ts">
+import CsvExport from "../components/CsvExport.vue";
+import EntityLink from "../components/EntityLink.vue";
+import { route, openEntity, syncDrawer, type Related } from "../navigation";
+import { computed, onMounted, ref, watch } from "vue";
+import {
+  ElSwitch,
+  ElPagination,
+  ElButton,
+  ElInput,
+  ElDrawer,
+  ElSelect,
+  ElOption,
+  ElTable,
+  ElTableColumn,
+  ElTabs,
+  ElTabPane,
+  ElMessage,
+  ElEmpty,
+} from "element-plus";
+import { label } from "../../../shared/field";
+import { simple, t } from "../language";
+import { api } from "../../../shared/api";
+import Metrics from "../components/Metrics.vue";
+import StatusTag from "../../../shared/StatusTag.vue";
+import { money } from "../types/finance";
+import type { Access } from "../types/quotation";
+import type { Overview, Audit, Change, Source, Key } from "../types/reports";
+const props = defineProps<{ access: Access }>();
+const stats = ref<Overview>({}),
+  rows = ref<Change[]>([]),
+  sources = ref<Source[]>([]),
+  logs = ref<Audit[]>([]),
+  busy = ref(false),
+  loading = ref(false),
+  panel = ref(false),
+  tab = ref("stats"),
+  query = ref(""),
+  status = ref(""),
+  active = ref<Change>(),
+  audit = ref<Audit>(),
+  reference = ref(""),
+  summary = ref(""),
+  description = ref(""),
+  type = ref(""),
+  decision = ref(""),
+  note = ref("");
+const states = computed<Record<string, string>>(() => ({
+  PENDING: t("待审批", "待審批"),
+  APPROVED: t("已批准", "已批准"),
+  REJECTED: t("已驳回", "已駁回"),
+  CLOSED: t("已结案", "已結案"),
+}));
+const kinds = computed<Record<string, string>>(() => ({
+  CANCEL_ORDER: t("撤单", "撤單"),
+  MATERIAL_CHANGE: t("改料"),
+  REFUND: t("退款"),
+}));
+const keys: Key[] = ["quotationId", "mrId", "poId", "workOrderId", "invoiceId"];
+const labels = computed<Record<Key, string>>(() => ({
+  quotationId: t("报价", "報價"),
+  mrId: "MR",
+  poId: "PO",
+  workOrderId: t("工单", "工單"),
+  invoiceId: t("发票", "發票"),
+}));
+const time = (s: string) => s.slice(0, 16).replace("T", " ");
+function fail(e: unknown) {
+  ElMessage.error(
+    t("请求失败，请刷新后重试", "請求失敗，請重新整理後重試") +
+      " · " +
+      ((e as { code?: string }).code || "NETWORK"),
+  );
+}
+async function load() {
+  loading.value = true;
+  try {
+    const [data, changes, options, recent, insights] = await Promise.all([
+      api<Overview>("reports/overview"),
+      props.access.changes ? api<Change[]>("change-requests") : [],
+      props.access.changesWrite ? api<Source[]>("change-requests/sources") : [],
+      props.access.audit ? api<Audit[]>("audit-logs") : [],
+      api<NonNullable<typeof info.value>>("reports/insights"),
+    ]);
+    stats.value = data;
+    info.value = insights;
+    rows.value = changes;
+    sources.value = options;
+    logs.value = recent;
+  } catch (e) {
+    fail(e);
+  } finally {
+    loading.value = false;
+  }
+}
+onMounted(async () => {
+  await load();
+  const row = rows.value.find((x) => x.id === route().id);
+  if (row) {
+    tab.value = "changes";
+    inspect(row);
+  }
+});
+syncDrawer("reports", panel, () => active.value?.id);
+const dest: Record<Key, string> = {
+  quotationId: "quotes",
+  mrId: "warehouse",
+  poId: "warehouse",
+  workOrderId: "dispatch",
+  invoiceId: "finance",
+};
+type Ticket = {
+  id: number;
+  number: string;
+  status: string;
+  customer: string;
+  area: string;
+  kind: string;
+  unsignedSr: number;
+  missingMaintenance: number;
+};
+const info = ref<{
+  areas: string[];
+  tickets: Ticket[];
+  conversion: {
+    customerId: number;
+    name: string;
+    won: number;
+    offers: number;
+  }[];
+}>();
+const tickets = computed(() => info.value?.tickets || []),
+  detailRows = ref<Ticket[]>(),
+  caption = ref("");
+const rate = (n: number, total: number) =>
+  total ? ((n * 100) / total).toFixed(1) + "%" : "0%";
+const conversionRate = computed(() => {
+  const a = info.value?.conversion || [];
+  return rate(
+    a.reduce((n, r) => n + Number(r.won), 0),
+    a.reduce((n, r) => n + Number(r.offers), 0),
+  );
+});
+const trouble = computed(() => [
+  {
+    name: t("未完工", "未完工", "Unfinished"),
+    rows: tickets.value.filter((r) => r.status !== "COMPLETED"),
+  },
+  {
+    name: t("SR 欠签名", "SR 欠簽名", "Unsigned SR"),
+    rows: tickets.value.filter((r) => r.unsignedSr),
+  },
+  {
+    name: t("保养类型未填", "保養類型未填", "Maintenance type missing"),
+    rows: tickets.value.filter((r) => r.missingMaintenance),
+  },
+]);
+const cards = computed(() => [
+  {
+    title: t("工单总数", "工單總數", "Orders"),
+    count: tickets.value.length,
+    code: "total",
+  },
+  {
+    title: t("完工率", "完工率", "Completion"),
+    count: rate(
+      tickets.value.filter((r) => r.status === "COMPLETED").length,
+      tickets.value.length,
+    ),
+    code: "done",
+  },
+  {
+    title: t("报价中单率", "報價中單率", "Quote win rate"),
+    count: conversionRate.value,
+    code: "quote",
+  },
+  {
+    title: t("待跟进异常", "待跟進異常", "Outstanding"),
+    count: new Set(trouble.value.flatMap((g) => g.rows.map((r) => r.id))).size,
+    code: "exception",
+  },
+]);
+function drill(name: string, rows: Ticket[]) {
+  caption.value = name;
+  detailRows.value = rows;
+}
+function jump(code: string) {
+  if (code === "quote") {
+    document.querySelector("#conversion")?.scrollIntoView();
+    return;
+  }
+  drill(
+    cards.value.find((x) => x.code === code)?.title || "",
+    tickets.value.filter(
+      (r) =>
+        code === "total" ||
+        (code === "done"
+          ? r.status === "COMPLETED"
+          : r.status !== "COMPLETED" || r.unsignedSr || r.missingMaintenance),
+    ),
+  );
+}
+const unknownAreas = computed(() =>
+  tickets.value.filter((r) => !info.value?.areas.includes(r.area)),
+);
+function distribution(key: "status" | "kind" | "area") {
+  const groups = new Map<string, Ticket[]>();
+  if (key === "area")
+    for (const area of info.value?.areas || []) groups.set(area, []);
+  for (const r of tickets.value) {
+    const name = r[key];
+    if (key === "area" && !groups.has(name)) continue;
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name)!.push(r);
+  }
+  return Array.from(groups, ([name, rows]) => ({
+    name: key === "area" ? name : label(name, simple.value),
+    rows,
+  }));
+}
+const sourceKey = (s: Source) => s.kind + "-" + s.id;
+const options = computed(() =>
+  sources.value.filter(
+    (s) => (type.value === "REFUND") === (s.kind === "invoiceId"),
+  ),
+);
+const chosen = computed(() =>
+  options.value.find((s) => sourceKey(s) === reference.value),
+);
+function original(c: Change, k: Key) {
+  return (
+    c[
+      k.replace(/Id$/, "No") as
+        "quotationNo" | "mrNo" | "poNo" | "workOrderNo" | "invoiceNo"
+    ] || sources.value.find((s) => s.kind === k && s.id === c[k])?.number
+  );
+}
+function refs(c: Change) {
+  return keys
+    .filter((k) => c[k])
+    .map((k) => labels.value[k] + " " + (original(c, k) || "#" + c[k]))
+    .join(" · ");
+}
+function matches(text: string) {
+  return text.toLowerCase().includes(query.value.trim().toLowerCase());
+}
+const filtered = computed(() =>
+  rows.value.filter(
+    (c) =>
+      (status.value === "pending"
+        ? ["PENDING", "APPROVED"].includes(c.status)
+        : status.value === "closed"
+          ? ["CLOSED", "REJECTED"].includes(c.status)
+          : !status.value || status.value === c.status) &&
+      matches([c.requestNo, c.summary, refs(c)].join(" ")),
+  ),
+);
+import { auditNames } from "../auditNames";
+const showZero = ref(false),
+  conversionPage = ref(1),
+  changePage = ref(1),
+  auditPage = ref(1),
+  pane = ref("request");
+watch([query, status], () => {
+  changePage.value = 1;
+  auditPage.value = 1;
+});
+function paged<T>(rows: T[], page: number) {
+  return rows.slice((page - 1) * 10, page * 10);
+}
+function snapshot(raw?: string) {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+}
+function auditSummary(log: Audit) {
+  const before = snapshot(log.beforeData),
+    after = snapshot(log.afterData);
+  const fields = (value: unknown): Record<string, unknown> =>
+    value == null
+      ? {}
+      : typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : { value };
+  const a = fields(before),
+    b = fields(after);
+  const show = (x: unknown) =>
+    x == null ? "—" : typeof x === "string" ? x : JSON.stringify(x);
+  const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
+    (k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]),
+  );
+  return (
+    [
+      log.note,
+      ...keys
+        .slice(0, 5)
+        .map(
+          (k) =>
+            k +
+            " · " +
+            show(a[k]).slice(0, 80) +
+            " → " +
+            show(b[k]).slice(0, 80),
+        ),
+    ]
+      .filter(Boolean)
+      .join(" / ") ||
+    auditNames.value[log.action] ||
+    log.action
+  );
+}
+function reviews(c: Change) {
+  return (
+    JSON.parse(c.reviewHistory || "[]") as {
+      time: string;
+      status: string;
+      operator: string;
+      note: string;
+    }[]
+  ).sort((a, b) => a.time.localeCompare(b.time));
+}
+const recent = computed(() =>
+  logs.value.filter((l) =>
+    matches(
+      [
+        l.displayName,
+        auditNames.value[l.action],
+        auditNames.value[l.entity],
+        l.action,
+        l.entity,
+        l.entityId,
+        auditSummary(l),
+      ].join(" "),
+    ),
+  ),
+);
+const canReview = computed(() => {
+  const c = active.value;
+  return (
+    c &&
+    props.access.review &&
+    (props.access.audit || (c.workOrderId && !c.invoiceId)) &&
+    ["PENDING", "APPROVED"].includes(c.status)
+  );
+});
+let key = "",
+  previous = "";
+function inspect(c?: Change) {
+  pane.value = "request";
+  active.value = c;
+  audit.value = undefined;
+  reference.value =
+    summary.value =
+    description.value =
+    note.value =
+    previous =
+      "";
+  type.value = props.access.financeWrite ? "REFUND" : "CANCEL_ORDER";
+  decision.value = c?.status === "APPROVED" ? "CLOSED" : "APPROVED";
+  panel.value = true;
+}
+function showLog(l: Audit) {
+  audit.value = l;
+  active.value = undefined;
+  panel.value = true;
+}
+function textOf(c: Change) {
+  return JSON.parse(c.detailJson).description || "—";
+}
+async function save() {
+  if (busy.value) return;
+  const c = active.value;
+  if (!c && !chosen.value) return;
+  const path = c ? "change-requests/" + c.id + "/review" : "change-requests";
+  const body = c
+    ? { status: decision.value, resolutionNote: note.value }
+    : {
+        changeType: type.value,
+        [chosen.value!.kind]: chosen.value!.id,
+        summary: summary.value,
+        detail: description.value,
+      };
+  const token = path + JSON.stringify(body);
+  if (previous !== token) {
+    key = crypto.randomUUID();
+    previous = token;
+  }
+  busy.value = true;
+  try {
+    await api(path, "POST", body, key);
+    panel.value = false;
+    query.value = status.value = "";
+    await load();
+    ElMessage.success(t("已记录", "已記錄"));
+  } catch (e) {
+    fail(e);
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+<template>
+  <div class="reports">
+    <div class="head">
+      <el-tabs v-model="tab" @tab-change="query = ''"
+        ><el-tab-pane
+          name="stats"
+          :label="t('统计看板', '統計看板')" /><el-tab-pane
+          v-if="access.changes"
+          name="changes"
+          :label="t('异常变更留痕', '異常變更留痕')" /><el-tab-pane
+          v-if="access.audit"
+          name="audit"
+          :label="t('审计日志', '審計日誌')"
+      /></el-tabs>
+      <el-button :loading="loading" @click="load">{{
+        t("刷新", "重新整理")
+      }}</el-button>
+    </div>
+    <template v-if="tab === 'stats'">
+      <Metrics :items="cards" @update:model-value="jump" />
+      <div v-if="info" class="bi">
+        <section class="work-list" v-for="k in ['status', 'kind'] as const">
+          <h3>
+            {{
+              k === "status"
+                ? t("工单状态", "工單狀態", "Order status")
+                : t("工单类型", "工單類型", "Order type")
+            }}
+          </h3>
+          <button
+            class="bar"
+            v-for="g in distribution(k)"
+            @click="drill(g.name, g.rows)"
+          >
+            {{ g.name }}
+            <i :style="{ width: rate(g.rows.length, tickets.length) }"></i
+            ><b>{{ g.rows.length }}</b>
+          </button>
+        </section>
+        <section class="work-list wide">
+          <h3>
+            {{ t("工程区分布", "工程區分布", "Engineering areas") }} ·
+            {{ info.areas.length }}
+          </h3>
+          <el-button
+            v-if="unknownAreas.length"
+            link
+            @click="
+              drill(
+                t('工程区待确认', '工程區待確認', 'Unmapped areas'),
+                unknownAreas,
+              )
+            "
+            >{{ t("工程区待确认", "工程區待確認", "Unmapped areas") }} ·
+            {{ unknownAreas.length }}</el-button
+          >
+          <div class="areas">
+            <button
+              v-for="g in distribution('area')"
+              @click="drill(g.name, g.rows)"
+            >
+              {{ g.name }} <b>{{ g.rows.length }}</b>
+            </button>
+          </div>
+        </section>
+        <section class="work-list wide">
+          <h3>Outstanding</h3>
+          <el-button round v-for="g in trouble" @click="drill(g.name, g.rows)"
+            >{{ g.name }} · {{ g.rows.length }}</el-button
+          >
+        </section>
+        <section id="conversion" class="work-list wide">
+          <h3>
+            {{ t("客户报价转化率", "客戶報價轉化率", "Customer conversion") }} ·
+            {{ conversionRate }}
+          </h3>
+          <el-table :data="paged(info.conversion, conversionPage)"
+            ><el-table-column :label="t('客户', '客戶', 'Customer')"
+              ><template #default="{ row }"
+                ><el-button
+                  link
+                  type="primary"
+                  @click="openEntity('registry', row.customerId)"
+                  >{{ row.name }}</el-button
+                ></template
+              ></el-table-column
+            ><el-table-column
+              prop="offers"
+              :label="t('报价', '報價', 'Quotes')"
+            /><el-table-column
+              prop="won"
+              :label="t('中单', '中單', 'Won')"
+            /><el-table-column label="%"
+              ><template #default="{ row }">{{
+                rate(row.won, row.offers)
+              }}</template></el-table-column
+            ></el-table
+          ><el-pagination
+            v-model:current-page="conversionPage"
+            :total="info.conversion.length"
+            layout="prev,pager,next"
+          />
+        </section>
+      </div>
+      <el-drawer
+        :title="caption"
+        size="55%"
+        :model-value="!!detailRows"
+        @close="detailRows = undefined"
+        ><el-table
+          :data="detailRows"
+          @row-click="(r) => access.dispatch && openEntity('dispatch', r.id)"
+          ><el-table-column
+            prop="number"
+            :label="t('工单', '工單', 'Order')"
+          /><el-table-column
+            prop="customer"
+            :label="t('客户', '客戶', 'Customer')"
+          /><el-table-column :label="t('状态', '狀態', 'Status')"
+            ><template #default="{ row }">{{
+              label(row.status, simple)
+            }}</template></el-table-column
+          ></el-table
+        ></el-drawer
+      ></template
+    >
+    <section v-else-if="tab === 'changes' && access.changes" class="work-list">
+      <div class="work-tools">
+        <el-input
+          style="width: 290px"
+          v-model="query"
+          clearable
+          :placeholder="
+            t('搜索变更编号、原单或摘要', '搜尋變更編號、原單或摘要')
+          "
+        /><el-select
+          clearable
+          v-model="status"
+          :placeholder="t('全部状态', '全部狀態')"
+          style="width: 154px"
+          ><el-option v-for="(v, k) in states" :key="k" :value="k" :label="v"
+        /></el-select>
+        <el-button
+          type="primary"
+          style="margin-left: auto"
+          v-if="access.changesWrite"
+          @click="inspect()"
+          >{{ t("＋ 登记异常", "＋ 登記異常") }}</el-button
+        >
+      </div>
+      <CsvExport
+        name="异常变更"
+        :rows="filtered.map((c) => ({ ...c, refs: refs(c) }))"
+        columns="申请=requestNo 客户=customerName 原单=refs 摘要=summary 状态=status 申请人=requesterName 时间=createdAt"
+      /><el-table :data="paged(filtered, changePage)" @row-click="inspect"
+        ><el-table-column
+          prop="customerName"
+          :label="t('客户', '客戶')"
+          min-width="118"
+          show-overflow-tooltip
+        /><el-table-column
+          prop="requesterName"
+          :label="t('申请人', '申請人')"
+          width="88"
+        /><el-table-column
+          prop="requestNo"
+          :label="t('变更编号', '變更編號')"
+          min-width="164"
+          show-overflow-tooltip
+        />
+        <el-table-column :label="t('类型', '類型')" width="95"
+          ><template #default="{ row }">{{
+            kinds[row.changeType]
+          }}</template></el-table-column
+        >
+        <el-table-column
+          :label="t('关联原单', '關聯原單')"
+          min-width="152"
+          show-overflow-tooltip
+          ><template #default="{ row }"
+            ><template v-for="k in keys" :key="k"
+              ><EntityLink
+                v-if="row[k]"
+                :module="dest[k]"
+                :id="k === 'poId' ? row.mrId : row[k]"
+                :number="original(row as Change, k)" /></template></template
+        ></el-table-column>
+        <el-table-column
+          prop="summary"
+          :label="t('摘要')"
+          min-width="114"
+          show-overflow-tooltip
+        />
+        <el-table-column :label="t('申请时间', '申請時間')" width="162"
+          ><template #default="{ row }">{{
+            time(row.createdAt)
+          }}</template></el-table-column
+        >
+        <el-table-column :label="t('状态', '狀態')" width="100"
+          ><template #default="{ row }"
+            ><StatusTag :status="row.status">{{
+              states[row.status]
+            }}</StatusTag></template
+          ></el-table-column
+        ><el-table-column width="76" :label="t('操作')"
+          ><template #default="{ row }"
+            ><el-button
+              link
+              type="primary"
+              @click.stop="inspect(row as Change)"
+              >{{ t("查看", "查看") }}</el-button
+            ></template
+          ></el-table-column
+        ></el-table
+      >
+      <el-pagination
+        v-model:current-page="changePage"
+        :total="filtered.length"
+        layout="total,prev,pager,next"
+      />
+    </section>
+    <section v-else-if="tab === 'audit' && access.audit" class="work-list">
+      <div class="work-tools">
+        <el-input
+          v-model="query"
+          clearable
+          style="width: 300px"
+          :placeholder="t('搜索操作人、动作或对象', '搜尋操作人、動作或對象')"
+        /><span>{{ t("最近 100 条 · 只读", "最近 100 條 · 唯讀") }}</span>
+      </div>
+      <CsvExport
+        name="审计日志"
+        :rows="recent.map((l) => ({ ...l, summary: auditSummary(l) }))"
+        columns="时间=createdAt 操作人=displayName 动作=action 对象=entity 编号=entityId 变更摘要=summary"
+      /><el-table :data="paged(recent, auditPage)" @row-click="showLog"
+        ><el-table-column prop="id" label="ID" width="90" /><el-table-column
+          prop="displayName"
+          :label="t('操作人')"
+          width="134"
+        />
+        <el-table-column
+          :formatter="(r: Audit) => auditNames[r.action] || r.action"
+          :label="t('动作', '動作')"
+          min-width="185"
+        /><el-table-column :label="t('对象', '對象')" min-width="185"
+          ><template #default="{ row }"
+            >{{ auditNames[row.entity] || row.entity }} #{{
+              row.entityId
+            }}</template
+          ></el-table-column
+        >
+        <el-table-column
+          :formatter="(r: Audit) => auditSummary(r)"
+          :label="t('变更摘要', '變更摘要')"
+          min-width="165"
+          show-overflow-tooltip
+        />
+        <el-table-column :label="t('操作时间', '操作時間')" width="175"
+          ><template #default="{ row }">{{
+            time(row.createdAt)
+          }}</template></el-table-column
+        ></el-table
+      >
+      <el-pagination
+        v-model:current-page="auditPage"
+        :total="recent.length"
+        layout="total,prev,pager,next"
+      />
+    </section>
+    <el-drawer
+      v-model="panel"
+      size="min(720px,96vw)"
+      :title="
+        audit
+          ? t('审计详情', '審計詳情')
+          : active?.requestNo || t('登记异常', '登記異常')
+      "
+      :close-on-click-modal="false"
+      destroy-on-close
+    >
+      <div class="form">
+        <template v-if="audit"
+          ><h3>
+            {{ auditNames[audit.action] || audit.action }} · #{{ audit.id }}
+          </h3>
+          <p>{{ audit.displayName }} · {{ time(audit.createdAt) }}</p>
+          <b
+            >{{ auditNames[audit.entity] || audit.entity }} #{{
+              audit.entityId
+            }}</b
+          >
+          <p>{{ auditSummary(audit) }}</p>
+          <details v-for="(raw, i) in [audit.beforeData, audit.afterData]">
+            <summary>
+              {{
+                i
+                  ? t("变更后", "變更後", "After")
+                  : t("变更前", "變更前", "Before")
+              }}
+            </summary>
+            <pre style="white-space: pre-wrap; overflow-wrap: anywhere">{{
+              JSON.stringify(snapshot(raw), null, 2)
+            }}</pre>
+          </details></template
+        >
+        <template v-else>
+          <p class="hint">
+            {{
+              t(
+                "此处只记录异常和处理结论。原报价、采购单、排程和账目保持不变。",
+                "此處只記錄異常和處理結論。原報價、採購單、排程和賬目保持不變。",
+              )
+            }}
+          </p>
+          <template v-if="active"
+            ><el-tabs v-model="pane"
+              ><el-tab-pane
+                name="request"
+                :label="t('申请单详情', '申請單詳情', 'Request')"
+              >
+                <h3>
+                  {{ kinds[active.changeType] }}　<StatusTag
+                    :status="active.status"
+                    >{{ states[active.status] }}</StatusTag
+                  >
+                </h3>
+                <b>{{ active.customerName }}</b>
+                <p>
+                  {{ t("申请人", "申請人") }} {{ active.requesterName }} ·
+                  {{ time(active.createdAt) }}
+                </p>
+                <b>{{ active.summary }}</b>
+                <p>{{ textOf(active) }}</p> </el-tab-pane
+              ><el-tab-pane
+                name="chain"
+                :label="
+                  t('关联原单链路快照', '關聯原單鏈路快照', 'Source documents')
+                "
+                ><p>{{ active.customerName }} · {{ active.requestNo }}</p>
+                <div>
+                  <template v-for="k in keys" :key="k"
+                    ><p v-if="active[k]">
+                      {{ labels[k] }} ·
+                      <EntityLink
+                        :module="dest[k]"
+                        :id="k === 'poId' ? active.mrId : active[k]"
+                        :number="original(active, k)"
+                      /></p
+                  ></template>
+                </div>
+              </el-tab-pane>
+              <el-tab-pane
+                name="reviews"
+                :label="
+                  t('审批与结案记录', '審批與結案記錄', 'Review & closure')
+                "
+              >
+                <p v-if="active.invoiceId" class="hint">
+                  {{
+                    t(
+                      "退款须由财务另行红冲，结案不会自动冲账。",
+                      "退款須由財務另行紅沖，結案不會自動沖帳。",
+                      "Finance must reverse the invoice separately.",
+                    )
+                  }}
+                </p>
+                <p v-for="r in reviews(active)">
+                  {{ time(r.time) }} · {{ r.operator }} · {{ states[r.status] }}
+                  {{ r.note }}
+                </p>
+                <p v-if="!active.reviewHistory && active.reviewedAt">
+                  {{ t("处理人", "處理人") }} {{ active.reviewerName }} ·
+                  {{ time(active.reviewedAt) }}<br />{{ active.resolutionNote }}
+                </p>
+                <template v-if="canReview"
+                  ><el-select v-model="decision"
+                    ><el-option
+                      v-for="s in active.status === 'APPROVED'
+                        ? ['CLOSED']
+                        : ['APPROVED', 'REJECTED']"
+                      :key="s"
+                      :label="states[s]"
+                      :value="s"
+                  /></el-select>
+                  <el-input
+                    v-model="note"
+                    type="textarea"
+                    :rows="4"
+                    maxlength="1000"
+                    show-word-limit
+                    :placeholder="
+                      t('填写处理结论（必填）', '填寫處理結論（必填）')
+                    " /></template></el-tab-pane></el-tabs
+          ></template>
+          <template v-else>
+            <el-select v-model="type" @change="reference = ''"
+              ><el-option
+                v-for="(name, k) in kinds"
+                :key="k"
+                :label="name"
+                :value="k"
+                :disabled="
+                  !sources.some(
+                    (s) => (s.kind === 'invoiceId') === (k === 'REFUND'),
+                  )
+                "
+            /></el-select>
+            <el-select
+              filterable
+              v-model="reference"
+              :placeholder="t('搜索并选择原单', '搜尋並選擇原單')"
+              ><el-option
+                v-for="s in options"
+                :key="sourceKey(s)"
+                :value="sourceKey(s)"
+                :label="labels[s.kind] + ' · ' + s.number"
+            /></el-select>
+            <el-input
+              v-model="summary"
+              :placeholder="t('异常摘要（必填）', '異常摘要（必填）')"
+              maxlength="250"
+            />
+            <el-input
+              v-model="description"
+              type="textarea"
+              :rows="5"
+              maxlength="3000"
+              show-word-limit
+              :placeholder="
+                t(
+                  '说明原因、原型号及预期处理方式',
+                  '說明原因、原型號及預期處理方式',
+                )
+              "
+            /> </template
+        ></template>
+      </div>
+      <template #footer
+        ><el-button
+          v-if="
+            !audit &&
+            (!active ? access.changesWrite : canReview && pane === 'reviews')
+          "
+          type="primary"
+          :loading="busy"
+          :disabled="active ? !note.trim() : !chosen || !summary.trim()"
+          @click="save"
+          >{{
+            active ? t("记录结论", "記錄結論") : t("提交申请", "提交申請")
+          }}</el-button
+        ></template
+      >
+    </el-drawer>
+  </div>
+</template>
+<style scoped>
+.bi {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.wide {
+  grid-column: 1/-1;
+}
+.bi h3 {
+  margin: 0 0 12px;
+}
+.areas {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.bi button:not(.el-button) {
+  background: var(--el-fill-color-light);
+  border: 0;
+  border-radius: 7px;
+  padding: 9px;
+  color: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.bi b {
+  color: var(--el-color-primary);
+  margin-left: 6px;
+}
+.bar {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 120px 1fr 40px;
+  align-items: center;
+  margin-bottom: 4px;
+  text-align: left;
+}
+.bar i {
+  background: var(--el-color-primary);
+  height: 7px;
+  border-radius: 6px;
+}
+.bi button:hover {
+  outline: 1px solid var(--el-color-primary);
+}
+.grid .stat b.attention {
+  color: var(--el-color-danger);
+}
+.reports {
+  font-variant-numeric: tabular-nums;
+}
+.head,
+.stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.head {
+  margin-bottom: 16px;
+}
+.head :deep(.el-tabs__header) {
+  margin: 0;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+  gap: 16px;
+}
+.grid.diagrams {
+  grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
+}
+.diagrams > .work-list:only-child {
+  grid-column: 1/-1;
+}
+.diagrams progress {
+  accent-color: var(--ec-brand, #0f6b5e);
+  height: 9px;
+  border: 0;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.diagrams progress::-webkit-progress-bar {
+  background: var(--el-fill-color);
+}
+.diagrams progress::-webkit-progress-value {
+  background: var(--ec-brand, #0f6b5e);
+  border-radius: 9px;
+}
+.grid .work-list {
+  margin: 0;
+  padding: 20px;
+}
+.stat {
+  padding: 11px 0;
+  border-top: 1px solid var(--el-border-color-lighter);
+  color: var(--ec-muted);
+  font-size: 14px;
+}
+.stat b {
+  color: var(--ec-ink);
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+h3 {
+  font-size: 16px;
+  margin: 0 0 15px;
+}
+.form {
+  display: grid;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.form p {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
+.hint {
+  background: var(--ec-brand-soft);
+  color: var(--ec-brand-text);
+  padding: 14px;
+  border-radius: 8px;
+}
+.reports :deep(.metrics strong) {
+  overflow-wrap: anywhere;
+  font-size: clamp(20px, 1.7vw, 28px);
+}
+</style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ecLogo from "../../shared/logo_ecinfo.svg";
 import {
   ElConfigProvider,
   ElButton,
@@ -8,80 +9,932 @@ import {
 } from "element-plus";
 import cn from "element-plus/es/locale/lang/zh-cn";
 import hk from "element-plus/es/locale/lang/zh-tw";
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
+import { onMounted, onUnmounted } from "vue";
+import { ElDrawer, ElMessage } from "element-plus";
+import { openEntity, route, type Related } from "./navigation";
+import Inbox from "./components/Inbox.vue";
+import Dashboard from "./views/Dashboard.vue";
+import Tenders from "./views/Tenders.vue";
 import Calls from "./views/Calls.vue";
 import { api } from "../../shared/api";
 
 import Registry from "./views/Registry.vue";
 import { simple, t } from "./language";
 import { useSession } from "../../shared/useSession";
-const calls = ref(false),
+import Settings from "./views/Settings.vue";
+import FieldReports from "./views/FieldReports.vue";
+import Warehouse from "./views/Warehouse.vue";
+import Reports from "./views/Reports.vue";
+import Finance from "./views/Finance.vue";
+import Maintenance from "./views/Maintenance.vue";
+import Dispatch from "./views/Dispatch.vue";
+import Quotes from "./views/Quotes.vue";
+import type { Access } from "./types/quotation";
+const access = ref<Access>(),
+  page = ref(""),
   writable = ref(false),
   ready = ref(false);
 const { login, password, active, failed, busy, submit, logout } = useSession();
 watch(active, async (logged) => {
   ready.value = false;
-  calls.value = false;
+  page.value = "";
+  access.value = undefined;
   writable.value = false;
   if (logged) {
     try {
-      writable.value = await api<boolean>("calls/can-write");
-      calls.value = !writable.value;
+      access.value = await api<Access>("quotations/access");
+      writable.value = access.value.registry;
+      profile.value = await api<Profile>("auth/profile");
+      sync();
       ready.value = true;
     } catch {
       failed.value = true;
     }
   }
 });
+function group(key: string) {
+  if (key === "settings") return t("系统设置", "系統設定");
+  if (["dashboard", "reports"].includes(key)) return t("总览", "總覽");
+  if (["calls", "registry", "tenders", "quotes"].includes(key))
+    return t("商机与受理", "商機與受理");
+  return key === "finance" ? t("财务", "財務") : t("备料与履约", "備料與履約");
+}
+const modules = computed(() =>
+  [
+    { key: "dashboard", title: t("首页", "首頁", "Home"), show: true },
+    {
+      key: "reports",
+      title: t("统计报表", "統計報表", "Reports"),
+      show: access.value?.reports,
+    },
+    {
+      key: "registry",
+      title: t("客户管理", "客戶管理", "Customers"),
+      show: access.value?.registryRead,
+    },
+    {
+      key: "calls",
+      title: t("CALL管理", "CALL管理", "Calls"),
+      show: access.value?.calls,
+    },
+    {
+      key: "tenders",
+      title: t("标书管理", "標書管理"),
+      show: access.value?.tenders,
+    },
+    {
+      key: "quotes",
+      title: t("报价管理", "報價管理"),
+      show: access.value?.quotes,
+    },
+    {
+      key: "warehouse",
+      title: t("仓库管理", "倉庫管理", "Warehouse"),
+      show: access.value?.warehouse,
+    },
+    {
+      key: "dispatch",
+      title: t("分派中心", "分派中心", "Dispatch"),
+      show: access.value?.dispatch,
+    },
+    {
+      key: "maintenance",
+      title: t("保养与 M+P", "保養與 M+P"),
+      show: access.value?.maintenance,
+    },
+    {
+      key: "field-reports",
+      title: t("报告管理", "報告管理"),
+      show: access.value?.fieldReports,
+    },
+    {
+      key: "finance",
+      title: t("会计管理", "會計管理", "Accounting"),
+      show: access.value?.finance,
+    },
+    {
+      key: "settings",
+      title: t("基础设置", "基礎設置", "Settings"),
+      show: access.value?.settings,
+    },
+  ].filter((m) => m.show),
+);
+
+import "element-plus/theme-chalk/dark/css-vars.css";
+import { ElIcon, ElTooltip } from "element-plus";
+import {
+  DataAnalysis,
+  HomeFilled,
+  OfficeBuilding,
+  Phone,
+  DocumentChecked,
+  Tickets,
+  Box,
+  Tools,
+  Wallet,
+  Calendar,
+  Fold,
+  Expand,
+  Brush,
+  ArrowDown,
+  User,
+  Lock,
+  Menu,
+} from "@element-plus/icons-vue";
+const icons: Record<string, typeof Box> = {
+  settings: Lock,
+  reports: DataAnalysis,
+  "field-reports": DocumentChecked,
+  dashboard: HomeFilled,
+  registry: OfficeBuilding,
+  calls: Phone,
+  tenders: DocumentChecked,
+  quotes: Tickets,
+  warehouse: Box,
+  maintenance: Tools,
+  finance: Wallet,
+  dispatch: Calendar,
+};
+const small = ref(localStorage.getItem("ec-mini") === "1"),
+  menu = ref(false);
+watch(small, (v) => localStorage.setItem("ec-mini", v ? "1" : "0"));
+import {
+  ElDropdown,
+  ElDropdownMenu,
+  ElDropdownItem,
+  ElPopover,
+  ElAvatar,
+} from "element-plus";
+import en from "element-plus/es/locale/lang/en";
+import { language, theme, palettes } from "../../shared/preferences";
+import Languages from "../../shared/Languages.vue";
+import type { UserProfile as Profile } from "../../shared/useSession";
+const colors = computed(() => ({
+  teal: t("EC 深青绿", "EC 深青綠", "EC Teal"),
+  slate: t("维港石板蓝", "維港石板藍", "Harbour Slate"),
+  warm: t("暖纸护眼", "暖紙護眼", "Warm Paper"),
+  dark: t("暮夜深色", "暮夜深色", "Midnight"),
+}));
+const profile = ref<Profile>(),
+  inbox = ref<InstanceType<typeof Inbox>>(),
+  unread = ref(0),
+  routeKey = ref(0),
+  summary = ref<Related>(),
+  preview = ref(false);
+const identity = computed(() => {
+  const roles: Record<string, string> = {
+    CR: t("客户关系部", "客戶關係部", "Customer Relations"),
+    PUR: t("采购部", "採購部", "Purchasing"),
+    BOSS: t("管理层", "管理層", "Management"),
+    ADMIN: t("管理员", "管理員"),
+    CS: t("客服"),
+    SUPERVISOR: t("主管"),
+    TECHNICIAN: t("师傅", "師傅"),
+    TENDER: t("标书", "標書"),
+    QUOTER: t("报价", "報價"),
+    WAREHOUSE: t("仓库", "倉庫"),
+    FINANCE: t("财务", "財務"),
+  };
+  return [
+    profile.value?.roles
+      ?.split(",")
+      .map((r) => roles[r] || r)
+      .join(" / "),
+    profile.value?.regionCode || t("未分区", "未分區"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+});
+const expanded = ref(""),
+  section = ref("");
+const children = computed<Record<string, string[]>>(() => ({
+  warehouse: ["stock", "prices", "mr", "po", "kit"],
+  finance: ["pending", "invoices", "payments", "profiles"],
+  settings: [
+    "dict",
+    ...(access.value?.registryRead ? ["registry"] : []),
+    "users",
+    "roles",
+    "import",
+  ],
+}));
+const titles = computed<Record<string, string>>(() => ({
+  sp: t("备货管理", "備貨管理", "Provisioning"),
+  stock: t("库存台账", "庫存台賬", "Inventory"),
+  prices: t("供应商价目", "供應商價目", "Supplier prices"),
+  mr: t("材料需求", "材料需求", "Materials"),
+  po: t("采购收货", "採購收貨", "Purchasing"),
+  kit: t("备料领退", "備料領退", "Kitting & returns"),
+  flow: t("出入库流水", "出入庫流水", "Movements"),
+  notices: t("通知", "通知", "Notices"),
+  invoices: t("已开票", "已開票", "Issued invoices"),
+  payments: t("收款记录", "收款記錄", "Payments"),
+  profiles: t("客户档案 · 保养合约", "客戶檔案 · 保養合約", "Profiles & plans"),
+  periods: t("保养合约", "保養合約", "Service contracts"),
+  pending: t("待开票", "待開票", "Pending invoices"),
+  red: t("红冲记录", "紅沖記錄", "Reversals"),
+  dict: t("字典管理", "字典管理", "Dictionaries"),
+  registry: t("客户管理", "客戶管理", "Customers"),
+  users: t("用户管理", "用戶管理", "Users"),
+  roles: t("角色权限", "角色權限", "Roles"),
+  import: t("Excel 导入", "Excel 導入", "Excel import"),
+}));
+function choose(key: string, child?: string) {
+  menu.value = false;
+  openEntity(
+    child === "registry" ? "registry" : key,
+    undefined,
+    child === "registry" ? undefined : child,
+  );
+}
+async function sync() {
+  if (!active.value || !access.value) return;
+  const { module, id } = route();
+  preview.value = false;
+  if (module && !modules.value.some((m) => m.key === module)) {
+    if (
+      access.value.registryRead &&
+      id &&
+      ["calls", "quotes"].includes(module)
+    ) {
+      try {
+        summary.value = await api<Related>(
+          "registry-summary/" + module + "/" + id,
+        );
+        preview.value = !!summary.value;
+        page.value = "registry";
+        return;
+      } catch {}
+    }
+    ElMessage.warning(t("无权访问此单据", "無權存取此單據"));
+    history.replaceState(null, "", "#dashboard");
+    page.value = "dashboard";
+    return;
+  }
+  page.value = module || "dashboard";
+  section.value = "";
+  expanded.value = children.value[page.value] ? page.value : "";
+  routeKey.value++;
+}
+onMounted(async () => {
+  window.addEventListener("hashchange", sync);
+  if (location.hash)
+    try {
+      await api("auth/profile");
+      active.value = true;
+    } catch {}
+});
+onUnmounted(() => window.removeEventListener("hashchange", sync));
+watch(active, (v) => {
+  if (!v) {
+    profile.value = undefined;
+    unread.value = 0;
+    preview.value = false;
+  }
+});
+const features = computed(() => [
+  t("客户档案与合同管理", "客戶檔案與合同管理"),
+  t("服务受理与智能派工", "服務受理與智能派工"),
+  t("采购备料与库存跟踪", "採購備料與庫存跟蹤"),
+  t("现场签交与完工记录", "現場簽交與完工記錄"),
+]);
+watch(
+  () => modules.value.find((m) => m.key === page.value)?.title,
+  (title) => {
+    document.title = title
+      ? "EC · " + title
+      : "EC · " + t("工单系统", "工單系統");
+  },
+  { immediate: true },
+);
 </script>
 <template>
-  <el-config-provider :locale="simple ? cn : hk"
-    ><main>
+  <el-config-provider :locale="language === 'en' ? en : simple ? cn : hk">
+    <main :class="active ? ['workspace', { small, menu }] : 'welcome'">
+      <aside v-if="active">
+        <strong
+          ><el-icon :size="24"><OfficeBuilding /></el-icon
+          ><span>EC {{ t("工单系统", "工單系統") }}</span></strong
+        >
+        <nav>
+          <template v-for="(m, i) in modules" :key="m.key"
+            ><div
+              class="group"
+              v-if="
+                !small && (!i || group(modules[i - 1].key) !== group(m.key))
+              "
+            >
+              {{ group(m.key) }}
+            </div>
+            <el-popover
+              v-if="children[m.key]"
+              :disabled="!small"
+              :trigger="['hover', 'click']"
+              placement="right-start"
+              :width="200"
+            >
+              <template #reference
+                ><el-button
+                  text
+                  :aria-label="m.title"
+                  :aria-expanded="expanded === m.key"
+                  :aria-current="page === m.key ? 'page' : undefined"
+                  @click="expanded = expanded === m.key ? '' : m.key"
+                  ><el-icon :size="18"><component :is="icons[m.key]" /></el-icon
+                  ><b
+                    >{{ m.title }} {{ expanded === m.key ? "▴" : "▾" }}</b
+                  ></el-button
+                ></template
+              >
+              <el-button
+                v-for="c in children[m.key]"
+                style="width: 100%; justify-content: flex-start; margin: 0"
+                text
+                @click="choose(m.key, c)"
+                >{{ titles[c] }}</el-button
+              >
+            </el-popover>
+            <el-tooltip
+              v-else
+              :content="m.title"
+              placement="right"
+              :disabled="!small"
+              ><el-button
+                text
+                :aria-label="m.title"
+                :aria-current="page === m.key ? 'page' : undefined"
+                @click="choose(m.key)"
+                ><el-icon :size="18"><component :is="icons[m.key]" /></el-icon
+                ><b>{{ m.title }}</b></el-button
+              ></el-tooltip
+            >
+            <template v-if="!small && expanded === m.key"
+              ><el-button
+                text
+                v-for="c in children[m.key]"
+                style="padding-left: 42px; font-size: 13px; height: 32px"
+                :aria-current="section === c ? 'page' : undefined"
+                @click="choose(m.key, c)"
+                >{{ titles[c] }}</el-button
+              ></template
+            >
+            <el-tooltip
+              v-if="m.key === 'warehouse'"
+              :content="t('备货管理', '備貨管理', 'Provisioning')"
+              placement="right"
+              :disabled="!small"
+              ><el-button
+                text
+                :aria-label="t('备货管理', '備貨管理', 'Provisioning')"
+                @click="choose('warehouse', 'sp')"
+                ><el-icon><Tickets /></el-icon
+                ><b>{{
+                  t("备货管理", "備貨管理", "Provisioning")
+                }}</b></el-button
+              ></el-tooltip
+            ></template
+          >
+        </nav>
+        <footer>
+          <el-button
+            text
+            :title="
+              small ? t('展开侧栏', '展開側欄') : t('收起侧栏', '收起側欄')
+            "
+            @click="small = !small"
+            ><el-icon :size="18"
+              ><component :is="small ? Expand : Fold" /></el-icon
+            ><b>{{
+              small ? t("展开侧栏", "展開側欄") : t("收起侧栏", "收起側欄")
+            }}</b></el-button
+          >
+        </footer>
+      </aside>
+      <div v-else class="brand">
+        <img :src="ecLogo" alt="Ec InfoTech Limited" />
+        <h1>
+          {{ t("工程工单智能管理", "工程工單智能管理") }}<br /><span>{{
+            t("一站式服务平台", "一站式服務平台")
+          }}</span>
+        </h1>
+        <div v-for="(f, i) in features" :key="i">
+          <el-icon :size="20"
+            ><component
+              :is="
+                [OfficeBuilding, Calendar, Box, DocumentChecked][i]
+              " /></el-icon
+          >{{ f }}
+        </div>
+        <small>© 2026 EC InfoTech Limited</small>
+      </div>
       <header>
-        <strong>EC · {{ t("工单系统", "工單系統") }}</strong>
-        <template v-if="active && ready">
-          <el-button
-            v-if="writable"
-            :type="!calls ? 'primary' : 'default'"
-            @click="calls = false"
-            >{{ t("客户与合同建档", "客戶與合同建檔") }}</el-button
-          >
-          <el-button
-            :type="calls ? 'primary' : 'default'"
-            @click="calls = true"
-            >{{ t("CALL 受理与分流", "CALL 受理與分流") }}</el-button
-          >
-        </template>
-        <el-button @click="simple = !simple">简 | 繁</el-button>
-        <el-button v-if="active" @click="logout">{{
-          t("退出", "登出")
-        }}</el-button>
+        <el-button
+          v-if="active"
+          class="hamburger"
+          :icon="Menu"
+          text
+          @click="menu = !menu"
+        /><strong>{{
+          titles[section] || modules.find((m) => m.key === page)?.title
+        }}</strong>
+        <Inbox v-if="ready" ref="inbox" @count="unread = $event" />
+        <el-dropdown trigger="click" @command="theme = $event">
+          <el-button text :aria-label="t('切换主题', '切換主題')"
+            ><el-icon><Brush /></el-icon><el-icon><ArrowDown /></el-icon
+          ></el-button>
+          <template #dropdown
+            ><el-dropdown-menu
+              ><el-dropdown-item
+                v-for="(color, key) in palettes"
+                :key="key"
+                :command="key"
+                ><i class="swatch" :style="{ background: color }" />{{
+                  colors[key]
+                }}
+                {{ theme === key ? "✓" : "" }}</el-dropdown-item
+              ></el-dropdown-menu
+            ></template
+          ></el-dropdown
+        >
+        <Languages />
+        <el-popover
+          v-if="ready"
+          trigger="click"
+          placement="bottom-end"
+          :width="260"
+        >
+          <template #reference
+            ><button class="profile">
+              <el-avatar
+                :size="34"
+                :src="profile?.avatarUrl"
+                style="background: var(--ec-brand)"
+                >{{
+                  (profile?.displayName || login).slice(0, 1)
+                }}</el-avatar><span
+                >{{ profile?.displayName || login
+                }}<small>{{ identity }}</small></span
+              ><el-icon><ArrowDown /></el-icon></button
+          ></template>
+          <b>{{ profile?.displayName || login }}</b>
+          <details>
+            <summary style="cursor: pointer; margin-top: 10px">
+              {{ t("个人信息", "個人信息", "Personal information") }}
+            </summary>
+            <p
+              v-for="(value, key) in {
+                [t('工号', '工號', 'Employee ID')]: profile?.employeeNo,
+                [t('电话', '電話', 'Phone')]: profile?.phone,
+                Email: profile?.email,
+                [t('主管', '主管', 'Manager')]: profile?.managerName,
+                [t('最后登录', '最後登錄', 'Last login')]:
+                  profile?.lastLoginAt?.replace('T', ' '),
+              }"
+            >
+              {{ key }} · {{ value || "—" }}
+            </p>
+          </details>
+          <p>{{ t("账号", "帳號") }} · {{ login }}</p>
+          <p>
+            {{ t("角色与区域", "角色與區域", "Role & region") }} ·
+            {{ identity }}
+          </p>
+          <p>
+            {{ t("钉钉账号", "釘釘帳號", "DingTalk") }} ·
+            {{
+              profile?.dingtalkUserId
+                ? t("已绑定", "已綁定", "Linked")
+                : t("待对接 / 未绑定", "待對接 / 未綁定", "Not linked")
+            }}
+          </p>
+          <el-button style="width: 100%" @click="logout">{{
+            t("退出登录", "登出", "Sign Out")
+          }}</el-button></el-popover
+        >
       </header>
-      <p v-if="failed" role="alert">
+      <p v-if="failed && active" role="alert">
         {{ t("操作失败，请重试", "操作失敗，請重試") }}
       </p>
       <el-form
         v-if="!active"
-        class="login"
+        class="signin"
+        size="large"
         label-position="top"
         @submit.prevent="submit"
       >
+        <small>EC INFOTECH</small>
         <h2>{{ t("账号登录", "帳號登入") }}</h2>
+        <p v-if="failed" role="alert">
+          {{ t("登录失败，请检查账号和密码", "登入失敗，請檢查帳號和密碼") }}
+        </p>
         <el-form-item :label="t('账号', '帳號')"
-          ><el-input required autocomplete="username" v-model="login"
+          ><el-input
+            required
+            :prefix-icon="User"
+            v-model="login"
+            autocomplete="username"
+            :placeholder="t('请输入账号', '請輸入帳號')"
         /></el-form-item>
         <el-form-item :label="t('密码', '密碼')"
           ><el-input
             required
-            type="password"
-            autocomplete="current-password"
+            :prefix-icon="Lock"
             v-model="password"
+            type="password"
+            show-password
+            autocomplete="current-password"
+            :placeholder="t('请输入密码', '請輸入密碼')"
         /></el-form-item>
-        <el-button native-type="submit" type="primary" :loading="busy">{{
+        <el-button type="primary" native-type="submit" :loading="busy">{{
           t("登录", "登入")
-        }}</el-button>
-      </el-form>
-      <Calls v-else-if="ready && calls" :writable="writable" />
-      <Registry v-else-if="ready && writable" /></main
-  ></el-config-provider>
+        }}</el-button></el-form
+      >
+      <Dashboard
+        :roles="profile?.roles || ''"
+        :latest="inbox?.latest || []"
+        @read="inbox?.read($event, true)"
+        :key="routeKey"
+        v-else-if="ready && page === 'dashboard' && access"
+        :access="access"
+        :login="profile?.displayName || login"
+        :unread="unread"
+        @inbox="inbox?.show()"
+        :modules="modules.slice(1)"
+        :icons="icons"
+        @navigate="openEntity"
+      />
+      <Reports
+        :key="routeKey"
+        v-else-if="ready && page === 'reports' && access?.reports"
+        :access="access"
+      />
+      <Settings
+        @section="section = $event"
+        :key="routeKey"
+        v-else-if="ready && page === 'settings' && access?.settings"
+        :actor="access.actor"
+      /><FieldReports
+        :write="access?.dispatchWrite ?? false"
+        :key="routeKey"
+        v-else-if="ready && page === 'field-reports' && access?.fieldReports"
+        :dispatch="access.dispatch"
+      /><Finance
+        @section="section = $event"
+        :key="routeKey"
+        v-else-if="ready && page === 'finance' && access?.finance"
+        :write="access.financeWrite"
+      />
+      <Maintenance
+        :key="routeKey"
+        v-else-if="ready && page === 'maintenance' && access?.maintenance"
+        :write="access.maintenanceWrite"
+      />
+      <Dispatch
+        :key="routeKey"
+        v-else-if="ready && page === 'dispatch' && access?.dispatch"
+        :write="access.dispatchWrite"
+        :completion="access.completion"
+      />
+      <Warehouse
+        @section="section = $event"
+        :manual="access!.warehouseWrite || access!.dispatchWrite"
+        :key="routeKey"
+        v-else-if="ready && page === 'warehouse' && access?.warehouse"
+        :write="access.warehouseWrite"
+      />
+      <Tenders
+        :key="routeKey"
+        v-else-if="ready && page === 'tenders' && access?.tenders"
+        :write="access.tenderWrite"
+      />
+      <Quotes
+        :key="routeKey"
+        v-else-if="ready && page === 'quotes' && access?.quotes"
+        :access="access"
+      />
+      <Calls
+        :key="routeKey"
+        v-else-if="ready && page === 'calls'"
+        :writable="!!access?.callWrite"
+      />
+      <Registry
+        :key="routeKey"
+        v-else-if="ready && page === 'registry' && access?.registryRead"
+        :write="writable"
+        :can-call="access.callWrite"
+        :can-quote="access.write"
+      />
+      <el-drawer
+        v-model="preview"
+        size="min(720px,96vw)"
+        :title="summary?.number"
+        ><p>{{ summary?.customerName }}</p>
+        <p>
+          {{ t("仅限查看关联摘要", "僅限查看關聯摘要") }} ·
+          {{ summary?.status }}
+        </p></el-drawer
+      >
+    </main></el-config-provider
+  >
 </template>
+
+<style>
+.doc-summary {
+  background: var(--ec-brand-soft);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.doc-summary p {
+  margin: 5px 0 0;
+}
+</style>
+<style scoped>
+.group {
+  font-size: 12px;
+  letter-spacing: 1px;
+  margin: 12px 13px 4px;
+  color: var(--ec-sidebar-text);
+  opacity: 0.76;
+}
+.workspace header {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+main {
+  max-width: none;
+  padding: 0;
+}
+.welcome {
+  display: grid;
+  grid-template-columns: 48% 52%;
+  min-height: 100dvh;
+  align-items: center;
+}
+.brand {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: center;
+  padding: 8vw;
+  color: white;
+  position: relative;
+  background: linear-gradient(
+    135deg,
+    #10253a 15%,
+    var(--ec-sidebar-bg) 65%,
+    var(--ec-brand)
+  );
+}
+.brand img {
+  width: min(282px, 100%);
+  background: white;
+  padding: 14px 18px;
+  border-radius: 12px;
+}
+.brand h1 {
+  font-size: clamp(28px, 3vw, 52px);
+  line-height: 1.45;
+  letter-spacing: 1px;
+  margin: 48px 0 32px;
+}
+.brand h1 span,
+.brand i {
+  color: #80e3cd;
+}
+.brand div {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin: 11px 0;
+}
+.brand small {
+  position: absolute;
+  bottom: 36px;
+  color: #bfd0dd;
+}
+.welcome header {
+  position: absolute;
+  top: 15px;
+  right: 24px;
+}
+.signin {
+  width: min(420px, 90%);
+  margin: auto;
+  padding: 44px;
+  background: var(--ec-surface);
+  border-radius: 18px;
+  box-shadow: 0 18px 60px #16344712;
+  border: 1px solid var(--ec-border);
+}
+.signin small {
+  letter-spacing: 2px;
+  color: var(--ec-brand-text);
+  font-weight: 700;
+}
+.signin h2 {
+  font-size: 28px;
+  margin: 8px 0 30px;
+}
+.signin .el-button {
+  width: 100%;
+  margin-top: 12px;
+  height: 46px;
+}
+.workspace {
+  --rail: 220px;
+  margin-left: var(--rail);
+  padding: 0 24px 24px;
+}
+.small {
+  --rail: 64px;
+}
+aside {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--rail);
+  background: var(--ec-sidebar-bg);
+  color: white;
+  display: flex;
+  flex-direction: column;
+  padding: 0 10px;
+  z-index: 10;
+  overflow: auto;
+}
+aside strong {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 68px;
+  padding: 0 10px;
+  font-size: 17px;
+  border-bottom: 1px solid var(--ec-sidebar-border);
+}
+nav {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin-top: 8px;
+}
+footer {
+  flex-shrink: 0;
+  margin-top: auto;
+  padding: 10px 0;
+  border-top: 1px solid var(--ec-sidebar-border);
+}
+aside .el-button {
+  height: 44px;
+  width: 100%;
+  justify-content: start;
+  margin: 3px 0;
+  color: var(--ec-sidebar-text);
+  padding: 0 13px;
+}
+@media (max-height: 950px) {
+  aside .el-button {
+    height: 38px;
+    margin: 2px 0;
+  }
+  .group {
+    margin: 8px 13px 3px;
+  }
+  footer {
+    padding: 5px 0;
+  }
+}
+aside b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-left: 13px;
+  font-weight: 500;
+}
+aside .el-button.is-text:hover,
+aside .el-button.is-text:focus {
+  background: var(--ec-sidebar-hover);
+}
+aside .el-button.is-text[aria-current],
+aside .el-button.is-text[aria-current]:hover,
+aside .el-button.is-text[aria-current]:focus {
+  background: var(--ec-brand) !important;
+  color: white !important;
+}
+.small aside b,
+.small strong span {
+  display: none;
+}
+.workspace header {
+  height: 68px;
+  margin: 0 -24px 22px;
+  background: var(--ec-surface);
+  padding: 0 24px;
+  border-bottom: 1px solid var(--ec-border);
+}
+header .el-button {
+  margin: 0;
+}
+.hamburger {
+  display: none;
+}
+@media (max-width: 900px) {
+  .workspace {
+    margin: 0;
+    padding: 0 12px;
+  }
+  .workspace header {
+    margin: 0 -12px 14px;
+    padding: 0 8px;
+    gap: 0;
+  }
+  .workspace header strong {
+    font-size: 15px;
+  }
+  .hamburger {
+    display: inline-flex;
+  }
+  aside {
+    display: none;
+    top: 68px;
+    width: 220px;
+  }
+  .menu aside {
+    display: flex;
+  }
+  .small aside b,
+  .small strong span {
+    display: inline;
+  }
+  .welcome {
+    display: flex;
+    flex-direction: column;
+  }
+  .brand {
+    padding: 22px;
+  }
+  .brand img {
+    width: 160px;
+  }
+  .brand div,
+  .brand small {
+    display: none;
+  }
+  .brand h1 {
+    font-size: 24px;
+    margin: 22px 0;
+  }
+  .welcome header {
+    position: static;
+    margin-left: auto;
+  }
+  .signin {
+    margin: 10px auto;
+  }
+}
+.swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  margin-right: 10px;
+  border: 1px solid var(--ec-border);
+}
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  font-weight: 600;
+}
+.profile > span:nth-child(2) {
+  max-width: 180px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.profile small {
+  display: block;
+  color: var(--ec-muted);
+  font-weight: 400;
+  margin-top: 3px;
+}
+.workspace header strong {
+  margin-right: auto;
+}
+.welcome header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 900px) {
+  .profile > span:nth-child(2) {
+    display: none;
+  }
+}
+</style>

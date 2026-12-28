@@ -31,6 +31,11 @@ public class AuthInterceptor implements HandlerInterceptor {
         && !"1".equals(req.getHeader("X-EC-Request")))
       throw new BizException(FORBIDDEN, "WRITE_HEADER_REQUIRED");
     if (scope.equals("anonymous")) return true;
+    var version = users.version(uid);
+    if (version == null || !version.equals(session.getAttribute("version"))) {
+      session.invalidate();
+      throw new BizException(FORBIDDEN, "ACCESS_DENIED");
+    }
     if (!scope.equals("session") && (scope.isBlank() || !users.granted(uid, scope)))
       throw new BizException(FORBIDDEN, "ACCESS_DENIED");
     req.setAttribute("actor", uid);

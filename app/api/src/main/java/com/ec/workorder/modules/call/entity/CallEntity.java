@@ -10,7 +10,31 @@ public class CallEntity {
   @TableId(type = IdType.AUTO)
   private Long id;
 
-  private String callNo;
+  @TableField(exist = false)
+  private Long quoteId, orderId, customerId;
+  private String callNo, channel, callType;
+  @TableField(exist = false)
+  private String contractNo,
+      supervisorName,
+      customerType,
+      customerRegion,
+      businessCategory,
+      quoteNo,
+      quoteStatus,
+      orderNo,
+      orderStatus,
+      technicianName;
+
+  @TableField(exist = false)
+  private Boolean noPhoto;
+
+  private String callCode, jNumber;
+
+  @TableField(exist = false)
+  private java.util.List<Event> history;
+
+  public record Event(String actor, String action, LocalDateTime createdAt, String note) {}
+
   private Long contractId;
   private String customerNameSnap;
   private String addressSnap;

@@ -1,0 +1,2343 @@
+<script setup lang="ts">
+import CsvExport from "../components/CsvExport.vue";
+import EntityLink from "../components/EntityLink.vue";
+import { route, openEntity, syncDrawer, type Related } from "../navigation";
+import StatusTag from "../../../shared/StatusTag.vue";
+import { watch, ref, computed, onMounted } from "vue";
+import {
+  ElPagination,
+  ElDatePicker,
+  ElMessageBox,
+  ElDrawer,
+  ElCard,
+  ElIcon,
+  ElEmpty,
+  ElCheckbox,
+  ElCheckboxGroup,
+  ElButton,
+  ElInput,
+  ElInputNumber,
+  ElSelect,
+  ElOption,
+  ElTable,
+  ElTableColumn,
+  ElTabs,
+  ElTabPane,
+  ElTag,
+  ElForm,
+  ElFormItem,
+  ElDialog,
+  ElMessage,
+} from "element-plus";
+import { api } from "../../../shared/api";
+import { t } from "../language";
+import type {
+  Notice,
+  Issue,
+  Balance,
+  Mr,
+  Demand,
+  Detail,
+  PoLine,
+} from "../types/warehouse";
+const props = defineProps<{ write: boolean; manual: boolean }>();
+const skuFilter = ref("");
+const stock = ref<Balance[]>([]),
+  mrs = ref<Mr[]>([]),
+  mr = ref<Detail>(),
+  busy = ref(false),
+  q = ref(""),
+  more = ref(false);
+const mode = ref(""),
+  line = ref<Demand>(),
+  balanceId = ref<number>(),
+  qty = ref(1),
+  poId = ref(0),
+  poLine = ref<PoLine>();
+const warehouse = ref(""),
+  sku = ref(""),
+  name = ref(""),
+  model = ref(""),
+  stage = ref<number>(),
+  supplier = ref(""),
+  clientRef = ref("");
+const orderQty = ref<Record<number, number>>({});
+const canEdit = computed(
+  () =>
+    props.write &&
+    ["PENDING_CHECK", "PREPARING"].includes(mr.value?.status || ""),
+);
+const titles = computed<Record<string, string>>(() => ({
+  stock: t("维护库存", "維護庫存"),
+  lines: t("添加需求", "新增需求"),
+  reserve: t("预留旧货", "預留舊貨"),
+  pos: t("新建采购单", "新增採購單"),
+  receipts: t("登记到货", "登記到貨"),
+}));
+function actionName(action: string) {
+  const names: Record<string, string> = {
+    RELEASE: t("放行", "放行", "Released"),
+    RECEIVE: t("收货", "收貨", "Received"),
+    CREATE_PO: t("创建采购单", "建立採購單", "Created PO"),
+    MANUAL_MR: t("手工建单", "手工建單", "Manual MR"),
+    DEMAND: t("物料需求", "物料需求", "Demand"),
+  };
+  return names[action] || action;
+}
+function state(s: string) {
+  if (s === "PARTIAL_RELEASED") return t("部分放行");
+  if (s === "ALL_RELEASED") return t("全部放行");
+  if (s === "FULLY_ISSUED") return t("已领完", "已領完");
+  return s === "PREPARING"
+    ? t("备料中", "備料中")
+    : s === "PENDING_CHECK"
+      ? t("待核库", "待核庫")
+      : t("已处理", "已處理");
+}
+async function run(fn: () => Promise<void>) {
+  if (busy.value) return;
+  busy.value = true;
+  try {
+    await fn();
+  } catch (e) {
+    const messages: Record<string, string> = {
+      PO_INCOMPLETE: t(
+        "采购单未到齐，整单禁止放行",
+        "採購單未到齊，整單禁止放行",
+      ),
+      ISSUE_LIMIT: t(
+        "超过剩余可领量，请等待下一批放行",
+        "超過剩餘可領量，請等待下一批放行",
+      ),
+      RETURN_LIMIT: t("超过可退数量", "超過可退數量"),
+      RELEASE_LIMIT: t("来源余量不足，请刷新", "來源餘量不足，請重新整理"),
+      INVALID_RECIPIENT: t("请选择有效领料人", "請選擇有效領料人"),
+      STOCK_INSUFFICIENT: t(
+        "库存不足或实存低于预留量",
+        "庫存不足或實存低於預留量",
+      ),
+      DEMAND_OVERFLOW: t("数量超过剩余缺口", "數量超過剩餘缺口"),
+      RECEIPT_OVERFLOW: t("到货量超过未收数量", "到貨量超過未收數量"),
+      SKU_MISMATCH: t("物料编码不匹配", "物料編碼不匹配"),
+      MR_STATE: t("当前状态无法备料", "當前狀態無法備料"),
+      HTTP_400: t("请检查必填项与数量", "請檢查必填項與數量"),
+    };
+    ElMessage.error(
+      messages[(e as { code: string }).code] ||
+        t("操作失败，请刷新后重试", "操作失敗，請重新整理後再試"),
+    );
+  } finally {
+    busy.value = false;
+  }
+}
+async function list(append = false) {
+  const rows = await api<Mr[]>(
+    "mrs?status=" +
+      encodeURIComponent(filter.value || "") +
+      "&q=" +
+      encodeURIComponent(q.value) +
+      (append ? "&before=" + mrs.value[mrs.value.length - 1].id : ""),
+  );
+  mrs.value = append ? [...mrs.value, ...rows] : rows;
+  more.value = rows.length === 50;
+}
+async function loadStock() {
+  const all: Balance[] = [];
+  let page: Balance[];
+  do {
+    page = await api<Balance[]>(
+      "stock" + (all.length ? "?before=" + all[all.length - 1].id : ""),
+    );
+    all.push(...page);
+  } while (page.length === 50);
+  return all;
+}
+async function open(id: number) {
+  const [detail, items] = await Promise.all([
+    api<Detail>("mrs/" + id),
+    loadStock(),
+  ]);
+  selected.value = [];
+  quantities.value = {};
+  recipient.value = undefined;
+  if (props.write)
+    recipients.value = await api("warehouse/recipients?mrId=" + id);
+  mr.value = detail;
+  stock.value = items;
+}
+onMounted(() =>
+  run(async () => {
+    stock.value = await loadStock();
+    if (route().tab?.startsWith("low:")) {
+      page.value = "stock";
+      low.value = true;
+      skuFilter.value = route().tab!.slice(4);
+    }
+    if (page.value !== "mr") await list();
+    await extras();
+    if (route().id) {
+      await open(route().id);
+      panel.value = "mr";
+    }
+    await refreshNotices();
+  }),
+);
+function round(n: number) {
+  return Math.round(n * 1000) / 1000;
+}
+function reserved(id: number) {
+  return round(
+    mr
+      .value!.reservations.filter((r) => r.mrLineId === id)
+      .reduce((n, r) => n + r.qty, 0),
+  );
+}
+function ordered(id: number) {
+  return round(
+    mr
+      .value!.pos.flatMap((p) => p.lines)
+      .filter((r) => r.mrLineId === id)
+      .reduce((n, r) => n + r.orderedQty, 0),
+  );
+}
+function gap(l: Demand) {
+  return round(l.requiredQty - reserved(l.id) - ordered(l.id));
+}
+function material(id: number) {
+  const l = mr.value?.mrLines.find((i) => i.id === id);
+  return l?.skuCode + " · " + l?.itemName;
+}
+function phase(id: number) {
+  return mr.value?.stages.find((s) => s.id === id)?.name;
+}
+const available = computed(() =>
+  stock.value.filter(
+    (b) => b.skuCode === line.value?.skuCode && b.availableQty > 0,
+  ),
+);
+function start(
+  action: string,
+  b?: Balance,
+  l?: Demand,
+  p?: number,
+  r?: PoLine,
+) {
+  stockId.value = b?.id;
+  editing.value = false;
+  unitPrices.value = {};
+  mode.value = action;
+  extra.value = {
+    origin: b?.origin || "",
+    salesPrice: b?.salesPrice || 0,
+    category: b?.category || "",
+    brand: b?.brand || "",
+    unit: b?.unit || "",
+    model: b?.model || "",
+    referenceCost: b?.referenceCost || 0,
+    safetyQty: b?.safetyQty || 0,
+    method: "COUNT",
+    reason: "",
+  };
+  grn.value = expectedDate.value = "";
+  line.value = l;
+  poId.value = p || 0;
+  poLine.value = r;
+  warehouse.value = b?.warehouseCode || "";
+  sku.value = b?.skuCode || "";
+  name.value = b?.itemName || "";
+  model.value = "";
+  stage.value = mr.value?.stages[0]?.id;
+  balanceId.value = available.value[0]?.id;
+  qty.value =
+    b?.onHandQty ??
+    (l
+      ? Math.min(gap(l), available.value[0]?.availableQty || 0)
+      : r
+        ? round(r.orderedQty - r.receivedQty)
+        : 1);
+  supplier.value = "";
+  clientRef.value = "";
+  orderQty.value = {};
+}
+const pending = computed(
+  () => mr.value?.mrLines.filter((l) => gap(l) > 0) || [],
+);
+const items = computed(() =>
+  pending.value
+    .filter((l) => orderQty.value[l.id] > 0)
+    .map((l) => ({
+      mrLineId: l.id,
+      unitPrice: unitPrices.value[l.id] ?? 0,
+      orderedQty: orderQty.value[l.id],
+    })),
+);
+const maximum = computed(() =>
+  mode.value === "reserve"
+    ? Math.min(
+        gap(line.value!),
+        available.value.find((b) => b.id === balanceId.value)?.availableQty ||
+          0,
+      )
+    : mode.value === "receipts"
+      ? round(poLine.value!.orderedQty - poLine.value!.receivedQty)
+      : Number.MAX_SAFE_INTEGER,
+);
+function save() {
+  run(async () => {
+    const action = mode.value;
+    if (
+      action === "pos" &&
+      (!expectedDate.value || expectedDate.value < hkDay())
+    ) {
+      ElMessage.error(
+        t(
+          "请填写今天或以后的到货日",
+          "請填寫今天或以後的到貨日",
+          "Arrival must be today or later",
+        ),
+      );
+      return;
+    }
+    const path =
+      action === "stock"
+        ? "stock"
+        : action === "receipts"
+          ? "pos/" + poId.value + "/receipts"
+          : "mrs/" + mr.value!.id + "/" + action;
+    const common = { skuCode: sku.value.trim(), itemName: name.value.trim() };
+    const bodies: Record<string, unknown> = {
+      stock: {
+        ...extra.value,
+        method:
+          stockId.value && !editing.value ? extra.value.method : undefined,
+        ...common,
+        warehouseCode: warehouse.value.trim(),
+        onHandQty: qty.value,
+      },
+      lines: {
+        ...common,
+        model: model.value,
+        stageId: stage.value,
+        requiredQty: qty.value,
+      },
+      reserve: {
+        items: [
+          {
+            balanceId: balanceId.value,
+            mrLineId: line.value?.id,
+            qty: qty.value,
+          },
+        ],
+      },
+      pos: {
+        expectedDate: expectedDate.value || null,
+        supplierName: supplier.value,
+        clientPoRef: clientRef.value,
+        lines: items.value,
+      },
+      receipts: {
+        grn: grn.value,
+        lines: [{ poLineId: poLine.value?.id, receivedQty: qty.value }],
+      },
+    };
+    await api(
+      editing.value ? "stock/" + stockId.value : path,
+      editing.value ? "PUT" : "POST",
+      bodies[action],
+      action === "pos" ? crypto.randomUUID() : undefined,
+    );
+    mode.value = "";
+    await extras();
+    ElMessage.success(t("已保存", "已儲存"));
+    if (mr.value) {
+      await open(mr.value.id);
+      const row = mrs.value.find((m) => m.id === mr.value?.id);
+      if (row) row.status = mr.value.status;
+    } else stock.value = await loadStock();
+  });
+}
+const notices = ref<Notice[]>([]),
+  recipients = ref<{ id: number; name: string; assigned: boolean }[]>([]);
+const selected = ref<string[]>([]),
+  quantities = ref<Record<string, number>>({}),
+  recipient = ref<number>();
+const mayPrepare = computed(
+  () =>
+    canEdit.value || (props.write && mr.value?.status === "PARTIAL_RELEASED"),
+);
+async function refreshNotices() {
+  notices.value = await api<Notice[]>("releases/notices");
+}
+function sources(stageId: number) {
+  const d = mr.value!;
+  const all = [
+    ...d.reservations.map((r) => ({
+      mrLineId: r.mrLineId,
+      sourceId: r.id,
+      sourceType: "STOCK",
+      label: t("旧货预留", "舊貨預留") + " #" + r.id,
+      qty: r.qty,
+      locked: false,
+    })),
+    ...d.pos.flatMap((p) =>
+      p.lines.map((l) => ({
+        mrLineId: l.mrLineId,
+        sourceId: p.id,
+        sourceType: "PO",
+        label: p.poNo + " · " + p.progress,
+        qty: l.orderedQty,
+        locked: p.status !== "COMPLETED",
+      })),
+    ),
+  ];
+  return all
+    .filter((s) =>
+      d.mrLines.some((l) => l.id === s.mrLineId && l.stageId === stageId),
+    )
+    .map((s) => {
+      const used = d.releases
+        .flatMap((b) => b.lines)
+        .filter(
+          (l) =>
+            l.sourceType === s.sourceType &&
+            l.sourceId === s.sourceId &&
+            l.mrLineId === s.mrLineId,
+        )
+        .reduce((n, l) => n + l.releasedQty, 0);
+      return {
+        ...s,
+        key: [s.sourceType, s.sourceId, s.mrLineId].join("-"),
+        qty: round(s.qty - used),
+      };
+    })
+    .filter((s) => s.qty > 0);
+}
+function postLedger(path: string, body: unknown) {
+  run(async () => {
+    const id = mr.value!.id;
+    await api(path, "POST", body, crypto.randomUUID());
+    selected.value = [];
+    quantities.value = {};
+    recipient.value = undefined;
+    ElMessage.success(t("已保存", "已儲存"));
+    await open(id);
+    const row = mrs.value.find((m) => m.id === id);
+    if (row) row.status = mr.value!.status;
+    await refreshNotices();
+  });
+}
+function release(id: number) {
+  const items = sources(id)
+    .filter((s) => !s.locked && selected.value.includes(s.key))
+    .map(({ mrLineId, sourceType, sourceId, qty }) => ({
+      mrLineId,
+      sourceType,
+      sourceId,
+      qty,
+    }));
+  if (items.length)
+    postLedger("stages/" + id + "/releases", {
+      items,
+      scopeNote: notes.value[id],
+    });
+}
+function refundable(i: Issue) {
+  return round(i.issuedQty - i.returns.reduce((n, r) => n + r.returnedQty, 0));
+}
+import {
+  List,
+  Timer,
+  Box,
+  Finished,
+  Search,
+  Refresh,
+} from "@element-plus/icons-vue";
+const panel = ref(""),
+  tab = ref("lines"),
+  filter = ref(
+    ["PENDING_CHECK", "PREPARING"].includes(route().tab || "")
+      ? route().tab!
+      : "",
+  ),
+  draft = ref("");
+const states = [
+  "PENDING_CHECK",
+  "PREPARING",
+  "PARTIAL_RELEASED",
+  "ALL_RELEASED",
+  "FULLY_ISSUED",
+];
+const metrics = computed(() =>
+  [
+    { code: "", title: t("全部材料单", "全部材料單"), icon: List },
+    { code: states[0], title: state(states[0]), icon: Timer },
+    { code: states[1], title: state(states[1]), icon: Box },
+    {
+      code: states[3],
+      title: t("全部放行 · 待领料", "全部放行 · 待領料"),
+      icon: Finished,
+    },
+  ].map((m) => ({
+    ...m,
+    count: mrs.value.filter((r) => !m.code || r.status === m.code).length,
+  })),
+);
+const visible = computed(() =>
+  mrs.value.filter(
+    (r) =>
+      (!filter.value || filter.value === r.status) &&
+      (!mrType.value ||
+        mrType.value === (r.quotationId ? "Q" : r.tenderId ? "T" : "M")),
+  ),
+);
+syncDrawer("warehouse", panel, () =>
+  panel.value === "mr" ? mr.value?.id : undefined,
+);
+function inspect(row: Mr) {
+  run(async () => {
+    await open(row.id);
+    tab.value = "lines";
+    panel.value = "mr";
+  });
+}
+function search() {
+  run(async () => {
+    q.value = draft.value.trim();
+    await list();
+  });
+}
+
+import type { Contract } from "../../../shared/api";
+const page = ref(
+    (
+      {
+        sp: "sp",
+        stock: "stock",
+        prices: "prices",
+        po: "po",
+        kit: "kit",
+        flow: "flow",
+        incoming: "po",
+        partial: "po",
+        low: "stock",
+        returns: "flow",
+        notices: "notices",
+      } as Record<string, string>
+    )[route().tab || ""] || "mr",
+  ),
+  low = ref(route().tab === "low"),
+  notes = ref<Record<number, string>>({}),
+  extra = ref({
+    origin: "",
+    salesPrice: 0,
+    category: "",
+    model: "",
+    brand: "",
+    unit: "",
+    safetyQty: 0,
+    referenceCost: 0,
+    method: "COUNT",
+    reason: "",
+  }),
+  expectedDate = ref(""),
+  grn = ref("");
+const formatTime = (_: unknown, __: unknown, s: string) =>
+  s?.slice(0, 16).replace("T", " ") || "—";
+const priceOpen = ref(false),
+  editingPrice = ref(false);
+const emptyPrice = () => ({
+    id: undefined as number | undefined,
+    name: "",
+    phone: "",
+    contact: "",
+    skuCode: "",
+    unitPrice: 0,
+  }),
+  price = ref(emptyPrice()),
+  prices = ref<(typeof price.value)[]>([]),
+  flow = ref<{ kind: string; skuCode: string; createdAt: string }[]>([]),
+  stockId = ref<number>(),
+  editing = ref(false),
+  unitPrices = ref<Record<number, number>>({});
+type PO = Detail["pos"][number] & {
+  mrId: number;
+  mrNo: string;
+  supplier: string;
+  totalAmount: number;
+  receivedLines: number;
+  totalLines: number;
+};
+const pos = ref<PO[]>([]),
+  kit = ref<{ mrId: number; mrNo: string; batchNo: string }[]>([]),
+  keyword = ref(""),
+  facet = ref(""),
+  date = ref(""),
+  poStatus = ref(route().tab === "partial" ? "PARTIAL_LOCKED" : ""),
+  pageNo = ref(1),
+  skuHistory = ref(""),
+  returnNotes = ref<Record<number, string>>({});
+const arrival = ref<Detail["pos"][number]>(),
+  received = ref<Record<number, number>>({}),
+  memo = ref("");
+const inbound = computed(
+  () =>
+    arrival.value?.lines
+      .filter((l) => received.value[l.id] > 0)
+      .map((l) => ({ poLineId: l.id, receivedQty: received.value[l.id] })) ||
+    [],
+);
+function receiveAll(p: Detail["pos"][number]) {
+  run(async () => {
+    pos.value = await api("warehouse/pos");
+    const latest = pos.value.find((x) => x.id === p.id);
+    if (!latest || latest.status === "COMPLETED") return;
+    p = latest;
+    arrival.value = p;
+    memo.value = "";
+    received.value = Object.fromEntries(
+      p.lines.map((l) => [l.id, round(l.orderedQty - l.receivedQty)]),
+    );
+    const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Hong_Kong" })
+      .format(new Date())
+      .replaceAll("-", "");
+    const prefix = "GRN-" + day + "-";
+    const all = [...pos.value, ...(mr.value?.pos || [])];
+    grn.value =
+      prefix +
+      String(
+        1 +
+          Math.max(
+            0,
+            ...all.flatMap((x) =>
+              x.receipts.map((r) =>
+                r.grn?.startsWith(prefix)
+                  ? Number(r.grn.slice(prefix.length)) || 0
+                  : 0,
+              ),
+            ),
+          ),
+      ).padStart(3, "0");
+  });
+}
+function receiveBatch() {
+  run(async () => {
+    await api("pos/" + arrival.value!.id + "/receipts", "POST", {
+      grn: grn.value,
+      remark: memo.value,
+      lines: inbound.value,
+    });
+    arrival.value = undefined;
+    await extras();
+    if (mr.value) await open(mr.value.id);
+    ElMessage.success(t("已保存", "已儲存"));
+  });
+}
+function matches(x: object) {
+  return Object.values(x)
+    .join(" ")
+    .toLowerCase()
+    .includes(keyword.value.trim().toLowerCase());
+}
+const poRows = computed(() =>
+  pos.value.filter(
+    (x) =>
+      matches(x) &&
+      (!facet.value || x.supplier === facet.value) &&
+      (!poStatus.value || x.status === poStatus.value),
+  ),
+);
+const priceRows = computed(() =>
+  prices.value.filter(
+    (x) =>
+      (!priceCategory.value ||
+        product(x.skuCode)?.category === priceCategory.value) &&
+      matches(x) &&
+      (!facet.value || x.name === facet.value),
+  ),
+);
+const kitRows = computed(() => kit.value.filter(matches)),
+  noticeRows = computed(() => notices.value.filter(matches));
+const paged = <T,>(xs: T[]) =>
+  xs.slice((pageNo.value - 1) * 10, pageNo.value * 10);
+const total = computed(
+  () =>
+    (
+      ({
+        sp: provision.value,
+        mr: visible.value,
+        stock: stockRows.value,
+        prices: priceRows.value,
+        po: poRows.value,
+        kit: kitRows.value,
+        flow: movementRows.value,
+        notices: noticeRows.value,
+      }) as Record<string, unknown[]>
+    )[page.value]?.length || 0,
+);
+watch(page, () => {
+  keyword.value = facet.value = date.value = "";
+  pageNo.value = 1;
+});
+watch(
+  [keyword, facet, date, filter, q, poStatus, low, skuFilter],
+  () => (pageNo.value = 1),
+);
+watch(filter, () => search());
+watch(supplier, () => {
+  unitPrices.value = Object.fromEntries(
+    pending.value.map((l) => [
+      l.id,
+      prices.value.find(
+        (p) => p.name === supplier.value && p.skuCode === l.skuCode,
+      )?.unitPrice || 0,
+    ]),
+  );
+});
+function historyOf(b: Balance) {
+  run(async () => {
+    flow.value = await api("stock/movements");
+    selectedStock.value = b;
+    skuHistory.value = b.skuCode;
+  });
+}
+async function removePrice(id: number) {
+  if (
+    !(await ElMessageBox.confirm(
+      t("删除此价目？", "刪除此價目？", "Delete price?"),
+    ).catch(() => false))
+  )
+    return;
+  run(async () => {
+    await api("stock/prices/" + id, "DELETE");
+    await extras();
+  });
+}
+function pickSku(l: (typeof draftMr.value.items)[number]) {
+  const b = stock.value.find((x) => x.skuCode === l.skuCode);
+  if (b) {
+    l.itemName = b.itemName;
+    l.model = b.model || "";
+  }
+}
+async function extras() {
+  if (page.value === "mr") await list();
+  if (page.value === "po") pos.value = await api("warehouse/pos");
+  if (page.value === "kit") kit.value = await api("warehouse/kitting");
+  if (props.write) prices.value = await api("stock/prices");
+  if (page.value === "flow") flow.value = await api("stock/movements");
+  if (page.value === "notices") await refreshNotices();
+}
+function savePrice() {
+  run(async () => {
+    await api(
+      editingPrice.value ? "stock/prices/" + price.value.id : "stock/prices",
+      editingPrice.value ? "PUT" : "POST",
+      price.value,
+    );
+    priceOpen.value = false;
+    await extras();
+    ElMessage.success("已保存");
+  });
+}
+
+const pair = ref<Demand>(),
+  matchId = ref<number>(),
+  contracts = ref<Contract[]>([]),
+  creating = ref(false),
+  draftMr = ref({
+    contractId: undefined as number | undefined,
+    type: "P",
+    stages: ["施工"],
+    items: [{ stage: 1, skuCode: "", itemName: "", model: "", qty: 1 }],
+  });
+function newMr() {
+  run(async () => {
+    draftMr.value = {
+      contractId: undefined,
+      type: "P",
+      stages: ["施工"],
+      items: [{ stage: 1, skuCode: "", itemName: "", model: "", qty: 1 }],
+    };
+    const list: Contract[] = [];
+    while (true) {
+      const rows = await api<Contract[]>(
+        "contracts/search?q=" +
+          (list.length ? "&before=" + list.at(-1)!.id : ""),
+      );
+      list.push(...rows);
+      if (rows.length < 50) break;
+    }
+    contracts.value = list;
+    creating.value = true;
+  });
+}
+function createMr() {
+  run(async () => {
+    const id = await api<number>(
+      "mrs",
+      "POST",
+      draftMr.value,
+      crypto.randomUUID(),
+    );
+    creating.value = false;
+    tab.value = "lines";
+    pageNo.value = 1;
+    await list();
+    await open(id);
+    panel.value = "mr";
+  });
+}
+function mapLine() {
+  run(async () => {
+    const id = mr.value!.id;
+    await api("mrs/" + id + "/lines/" + pair.value!.id + "/pair", "POST", {
+      balanceId: matchId.value,
+    });
+    pair.value = undefined;
+    await open(id);
+  });
+}
+const stockRows = computed(() =>
+  stock.value.filter(
+    (b) =>
+      [b.skuCode, b.itemName, b.brand, b.model]
+        .join(" ")
+        .toLowerCase()
+        .includes(skuFilter.value.toLowerCase()) &&
+      (!facet.value || b.category === facet.value) &&
+      (!low.value || b.availableQty < b.safetyQty),
+  ),
+);
+const movementRows = computed(() =>
+  flow.value.filter(
+    (x) =>
+      matches(x) &&
+      (!facet.value || x.kind === facet.value) &&
+      (!date.value || x.createdAt.startsWith(date.value)) &&
+      (route().tab !== "returns" || x.kind === "RETURN"),
+  ),
+);
+const mrType = ref(""),
+  priceCategory = ref(""),
+  selectedStock = ref<Balance>(),
+  supplierInfo = ref<typeof price.value>(),
+  poInfo = ref<PO>();
+const product = (sku: string) => stock.value.find((b) => b.skuCode === sku);
+const provision = computed(() =>
+  mrs.value.filter((r) => (r.quotationId || r.tenderId) && matches(r)),
+);
+function resetFilters() {
+  q.value =
+    draft.value =
+    filter.value =
+    skuFilter.value =
+    facet.value =
+    keyword.value =
+    poStatus.value =
+    date.value =
+    priceCategory.value =
+    mrType.value =
+      "";
+  low.value = false;
+  pageNo.value = 1;
+  run(extras);
+}
+function methodName(x: string) {
+  return (
+    (
+      {
+        PENDING: t("待收货", "待收貨", "Pending"),
+        PARTIAL_LOCKED: t(
+          "部分到货 · 已锁定",
+          "部分到貨 · 已鎖定",
+          "Partial · locked",
+        ),
+        COMPLETED: t("已完成", "已完成", "Completed"),
+        ISSUE: t("领料", "領料", "Issue"),
+        RETURN: t("退库", "退庫", "Return"),
+        RECEIVE: t("采购入库", "採購入庫", "Receipt"),
+        GAIN: t("盘盈", "盤盈", "Gain"),
+        LOSS: t("盘亏", "盤虧", "Loss"),
+        COUNT: t("盘点", "盤點", "Count"),
+        INITIAL: t("期初", "期初", "Opening"),
+      } as Record<string, string>
+    )[x] || t("库存调整", "庫存調整", "Adjustment")
+  );
+}
+const hkDay = () =>
+  new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Hong_Kong" });
+const emitSection = defineEmits<{ section: [name: string] }>();
+watch(page, (value) => emitSection("section", value), { immediate: true });
+</script>
+<template>
+  <el-drawer
+    :model-value="!!supplierInfo"
+    @close="supplierInfo = undefined"
+    :title="supplierInfo?.name"
+    ><template v-if="supplierInfo"
+      ><h3>
+        {{ supplierInfo.skuCode }} ·
+        {{ product(supplierInfo.skuCode)?.itemName }}
+      </h3>
+      <p>{{ supplierInfo.contact }} · {{ supplierInfo.phone }}</p>
+      <p>HKD {{ supplierInfo.unitPrice }}</p>
+      <el-button
+        @click="
+          price = { ...supplierInfo };
+          editingPrice = true;
+          priceOpen = true;
+          supplierInfo = undefined;
+        "
+        >{{ t("编辑", "編輯", "Edit") }}</el-button
+      ></template
+    ></el-drawer
+  ><el-drawer
+    :model-value="!!poInfo"
+    @close="poInfo = undefined"
+    :title="poInfo?.poNo"
+    ><template v-if="poInfo"
+      ><p>
+        {{ poInfo.supplier }} · {{ methodName(poInfo.status) }} ·
+        {{ poInfo.expectedDate }}
+      </p>
+      <el-button
+        @click="
+          inspect({ id: poInfo.mrId } as Mr);
+          poInfo = undefined;
+        "
+        >{{ poInfo.mrNo }}</el-button><el-table :data="poInfo.lines"
+        ><el-table-column prop="itemName" :label="t('物料')" /><el-table-column
+          prop="orderedQty"
+          :label="t('订购', '訂購', 'Ordered')" /><el-table-column
+          prop="receivedQty"
+          :label="t('已收')" /><el-table-column
+          prop="unitPrice"
+          label="HKD" /></el-table></template></el-drawer
+  ><el-tabs
+    v-if="page !== 'sp'"
+    :model-value="page === 'flow' ? 'kit' : page"
+    @tab-change="
+      (n) => {
+        page = String(n);
+        run(extras);
+      }
+    "
+  >
+    <el-tab-pane
+      name="stock"
+      :label="t('库存台账', '庫存台賬', 'Inventory')" /><el-tab-pane
+      v-if="write"
+      name="prices"
+      :label="t('供应商价目', '供應商價目', 'Supplier prices')" /><el-tab-pane
+      name="mr"
+      :label="
+        t('材料需求 (MR)', '材料需求 (MR)', 'Materials (MR)')
+      " /><el-tab-pane
+      name="po"
+      :label="
+        t('采购收货 (PO)', '採購收貨 (PO)', 'Purchases (PO)')
+      " /><el-tab-pane name="kit" :label="t('备料领退', '備料領退', 'Kitting')"
+  /></el-tabs>
+  <el-button @click="resetFilters">{{ t("重置", "重置", "Reset") }}</el-button>
+  <el-button
+    v-if="page === 'kit' || page === 'flow'"
+    @click="
+      page = page === 'kit' ? 'flow' : 'kit';
+      run(extras);
+    "
+    >{{
+      page === "kit"
+        ? t("出入库流水", "出入庫流水", "Movements")
+        : t("备料领退", "備料領退", "Kitting")
+    }}</el-button
+  >
+  <template v-if="page === 'sp'"
+    ><h3>{{ t("备货管理", "備貨管理", "Provisioning") }} · SP</h3>
+    <el-button
+      @click="
+        page = 'po';
+        run(extras);
+      "
+      >{{ t("采购收货", "採購收貨", "Purchases") }}</el-button
+    >
+    <el-table :data="paged(provision)" @row-click="inspect"
+      ><el-table-column prop="mrNo" label="MR" /><el-table-column
+        :label="t('来源', '來源', 'Source')"
+        ><template #default="{ row }"
+          >{{
+            row.quotationId
+              ? t("报价", "報價", "Quote")
+              : t("标书", "標書", "Tender")
+          }}
+          #{{ row.quotationId || row.tenderId }}</template
+        ></el-table-column
+      ><el-table-column :label="t('备货进度', '備貨進度', 'Progress')"
+        ><template #default="{ row }">{{
+          row.status === "PENDING_CHECK"
+            ? t("待备货", "待備貨", "Pending")
+            : ["FULLY_ISSUED", "ALL_RELEASED"].includes(row.status)
+              ? t("已就绪", "已就緒", "Ready")
+              : t("备货中", "備貨中", "Preparing")
+        }}</template></el-table-column
+      ></el-table
+    ></template
+  >
+  <div class="tools" v-if="!['mr', 'stock'].includes(page)">
+    <el-input
+      v-model="keyword"
+      clearable
+      :placeholder="t('关键词', '關鍵詞', 'Search')"
+    />
+    <el-select
+      v-if="['po', 'prices', 'flow'].includes(page)"
+      v-model="facet"
+      filterable
+      clearable
+      :placeholder="page === 'flow' ? t('方式') : t('供应商', '供應商')"
+      ><el-option
+        v-for="x in new Set(
+          page === 'flow'
+            ? flow.map((r) => r.kind)
+            : page === 'po'
+              ? pos.map((r) => r.supplier)
+              : prices.map((r) => r.name),
+        )"
+        :value="x"
+        :label="page === 'flow' ? methodName(x) : x"
+    /></el-select>
+    <el-select
+      v-if="page === 'po'"
+      v-model="poStatus"
+      clearable
+      :placeholder="t('状态', '狀態')"
+      ><el-option
+        v-for="x in new Set(pos.map((p) => p.status))"
+        :label="methodName(x)"
+        :value="x"
+    /></el-select>
+    <el-date-picker
+      v-if="page === 'flow'"
+      v-model="date"
+      value-format="YYYY-MM-DD"
+    />
+    <CsvExport
+      v-if="page === 'po'"
+      name="PO"
+      :rows="poRows"
+      columns="PO=poNo MR=mrNo 供应商=supplier 状态=status 金额=totalAmount 到货日=expectedDate 客户参考=clientPoRef"
+    />
+  </div>
+  <el-table
+    v-if="page === 'po'"
+    :data="paged(poRows)"
+    @row-click="
+      async (r) => {
+        await open(r.mrId);
+        poInfo = { ...r, ...mr?.pos.find((p) => p.id === r.id) };
+      }
+    "
+  >
+    <el-table-column prop="poNo" label="PO" /><el-table-column
+      prop="mrNo"
+      label="MR"
+    /><el-table-column
+      prop="supplier"
+      :label="t('供应商', '供應商')"
+    /><el-table-column
+      prop="clientPoRef"
+      :label="t('客户参考', '客戶參考', 'Reference')"
+    /><el-table-column
+      prop="expectedDate"
+      :label="t('预计到货日', '預計到貨日')"
+    /><el-table-column prop="totalAmount" label="HK$" /><el-table-column
+      :label="t('状态', '狀態')"
+      ><template #default="{ row }"
+        ><StatusTag :status="row.status">{{
+          row.status === "COMPLETED"
+            ? t("已到齐", "已到齊", "Received")
+            : row.status === "PARTIAL_LOCKED"
+              ? t("部分到货", "部分到貨", "Partial")
+              : t("待到货", "待到貨", "Pending")
+        }}</StatusTag>
+        · {{ row.receivedLines }}/{{ row.totalLines }}</template
+      ></el-table-column
+    >
+    <el-table-column label="GRN"
+      ><template #default="{ row }">{{
+        [...new Set(row.receipts.map((r: { grn: string }) => r.grn))].join(", ")
+      }}</template></el-table-column
+    >
+    <el-table-column v-if="write" :label="t('操作')"
+      ><template #default="{ row }"
+        ><el-button
+          link
+          type="primary"
+          :disabled="row.status === 'COMPLETED'"
+          @click.stop="receiveAll(row as PO)"
+          >{{ t("整单收货", "整單收貨", "Receive") }}</el-button
+        ></template
+      ></el-table-column
+    ></el-table
+  >
+  <el-table
+    v-if="page === 'kit'"
+    :data="paged(kitRows)"
+    @row-click="(r) => inspect({ id: r.mrId } as Mr)"
+    ><el-table-column prop="mrNo" label="MR" /><el-table-column
+      prop="batchNo"
+      :label="t('批次')" /><el-table-column
+      prop="stageName"
+      :label="t('阶段', '階段')" /><el-table-column
+      prop="releasedQty"
+      :label="t('已放行')" /><el-table-column
+      prop="issuedQty"
+      :label="t('已领', '已領')" /><el-table-column
+      prop="returnedQty"
+      :label="t('已退仓', '已退倉')"
+  /></el-table>
+  <el-dialog
+    :model-value="!!arrival"
+    @close="arrival = undefined"
+    :title="arrival?.poNo"
+    width="620px"
+    ><el-form label-position="top"
+      ><el-button
+        @click="
+          arrival?.lines.forEach(
+            (l) => (received[l.id] = round(l.orderedQty - l.receivedQty)),
+          )
+        "
+        >{{
+          t("一键填满尚欠数", "一鍵填滿尚欠數", "Fill outstanding")
+        }}</el-button
+      ><el-form-item label="GRN"
+        ><el-input v-model="grn" maxlength="128" /></el-form-item
+      ><el-form-item
+        v-for="l in arrival?.lines"
+        :key="l.id"
+        :label="
+          (l.itemName || material(l.mrLineId)) +
+          ' · ' +
+          (l.orderedQty - l.receivedQty)
+        "
+        ><el-input-number
+          v-model="received[l.id]"
+          :min="0"
+          :max="round(l.orderedQty - l.receivedQty)"
+          :precision="3" /></el-form-item
+      ><el-form-item :label="t('备注', '備註')"
+        ><el-input v-model="memo" maxlength="500" /></el-form-item
+      ><el-button
+        type="primary"
+        :loading="busy"
+        :disabled="!grn.trim() || !inbound.length"
+        @click="receiveBatch"
+        >{{ t("确认收货", "確認收貨", "Confirm receipt") }}</el-button
+      ></el-form
+    ></el-dialog
+  >
+  <el-drawer
+    :model-value="!!skuHistory"
+    @close="skuHistory = ''"
+    :title="skuHistory"
+    size="640px"
+    ><template v-if="selectedStock"
+      ><dl class="product">
+        <template
+          v-for="(name, key) in {
+            skuCode: '產品編號',
+            itemName: '貨品名稱',
+            category: '分類',
+            brand: '品牌',
+            model: '規格',
+            unit: '單位',
+            origin: '產地',
+            salesPrice: '銷售單價',
+            referenceCost: '參考成本',
+            safetyQty: '安全庫存',
+          }"
+          ><dt>{{ t(name) }}</dt>
+          <dd>{{ selectedStock[key] ?? "—" }}</dd></template
+        >
+      </dl>
+      <el-button
+        v-if="write"
+        @click="
+          start('stock', selectedStock);
+          editing = true;
+        "
+        >{{ t("编辑", "編輯", "Edit") }}</el-button><el-button
+        v-if="write"
+        @click="start('stock', selectedStock)"
+        >{{ t("盘点", "盤點", "Count") }}</el-button
+      ></template
+    ><el-table :data="flow.filter((x) => x.skuCode === skuHistory)"
+      ><el-table-column
+        prop="createdAt"
+        :formatter="formatTime"
+        :label="t('时间', '時間')" /><el-table-column
+        prop="location"
+        :label="t('库位', '庫位', 'Location')" /><el-table-column
+        prop="kind"
+        :formatter="(_r: any, _c: any, v: string) => methodName(v)"
+        :label="t('方式')" /><el-table-column
+        prop="qty"
+        :label="t('数量', '數量')" /><el-table-column
+        prop="reason"
+        :label="t('原因')" /></el-table
+  ></el-drawer>
+  <el-dialog
+    :model-value="!!pair"
+    @close="pair = undefined"
+    :title="t('配对物料', '配對物料')"
+    ><el-select v-model="matchId" filterable
+      ><el-option
+        v-for="b in stock"
+        :value="b.id"
+        :label="b.skuCode + ' · ' + b.itemName" /></el-select
+    ><el-button @click="mapLine" :disabled="!matchId">{{
+      t("确认配对", "確認配對")
+    }}</el-button></el-dialog
+  >
+  <el-dialog width="min(910px,95vw)" v-model="creating" :title="t('新建 MR')"
+    ><el-select v-model="draftMr.contractId" filterable :placeholder="t('合同')"
+      ><el-option
+        v-for="c in contracts"
+        :label="c.contract_no + ' · ' + c.name"
+        :value="c.id" /></el-select
+    ><el-select v-model="draftMr.type"
+      ><el-option v-for="k in ['P', 'M', 'I']" :value="k" /></el-select
+    ><el-input
+      v-for="(_, i) in draftMr.stages"
+      v-model="draftMr.stages[i]"
+      :placeholder="t('阶段名称', '階段名稱')"
+    /><el-button @click="draftMr.stages.push('')">{{
+      t("新增阶段", "新增階段")
+    }}</el-button>
+    <p
+      style="
+        display: grid;
+        grid-template-columns: 1fr 2fr 1fr 1fr 150px 72px;
+        gap: 6px;
+      "
+      v-for="(l, i) in draftMr.items"
+    >
+      <el-select v-model="l.stage"
+        ><el-option
+          v-for="(n, j) in draftMr.stages"
+          :value="j + 1"
+          :label="n" /></el-select
+      ><el-select
+        v-model="l.skuCode"
+        filterable
+        clearable
+        placeholder="SKU"
+        @change="pickSku(l)"
+        ><el-option
+          v-for="b in stock"
+          :key="b.id"
+          :value="b.skuCode"
+          :label="
+            b.skuCode +
+            ' · ' +
+            b.itemName +
+            ' · ' +
+            b.warehouseCode +
+            ' · ' +
+            t('可用量') +
+            ' ' +
+            b.availableQty
+          " /></el-select
+      ><el-input v-model="l.itemName" :placeholder="t('品名')" /><el-input
+        v-model="l.model"
+        :placeholder="t('型号', '型號')"
+      /><el-input-number
+        style="width: 100%"
+        v-model="l.qty"
+        :min="0.001"
+      /><el-button @click="draftMr.items.splice(i, 1)">{{
+        t("删除", "刪除")
+      }}</el-button>
+    </p>
+    <el-button
+      @click="
+        draftMr.items.push({
+          stage: 1,
+          skuCode: '',
+          itemName: '',
+          model: '',
+          qty: 1,
+        })
+      "
+      >{{ t("新增物料") }}</el-button><el-button
+      type="primary"
+      :disabled="
+        !draftMr.contractId ||
+        draftMr.stages.some((s) => !s.trim()) ||
+        !draftMr.items.length ||
+        draftMr.items.some((l) => !l.itemName.trim() || !(l.qty > 0))
+      "
+      @click="createMr"
+      >{{ t("建立 MR") }}</el-button
+    ></el-dialog
+  >
+  <section class="ledger" v-if="page === 'prices'">
+    <div class="work-tools">
+      <el-button
+        type="primary"
+        @click="
+          price = emptyPrice();
+          editingPrice = false;
+          priceOpen = true;
+        "
+        >{{ t("新增价目", "新增價目") }}</el-button><CsvExport
+        name="供应商价目"
+        :rows="priceRows"
+        columns="供应商=name 联系人=contact 电话=phone SKU=skuCode 单价=unitPrice"
+      />
+    </div>
+    <el-dialog
+      width="440px"
+      v-model="priceOpen"
+      :title="
+        editingPrice ? t('编辑价目', '編輯價目') : t('新增价目', '新增價目')
+      "
+    >
+      <el-form label-width="100px" @submit.prevent="savePrice">
+        <el-form-item :label="t('供应商', '供應商')" required
+          ><el-input required v-model.trim="price.name"
+        /></el-form-item>
+        <el-form-item :label="t('联系人', '聯絡人')"
+          ><el-input v-model.trim="price.contact"
+        /></el-form-item>
+        <el-form-item :label="t('电话', '電話')"
+          ><el-input v-model.trim="price.phone"
+        /></el-form-item>
+        <el-form-item label="SKU" required
+          ><el-select filterable v-model="price.skuCode"
+            ><el-option
+              v-for="b in stock"
+              :label="b.skuCode + ' · ' + b.itemName"
+              :value="b.skuCode" /></el-select
+        ></el-form-item>
+        <el-form-item :label="t('单价 HK$', '單價 HK$')" required
+          ><el-input-number v-model="price.unitPrice" :min="0" :precision="2"
+        /></el-form-item>
+        <el-form-item
+          ><el-button @click="priceOpen = false">{{ t("取消") }}</el-button
+          ><el-button :loading="busy" type="primary" native-type="submit">{{
+            t("保存价目", "儲存價目")
+          }}</el-button></el-form-item
+        >
+      </el-form></el-dialog
+    >
+    <el-select
+      clearable
+      v-model="priceCategory"
+      :placeholder="t('分类', '分類', 'Category')"
+      ><el-option
+        v-for="x in new Set(stock.map((b) => b.category).filter(Boolean))"
+        :value="x" /></el-select
+    ><el-table :data="paged(priceRows)" @row-click="(r) => (supplierInfo = r)"
+      ><el-table-column
+        prop="name"
+        :label="t('供应商', '供應商')"
+      /><el-table-column
+        v-for="(title, key) in {
+          itemName: '貨品名稱',
+          model: '規格',
+          unit: '單位',
+          category: '類型',
+        }"
+        :label="title"
+        ><template #default="{ row }">{{
+          product(row.skuCode)?.[key] || "—"
+        }}</template></el-table-column
+      ><el-table-column
+        v-if="false"
+        :label="t('供应商', '供應商')"
+      /><el-table-column
+        prop="contact"
+        :label="t('联系人', '聯繫人')"
+      /><el-table-column
+        prop="phone"
+        :label="t('电话', '電話')"
+      /><el-table-column prop="skuCode" label="SKU" /><el-table-column
+        prop="unitPrice"
+        :label="t('单价 HK$', '單價 HK$')"
+      /><el-table-column :label="t('操作')"
+        ><template #default="{ row }"
+          ><el-button type="danger" link @click.stop="removePrice(row.id)">{{
+            t("删除", "刪除")
+          }}</el-button></template
+        ></el-table-column
+      ></el-table
+    >
+  </section>
+  <CsvExport
+    name="出入库流水"
+    :rows="movementRows"
+    columns="时间=createdAt SKU=skuCode 库位=location 方式=kind 数量=qty 原因=reason 经办人=actor"
+    v-if="page === 'flow'"
+  /><el-table v-if="page === 'flow'" :data="paged(movementRows)"
+    ><el-table-column
+      v-for="(n, k) in {
+        createdAt: '时间',
+        skuCode: 'SKU',
+        location: '库位',
+        kind: '方式',
+        qty: '数量',
+        reason: '原因 / GRN',
+        actor: '经办人',
+      }"
+      :label="t(n)"
+      :prop="k"
+      :formatter="
+        k === 'createdAt'
+          ? formatTime
+          : k === 'kind'
+            ? (_r: any, _c: any, v: string) => methodName(v)
+            : undefined
+      "
+  /></el-table>
+  <template v-if="page === 'mr'">
+    <section class="ledger">
+      <el-form @submit.prevent="search" class="tools"
+        ><el-select
+          clearable
+          v-model="mrType"
+          :placeholder="t('申料类型', '申料類型', 'Source')"
+          ><el-option value="Q" :label="t('报价', '報價', 'Quote')" /><el-option
+            value="T"
+            :label="t('标书', '標書', 'Tender')" /><el-option
+            value="M"
+            :label="t('手工', '手工', 'Manual')"
+        /></el-select>
+        <el-input
+          clearable
+          v-model="draft"
+          :prefix-icon="Search"
+          @clear="search"
+          :placeholder="
+            t(
+              'MR / 合同 / 客户',
+              'MR / 合同 / 客戶',
+              'MR / contract / customer',
+            )
+          " />
+        <el-select
+          v-model="filter"
+          clearable
+          :placeholder="t('全部状态', '全部狀態')"
+          ><el-option v-for="s in states" :key="s" :value="s" :label="state(s)"
+        /></el-select>
+        <el-button native-type="submit" type="primary" :loading="busy">{{
+          t("查询", "查詢")
+        }}</el-button>
+        <el-button type="primary" v-if="manual" @click="newMr">{{
+          t("新建 MR")
+        }}</el-button>
+        <CsvExport
+          name="材料单"
+          :rows="visible"
+          columns="MR=mrNo 客户=customerName 合同=contractNo 项数=itemCount 工单=orderNos 来源报价=quotationId 标书=tenderId 手工类型=manualType 创建时间=createdAt 状态=status"
+      /></el-form>
+      <el-table
+        :data="paged(visible)"
+        @row-click="inspect"
+        highlight-current-row
+      >
+        <el-table-column
+          prop="mrNo"
+          min-width="195"
+          :label="t('材料需求单号', '材料需求單號')"
+        />
+        <el-table-column
+          prop="customerName"
+          :label="t('客户', '客戶')"
+        /><el-table-column
+          prop="contractNo"
+          :label="t('合同')"
+        /><el-table-column
+          prop="itemCount"
+          :label="t('项数', '項數', 'Items')"
+        /><el-table-column
+          prop="orderNos"
+          :label="t('关联工单', '關聯工單', 'Orders')"
+        /><el-table-column :label="t('来源', '來源')" min-width="130"
+          ><template #default="{ row }"
+            ><EntityLink
+              v-if="row.tenderId"
+              module="tenders"
+              :id="row.tenderId" /><span v-else-if="row.manualContractId"
+              >手工 MR · {{ row.manualType }}</span
+            ><EntityLink
+              v-else
+              module="quotes"
+              :id="row.quotationId" /></template
+        ></el-table-column>
+        <el-table-column :label="t('创建时间', '建立時間')" min-width="170"
+          ><template #default="{ row }">{{
+            (row.createdAt || "—").replace("T", " ").slice(0, 16)
+          }}</template></el-table-column
+        >
+        <el-table-column :label="t('状态', '狀態')" min-width="110"
+          ><template #default="{ row }"
+            ><StatusTag :status="row.status">{{
+              state(row.status)
+            }}</StatusTag></template
+          ></el-table-column
+        >
+        <el-table-column align="right" width="128" :label="t('操作')"
+          ><template #default="{ row }"
+            ><el-button
+              link
+              type="primary"
+              :disabled="busy"
+              @click.stop="inspect(row as Mr)"
+              >{{ t("查看详情", "查看詳情") }}</el-button
+            ></template
+          ></el-table-column
+        ></el-table
+      >
+      <div class="summary">
+        {{ t("指标按已加载的搜索结果统计", "指標按已載入的搜尋結果統計") }} ·
+        {{ visible.length }} / {{ mrs.length }}
+        <el-button v-if="more" :loading="busy" @click="run(() => list(true))">{{
+          t("加载更多", "載入更多")
+        }}</el-button>
+      </div>
+    </section>
+  </template>
+  <div v-if="page === 'stock'">
+    <el-button v-if="write" type="primary" @click="start('stock')">{{
+      t("新增物料")
+    }}</el-button>
+    <el-input
+      clearable
+      v-model="skuFilter"
+      :placeholder="
+        t(
+          'SKU / 名称 / 型号 / 品牌',
+          'SKU / 名稱 / 型號 / 品牌',
+          'SKU / name / model / brand',
+        )
+      "
+      style="width: 200px; margin: 0 16px"
+    /><el-select
+      style="width: 150px"
+      v-model="facet"
+      clearable
+      :placeholder="t('分类', '分類')"
+      ><el-option
+        v-for="x in new Set(stock.map((b) => b.category).filter(Boolean))"
+        :value="x" /></el-select
+    ><el-checkbox v-model="low">{{ t("仅低库存", "僅低庫存") }}</el-checkbox
+    ><CsvExport
+      name="库存"
+      :rows="stockRows"
+      columns="库位=warehouseCode SKU=skuCode 品名=itemName 实存=onHandQty 安全库存=safetyQty 预留=reservedQty 可用=availableQty 分类=category 品牌=brand 型号=model 单位=unit 参考成本=referenceCost 售价=salesPrice 产地=origin"
+    /><el-table :data="paged(stockRows)" @row-click="historyOf"
+      ><el-table-column
+        prop="salesPrice"
+        :label="t('销售单价', '銷售單價', 'Sale price')"
+      />
+      <el-table-column
+        fixed="left"
+        prop="warehouseCode"
+        :label="t('库位', '庫位')"
+      /><el-table-column prop="skuCode" label="SKU" /><el-table-column
+        prop="itemName"
+        :label="t('物料名称', '物料名稱')"
+      />
+      <el-table-column
+        align="right"
+        prop="onHandQty"
+        :label="t('现有量', '現有量')"
+      /><el-table-column
+        align="right"
+        prop="reservedQty"
+        :label="t('已预留', '已預留')"
+      /><el-table-column
+        align="right"
+        prop="availableQty"
+        :label="t('可用量')"
+      />
+      <el-table-column
+        prop="category"
+        :label="t('分类', '分類')"
+      /><el-table-column
+        prop="model"
+        :label="t('型号', '型號')"
+      /><el-table-column prop="brand" :label="t('品牌')" /><el-table-column
+        prop="unit"
+        :label="t('单位', '單位')"
+      /><el-table-column
+        align="right"
+        prop="referenceCost"
+        :label="t('参考成本', '參考成本')"
+      /><el-table-column :label="t('安全库存', '安全庫存')"
+        ><template #default="{ row }"
+          >{{ row.safetyQty }}
+          <el-tag type="danger" v-if="row.availableQty < row.safetyQty">{{
+            t("低库存", "低庫存")
+          }}</el-tag></template
+        ></el-table-column
+      ><el-table-column
+        :label="t('操作')"
+        width="179"
+        class-name="stock-actions"
+        ><template #default="{ row }"
+          ><el-button link @click.stop="historyOf(row as Balance)">{{
+            t("流水", "流水", "Log")
+          }}</el-button
+          ><template v-if="write"
+            ><el-button
+              link
+              @click.stop="
+                start('stock', row as Balance);
+                editing = true;
+              "
+              >{{ t("编辑", "編輯", "Edit") }}</el-button
+            ><el-button link @click.stop="start('stock', row as Balance)">{{
+              t("盘点", "盤點", "Count")
+            }}</el-button></template
+          ></template
+        ></el-table-column
+      >
+    </el-table>
+  </div>
+  <div v-else-if="page === 'notices'">
+    <el-button :loading="busy" @click="run(refreshNotices)">{{
+      t("刷新", "重新整理")
+    }}</el-button>
+    <CsvExport
+      name="放行通知"
+      :rows="noticeRows"
+      columns="MR=mrNo 阶段=stageName 批次=batchNo 时间=releasedAt 施工范围=scopeNote"
+    /><el-table :data="paged(noticeRows)"
+      ><el-table-column
+        prop="scopeNote"
+        :label="t('施工范围', '施工范圍')" /><el-table-column
+        prop="mrNo"
+        :label="t('需求单号', '需求單號')" /><el-table-column
+        prop="stageName"
+        :label="t('已放行阶段', '已放行階段')" /><el-table-column
+        prop="batchNo"
+        :label="t('批次')" /><el-table-column
+        prop="releasedAt"
+        :formatter="formatTime"
+        :label="t('放行时间', '放行時間')"
+    /></el-table>
+  </div>
+  <el-pagination
+    v-model:current-page="pageNo"
+    layout="total,prev,pager,next"
+    :total="total"
+    :page-size="10"
+  />
+  <el-drawer
+    :model-value="!!panel"
+    size="min(750px, 100vw)"
+    :before-close="
+      (done: () => void) => {
+        if (!busy) done();
+      }
+    "
+    @closed="
+      panel = '';
+      mr = undefined;
+    "
+    @update:model-value="
+      (v) => {
+        if (!v) panel = '';
+      }
+    "
+    :title="mr?.mrNo"
+  >
+    <template v-if="mr"
+      ><div class="doc-summary">
+        <b>{{ mr.header?.customerName }}</b> ·
+        {{ mr.header?.contractNo || "—" }} · {{ mr.header?.ownerName }} ·
+        {{ mr.createdAt?.replace("T", " ").slice(0, 16) }}
+        <p>
+          <EntityLink
+            v-if="mr.tenderId"
+            module="tenders"
+            :id="mr.tenderId"
+          /><EntityLink
+            v-if="mr.quotationId"
+            module="quotes"
+            :id="mr.quotationId"
+          />
+        </p>
+      </div>
+      <StatusTag :status="mr.status">{{ state(mr.status) }}</StatusTag> ·
+      {{ mr.stages.map((s) => s.name).join(" / ") }}
+      <el-tabs v-model="tab">
+        <el-tab-pane name="lines" :label="t('需求与预留', '需求與預留')">
+          <el-table :data="mr.mrLines" show-overflow-tooltip>
+            <el-table-column :label="t('阶段', '階段')"
+              ><template #default="{ row }">{{
+                phase(row.stageId)
+              }}</template></el-table-column
+            >
+            <el-table-column
+              :label="t('物料 / 型号 / SKU', '物料 / 型號 / SKU')"
+              min-width="175"
+              ><template #default="{ row }"
+                ><b>{{ row.itemName }}</b>
+                <div>
+                  {{ row.model }} · {{ row.skuCode
+                  }}<el-button
+                    link
+                    type="primary"
+                    v-if="write && !reserved(row.id) && !ordered(row.id)"
+                    @click="
+                      pair = row as Demand;
+                      matchId = undefined;
+                    "
+                    >{{
+                      row.skuCode.startsWith("TMP-") ? "待配对物料" : "配对物料"
+                    }}</el-button
+                  >
+                </div></template
+              ></el-table-column
+            ><el-table-column
+              align="right"
+              prop="requiredQty"
+              :label="t('需求量')"
+            />
+            <el-table-column align="right" :label="t('已预留', '已預留')"
+              ><template #default="{ row }">{{
+                reserved(row.id)
+              }}</template></el-table-column
+            >
+            <el-table-column align="right" :label="t('已订购', '已訂購')"
+              ><template #default="{ row }">{{
+                ordered(row.id)
+              }}</template></el-table-column
+            >
+            <el-table-column align="right" :label="t('缺口')"
+              ><template #default="{ row }">{{
+                gap(row as Demand)
+              }}</template></el-table-column
+            >
+            <el-table-column fixed="right" width="90" v-if="mayPrepare"
+              ><template #default="{ row }"
+                ><el-button
+                  link
+                  type="primary"
+                  :disabled="
+                    busy ||
+                    gap(row as Demand) <= 0 ||
+                    !stock.some(
+                      (b) => b.skuCode === row.skuCode && b.availableQty > 0,
+                    )
+                  "
+                  @click="start('reserve', undefined, row as Demand)"
+                  >{{ titles.reserve }}</el-button
+                ></template
+              ></el-table-column
+            >
+          </el-table> </el-tab-pane
+        ><el-tab-pane
+          name="po"
+          :label="t('采购与到货', '採購與到貨') + ' (' + mr.pos.length + ')'"
+        >
+          <el-empty
+            v-if="!mr.pos.length"
+            :description="t('暂无采购单', '暫無採購單')"
+          />
+          <section v-for="p in mr.pos" :key="p.id">
+            <article>
+              <strong>{{ p.poNo }}</strong>{{ p.supplierName }} ·
+              {{ p.expectedDate }}
+              {{ p.clientPoRef }}
+              <StatusTag :status="p.status">{{
+                p.status === "COMPLETED"
+                  ? t("已到齐", "已到齊")
+                  : p.status === "PARTIAL_LOCKED"
+                    ? t("部分到货（锁定 ", "部分到貨（鎖定 ") +
+                      p.progress +
+                      "）"
+                    : t("待到货", "待到貨")
+              }}</StatusTag>
+            </article>
+            <el-button
+              v-if="write && p.status !== 'COMPLETED'"
+              @click="receiveAll(p)"
+              >{{ t("整单收货", "整單收貨", "Receive") }}</el-button
+            >
+            <p v-for="r in p.receipts" :key="r.id">
+              {{ r.grn }} · {{ r.receivedAt?.replace("T", " ").slice(0, 19) }} ·
+              {{
+                material(
+                  p.lines.find((l) => l.id === r.poLineId)?.mrLineId || 0,
+                )
+              }}
+              × {{ r.receivedQty }} {{ r.remark }}
+            </p>
+            <el-table :data="p.lines"
+              ><el-table-column :label="t('物料')"
+                ><template #default="{ row }">{{
+                  material(row.mrLineId)
+                }}</template></el-table-column
+              ><el-table-column
+                align="right"
+                prop="unitPrice"
+                label="HK$"
+              /><el-table-column
+                prop="orderedQty"
+                :label="t('应到', '應到')"
+              /><el-table-column
+                align="right"
+                prop="receivedQty"
+                :label="t('已到')"
+              /><el-table-column v-if="write"
+                ><template #default="{ row }"
+                  ><el-button
+                    link
+                    type="primary"
+                    :disabled="busy || row.receivedQty >= row.orderedQty"
+                    @click="
+                      start(
+                        'receipts',
+                        undefined,
+                        undefined,
+                        p.id,
+                        row as PoLine,
+                      )
+                    "
+                    >{{ titles.receipts }}</el-button
+                  ></template
+                ></el-table-column
+              ></el-table
+            >
+          </section> </el-tab-pane
+        ><el-tab-pane
+          v-if="write"
+          name="release"
+          :label="t('阶段放行', '階段放行')"
+        >
+          <section v-if="write">
+            <h3>{{ t("按阶段放行", "按階段放行") }}</h3>
+            <template v-for="s in mr.stages" :key="s.id">
+              <article v-if="sources(s.id).length">
+                <strong>{{ s.name }}</strong>
+                <el-checkbox-group v-model="selected">
+                  <el-checkbox
+                    v-for="a in sources(s.id)"
+                    :key="a.key"
+                    :value="a.key"
+                    :disabled="busy || a.locked"
+                  >
+                    {{ a.label }} · {{ material(a.mrLineId) }} × {{ a.qty }}
+                    <StatusTag v-if="a.locked" status="LOCKED">{{
+                      t("未到齐，整单锁定", "未到齊，整單鎖定")
+                    }}</StatusTag>
+                  </el-checkbox> </el-checkbox-group
+                ><el-input
+                  v-model="notes[s.id]"
+                  :placeholder="t('施工范围备注', '施工范圍備註')"
+                />
+                <el-button
+                  type="primary"
+                  :loading="busy"
+                  :disabled="
+                    !sources(s.id).some(
+                      (a) => selected.includes(a.key) && !a.locked,
+                    )
+                  "
+                  @click="release(s.id)"
+                  >{{ t("确认放行", "確認放行") }}</el-button
+                >
+              </article>
+            </template>
+          </section> </el-tab-pane
+        ><el-tab-pane name="issue" :label="t('领料与退库', '領料與退庫')">
+          <el-empty
+            v-if="!mr.releases.length"
+            :description="t('暂无放行批次', '暫無放行批次')"
+          />
+          <section v-if="mr.releases.length">
+            <p v-if="write && !recipients.some((r) => r.assigned)">
+              {{
+                t(
+                  "工单尚未分派师傅",
+                  "工單尚未分派師傅",
+                  "No technician assigned",
+                )
+              }}
+            </p>
+            <h3>{{ t("放行与领退明细", "放行與領退明細") }}</h3>
+            <el-select
+              v-if="write"
+              v-model="recipient"
+              filterable
+              :placeholder="t('选择领料人', '選擇領料人')"
+              style="width: 240px"
+            >
+              <el-option
+                v-for="r in recipients"
+                :key="r.id"
+                :value="r.id"
+                :label="
+                  r.name +
+                  ' · ' +
+                  (r.assigned
+                    ? t('已派工师傅', '已派工師傅', 'Assigned')
+                    : t('其他师傅', '其他師傅', 'Other'))
+                "
+              />
+            </el-select>
+            <section v-for="b in mr.releases" :key="b.id">
+              <strong
+                >{{ phase(b.stageId) }} · {{ t("放行批次", "放行批次") }} #{{
+                  b.batchNo
+                }}</strong
+              >
+              · {{ b.releasedAt.replace("T", " ").slice(0, 16) }}
+              <div v-for="l in b.lines" :key="l.id">
+                <article>
+                  {{ material(l.mrLineId) }} · {{ t("已放行", "已放行") }}
+                  {{ l.releasedQty }} · {{ t("已领", "已領") }}
+                  {{ l.issuedQty }} · {{ t("可领", "可領") }}
+                  {{ l.remainingQty }}
+                  <template v-if="write && l.remainingQty > 0">
+                    <el-input-number
+                      v-model="quantities['i' + l.id]"
+                      :min="0.001"
+                      :precision="3"
+                    />
+                    <el-button
+                      :loading="busy"
+                      :disabled="!recipient || !quantities['i' + l.id]"
+                      @click="
+                        postLedger('releases/' + b.id + '/issues', {
+                          issuedTo: recipient,
+                          items: [
+                            {
+                              releaseLineId: l.id,
+                              qty: quantities['i' + l.id],
+                            },
+                          ],
+                        })
+                      "
+                      >{{ t("领料出库", "領料出庫") }}</el-button
+                    >
+                  </template>
+                </article>
+                <div v-for="i in l.issues" :key="i.id">
+                  <article>
+                    {{ i.issuedAt.replace("T", " ").slice(0, 16) }} ·
+                    {{ t("领料人", "領料人") }}
+                    {{ recipients.find((r) => r.id === i.issuedTo)?.name }} #{{
+                      i.issuedTo
+                    }}
+                    × {{ i.issuedQty }} · 可退 {{ refundable(i) }}
+                    <template v-if="write && refundable(i) > 0"
+                      ><el-input
+                        style="width: 140px"
+                        v-model="returnNotes[i.id]"
+                        maxlength="500"
+                        :placeholder="t('退库备注', '退庫備註', 'Return note')"
+                      />
+                      <el-input-number
+                        v-model="quantities['r' + i.id]"
+                        :min="0.001"
+                        :precision="3"
+                      />
+                      <el-button
+                        :loading="busy"
+                        :disabled="!quantities['r' + i.id]"
+                        @click="
+                          postLedger('issues/' + i.id + '/returns', {
+                            qty: quantities['r' + i.id],
+                            remark: returnNotes[i.id],
+                          })
+                        "
+                        >{{ t("余料退仓", "餘料退倉") }}</el-button
+                      >
+                    </template>
+                  </article>
+                  <p v-for="r in i.returns" :key="r.id">
+                    {{ r.returnedAt.replace("T", " ").slice(0, 16) }} ·
+                    {{ t("已退仓", "已退倉") }} {{ r.returnedQty }}
+                    {{ r.remark }}
+                  </p>
+                </div>
+              </div>
+            </section>
+          </section> </el-tab-pane
+        ><el-tab-pane
+          name="orders"
+          :label="t('关联工单与派工', '關聯工單與派工', 'Work orders')"
+          ><p v-for="o in mr.workOrders" :key="o.id">
+            <EntityLink module="dispatch" :id="o.id" :number="o.orderNo" /> ·
+            {{ o.status }} · {{ o.technicians || "—" }}
+          </p></el-tab-pane
+        >
+        <el-tab-pane
+          name="cost"
+          :label="t('成本与流转日志', '成本與流轉日誌', 'Cost & history')"
+          ><div class="doc-summary">
+            {{ t("参考预算", "參考預算", "Budget") }} HK$
+            {{ mr.budget.toFixed(2) }} ·
+            {{ t("采购成本", "採購成本", "Ordered cost") }} HK$
+            {{ mr.actualCost.toFixed(2) }}
+          </div>
+          <p v-for="a in mr.history" :key="a.id">
+            {{ a.createdAt.replace("T", " ").slice(0, 16) }} · {{ a.actor }} ·
+            {{ actionName(a.action) }}
+          </p></el-tab-pane
+        ></el-tabs
+      ></template
+    >
+    <template #footer
+      ><el-button :disabled="busy" @click="panel = ''">{{
+        t("关闭", "關閉")
+      }}</el-button>
+      <template v-if="panel === 'mr' && mr"
+        ><el-button
+          v-if="canEdit && tab === 'lines'"
+          type="primary"
+          :disabled="busy"
+          @click="start('lines')"
+          >{{ titles.lines }}</el-button
+        >
+        <el-button
+          v-else-if="mayPrepare && tab === 'po'"
+          type="primary"
+          :disabled="busy || !pending.length"
+          @click="start('pos')"
+          >{{ titles.pos }}</el-button
+        >
+        <el-button
+          v-else
+          type="primary"
+          :icon="Refresh"
+          :loading="busy"
+          @click="run(() => open(mr!.id))"
+          >{{ t("刷新详情", "重新整理詳情") }}</el-button
+        ></template
+      ></template
+    >
+  </el-drawer>
+  <el-dialog
+    :model-value="!!mode"
+    :title="
+      mode === 'stock'
+        ? editing
+          ? t('编辑资料', '編輯資料', 'Edit details')
+          : stockId
+            ? t('盘点调整', '盤點調整', 'Adjust stock')
+            : t('新增物料')
+        : titles[mode]
+    "
+    width="520px"
+    @close="mode = ''"
+  >
+    <el-form label-position="top" @submit.prevent="save">
+      <el-form-item required v-if="mode === 'stock'" :label="t('库位', '庫位')"
+        ><el-input
+          :disabled="!!stockId"
+          v-model="warehouse"
+          required
+          maxlength="80"
+      /></el-form-item>
+      <el-form-item required v-if="mode === 'lines'" :label="t('阶段', '階段')"
+        ><el-select v-model="stage"
+          ><el-option
+            v-for="s in mr?.stages"
+            :key="s.id"
+            :value="s.id"
+            :label="s.name" /></el-select
+      ></el-form-item>
+      <template v-if="mode === 'stock' || mode === 'lines'">
+        <el-form-item :required="mode === 'stock'" label="SKU"
+          ><el-input
+            :disabled="!!stockId"
+            v-model="sku"
+            :required="mode === 'stock'"
+            maxlength="80"
+        /></el-form-item>
+        <el-form-item required :label="t('物料名称', '物料名稱')"
+          ><el-input
+            :disabled="!!stockId && !editing"
+            v-model="name"
+            required
+            maxlength="200"
+        /></el-form-item>
+        <el-form-item
+          class="optional"
+          v-if="mode === 'lines'"
+          :label="t('型号（选填）', '型號（選填）')"
+          ><el-input v-model="model" maxlength="120" /></el-form-item
+      ></template>
+      <el-form-item
+        required
+        v-if="mode === 'reserve'"
+        :label="t('库位 / 可用量', '庫位 / 可用量')"
+        ><el-select v-model="balanceId"
+          ><el-option
+            v-for="b in available"
+            :key="b.id"
+            :value="b.id"
+            :label="b.warehouseCode + ' / ' + b.availableQty" /></el-select
+      ></el-form-item>
+      <template v-if="mode === 'stock' && (!stockId || editing)"
+        ><el-form-item label="分類"
+          ><el-select filterable v-model="extra.category"
+            ><el-option
+              v-for="x in [
+                ...new Set([
+                  ...stock.map((b) => b.category).filter(Boolean),
+                  '設備',
+                  '配件',
+                  '耗材',
+                  '其他',
+                ]),
+              ]"
+              :value="x" /></el-select></el-form-item
+        ><el-input
+          v-model="extra.model"
+          :placeholder="t('型号', '型號')" /><el-input
+          v-model="extra.brand"
+          :placeholder="t('品牌')" /><el-form-item label="單位"
+          ><el-select filterable v-model="extra.unit"
+            ><el-option
+              v-for="x in [
+                '件',
+                '個',
+                '套',
+                '箱',
+                '米',
+                '卷',
+                '包',
+                '台',
+                '支',
+              ]"
+              :value="x" /></el-select></el-form-item
+        >{{ t("安全库存", "安全庫存") }}
+        <el-input-number :min="0" v-model="extra.safetyQty" />{{
+          t("参考成本", "參考成本")
+        }}
+        <el-input-number :min="0" v-model="extra.referenceCost" />{{
+          t("售价", "售價", "Selling price")
+        }}<el-input-number
+          v-model="extra.salesPrice"
+          :min="0"
+          :precision="2" /><el-input
+          v-model="extra.origin"
+          maxlength="80"
+          :placeholder="t('产地', '產地', 'Origin')" /></template
+      ><template v-if="mode === 'stock' && stockId && !editing"
+        ><el-select v-model="extra.method" @change="qty = 0"
+          ><el-option
+            v-for="(n, k) in { COUNT: '实盘', GAIN: '盘盈', LOSS: '盘亏' }"
+            :value="k"
+            :label="n" /></el-select
+        ><el-input
+          required
+          v-model="extra.reason"
+          :placeholder="t('调整原因', '調整原因')"
+      /></template>
+      <template v-if="mode === 'receipts'"
+        ><el-input
+          :placeholder="t('GRN 入库单号', 'GRN 入庫單號')"
+          v-model="grn"
+        /><el-button @click="qty = maximum">{{
+          t("一键填满尚欠数", "一鍵填滿尚欠數")
+        }}</el-button></template
+      >
+      <template v-if="mode === 'pos'"
+        >{{ t("预计到货日", "預計到貨日") }}
+        <el-date-picker
+          value-format="YYYY-MM-DD"
+          v-model="expectedDate"
+          :disabled-date="(d: Date) => d.toLocaleDateString('sv-SE') < hkDay()"
+        />
+        <p v-for="i in items">
+          {{ material(i.mrLineId) }} · HK$ {{ i.unitPrice }} ×
+          {{ i.orderedQty }}
+        </p>
+        合计 HK$
+        {{
+          items.reduce((n, i) => n + i.orderedQty * i.unitPrice, 0).toFixed(2)
+        }}
+        <el-form-item required :label="t('供应商', '供應商')"
+          ><el-select v-model="supplier" filterable allow-create
+            ><el-option
+              v-for="n in new Set(prices.map((p) => p.name))"
+              :value="n" /></el-select
+        ></el-form-item>
+        <el-form-item
+          class="optional"
+          :label="t('客户 PO 参考号（选填）', '客戶 PO 參考號（選填）')"
+          ><el-input v-model="clientRef" maxlength="128"
+        /></el-form-item>
+        <p>
+          {{
+            t(
+              "先预留旧货，再填写本次采购量。留空跳过该行。",
+              "先預留舊貨，再填寫本次採購量。留空跳過該行。",
+            )
+          }}
+        </p>
+        <el-form-item
+          v-for="l in pending"
+          :key="l.id"
+          :label="
+            phase(l.stageId) +
+            ' · ' +
+            material(l.id) +
+            ' · ' +
+            t('缺口 ', '缺口 ') +
+            gap(l)
+          "
+          ><el-input-number
+            v-model="orderQty[l.id]"
+            :min="0"
+            :max="gap(l)"
+            :precision="3" />{{ t("单价", "單價")
+          }}<el-input-number
+            v-model="unitPrices[l.id]"
+            :min="0"
+            :precision="2"
+            :controls="false"
+        /></el-form-item>
+      </template>
+      <el-form-item
+        required
+        v-else-if="!editing"
+        :label="
+          mode === 'stock'
+            ? t('调整后现有量', '調整後現有量')
+            : t('本次数量', '本次數量')
+        "
+        ><el-input-number
+          v-model="qty"
+          :min="mode === 'stock' ? 0 : 0.001"
+          :max="maximum"
+          :precision="3"
+      /></el-form-item>
+      <el-button
+        native-type="submit"
+        type="primary"
+        :loading="busy"
+        :disabled="
+          (mode === 'pos' &&
+            (!expectedDate ||
+              expectedDate < hkDay() ||
+              !items.length ||
+              !supplier.trim())) ||
+          (mode === 'stock' &&
+            (!name.trim() ||
+              !warehouse.trim() ||
+              !sku.trim() ||
+              (!!stockId && !editing && !extra.reason.trim())))
+        "
+        >{{ t("确认保存", "確認儲存") }}</el-button
+      >
+    </el-form>
+  </el-dialog>
+</template>
+<style scoped>
+.product {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  margin: 20px 0;
+}
+.kpis strong.risk {
+  color: var(--el-color-danger);
+}
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.kpis .el-card {
+  cursor: pointer;
+  color: var(--ec-muted);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.kpis [aria-pressed="true"] {
+  border-color: var(--ec-brand);
+  box-shadow: inset 0 3px var(--ec-brand);
+}
+.kpis strong {
+  display: block;
+  color: var(--ec-ink);
+  font-size: 30px;
+  margin-top: 6px;
+}
+.kpis i {
+  float: right;
+  background: var(--ec-brand-soft);
+  color: var(--ec-brand-text);
+  border-radius: 12px;
+  width: 44px;
+  height: 44px;
+}
+.tools {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+.tools .el-input {
+  max-width: 300px;
+}
+.tools .el-select {
+  width: 156px;
+}
+.tools button {
+  margin: 0;
+}
+.summary {
+  font-size: 13px;
+  color: var(--ec-muted);
+  margin-top: 16px;
+}
+.ledger :deep(.el-table__row) {
+  cursor: pointer;
+  height: 55px;
+}
+.el-table,
+strong {
+  font-variant-numeric: tabular-nums;
+}
+section,
+.el-tabs {
+  margin-top: 16px;
+}
+article {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.optional :deep(label) {
+  color: var(--ec-muted);
+}
+@media (max-width: 950px) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+</style>
+
+<style scoped>
+:deep(.stock-actions .cell) {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+:deep(.stock-actions .el-button) {
+  margin: 0;
+  white-space: nowrap;
+}
+</style>

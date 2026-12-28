@@ -26,9 +26,20 @@ public class LocalSeedRunner implements CommandLineRunner {
         || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72)
       throw new IllegalArgumentException("本地密码至少12字符，最多72字节");
     seed("cs", "客服", "CS", null);
+    seed("tender1", "标书专员", "TENDER", null);
+    seed("admin1", "系统管理员", "ADMIN", "HK");
+    seed("finance1", "财务会计", "FINANCE", "HK");
     seed("sup_hk", "陈主管", "SUPERVISOR", "HK");
     seed("sup_kln", "林主管", "SUPERVISOR", "KLN");
     seed("quoter1", "报价员", "QUOTER", null);
+    seed("quoter2", "报价员二", "QUOTER", null);
+    // [F14~F15/门禁5] 本地演示跨区任务隔离。
+    seed("cr1", "客戶關係部", "CR", null);
+    seed("pur1", "採購部", "PUR", null);
+    seed("boss1", "管理層", "BOSS", null);
+    seed("tech1", "张师傅", "TECHNICIAN", "HK");
+    seed("tech2", "李师傅", "TECHNICIAN", "KLN");
+    seed("warehouse1", "仓管员", "WAREHOUSE", null);
   }
 
   // [F04] 已有账号保留原密码与授权。

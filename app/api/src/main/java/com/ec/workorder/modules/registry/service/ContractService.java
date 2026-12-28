@@ -21,9 +21,9 @@ public class ContractService {
   private final CustomerService customers;
 
   // [F02] 合同号、客户名、政府号与历史纸单号四字段共用关键词，先转义 ESCAPE 字符再转义通配符。
-  public List<ContractVO> search(String q, long before) {
+  public List<ContractVO> search(String q, long before, boolean includeDisabled) {
     String term = "%" + q.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-    return mapper.search(term, before);
+    return mapper.search(term, before, includeDisabled);
   }
 
   // [F02] 查无合同返回 404。
@@ -39,10 +39,35 @@ public class ContractService {
     customers.lock(input.customerId());
     var row =
         new ContractEntity(
-            null, input.customerId(), input.contractNo(), input.ecaCode(), input.legacyNo());
-    mapper.insert(row);
+            null,
+            input.customerId(),
+            input.contractNo().strip(),
+            input.ecaCode(),
+            input.legacyNo());
+    try {
+      mapper.insert(row);
+    } catch (org.springframework.dao.DuplicateKeyException e) {
+      throw new BizException(CONFLICT, "DUPLICATE_CONTRACT_NO");
+    }
     audit.append(actor, "CREATE", "contracts", row.getId(), null, row);
     return row.getId();
+  }
+
+  public void update(long actor, long id, ContractRequest.Edit input) {
+    var before = lock(id);
+    var after =
+        new ContractEntity(
+            id,
+            before.getCustomerId(),
+            input.contractNo().strip(),
+            input.ecaCode(),
+            input.legacyNo());
+    try {
+      mapper.updateById(after);
+    } catch (org.springframework.dao.DuplicateKeyException e) {
+      throw new BizException(CONFLICT, "DUPLICATE_CONTRACT_NO");
+    }
+    audit.append(actor, "UPDATE", "contracts", id, before, after);
   }
 
   // [F02] 关联业务由外键限制删除，冲突返回 409。

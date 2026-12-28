@@ -1,5 +1,6 @@
 package com.ec.workorder.common;
 
+import com.ec.workorder.modules.field.service.Scheduling.Conflict;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.context.request.WebRequest;
@@ -7,6 +8,12 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+  @ExceptionHandler(Conflict.class)
+  ResponseEntity<Result<?>> conflict(Conflict e) {
+    return ResponseEntity.status(409)
+        .body(new Result<>("SCHEDULE_CONFLICT", java.util.Map.of("conflicts", e.conflicts)));
+  }
+
   @ExceptionHandler(BizException.class)
   ResponseEntity<Result<Void>> business(BizException e) {
     return ResponseEntity.status(e.status).body(new Result<>(e.getMessage(), null));
