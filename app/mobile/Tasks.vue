@@ -100,11 +100,19 @@ function decide(approve: boolean) {
 async function refreshDesk() {
   const data = await api<any>("mobile/desk");
   desk.value = data;
-  emit("desk", data);
+  if (data.role !== "TECH") emit("desk", data);
   if (data.role === "TECH") {
     const [all, fares] = await Promise.all([
       api<Task[]>("dispatches"),
-      api<{ history: { orderId: number }[] }>("travel-expenses/mine"),
+      api<{
+        history: {
+          orderId: number;
+          id: number;
+          prevId?: number;
+          amount: number;
+          createdAt: string;
+        }[];
+      }>("travel-expenses/mine"),
     ]);
     allTasks.value = all;
     pending.value = new Set(
@@ -116,6 +124,30 @@ async function refreshDesk() {
         )
         .map((r) => r.orderId),
     ).size;
+    const month = today().slice(0, 7);
+    const replaced = new Set(fares.history.map((x) => x.prevId));
+    const completed = new Set(
+      all
+        .filter(
+          (r) =>
+            done(r) &&
+            data.documents.some(
+              (d: any) =>
+                d.orderNo === r.orderNo && d.submittedAt.startsWith(month),
+            ),
+        )
+        .map((r) => r.orderId),
+    ).size;
+    emit("desk", {
+      ...data,
+      pending: pending.value,
+      completed,
+      fares: fares.history
+        .filter((x) => !replaced.has(x.id) && x.createdAt.startsWith(month))
+        .reduce((n, x) => n + Number(x.amount), 0)
+        .toFixed(2),
+    });
+    if (props.screen === 4) void signatures(desk.value, all);
     drafts.value = all.filter((r) =>
       ["sr", "completion-paper"].some((k) =>
         localStorage.getItem(
@@ -220,59 +252,198 @@ const matches = computed(() =>
       .includes(query.value.trim().toLowerCase()),
   ),
 );
+const phase = (r: Task) => (done(r) ? 3 : r.status === "STARTED" ? 2 : 1);
 const groups = computed(() => [
-  matches.value,
-  matches.value.filter((r) => !done(r)),
-  matches.value.filter(done),
+  [...matches.value].sort((a, b) => Number(done(a)) - Number(done(b))),
+  ...[1, 2, 3].map((i) => matches.value.filter((r) => phase(r) === i)),
 ]);
 const captions = computed(() => [
-  date.value === today() ? t("今日", "今日") : t("当日", "當日"),
-  t("待办", "待辦"),
-  t("已完成"),
+  t("全部", "全部", "All"),
+  t("待处理", "待處理", "Pending"),
+  t("进行中", "進行中", "Active"),
+  t("已完成", "已完成", "Done"),
 ]);
+const draftMode = ref(false),
+  kind = ref(0),
+  viewing = ref<any>();
+const isSR = (d: any) => d.entity === "service_reports";
+const docName = (d: any) =>
+  isSR(d)
+    ? t("服务单 SR", "服務單 SR", "Service report")
+    : t("完工纸", "完工紙", "Completion paper");
+const docs = computed<any[]>(() => desk.value.documents || []);
+const visibleDocs = computed(() =>
+  docs.value.filter((d) => !kind.value || kind.value === (isSR(d) ? 1 : 2)),
+);
+const draftKind = (r: Task) =>
+  localStorage.getItem(
+    ["ec15", r.technicianId, r.orderNo, r.id, "sr"].join(":"),
+  )
+    ? 1
+    : 2;
+const visibleDrafts = computed(() =>
+  drafts.value.filter((r) => !kind.value || kind.value === draftKind(r)),
+);
+const customer = (d: any) =>
+  d.name ||
+  allTasks.value.find((x) => x.orderNo === d.orderNo)?.customerName ||
+  d.orderNo;
+async function signatures(data: any, all: Task[]) {
+  const orders = new Map(all.map((x) => [x.orderNo, x.orderId]));
+  const ids = [
+    ...new Set<number>(
+      data.documents.map((d: any) => orders.get(d.orderNo)).filter(Boolean),
+    ),
+  ];
+  async function worker() {
+    while (ids.length && desk.value === data && props.screen === 4) {
+      const id = ids.shift();
+      try {
+        const summary = await api<any>("work-orders/" + id + "/summary");
+        if (desk.value !== data) return;
+        for (const d of docs.value.filter(
+          (d) => orders.get(d.orderNo) === id,
+        )) {
+          const item = isSR(d)
+            ? summary.serviceReports.find((x: any) => x.id === d.id)
+            : summary.completionPaper;
+          if (item?.id === d.id) d.missing = item.missingSignature;
+        }
+      } catch {
+        /* unavailable summaries keep an explicit unknown status */
+      }
+    }
+  }
+  await Promise.all([worker(), worker(), worker()]);
+}
+watch(
+  () => props.screen,
+  (n) => {
+    if (n !== 4) {
+      draftMode.value = false;
+      kind.value = 0;
+      viewing.value = undefined;
+    }
+  },
+);
 </script>
 <template>
   <div class="desk">
     <template v-if="screen === 4"
-      ><h2>{{ t("草稿单据", "草稿單據", "Drafts") }} · {{ drafts.length }}</h2>
-      <article v-for="r in drafts" :key="r.id">
-        {{ r.orderNo
-        }}<Completion
-          :task="r"
-          :simple="simple"
-          @travel="emit('travel')"
-          @saved="run()"
-          @discard="refreshDesk()"
-        />
-      </article>
-      <h2>
-        {{ t("已提交", "已提交", "Submitted") }} ·
-        {{ desk.documents?.length || 0 }}
-      </h2>
-      <article v-for="r in desk.documents">
-        <b
-          >{{
-            r.entity === "service_reports"
-              ? "SR"
-              : t("完工纸", "完工紙", "Completion Paper")
-          }}
-          #{{ r.id }}</b
+      ><div class="segments">
+        <button :aria-pressed="!draftMode" @click="draftMode = false">
+          {{ t("已提交单据", "已提交單據", "Submitted") }} ({{
+            docs.length
+          }})</button
+        ><button :aria-pressed="draftMode" @click="draftMode = true">
+          {{ t("草稿箱", "草稿箱", "Drafts") }} ({{ drafts.length }})
+        </button>
+      </div>
+      <div class="filters">
+        <button
+          v-for="(name, i) in [
+            captions[0],
+            t('服务单 SR', '服務單 SR', 'Service SR'),
+            t('完工纸', '完工紙', 'Completion paper'),
+          ]"
+          :aria-pressed="kind === i"
+          @click="kind = i"
         >
-        · {{ r.orderNo }}
-        <p>
-          {{ r.name }} {{ r.work }}
-          {{ r.submittedAt?.slice(0, 16).replace("T", " ") }}
-        </p>
-        <van-button
-          v-if="canExecute"
-          size="small"
-          @click="
-            editing = r;
-            work = r.work;
-          "
-          >{{ t("编辑报告", "編輯報告", "Edit report") }}</van-button
+          {{ name }}
+        </button>
+      </div>
+      <van-empty
+        v-if="!(draftMode ? visibleDrafts : visibleDocs).length"
+        :description="
+          draftMode
+            ? t(
+                '暂无草稿，未完成的单据会保存在这里',
+                '暫無草稿，未完成的單據會保存在這裡',
+                'No drafts yet. Unfinished reports appear here.',
+              )
+            : t('暂无已提交单据', '暫無已提交單據', 'No submitted reports')
+        "
+        ><van-button round type="primary" @click="emit('screen', 3)">{{
+          t("前往任务页", "前往任務頁", "Go to tasks")
+        }}</van-button></van-empty
+      >
+      <template v-if="draftMode"
+        ><article v-for="r in visibleDrafts" :key="r.id">
+          <strong>{{ r.customerName }}</strong>
+          <p>
+            {{
+              draftKind(r) === 1
+                ? "SR"
+                : t("完工纸", "完工紙", "Completion paper")
+            }}
+            · {{ r.orderNo }}
+          </p>
+          <Completion
+            :task="r"
+            :simple="simple"
+            @travel="emit('travel')"
+            @saved="run()"
+            @discard="refreshDesk()"
+          /></article
+      ></template>
+      <template v-else
+        ><article
+          class="report"
+          v-for="r in visibleDocs"
+          :key="r.entity + r.id"
         >
-      </article>
+          <div class="line">
+            <b
+              ><span :class="{ paper: !isSR(r) }">{{ docName(r) }}</span>
+              {{
+                r.number ||
+                (isSR(r) ? "SR-" : "WG-") + String(r.id).padStart(6, "0")
+              }}</b
+            ><small :class="{ warn: r.missing }">{{
+              r.missing === true
+                ? t("待补签", "待補簽", "Unsigned")
+                : r.missing === false
+                  ? t("已签署", "已簽署", "Signed")
+                  : t("签署待核实", "簽署待核實", "Unverified")
+            }}</small>
+          </div>
+          <h3>{{ customer(r) }}</h3>
+          <p>{{ r.orderNo }}</p>
+          <p>
+            <van-icon name="clock-o" />
+            {{ r.submittedAt?.slice(0, 16).replace("T", " ") }}
+          </p>
+          <footer>
+            <van-button round @click="viewing = r">{{
+              t("查看详情", "查看詳情", "Details")
+            }}</van-button><van-button
+              round
+              type="primary"
+              v-if="canExecute"
+              @click="
+                editing = r;
+                work = r.work;
+              "
+              >{{ t("编辑报告", "編輯報告", "Edit report") }}</van-button
+            >
+          </footer>
+        </article></template
+      >
+      <van-popup
+        position="bottom"
+        round
+        closeable
+        :show="!!viewing"
+        @close="viewing = undefined"
+        ><template v-if="viewing"
+          ><h3>{{ docName(viewing) }} · {{ customer(viewing) }}</h3>
+          {{ viewing.orderNo }}
+          <p>{{ viewing.work }}</p>
+          <p>
+            {{ viewing.submittedAt?.slice(0, 16).replace("T", " ") }}
+          </p></template
+        ></van-popup
+      >
       <van-popup
         position="bottom"
         round
@@ -416,25 +587,23 @@ const captions = computed(() => [
           <div class="line">
             <strong
               ><van-icon name="user-circle-o" />
-              {{
-                canExecute ? rows[0]?.technicianName || account : account
-              }}</strong
+              {{ desk.profile?.name || account }}</strong
             ><van-button size="small" @click="calendar = !calendar"
-              >{{ date }} · {{ t("香港") }} <van-icon name="arrow-down"
+              >{{ date }} · {{ desk.profile?.region || t("香港") }}
+              <van-icon name="arrow-down"
             /></van-button>
           </div>
           <div class="counts">
-            <div>
-              {{ t("待开工", "待開工")
-              }}<b>{{ rows.filter((r) => r.status === "ASSIGNED").length }}</b>
-            </div>
-            <div>
-              {{ t("进行中", "進行中")
-              }}<b>{{ rows.filter((r) => r.status === "STARTED").length }}</b>
-            </div>
-            <div>
-              {{ t("已完成") }}<b>{{ complete }}</b>
-            </div>
+            <button
+              v-for="i in [1, 2, 3]"
+              @click="
+                query = '';
+                tab = i;
+              "
+            >
+              {{ i === 1 ? t("待开工", "待開工", "Pending") : captions[i]
+              }}<b>{{ rows.filter((r) => phase(r) === i).length }}</b>
+            </button>
           </div>
           <van-progress
             :show-pivot="false"
@@ -457,7 +626,41 @@ const captions = computed(() => [
             {{ t("刷新", "重新整理") }}
           </van-button>
         </div>
+        <div class="shortcuts" v-if="screen === 0">
+          <button v-if="canExecute" @click="emit('travel')">
+            <van-icon name="balance-o" :badge="pending || undefined" />{{
+              t("车资报销", "車資報銷", "Fares")
+            }}
+          </button>
+          <button
+            @click="
+              draftMode = true;
+              emit('screen', 4);
+            "
+          >
+            <van-icon name="edit" :badge="drafts.length || undefined" />{{
+              t("草稿单据", "草稿單據", "Drafts")
+            }}
+          </button>
+          <button
+            @click="
+              rows.length
+                ? ((current = rows[0]), (pane = 1))
+                : emit('screen', 3)
+            "
+          >
+            <van-icon name="goods-collect-o" />{{
+              t("材料记录", "材料記錄", "Materials")
+            }}
+          </button>
+          <button @click="emit('contracts')">
+            <van-icon name="description-o" />{{
+              t("合同查约", "合同查約", "Contracts")
+            }}
+          </button>
+        </div>
         <van-search
+          v-else
           v-model="query"
           shape="round"
           background="transparent"
@@ -465,34 +668,6 @@ const captions = computed(() => [
             t('搜索客户、地址、合同或工单', '搜尋客戶、地址、合同或工單')
           "
         />
-        <div class="quick">
-          <van-button icon="records-o" @click="$emit('contracts')">{{
-            t("合同查约", "合同查約")
-          }}</van-button><van-button
-            v-if="canExecute"
-            icon="balance-o"
-            @click="$emit('travel')"
-            >{{ t("车资记录", "車資記錄") }}</van-button
-          ><van-button icon="replay" :loading="busy" @click="run()">{{
-            t("刷新", "重新整理")
-          }}</van-button>
-        </div>
-        <div class="quick" v-if="canExecute && screen === 0">
-          <van-button @click="emit('screen', 4)"
-            >{{ t("草稿单据", "草稿單據", "Drafts") }}
-            {{ drafts.length }}</van-button
-          ><van-button
-            @click="
-              rows.length
-                ? ((current = rows[0]), (pane = 1))
-                : emit('screen', 3)
-            "
-            >{{ t("材料记录", "材料記錄", "Materials") }}</van-button
-          ><van-button @click="emit('travel')"
-            >{{ t("待填报", "待填報", "Pending") }} {{ pending }}
-            {{ t("笔车资", "筆車資", "fares") }}</van-button
-          >
-        </div>
         <details
           v-if="canExecute && (desk.available?.length || desk.claims?.length)"
         >
@@ -624,7 +799,30 @@ const captions = computed(() => [
             }}</StatusTag>
           </p>
           <p v-if="r.blockedReason">{{ r.blockedReason }}</p>
-          <van-button block size="small">{{
+          <van-button
+            v-if="canExecute && r.status === 'ASSIGNED'"
+            type="primary"
+            block
+            :disabled="busy"
+            @click.stop="
+              run(r.id, timeOf(r.id)?.confirmedAt ? 'arrive' : 'confirm')
+            "
+            >{{
+              timeOf(r.id)?.confirmedAt
+                ? t("记录到场", "記錄到場", "Record arrival")
+                : t("确认接单", "確認接單", "Accept job")
+            }}</van-button
+          >
+          <div v-else-if="canExecute && r.status === 'STARTED'" @click.stop>
+            <Completion
+              compact
+              :task="r"
+              :simple="simple"
+              @saved="run()"
+              @travel="emit('travel')"
+            />
+          </div>
+          <van-button v-else block size="small">{{
             t("任务详情", "任務詳情", "Task details")
           }}</van-button>
         </section></template
@@ -875,7 +1073,9 @@ const captions = computed(() => [
   gap: 8px;
   margin: 10px 0 16px;
 }
-.counts div {
+.counts button {
+  border: none;
+  cursor: pointer;
   background: #ffffff12;
   border-radius: 10px;
   padding: 10px 12px;
@@ -961,5 +1161,133 @@ a {
 }
 [role="alert"] {
   color: var(--ec-danger);
+}
+
+.shortcuts,
+.segments,
+.filters,
+.report footer {
+  display: flex;
+  gap: 8px;
+}
+.shortcuts {
+  margin: 18px 0;
+  justify-content: space-around;
+}
+.shortcuts button,
+.filters button,
+.segments button {
+  border: 0;
+  background: none;
+  color: var(--ec-ink);
+  font-size: 13px;
+  padding: 0;
+  cursor: pointer;
+}
+.shortcuts button {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  flex: 1;
+}
+.shortcuts .van-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  font-size: 25px;
+  color: var(--ec-brand-text);
+  background: var(--ec-surface);
+  box-shadow: 0 3px 10px #123b5210;
+}
+.shortcuts button:nth-child(2) .van-icon {
+  color: #497ed8;
+}
+.shortcuts button:nth-child(3) .van-icon {
+  color: #cf8327;
+}
+.shortcuts button:last-child .van-icon {
+  color: #8a64cf;
+}
+.desk > details {
+  font-size: 13px;
+  color: var(--ec-muted);
+  margin-bottom: 6px;
+}
+.desk > section,
+.segments,
+.report {
+  border-radius: 16px;
+  box-shadow: 0 3px 14px #1739530a;
+}
+.desk > section p,
+.report p {
+  margin: 7px 0;
+  color: var(--ec-muted);
+  font-size: 13px;
+}
+.desk h3 {
+  margin: 10px 0 5px;
+}
+.desk > section > .van-button {
+  border-radius: 11px;
+  margin-top: 9px;
+}
+.segments {
+  padding: 5px;
+  background: var(--ec-surface);
+  border-radius: 13px;
+}
+.segments button {
+  flex: 1;
+  height: 41px;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+.segments button[aria-pressed="true"] {
+  background: var(--ec-brand);
+  color: white;
+}
+.filters {
+  margin: 16px 0;
+}
+.filters button {
+  border-radius: 22px;
+  padding: 8px 15px;
+  background: var(--ec-surface);
+}
+.filters button[aria-pressed="true"],
+.report b span,
+.report small {
+  background: var(--ec-brand-soft);
+  color: var(--ec-brand-text);
+}
+.report b span,
+.report small {
+  display: inline-block;
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  margin-right: 4px;
+}
+.report b span.paper {
+  background: #e7efff;
+  color: #275cb4;
+}
+.report small.warn {
+  background: #fff1dd;
+  color: #a55310;
+}
+.report footer {
+  border-top: 1px solid var(--ec-border);
+  justify-content: flex-end;
+  margin-top: 15px;
+  padding-top: 12px;
+}
+.desk :deep(.van-tab) {
+  padding: 0 3px;
+  font-size: 13px;
 }
 </style>

@@ -1,5 +1,7 @@
 import { createApp } from "vue";
 import {
+  Empty,
+  Cell,
   Steps,
   Step,
   Progress,
@@ -26,6 +28,8 @@ import "../shared/style.css";
 import "../shared/theme.css";
 const app = createApp(App);
 for (const component of [
+  Empty,
+  Cell,
   Steps,
   Step,
   Progress,
