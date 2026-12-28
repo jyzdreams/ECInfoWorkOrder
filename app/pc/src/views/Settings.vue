@@ -21,7 +21,7 @@ import {
 } from "element-plus";
 import { api } from "../../../shared/api";
 import { t } from "../language";
-import { download, templates, readImport } from "../csv";
+import ExcelImport from "../components/ExcelImport.vue";
 import CsvExport from "../components/CsvExport.vue";
 defineProps<{ actor: number }>();
 type Dict = {
@@ -208,49 +208,6 @@ async function save(path: string, body: unknown, method = "POST") {
   }
 }
 const activeRole = ref("CS");
-const type = ref<keyof typeof templates>("customers"),
-  fileKey = ref(0),
-  batch = ref<Awaited<ReturnType<typeof readImport>>>(),
-  checks = ref<{ line: number; error: string }[]>([]),
-  error = ref(""),
-  filename = ref("");
-const valid = computed(() => checks.value.filter((x) => !x.error).length);
-function clear() {
-  fileKey.value++;
-  checks.value = [];
-  batch.value = undefined;
-  error.value = filename.value = "";
-}
-async function choose(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0];
-  if (!file) return;
-  clear();
-  filename.value = file.name;
-  busy.value = true;
-  try {
-    const body = await readImport(file, type.value);
-    checks.value = await api("admin/import", "POST", body);
-    batch.value = body;
-  } catch (e) {
-    error.value = e instanceof Error && !("code" in e) ? e.message : failure(e);
-  } finally {
-    busy.value = false;
-  }
-}
-async function confirm() {
-  if (!batch.value || busy.value || valid.value !== checks.value.length) return;
-  busy.value = true;
-  try {
-    await api("admin/import?confirm=true", "POST", batch.value);
-    ElMessage.success(t("已导入", "已匯入") + " " + valid.value);
-    clear();
-    await load();
-  } catch (e) {
-    error.value = failure(e);
-  } finally {
-    busy.value = false;
-  }
-}
 const permissionNames = computed<Record<string, string>>(() => ({
   "admin.manage": t("系统设置管理", "系統設定管理"),
   "audit.read": t("审计日志查看", "審計日誌查看"),
@@ -610,90 +567,7 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
                 (r === 'ADMIN' && row.p === 'finance.write')
               " /></template></el-table-column></el-table
     ></template>
-    <template v-else-if="tab === 'import'"
-      ><div class="work-tools">
-        <el-select
-          style="width: 220px"
-          v-model="type"
-          :disabled="busy"
-          @change="clear"
-          ><el-option
-            value="customers"
-            :label="t('客户与合同', '客戶與合同')" /><el-option
-            value="stock"
-            :label="t('库存货品与价目', '庫存貨品與價目')" /></el-select
-        ><el-button @click="download(type, [templates[type]])">{{
-          t("下载标准模板", "下載標準範本")
-        }}</el-button>
-      </div>
-      <div class="upload">
-        <b>{{ t("选择 CSV 或 Excel 工作簿", "選擇 CSV 或 Excel 活頁簿") }}</b>
-        <p>
-          {{
-            t(
-              "UTF-8 CSV 或 .xlsx 第一张工作表，最多 10 MB、2000 行。编号列请设为文本。",
-              "UTF-8 CSV 或 .xlsx 第一張工作表，最多 10 MB、2000 行。編號欄請設為文字。",
-            )
-          }}
-        </p>
-        <input
-          :key="fileKey"
-          type="file"
-          :disabled="busy"
-          accept=".xlsx,.csv"
-          @change="choose"
-        />
-        {{ filename }}
-      </div>
-      <p role="alert" style="color: var(--el-color-danger)" v-if="error">
-        {{ error }}
-      </p>
-      <div class="work-tools" v-if="filename">
-        <b
-          >{{ t("合法", "有效") }} {{ valid }} · {{ t("错误", "錯誤") }}
-          {{ checks.length - valid }}</b
-        ><el-button :disabled="busy" @click="clear">{{ t("取消") }}</el-button
-        ><el-button
-          :loading="busy"
-          :disabled="!valid || valid !== checks.length || !!error"
-          type="primary"
-          @click="confirm"
-          >{{ t("确认导入", "確認匯入") }}</el-button
-        >
-      </div>
-      <el-table v-if="batch" :data="checks" max-height="430"
-        ><el-table-column
-          prop="line"
-          width="72"
-          :label="t('行号', '行號')"
-        /><el-table-column v-for="(n, i) in batch.header" :label="n"
-          ><template #default="{ row }">{{
-            batch.rows[row.line - 2][i]
-          }}</template></el-table-column
-        ><el-table-column :label="t('校验结果', '校驗結果')" width="165"
-          ><template #default="{ row }"
-            ><el-tag :type="row.error ? 'danger' : 'success'">{{
-              row.error || t("通过", "通過")
-            }}</el-tag></template
-          ></el-table-column
-        ></el-table
-      >
-      <h3>{{ t("最近导入历史", "最近匯入歷史", "Recent imports") }}</h3>
-      <el-table :data="data?.imports"
-        ><el-table-column :label="t('时间', '時間')"
-          ><template #default="{ row }">{{
-            row.createdAt?.slice(0, 16).replace("T", " ")
-          }}</template></el-table-column
-        ><el-table-column
-          prop="operatorName"
-          :label="t('操作人')" /><el-table-column :label="t('类型', '類型')"
-          ><template #default="{ row }">{{
-            row.kind === "customers" ? t("客户", "客戶") : t("库存", "庫存")
-          }}</template></el-table-column
-        ><el-table-column
-          prop="rowCount"
-          :label="t('行数', '行數', 'Rows')" /></el-table
-    ></template>
+    <ExcelImport v-else-if="tab === 'import'" />
     <el-drawer
       :model-value="!!dict"
       @close="dict = undefined"

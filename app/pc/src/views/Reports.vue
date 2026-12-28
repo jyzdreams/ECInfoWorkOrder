@@ -109,180 +109,114 @@ const dest: Record<Key, string> = {
   workOrderId: "dispatch",
   invoiceId: "finance",
 };
-// [F35] 仅渲染服务端授权的板块。金额保持十进制字符串。
-const groups = computed(() => {
-  const {
-    calls: c,
-    tenders: b,
-    quotes: q,
-    field: f,
-    warehouse: w,
-    finance: m,
-    changes: x,
-  } = stats.value;
-  const result: {
-    links: string[];
+type Ticket = {
+  id: number;
+  number: string;
+  status: string;
+  customer: string;
+  area: string;
+  kind: string;
+  unsignedSr: number;
+  missingMaintenance: number;
+};
+const info = ref<{
+  areas: string[];
+  tickets: Ticket[];
+  conversion: {
+    customerId: number;
     name: string;
-    items: [string, number | string][];
-  }[] = [];
-  if (c)
-    result.push({
-      links:
-        "calls calls/PENDING_ROUTE calls/CLOSED_ON_SPOT calls/ROUTED_QUOTE calls/ROUTED_DISPATCH calls/urgent".split(
-          " ",
-        ),
-      name: t("CALL 受理漏斗", "CALL 受理漏斗"),
-      items: [
-        [t("受理总数", "受理總數"), c.total],
-        [t("待分流"), c.pending],
-        [t("即场关闭", "即場關閉"), c.closed],
-        [t("转报价", "轉報價"), c.quoted],
-        [t("转派工", "轉派工"), c.dispatched],
-        [t("紧急单", "緊急單"), c.urgent],
-      ],
-    });
-  if (b)
-    result.push({
-      links:
-        "tenders/PENDING_BID tenders/SUBMITTED tenders/WON tenders/LOST tenders/CANCELLED tenders/NO_BID".split(
-          " ",
-        ),
-      name: t("标书进度", "標書進度"),
-      items: [
-        [t("待投标", "待投標"), b.pending],
-        [t("已投标", "已投標"), b.submitted],
-        [t("中标", "中標"), b.won],
-        [t("落标", "落標"), b.lost],
-        [t("已取消"), b.cancelled],
-        [t("不投标", "不投標"), b.noBid],
-      ],
-    });
-  if (q)
-    result.push({
-      links:
-        "quotes/OPEN_POOL quotes/following quotes/WON quotes/LOST_CLOSED".split(
-          " ",
-        ),
-      name: t("报价转化", "報價轉化"),
-      items: [
-        [t("公共池", "公共池", "Pool"), q.pool],
-        [t("跟进中", "跟進中"), q.following],
-        [t("已中单", "已中單"), q.won],
-        [t("丢单", "丟單"), q.lost],
-        [t("中单率（已决）", "中單率（已決）"), q.conversion + "%"],
-      ],
-    });
-  if (f) {
-    const personal = !props.access.dispatch;
-    const items: [string, number][] = [
-      [t("施工中", "施工中"), f.active],
-      [t("受阻", "受阻", "Blocked"), f.blocked],
-      [personal ? t("已交单", "已交單") : t("已完工"), f.completed],
-    ];
-    if (!personal)
-      items.push(
-        [t("保养执行中", "保養執行中"), f.maintaining],
-        [t("合约过期 / 服务未全完成", "合約過期 / 服務未全完成"), f.expired],
-      );
-    result.push({
-      links: personal
-        ? []
-        : "dispatch/IN_PROGRESS dispatch/BLOCKED_REQUEUE dispatch/COMPLETED maintenance/ACTIVE maintenance/EXPIRED_INCOMPLETE".split(
-            " ",
-          ),
-      name: personal
-        ? t("我的派工", "我的派工")
-        : t("工程与保养", "工程與保養"),
-      items,
-    });
-  }
-  if (w)
-    result.push({
-      links:
-        "warehouse/PENDING_CHECK warehouse/PREPARING warehouse/partial warehouse/notices warehouse/returns".split(
-          " ",
-        ),
-      name: t("内部仓库", "內部倉庫"),
-      items: [
-        [t("待核库 MR", "待核庫 MR"), w.pending],
-        [t("备料中 MR", "備料中 MR"), w.preparing],
-        [t("部分到货锁定 PO", "部分到貨鎖定 PO"), w.partial],
-        [t("待领料批次", "待領料批次"), w.awaitingIssue],
-        [t("退料笔数", "退料筆數"), w.returns],
-      ],
-    });
-  if (m)
-    result.push({
-      links: "finance/invoices finance/payments finance/due finance/red".split(
-        " ",
-      ),
-      name: t("财务 · HK$", "財務 · HK$"),
-      items: [
-        [t("开票净额", "開票淨額"), money(m.invoiced)],
-        [t("已收净额", "已收淨額"), money(m.received)],
-        [t("应收余额", "應收餘額"), money(m.outstanding)],
-        [t("已红冲笔数", "已紅沖筆數"), m.reversed],
-      ],
-    });
-  if (x)
-    result.push({
-      links: "changes/pending changes/closed".split(" "),
-      name: t("异常处理", "異常處理"),
-      items: [
-        [t("待处理", "待處理"), x.pending],
-        [t("已闭环", "已閉環"), x.closed],
-      ],
-    });
-  return result;
-});
-const cards = computed(() => {
-  const g = groups.value;
-  const chosen =
-    g.length > 3
-      ? g
-          .filter((_, i) => [0, 2, 3, 5].includes(i))
-          .map((s) => s.items[s.name.includes("HK$") ? 2 : 0])
-      : g[0]?.items.slice(0, 4) || [];
-  return chosen.map(([title, count], i) => ({ title, count, code: String(i) }));
-});
-function jump(code: string) {
-  const group = groups.value.find((s) =>
-    s.items.some(([name]) => name === cards.value[Number(code)].title),
+    won: number;
+    offers: number;
+  }[];
+}>();
+const tickets = computed(() => info.value?.tickets || []),
+  detailRows = ref<Ticket[]>(),
+  caption = ref("");
+const rate = (n: number, total: number) =>
+  total ? ((n * 100) / total).toFixed(1) + "%" : "0%";
+const conversionRate = computed(() => {
+  const a = info.value?.conversion || [];
+  return rate(
+    a.reduce((n, r) => n + Number(r.won), 0),
+    a.reduce((n, r) => n + Number(r.offers), 0),
   );
-  if (group)
-    drill(
-      group,
-      group.items.findIndex((x) => x[0] === cards.value[Number(code)].title),
-    );
+});
+const trouble = computed(() => [
+  {
+    name: t("未完工", "未完工", "Unfinished"),
+    rows: tickets.value.filter((r) => r.status !== "COMPLETED"),
+  },
+  {
+    name: t("SR 欠签名", "SR 欠簽名", "Unsigned SR"),
+    rows: tickets.value.filter((r) => r.unsignedSr),
+  },
+  {
+    name: t("保养类型未填", "保養類型未填", "Maintenance type missing"),
+    rows: tickets.value.filter((r) => r.missingMaintenance),
+  },
+]);
+const cards = computed(() => [
+  {
+    title: t("工单总数", "工單總數", "Orders"),
+    count: tickets.value.length,
+    code: "total",
+  },
+  {
+    title: t("完工率", "完工率", "Completion"),
+    count: rate(
+      tickets.value.filter((r) => r.status === "COMPLETED").length,
+      tickets.value.length,
+    ),
+    code: "done",
+  },
+  {
+    title: t("报价中单率", "報價中單率", "Quote win rate"),
+    count: conversionRate.value,
+    code: "quote",
+  },
+  {
+    title: t("待跟进异常", "待跟進異常", "Outstanding"),
+    count: new Set(trouble.value.flatMap((g) => g.rows.map((r) => r.id))).size,
+    code: "exception",
+  },
+]);
+function drill(name: string, rows: Ticket[]) {
+  caption.value = name;
+  detailRows.value = rows;
 }
-function drill(g: { links: string[] }, i: number) {
-  const link = g.links[i];
-  if (!link) return;
-  const [module, filter] = link.split("/");
-  if (module === "changes") {
-    tab.value = "changes";
-    status.value = filter;
+function jump(code: string) {
+  if (code === "quote") {
+    document.querySelector("#conversion")?.scrollIntoView();
     return;
   }
-  openEntity(module, undefined, filter);
-}
-const info = ref<{
-  trend: { dt: string; calls: number; orders: number }[];
-  distribution: { kind: string; label: string; total: number }[];
-  alerts: { id: number; number: string; unsignedSr: number; status: string }[];
-  conversion: { name: string; won: number; decided: number; rate: number }[];
-  pending: { number: string; missingDocs: boolean }[];
-}>();
-const peak = computed(() =>
-  Math.max(1, ...(info.value?.trend.flatMap((d) => [d.calls, d.orders]) || [])),
-);
-function share(kind: string, n: number) {
-  return Math.round(
-    (n * 100) /
-      (info.value?.distribution
-        .filter((x) => x.kind === kind)
-        .reduce((s, x) => s + x.total, 0) || 1),
+  drill(
+    cards.value.find((x) => x.code === code)?.title || "",
+    tickets.value.filter(
+      (r) =>
+        code === "total" ||
+        (code === "done"
+          ? r.status === "COMPLETED"
+          : r.status !== "COMPLETED" || r.unsignedSr || r.missingMaintenance),
+    ),
   );
+}
+const unknownAreas = computed(() =>
+  tickets.value.filter((r) => !info.value?.areas.includes(r.area)),
+);
+function distribution(key: "status" | "kind" | "area") {
+  const groups = new Map<string, Ticket[]>();
+  if (key === "area")
+    for (const area of info.value?.areas || []) groups.set(area, []);
+  for (const r of tickets.value) {
+    const name = r[key];
+    if (key === "area" && !groups.has(name)) continue;
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name)!.push(r);
+  }
+  return Array.from(groups, ([name, rows]) => ({
+    name: key === "area" ? name : label(name, simple.value),
+    rows,
+  }));
 }
 const sourceKey = (s: Source) => s.kind + "-" + s.id;
 const options = computed(() =>
@@ -467,20 +401,6 @@ async function save() {
     busy.value = false;
   }
 }
-function distributionLabel(kind: string, value: string) {
-  const region: Record<string, string> = {
-    HK: t("港岛", "港島"),
-    KLN: t("九龙", "九龍"),
-    NT: t("新界"),
-  };
-  if (kind === "区域")
-    return t("区域", "區域") + " · " + (region[value] || t("未分区", "未分區"));
-  return (
-    (kind === "状态" ? t("状态", "狀態") : t("类型", "類型")) +
-    " · " +
-    label(value, simple.value)
-  );
-}
 </script>
 <template>
   <div class="reports">
@@ -502,167 +422,112 @@ function distributionLabel(kind: string, value: string) {
     </div>
     <template v-if="tab === 'stats'">
       <Metrics :items="cards" @update:model-value="jump" />
-      <div class="grid diagrams" v-if="info">
-        <section v-if="info.trend.length" class="work-list">
+      <div v-if="info" class="bi">
+        <section class="work-list" v-for="k in ['status', 'kind'] as const">
           <h3>
-            {{ t("最近 7 天", "最近 7 天") }} ·
-            <span style="color: #1261ba">{{ t("新建工单", "新建工單") }}</span>
-            /
-            <span style="color: #098877">CALL</span>
+            {{
+              k === "status"
+                ? t("工单状态", "工單狀態", "Order status")
+                : t("工单类型", "工單類型", "Order type")
+            }}
           </h3>
-          <div style="display: flex; justify-content: space-around">
-            <div v-for="d in info.trend" style="text-align: center">
-              <div
-                style="height: 116px; display: flex; align-items: end; gap: 4px"
-              >
-                <div
-                  v-for="k in ['orders', 'calls'] as const"
-                  :style="{
-                    width: '21px',
-                    height: 22 + (88 * d[k]) / peak + 'px',
-                    background: k === 'orders' ? '#1261ba' : '#098877',
-                    color: 'white',
-                    borderRadius: '4px 4px 0 0',
-                  }"
-                >
-                  {{ d[k] }}
-                </div>
-              </div>
-              {{ d.dt.slice(5) }}
-            </div>
-          </div>
+          <button
+            class="bar"
+            v-for="g in distribution(k)"
+            @click="drill(g.name, g.rows)"
+          >
+            {{ g.name }}
+            <i :style="{ width: rate(g.rows.length, tickets.length) }"></i
+            ><b>{{ g.rows.length }}</b>
+          </button>
         </section>
-        <section
-          v-if="info.distribution.length || stats.field"
-          class="work-list"
-        >
-          <h3>{{ t("工单分布", "工單分佈") }}</h3>
-          <el-switch
-            v-model="showZero"
-            :active-text="
-              t(
-                '显示 0 记录区域',
-                '顯示 0 記錄區域',
-                'Show regions with no orders',
+        <section class="work-list wide">
+          <h3>
+            {{ t("工程区分布", "工程區分布", "Engineering areas") }} ·
+            {{ info.areas.length }}
+          </h3>
+          <el-button
+            v-if="unknownAreas.length"
+            link
+            @click="
+              drill(
+                t('工程区待确认', '工程區待確認', 'Unmapped areas'),
+                unknownAreas,
               )
             "
-          />
-          <div
-            v-for="x in info.distribution.filter(
-              (d) => showZero || d.kind !== '区域' || d.total > 0,
-            )"
-            style="
-              display: grid;
-              grid-template-columns: 1fr 35% 70px;
-              align-items: center;
-              gap: 8px;
-            "
+            >{{ t("工程区待确认", "工程區待確認", "Unmapped areas") }} ·
+            {{ unknownAreas.length }}</el-button
           >
-            {{ distributionLabel(x.kind, x.label)
-            }}<progress
-              :value="share(x.kind, x.total)"
-              max="100"
-              style="width: 100%"
-            ></progress
-            >{{ x.total }} · {{ share(x.kind, x.total) }}%
+          <div class="areas">
+            <button
+              v-for="g in distribution('area')"
+              @click="drill(g.name, g.rows)"
+            >
+              {{ g.name }} <b>{{ g.rows.length }}</b>
+            </button>
           </div>
         </section>
-        <section
-          class="work-list"
-          style="grid-column: 1/-1"
-          v-if="stats.quotes"
-        >
+        <section class="work-list wide">
+          <h3>Outstanding</h3>
+          <el-button round v-for="g in trouble" @click="drill(g.name, g.rows)"
+            >{{ g.name }} · {{ g.rows.length }}</el-button
+          >
+        </section>
+        <section id="conversion" class="work-list wide">
           <h3>
-            {{ t("客户报价转化率 · 仅计已决", "客戶報價轉化率 · 僅計已決") }}
+            {{ t("客户报价转化率", "客戶報價轉化率", "Customer conversion") }} ·
+            {{ conversionRate }}
           </h3>
-          <CsvExport
-            name="转化率"
-            :rows="info.conversion"
-            columns="客户=name 中单=won 已决=decided 转化率=rate"
-          /><el-table :data="paged(info.conversion, conversionPage)"
+          <el-table :data="paged(info.conversion, conversionPage)"
+            ><el-table-column :label="t('客户', '客戶', 'Customer')"
+              ><template #default="{ row }"
+                ><el-button
+                  link
+                  type="primary"
+                  @click="openEntity('registry', row.customerId)"
+                  >{{ row.name }}</el-button
+                ></template
+              ></el-table-column
             ><el-table-column
-              prop="name"
-              :label="t('客户', '客戶')" /><el-table-column
+              prop="offers"
+              :label="t('报价', '報價', 'Quotes')"
+            /><el-table-column
               prop="won"
-              :label="t('中单', '中單')" /><el-table-column
-              prop="decided"
-              :label="t('已决', '已決')" /><el-table-column
-              prop="rate"
-              :label="t('转化率 %', '轉化率 %')"
-          /></el-table>
-          <el-pagination
+              :label="t('中单', '中單', 'Won')"
+            /><el-table-column label="%"
+              ><template #default="{ row }">{{
+                rate(row.won, row.offers)
+              }}</template></el-table-column
+            ></el-table
+          ><el-pagination
             v-model:current-page="conversionPage"
             :total="info.conversion.length"
-            layout="total,prev,pager,next"
+            layout="prev,pager,next"
           />
         </section>
-        <section
-          class="work-list"
-          style="grid-column: 1/-1"
-          v-if="access.dispatch || stats.finance"
-        >
-          <h3>Outstanding · {{ t("专项提醒", "專項提醒") }}</h3>
-          <div style="max-height: 220px; overflow: auto">
-            <p v-for="a in info.alerts">
-              <el-button link @click="openEntity('dispatch', a.id, 'summary')"
-                >{{ a.number }} ·
-                {{
-                  a.status !== "COMPLETED"
-                    ? t("未完工", "未完工", "Incomplete")
-                    : ""
-                }}
-                {{ a.unsignedSr ? t("SR 欠签", "SR 欠簽") : "" }}</el-button
-              >
-            </p>
-            <p v-for="p in info.pending">
-              <el-button
-                link
-                @click="openEntity('finance', undefined, 'issue:' + p.number)"
-                >{{ p.number }} · {{ t("待开票", "待開票") }}
-                {{
-                  p.missingDocs
-                    ? t(" / 欠文件", " / 欠文件", " / Missing files")
-                    : ""
-                }}</el-button
-              >
-            </p>
-            <span v-if="!info.pending.length && !info.alerts.length">{{
-              t("暂无提醒", "暫無提醒")
-            }}</span>
-          </div>
-        </section>
       </div>
-      <div class="grid">
-        <section
-          v-for="(g, i) in groups"
-          :key="g.name"
-          :id="'report-' + i"
-          class="work-list"
-        >
-          <h3>{{ g.name }}</h3>
-          <div
-            class="stat"
-            :style="{ cursor: g.links[j] ? 'pointer' : 'default' }"
-            :tabindex="g.links[j] ? 0 : -1"
-            @keydown.enter="drill(g, j)"
-            @click="drill(g, j)"
-            v-for="([name, value], j) in g.items"
-            :key="name"
-          >
-            <span>{{ name }}</span><b
-              :class="{
-                attention:
-                  /待|過期|过期|逾期|紧急|緊急|受阻|风险|風險|锁定|鎖定|公共池|應收|应收/.test(
-                    String(name),
-                  ) && Number(String(value).replaceAll(',', '')) > 0,
-              }"
-              >{{ value }}</b
-            >
-          </div>
-        </section>
-      </div>
-      <el-empty v-if="!loading && !groups.length"
-    /></template>
+      <el-drawer
+        :title="caption"
+        size="55%"
+        :model-value="!!detailRows"
+        @close="detailRows = undefined"
+        ><el-table
+          :data="detailRows"
+          @row-click="(r) => access.dispatch && openEntity('dispatch', r.id)"
+          ><el-table-column
+            prop="number"
+            :label="t('工单', '工單', 'Order')"
+          /><el-table-column
+            prop="customer"
+            :label="t('客户', '客戶', 'Customer')"
+          /><el-table-column :label="t('状态', '狀態', 'Status')"
+            ><template #default="{ row }">{{
+              label(row.status, simple)
+            }}</template></el-table-column
+          ></el-table
+        ></el-drawer
+      ></template
+    >
     <section v-else-if="tab === 'changes' && access.changes" class="work-list">
       <div class="work-tools">
         <el-input
@@ -993,6 +858,51 @@ function distributionLabel(kind: string, value: string) {
   </div>
 </template>
 <style scoped>
+.bi {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.wide {
+  grid-column: 1/-1;
+}
+.bi h3 {
+  margin: 0 0 12px;
+}
+.areas {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.bi button:not(.el-button) {
+  background: var(--el-fill-color-light);
+  border: 0;
+  border-radius: 7px;
+  padding: 9px;
+  color: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.bi b {
+  color: var(--el-color-primary);
+  margin-left: 6px;
+}
+.bar {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 120px 1fr 40px;
+  align-items: center;
+  margin-bottom: 4px;
+  text-align: left;
+}
+.bar i {
+  background: var(--el-color-primary);
+  height: 7px;
+  border-radius: 6px;
+}
+.bi button:hover {
+  outline: 1px solid var(--el-color-primary);
+}
 .grid .stat b.attention {
   color: var(--el-color-danger);
 }

@@ -18,6 +18,8 @@ public final class InstantForms {
       boolean paidOnSite,
       BigDecimal paymentAmount,
       String paymentMethod,
+      String customerName,
+      String paymentNote,
       String quoteNo,
       BigDecimal amount,
       String description) {}

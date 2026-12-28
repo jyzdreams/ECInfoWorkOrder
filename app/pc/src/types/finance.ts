@@ -6,6 +6,13 @@ export interface Entry {
     customerName?: string;
     operatorName: string;
     createdAt: string;
+    receiptNo?: string;
+    paymentMethod?: string;
+    warranty?: string;
+    jobCode?: string;
+    deliveryMethod?: string;
+    invoiceNote?: string;
+    shortReason?: string;
     invoiceNo?: string;
     invoiceDate?: string;
     paymentTerms?: string;

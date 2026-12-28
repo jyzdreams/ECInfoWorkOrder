@@ -65,6 +65,19 @@ public class FinanceController {
     return Result.ok(service.issue(actor, f, key));
   }
 
+  public record Batch(
+      @jakarta.validation.constraints.NotEmpty @jakarta.validation.constraints.Size(max = 100)
+          List<@Valid @jakarta.validation.constraints.NotNull Issue> rows) {}
+
+  @PostMapping("/invoices/batch")
+  @Permission("finance.write")
+  public Result<List<Long>> batch(
+      @RequestAttribute long actor,
+      @Valid @RequestBody Batch body,
+      @RequestHeader("X-Idempotency-Key") String key) {
+    return Result.ok(service.batch(actor, body.rows(), key));
+  }
+
   @PostMapping("/payments")
   @Permission("finance.write")
   public Result<Long> payment(

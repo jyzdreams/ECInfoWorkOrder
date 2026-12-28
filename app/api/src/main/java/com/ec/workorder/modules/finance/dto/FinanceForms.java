@@ -24,7 +24,13 @@ public final class FinanceForms {
       boolean fromPending,
       @Positive Long periodId,
       @Size(max = 80) String paymentTerms,
-      @Size(min = 1, max = 500) List<@Valid @NotNull Item> items) {}
+      @Size(min = 1, max = 500) List<@Valid @NotNull Item> items,
+      @Size(max = 40) String paymentMethod,
+      @Size(max = 120) String warranty,
+      @Size(max = 128) String jobCode,
+      @Size(max = 80) String deliveryMethod,
+      @Size(max = 500) String invoiceNote,
+      @Size(max = 500) String shortReason) {}
 
   public record Item(
       @NotBlank @Size(max = 200) String name,
@@ -53,7 +59,13 @@ public final class FinanceForms {
       boolean missingDocs,
       String itemsJson,
       Long periodId,
-      LocalDate dueDate) {}
+      LocalDate dueDate,
+      long customerId,
+      LocalDate sourceDate,
+      LocalDate serviceStart,
+      LocalDate serviceEnd,
+      String frequency,
+      String terms) {}
 
   public record Receipt(
       @NotBlank @Size(max = 64) String channel,
@@ -62,7 +74,8 @@ public final class FinanceForms {
       @NotNull LocalDateTime receivedAt,
       @NotNull @Pattern(regexp = "BANK|FIELD|CASH|CHEQUE") String sourceType,
       @NotBlank @Size(max = 32) String handoverStatus,
-      @Size(max = 500) String remark) {}
+      @Size(max = 500) String remark,
+      @Positive Long invoiceId) {}
 
   public record Line(
       @Positive long invoiceId,

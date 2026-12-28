@@ -12,9 +12,9 @@ public interface InvoiceMapper extends BaseMapper<Invoice> {
   java.math.BigDecimal period(long id, long contract);
 
   @Select(
-      "select coalesce(b.bill_to,c.name) billTo,coalesce(b.payment_terms,'30天') paymentTerms from"
-          + " contracts k join customers c on c.id=k.customer_id left join billing_profiles b on"
-          + " b.customer_id=c.id where k.id=#{contract}")
+      "select coalesce(b.bill_to,c.name) billTo,coalesce(b.payment_terms,'C.O.D.') paymentTerms"
+          + " from contracts k join customers c on c.id=k.customer_id left join billing_profiles b"
+          + " on b.customer_id=c.id where k.id=#{contract}")
   java.util.Map<String, String> defaults(long contract);
 
   @Select("select coalesce(sum(net),0) from active_period_invoices where period_id=#{id}")
@@ -54,12 +54,12 @@ select x.contract_id,k.contract_no,c.name customer_name,x.quotation_id,x.order_i
 x.ref reference_amount,x.issued,x.ref-x.issued remaining,
 not exists(select 1 from completion_papers p where p.order_id=x.order_id)
 and not exists(select 1 from dispatches d join service_reports sr on sr.dispatch_id=d.id where d.order_id=x.order_id) missing_docs,
-x.items_json,null period_id,null due_date from sums x join contracts k on k.id=x.contract_id join customers c on c.id=k.customer_id
+x.items_json,null period_id,null due_date,c.id customer_id,coalesce((select date(created_at) from quotations where id=x.quotation_id),(select date(created_at) from work_orders where id=x.order_id)) source_date,null service_start,null service_end,null frequency,coalesce((select payment_terms from billing_profiles where customer_id=c.id),'C.O.D.') terms from sums x join contracts k on k.id=x.contract_id join customers c on c.id=k.customer_id
 where (x.ref>x.issued or (x.ref is null and x.issued=0)) and not exists(select 1 from maintenance_plans p join billing_periods b on b.plan_id=p.id where p.work_order_id=x.order_id)
 union all
-select k.id,k.contract_no,c.name,null,null,concat(p.plan_no,' / ',b.seq),'PERIOD',b.amount,0,b.amount,0,null,b.id,b.due_date
+select k.id,k.contract_no,c.name,null,null,concat(p.plan_no,' / ',b.seq),'PERIOD',b.amount,coalesce(t.net,0),b.amount-coalesce(t.net,0),0,null,b.id,b.due_date,c.id,b.start_date,b.start_date,b.end_date,p.cycle_description,coalesce((select payment_terms from billing_profiles where customer_id=c.id),'C.O.D.')
 from billing_periods b join maintenance_plans p on p.id=b.plan_id join contracts k on k.id=p.contract_id join customers c on c.id=k.customer_id
-where not exists(select 1 from active_period_invoices i where i.period_id=b.id) order by number desc
+left join (select period_id,sum(net) net from active_period_invoices group by period_id)t on t.period_id=b.id where coalesce(t.net,0)=0 order by number desc
 """)
   java.util.List<com.ec.workorder.modules.finance.dto.FinanceForms.Pending> pending();
 

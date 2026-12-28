@@ -95,11 +95,24 @@ from work_orders o join order_regions g on g.id=o.id where #{all} or g.region_co
 """)
   List<java.util.Map<String, Object>> alerts(boolean all, String region);
 
+  @Select("select name from engineering_areas order by seq")
+  List<String> areas();
+
   @Select(
       """
-select c.name,count(*) decided,sum(q.status='WON') won,round(avg(q.status='WON')*100,2) rate
+select o.id,o.order_no number,o.status,o.order_type kind,coalesce((select name from engineering_areas where name=g.region_code),nullif(c.region,''),g.region_code,'—') area,c.name customer,
+exists(select 1 from dispatches d join service_reports s on s.dispatch_id=d.id where d.order_id=o.id and s.missing_signature) unsignedSr,
+(o.order_type='M' and o.status<>'COMPLETED' and not exists(select 1 from maintenance_plans mp where mp.work_order_id=o.id and nullif(mp.cycle_description,'') is not null)) missingMaintenance
+from work_orders o join order_regions g on g.id=o.id join contracts k on k.id=o.contract_id join customers c on c.id=k.customer_id
+where #{all} or g.region_code=#{region} order by o.id desc
+""")
+  List<java.util.Map<String, Object>> tickets(boolean all, String region);
+
+  @Select(
+      """
+select c.id customerId,c.name,count(*) offers,sum(q.status in ('WON','LOST_CLOSED')) decided,sum(q.status='WON') won,round(sum(q.status='WON')*100/nullif(sum(q.status in ('WON','LOST_CLOSED')),0),2) rate
 from quotations q join contracts k on k.id=q.contract_id join customers c on c.id=k.customer_id
-where (#{all} or q.owner_id=#{actor}) and q.status in ('WON','LOST_CLOSED') group by c.id,c.name
+where (#{all} or q.owner_id=#{actor}) group by c.id,c.name
 """)
   List<java.util.Map<String, Object>> conversion(boolean all, long actor);
 }

@@ -16,6 +16,7 @@ public class Invoice {
   @TableField(exist = false)
   private Long customerId;
 
+  private String paymentMethod, warranty, jobCode, deliveryMethod, invoiceNote, shortReason;
   private String invoiceNo;
   private Long contractId, periodId;
   private Long quotationId;

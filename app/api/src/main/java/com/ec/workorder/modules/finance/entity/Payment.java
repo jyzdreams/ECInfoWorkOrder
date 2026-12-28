@@ -13,6 +13,9 @@ public class Payment {
   @TableField(exist = false)
   private String customerName, operatorName;
 
+  @TableField(exist = false)
+  private String receiptNo;
+
   private String channel;
   private String referenceNo;
 

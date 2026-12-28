@@ -55,12 +55,24 @@ public class BillingController {
 with totals as (select i.contract_id,i.amount-coalesce(r.reversed,0) net,i.field_paid_exempt exempt,
 coalesce((select sum(a.net) from finance_allocated a where a.invoice_id=i.id),0) paid
 from invoices i left join finance_offsets r on r.target_type='INVOICE' and r.target_id=i.id)
-select c.id,c.name,b.bill_to billTo,b.payment_terms paymentTerms,b.billing_contact billingContact,b.billing_phone billingPhone,b.billing_email billingEmail,b.billing_note billingNote,b.billing_address billingAddress,b.recipient,b.delivery_method deliveryMethod,
+select c.id,c.name,c.import_code customerCode,b.customer_id profileId,b.bill_to billTo,b.payment_terms paymentTerms,b.billing_contact billingContact,b.billing_phone billingPhone,b.billing_email billingEmail,b.billing_note billingNote,b.billing_address billingAddress,b.recipient,b.delivery_method deliveryMethod,
 cast(coalesce(sum(t.net),0) as char) invoiced,cast(coalesce(sum(t.paid),0) as char) received,
 cast(coalesce(sum(if(t.exempt,0,t.net-t.paid)),0) as char) outstanding
 from customers c left join billing_profiles b on b.customer_id=c.id left join contracts k on k.customer_id=c.id
 left join totals t on t.contract_id=k.id group by c.id,c.name,b.customer_id order by c.id desc
 """));
+  }
+
+  @DeleteMapping("/billing/{id}")
+  @Permission("finance.write")
+  @Transactional
+  public Result<Void> remove(@RequestAttribute long actor, @PathVariable long id) {
+    var before =
+        db.queryForList("select * from billing_profiles where customer_id=? for update", id);
+    if (before.isEmpty()) throw new BizException(NOT_FOUND, "CUSTOMER_NOT_FOUND");
+    db.update("delete from billing_profiles where customer_id=?", id);
+    audit.append(actor, "PROFILE_REMOVE", "billing_profiles", id, before, null);
+    return Result.ok(null);
   }
 
   @PutMapping("/billing/{id}")
@@ -107,9 +119,9 @@ left join totals t on t.contract_id=k.id group by c.id,c.name,b.customer_id orde
     return Result.ok(
         db.queryForList(
             """
-select p.id planId,p.start_date planStart,p.end_date planEnd,p.total_visits totalVisits,(select count(*) from plan_visits v where v.plan_id=p.id and v.service_report_id is not null) completedVisits,p.plan_no planNo,k.contract_no contractNo,c.name,b.id,b.seq,b.start_date startDate,b.end_date endDate,b.due_date dueDate,cast(b.amount as char) amount,i.invoice_no invoiceNo
+select p.id planId,p.cycle_description frequency,(select max(service_report_id) from plan_visits where plan_id=p.id) latestSr,p.start_date planStart,p.end_date planEnd,p.total_visits totalVisits,(select count(*) from plan_visits v where v.plan_id=p.id and v.service_report_id is not null) completedVisits,p.plan_no planNo,k.contract_no contractNo,c.name,b.id,b.seq,b.start_date startDate,b.end_date endDate,b.due_date dueDate,cast(b.amount as char) amount,i.invoice_no invoiceNo
 from maintenance_plans p join contracts k on k.id=p.contract_id join customers c on c.id=k.customer_id
-left join billing_periods b on b.plan_id=p.id left join active_period_invoices i on i.period_id=b.id order by p.id desc,b.seq
+left join billing_periods b on b.plan_id=p.id left join (select period_id,group_concat(invoice_no) invoice_no from active_period_invoices group by period_id)i on i.period_id=b.id order by p.id desc,b.seq
 """));
   }
 

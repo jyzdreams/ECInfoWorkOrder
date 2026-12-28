@@ -120,7 +120,7 @@ function work(content: string) {
         {{ t("车资", "車資", "Travel") }} · —
       </p>
       <p v-for="e in data.travelExpenses">
-        {{ e.transportMode }} · HK$ {{ e.amount }} {{ e.remark }}
+        {{ ({TAXI:'的士',BUS:'公共交通',VAN:'公司車',OTHER:'步行或其他',MTR:'地鐵'} as Record<string,string>)[e.transportMode]||e.transportMode }} · HK$ {{ e.amount }} {{ e.remark }}
       </p>
     </template>
     <template v-if="section === 'history' || section === 'activity'">

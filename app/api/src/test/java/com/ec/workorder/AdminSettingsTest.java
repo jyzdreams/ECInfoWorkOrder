@@ -434,4 +434,123 @@ class AdminSettingsTest {
       }
     }
   }
+
+  @Test
+  void importBusiness() throws Exception {
+    login("admin1");
+    assertEquals(28, data(get(API + "/reports/insights").session(session)).get("areas").size());
+    String path = "/admin/import?confirm=true";
+    var customer =
+        Map.of(
+            "type",
+            "customer",
+            "header",
+            java.util.List.of(
+                "客戶編號",
+                "中文名稱",
+                "英文名稱",
+                "類型(政府/私人)",
+                "等級(普通/VIP/重要)",
+                "聯繫人",
+                "電話",
+                "郵箱",
+                "區域",
+                "地址",
+                "Peachtree ID"),
+            "rows",
+            java.util.List.of(
+                java.util.List.of(
+                    "CUST-32",
+                    "測試大廈",
+                    "Test",
+                    "私人",
+                    "普通",
+                    "林",
+                    "0123",
+                    "x@example.com",
+                    "7A區",
+                    "中環",
+                    "PT-32")));
+    assertEquals("", data(write(path, customer)).at("/0/error").asText());
+    db.update(
+        "insert into contracts(customer_id,contract_no) select id,'IMPORT-32' from customers where"
+            + " import_code='CUST-32'");
+    var workorder =
+        Map.of(
+            "type",
+            "workorder",
+            "header",
+            java.util.List.of(
+                "工單編號", "客戶編號", "工單類型", "區域", "地址", "負責人", "創建日期", "預約日期", "描述", "狀態"),
+            "rows",
+            java.util.List.of(
+                java.util.List.of(
+                    "WO-32",
+                    "CUST-32",
+                    "保養",
+                    "7A區",
+                    "中環",
+                    "主管",
+                    "2027-01-01",
+                    "2027-01-15",
+                    "檢查",
+                    "待處理")));
+    assertEquals("", data(write(path, workorder)).at("/0/error").asText());
+    var quotation =
+        Map.of(
+            "type",
+            "quotation",
+            "header",
+            java.util.List.of(
+                "報價單號", "客戶編號", "客戶名稱", "報價金額", "類別(M/P/M+P)", "創建日期", "截止日期", "來源", "負責人", "狀態"),
+            "rows",
+            java.util.List.of(
+                java.util.List.of(
+                    "QT-32",
+                    "CUST-32",
+                    "測試大廈",
+                    "300",
+                    "P",
+                    "2027-01-01",
+                    "2027-01-15",
+                    "電話",
+                    "負責人",
+                    "待報價")));
+    assertEquals("", data(write(path, quotation)).at("/0/error").asText());
+    var invoice =
+        Map.of(
+            "type",
+            "invoice",
+            "header",
+            java.util.List.of("發票編號", "報價單號", "客戶名稱", "金額", "開票日期", "到期日", "狀態"),
+            "rows",
+            java.util.List.of(
+                java.util.List.of(
+                    "I-32", "QT-32", "測試大廈", "300", "2027-01-01", "2027-01-15", "已開具")));
+    mvc.perform(write(path, invoice)).andExpect(status().isForbidden());
+    login("finance1");
+    assertEquals("", data(write(path, invoice)).at("/0/error").asText());
+    var payment =
+        Map.of(
+            "type",
+            "payment",
+            "header",
+            java.util.List.of("收據編號", "發票編號", "客戶名稱", "金額", "收款日期", "收款方式", "備註"),
+            "rows",
+            java.util.List.of(
+                java.util.List.of("REF-32", "I-32", "測試大廈", "300", "2027-01-01", "信用卡", "已確認")));
+    assertEquals("", data(write(path, payment)).at("/0/error").asText());
+    assertTrue(
+        db.queryForObject(
+                "select receipt_no from receipt_numbers n join payments p on p.id=n.payment_id"
+                    + " where p.reference_no='REF-32'",
+                String.class)
+            .matches("EC202701[0-9]{4}"));
+    assertEquals(
+        1,
+        db.queryForObject(
+            "select count(*) from payment_allocations a join invoices i on i.id=a.invoice_id where"
+                + " invoice_no='I-32'",
+            Integer.class));
+  }
 }

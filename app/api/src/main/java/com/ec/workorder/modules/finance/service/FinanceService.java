@@ -74,7 +74,48 @@ public class FinanceService {
   }
 
   // [F29/F30] 允许完工前开票，不修改履约。缺项由财务按合同约定勾选。
+  private final org.springframework.jdbc.core.JdbcTemplate db;
+
+  public List<Long> batch(long actor, List<Issue> rows, String key) {
+    Long[] ids =
+        replay.once(
+            actor,
+            "BATCH_INVOICE",
+            key,
+            rows,
+            Long[].class,
+            () -> {
+              var result = new ArrayList<Long>();
+              var periods = new TreeMap<Long, BigDecimal>();
+              for (var row : rows)
+                if (row.periodId() != null)
+                  periods.merge(row.periodId(), row.amount(), BigDecimal::add);
+              for (var e : periods.entrySet()) {
+                var first =
+                    rows.stream()
+                        .filter(row -> e.getKey().equals(row.periodId()))
+                        .findFirst()
+                        .orElseThrow();
+                var amount = invoices.period(e.getKey(), first.contractId());
+                if (amount == null
+                    || amount.compareTo(e.getValue()) != 0
+                    || invoices.periodNet(e.getKey()).signum() != 0)
+                  throw conflict("INVALID_PERIOD");
+              }
+              for (var f : rows) {
+                if (!f.fromPending()) throw conflict("INVALID_SOURCE");
+                result.add(issue(actor, f, null, true));
+              }
+              return result.toArray(Long[]::new);
+            });
+    return Arrays.asList(ids);
+  }
+
   public long issue(long actor, Issue f, String key) {
+    return issue(actor, f, key, false);
+  }
+
+  private long issue(long actor, Issue f, String key, boolean batch) {
     return replay.once(
         actor,
         "INVOICE_CREATE",
@@ -91,14 +132,16 @@ public class FinanceService {
           if (f.quotationId() != null) invoices.lockQuote(f.quotationId());
           if (f.periodId() != null) {
             var amount = invoices.period(f.periodId(), f.contractId());
-            if (amount != null && invoices.periodNet(f.periodId()).signum() > 0)
+            if (!batch && invoices.periodNet(f.periodId()).signum() > 0)
               throw conflict("PERIOD_INVOICED");
+            if (amount != null) amount = amount.subtract(invoices.periodNet(f.periodId()));
+            if (amount != null && amount.signum() <= 0) throw conflict("PERIOD_INVOICED");
             if (amount == null
-                || amount.compareTo(f.amount()) != 0
+                || (batch ? amount.compareTo(f.amount()) < 0 : amount.compareTo(f.amount()) != 0)
                 || f.orderId() != null
                 || f.quotationId() != null) throw conflict("INVALID_PERIOD");
           }
-          if (f.fromPending() || f.periodId() != null) {
+          if (f.periodId() == null && f.fromPending()) {
             var source =
                 invoices.pending().stream()
                     .filter(
@@ -117,6 +160,12 @@ public class FinanceService {
           boolean exempt = f.orderId() != null && query.paid(f.contractId(), f.orderId());
           var i = new Invoice();
           i.setContractId(f.contractId());
+          i.setJobCode(f.jobCode());
+          i.setWarranty(f.warranty());
+          i.setPaymentMethod(f.paymentMethod());
+          i.setDeliveryMethod(f.deliveryMethod());
+          i.setInvoiceNote(f.invoiceNote());
+          i.setShortReason(f.shortReason());
           i.setOrderId(f.orderId());
           i.setQuotationId(f.quotationId());
           i.setInvoiceDate(
@@ -183,6 +232,22 @@ public class FinanceService {
           } catch (DuplicateKeyException e) {
             throw conflict("PAYMENT_DUP");
           }
+          String month =
+              f.receivedAt().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMM"));
+          db.update(
+              "insert into receipt_sequences values(?,1) on duplicate key update last_no=last_no+1",
+              month);
+          String receipt =
+              db.queryForObject(
+                  "select concat('EC',month_key,lpad(last_no,4,'0')) from receipt_sequences where"
+                      + " month_key=?",
+                  String.class,
+                  month);
+          db.update("insert into receipt_numbers values(?,?)", p.getId(), receipt);
+          p.setReceiptNo(receipt);
+          if (f.invoiceId() != null)
+            allocate(
+                actor, new Split(p.getId(), List.of(new Line(f.invoiceId(), f.amount()))), null);
           audit.append(actor, "PAYMENT_CREATE", "payments", p.getId(), null, p);
           return p.getId();
         });

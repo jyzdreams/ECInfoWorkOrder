@@ -905,8 +905,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
           inspect({ id: poInfo.mrId } as Mr);
           poInfo = undefined;
         "
-        >{{ poInfo.mrNo }}</el-button
-      ><el-table :data="poInfo.lines"
+        >{{ poInfo.mrNo }}</el-button><el-table :data="poInfo.lines"
         ><el-table-column prop="itemName" :label="t('物料')" /><el-table-column
           prop="orderedQty"
           :label="t('订购', '訂購', 'Ordered')" /><el-table-column
@@ -1584,21 +1583,24 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
             t("低库存", "低庫存")
           }}</el-tag></template
         ></el-table-column
-      ><el-table-column :label="t('操作')" width="140"
+      ><el-table-column
+        :label="t('操作')"
+        width="179"
+        class-name="stock-actions"
         ><template #default="{ row }"
-          ><el-button link @click="historyOf(row as Balance)">{{
-            t("单品流水", "單品流水", "Movements")
+          ><el-button link @click.stop="historyOf(row as Balance)">{{
+            t("流水", "流水", "Log")
           }}</el-button
           ><template v-if="write"
             ><el-button
               link
-              @click="
+              @click.stop="
                 start('stock', row as Balance);
                 editing = true;
               "
-              >{{ t("编辑资料", "編輯資料", "Edit details") }}</el-button
-            ><el-button link @click="start('stock', row as Balance)">{{
-              t("盘点调整", "盤點調整", "Adjust stock")
+              >{{ t("编辑", "編輯", "Edit") }}</el-button
+            ><el-button link @click.stop="start('stock', row as Balance)">{{
+              t("盘点", "盤點", "Count")
             }}</el-button></template
           ></template
         ></el-table-column
@@ -2324,5 +2326,18 @@ article {
   .kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+</style>
+
+<style scoped>
+:deep(.stock-actions .cell) {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+:deep(.stock-actions .el-button) {
+  margin: 0;
+  white-space: nowrap;
 }
 </style>

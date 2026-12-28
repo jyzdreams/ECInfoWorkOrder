@@ -177,6 +177,10 @@ public class GovernanceService {
     boolean all = admin(a), field = all || supervisor(a), cs = all || jobs.role(a, "CS");
     String region = jobs.scope(a);
     return java.util.Map.of(
+        "areas",
+        reports.areas(),
+        "tickets",
+        field ? reports.tickets(all, region) : List.of(),
         "trend",
         field || cs ? reports.trend(cs, field, all, region) : List.of(),
         "distribution",

@@ -339,5 +339,14 @@ class FinanceTest {
     form.put("invoiceNo", "Q2-" + quote);
     form.put("amount", "181");
     reject(write("/invoices", form), 409, "INVOICE_LIMIT");
+    form.put("amount", "90");
+    var second = new java.util.HashMap<>(form);
+    second.put("invoiceNo", "Q3-" + quote);
+    var ids =
+        data(
+            write("/invoices/batch", Map.of("rows", java.util.List.of(form, second)))
+                .header("X-Idempotency-Key", "batch-" + quote));
+    assertEquals(2, ids.size());
+    assertEquals(300, lookup("select sum(amount) from invoices where quotation_id=?", quote));
   }
 }

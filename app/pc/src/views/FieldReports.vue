@@ -522,6 +522,20 @@ const page = ref(1);
                   </dd></template
                 >
               </dl>
+              <template v-if="active.kind !== 'SR' && dispatch"
+                ><h3>
+                  {{ t("成交维修清单", "成交維修清單", "Agreed repairs") }}
+                </h3>
+                <JobSummary
+                  :id="active.orderId"
+                  section="materials"
+                  :simple="simple" />
+                <h3>{{ t("车资", "車資", "Travel") }}</h3>
+                <JobSummary
+                  :id="active.orderId"
+                  section="travel"
+                  :simple="simple"
+              /></template>
               <p v-if="active.paymentAmount">
                 {{ t("现场收款", "現場收款", "Payment") }} · HK$
                 {{ active.paymentAmount }} · {{ active.paymentMethod }}

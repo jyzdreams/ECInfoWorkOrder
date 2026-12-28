@@ -210,7 +210,7 @@ const expanded = ref(""),
   section = ref("");
 const children = computed<Record<string, string[]>>(() => ({
   warehouse: ["stock", "prices", "mr", "po", "kit"],
-  finance: ["invoices", "payments", "profiles", "periods"],
+  finance: ["pending", "invoices", "payments", "profiles"],
   settings: [
     "dict",
     ...(access.value?.registryRead ? ["registry"] : []),
@@ -228,9 +228,9 @@ const titles = computed<Record<string, string>>(() => ({
   kit: t("备料领退", "備料領退", "Kitting & returns"),
   flow: t("出入库流水", "出入庫流水", "Movements"),
   notices: t("通知", "通知", "Notices"),
-  invoices: t("发票管理", "發票管理", "Invoices"),
+  invoices: t("已开票", "已開票", "Issued invoices"),
   payments: t("收款记录", "收款記錄", "Payments"),
-  profiles: t("客户档案", "客戶檔案", "Billing profiles"),
+  profiles: t("客户档案 · 保养合约", "客戶檔案 · 保養合約", "Profiles & plans"),
   periods: t("保养合约", "保養合約", "Service contracts"),
   pending: t("待开票", "待開票", "Pending invoices"),
   red: t("红冲记录", "紅沖記錄", "Reversals"),
