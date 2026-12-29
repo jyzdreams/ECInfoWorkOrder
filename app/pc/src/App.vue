@@ -360,7 +360,7 @@ const expanded = ref(""),
   section = ref("");
 const children = computed<Record<string, string[]>>(() => ({
   warehouse: ["stock", "prices", "mr", "po", "kit"],
-  settings: ["dict", "users", "roles", "import"],
+  settings: ["dict", "users", "roles"],
 }));
 const titles = computed<Record<string, string>>(() => ({
   sp: t("备货管理", "備貨管理", "Provisioning"),
@@ -381,7 +381,6 @@ const titles = computed<Record<string, string>>(() => ({
   registry: t("客户管理", "客戶管理", "Customers"),
   users: t("用户管理", "用戶管理", "Users"),
   roles: t("角色权限", "角色權限", "Roles"),
-  import: t("Excel 导入", "Excel 導入", "Excel import"),
 }));
 function choose(key: string, child?: string) {
   menu.value = false;
@@ -808,9 +807,8 @@ watch(
         :key="routeKey"
         v-else-if="ready && page === 'registry' && access?.registryRead"
         :write="writable"
-        :can-call="access.callWrite"
-        :can-quote="access.write"
         :can-import="access.settings"
+        :can-work-orders="access.dispatch"
       />
       <el-drawer
         v-model="preview"

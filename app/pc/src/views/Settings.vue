@@ -21,7 +21,6 @@ import {
 } from "element-plus";
 import { api } from "../../../shared/api";
 import { t } from "../language";
-import ExcelImport from "../components/ExcelImport.vue";
 import CsvExport from "../components/CsvExport.vue";
 defineProps<{ actor: number }>();
 type Dict = {
@@ -52,19 +51,14 @@ type User = {
   enabled: boolean;
 };
 type Data = {
-  imports: {
-    createdAt: string;
-    operatorName: string;
-    kind: string;
-    rowCount: string;
-  }[];
   users: User[];
   dicts: Dict[];
   permissions: string[];
   roles: string[];
   grants: { code: string; permission: string }[];
 };
-const tab = ref(route().tab || "dict"),
+const initialTab = route().tab;
+const tab = ref(["dict", "users", "roles"].includes(initialTab || "") ? initialTab! : "dict"),
   data = ref<Data>(),
   busy = ref(false),
   category = ref("REGION"),
@@ -287,9 +281,7 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
         name="users"
         :label="t('用户管理', '用戶管理')" /><el-tab-pane
         name="roles"
-        :label="t('角色权限矩阵', '角色權限矩陣')" /><el-tab-pane
-        name="import"
-        :label="t('Excel / CSV 导入', 'Excel / CSV 匯入')"
+        :label="t('角色权限矩阵', '角色權限矩陣')"
     /></el-tabs>
     <div v-if="tab === 'dict'" class="dictionary">
       <nav>
@@ -579,7 +571,6 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
                 (r === 'ADMIN' && row.p === 'finance.write')
               " /></template></el-table-column></el-table
     ></template>
-    <ExcelImport v-else-if="tab === 'import'" />
     <el-drawer
       :model-value="!!dict"
       @close="dict = undefined"

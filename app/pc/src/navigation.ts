@@ -15,7 +15,9 @@ export function onPageRefresh(refresh: () => void | Promise<void>) {
 export function route() {
   const [module, search] = location.hash.slice(1).split("?");
   const q = new URLSearchParams(search);
-  return { module, id: Number(q.get("id")), tab: q.get("tab") };
+  const requestedTab = q.get("tab");
+  const tab = module === "settings" && requestedTab === "import" ? null : requestedTab;
+  return { module, id: Number(q.get("id")), tab };
 }
 function hash(module: string, id?: number, tab?: string) {
   const q = new URLSearchParams();

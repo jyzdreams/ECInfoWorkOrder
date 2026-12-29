@@ -17,8 +17,10 @@ import {
   ElTabPane,
   ElForm,
   ElFormItem,
+  ElEmpty,
 } from "element-plus";
 import { api, type Customer, type Contract } from "../../../shared/api";
+import type { Order } from "../../../shared/field";
 import { listCustomers, addContract, removeRecord } from "../api";
 import {
   route,
@@ -34,9 +36,8 @@ import StatusTag from "../../../shared/StatusTag.vue";
 import CustomerEditor from "../components/CustomerEditor.vue";
 const props = defineProps<{
   write: boolean;
-  canCall: boolean;
-  canQuote: boolean;
   canImport: boolean;
+  canWorkOrders: boolean;
 }>();
 const clients = ref<Customer[]>([]),
   contracts = ref<Contract[]>([]),
@@ -52,7 +53,6 @@ const areas = computed(() =>
 );
 const category = ref(""),
   detailTab = ref("info"),
-  linkPage = ref(1),
   editingContract = ref<Contract>();
 const mode = ref("clients"),
   query = ref(route().tab?.startsWith("search:") ? route().tab!.slice(7) : ""),
@@ -70,10 +70,21 @@ const c = computed(() => clients.value.find((x) => x.id === selected.value));
 const linked = computed(() =>
   contracts.value.filter((x) => x.customer_id === selected.value),
 );
-const relatedStatusFilter = ref("");
-const related = ref<
-  (Related & { createdAt?: string; contractNo: string; summary: string })[]
->([]);
+type ContractRelated = Related & {
+  createdAt?: string;
+  contractNo: string;
+  summary: string;
+};
+const contractDialog = ref(false),
+  activeContract = ref<Contract>(),
+  contractTab = ref("contract"),
+  contractRelated = ref<ContractRelated[]>([]),
+  contractOrders = ref<Order[]>([]),
+  contractRelatedState = ref<"idle" | "loading" | "ready" | "error">("idle"),
+  contractOrdersState = ref<
+    "idle" | "loading" | "ready" | "error" | "restricted"
+  >("idle");
+let contractLoadId = 0;
 const blank = () => ({ contract_no: "", eca_code: "", legacy_no: "" });
 const extra = ref(blank());
 const addingContract = ref(false);
@@ -182,28 +193,21 @@ function suggestedContractNo() {
   if (!customer) return "";
   const rawRegion = customer.contract_area_code?.replace(/\s/g, "").toUpperCase();
   const region = customer.region || "";
-  const prefix = rawRegion || (/^[1-8][區区]$/.test(region)
-    ? region[0]
-    : /^(港島|港岛)$/.test(region)
-      ? "HK"
-      : /^(九龍|九龙)$/.test(region)
-        ? "KLN"
-        : region === "新界"
-          ? "NT"
-          : region.replace(/\s/g, "").toUpperCase());
-  if (!prefix) return "";
+  const area = /^[1-8][區区]$/.test(region) ? region[0] : rawRegion;
+  if (!area || !customer.business_category) return "";
+  const categoryCode = customer.business_category === "M" ? "M" : "P";
   const year = new Intl.DateTimeFormat("en", {
     timeZone: "Asia/Hong_Kong",
-    year: "numeric",
+    year: "2-digit",
   }).format(new Date());
-  const prefixYear = `${prefix}-${year}-`;
+  const prefixYear = `${area}${categoryCode}${year}`.toUpperCase();
   const last = contracts.value.reduce((max, row) => {
-    const contractNo = row.contract_no.toUpperCase();
-    if (!contractNo.startsWith(prefixYear.toUpperCase())) return max;
+    const contractNo = row.contract_no.trim().toUpperCase();
+    if (!contractNo.startsWith(prefixYear)) return max;
     const sequence = contractNo.slice(prefixYear.length);
-    return /^\d+$/.test(sequence) ? Math.max(max, Number(sequence)) : max;
+    return /^\d{5}$/.test(sequence) ? Math.max(max, Number(sequence)) : max;
   }, 0);
-  return `${prefix}-${year}-${String(last + 1).padStart(3, "0")}`;
+  return `${prefixYear}${String(last + 1).padStart(5, "0")}`;
 }
 function syncSuggestedContractNo() {
   const suggestion = suggestedContractNo();
@@ -259,23 +263,59 @@ function inspect(id: number) {
   detailTab.value = "info";
   editingContract.value = undefined;
   selected.value = id;
-  relatedStatusFilter.value = "";
   addingContract.value = false;
-  related.value = [];
   extra.value = blank();
   panel.value = true;
-  loadRelated(id);
 }
-function loadRelated(id: number) {
-  api<typeof related.value>("customers/" + id + "/related")
-    .then((x) => {
-      if (id === selected.value) related.value = x;
+function loadContractAssociations(row: Contract) {
+  contractRelated.value = [];
+  contractOrders.value = [];
+  contractRelatedState.value = "loading";
+  contractOrdersState.value = props.canWorkOrders ? "loading" : "restricted";
+  const requestId = ++contractLoadId;
+  void api<ContractRelated[]>("customers/" + row.customer_id + "/related")
+    .then((items) => {
+      if (requestId !== contractLoadId) return;
+      contractRelated.value = items.filter(
+        (item) => item.contractNo === row.contract_no,
+      );
+      contractRelatedState.value = "ready";
     })
-    .catch(failure);
+    .catch(() => {
+      if (requestId === contractLoadId) contractRelatedState.value = "error";
+    });
+  if (props.canWorkOrders)
+    void api<Order[]>("work-orders")
+      .then((items) => {
+        if (requestId !== contractLoadId) return;
+      contractOrders.value = Array.from(
+        new Map(
+          items
+            .filter((item) => item.contractNo === row.contract_no)
+            .map((item) => [item.id, item]),
+        ).values(),
+      );
+        contractOrdersState.value = "ready";
+      })
+      .catch(() => {
+        if (requestId === contractLoadId) contractOrdersState.value = "error";
+      });
+}
+function showContract(id: number) {
+  const row = contracts.value.find((x) => x.id === id);
+  if (!row) return;
+  activeContract.value = row;
+  contractTab.value = "contract";
+  contractDialog.value = true;
+  loadContractAssociations(row);
 }
 onPageRefresh(async () => {
   await reload();
-  if (selected.value) loadRelated(selected.value);
+  const row = contracts.value.find((x) => x.id === activeContract.value?.id);
+  if (contractDialog.value && row) {
+    activeContract.value = row;
+    loadContractAssociations(row);
+  }
 });
 function edit(id?: number) {
   source.value = id ? ids.value.get(id) : undefined;
@@ -305,7 +345,6 @@ async function change(action: () => Promise<unknown>) {
   try {
     await action();
     editingContract.value = undefined;
-    if (panel.value && selected.value) loadRelated(selected.value);
     await reload();
     extra.value = blank();
     generatedContractNo = "";
@@ -356,10 +395,6 @@ async function remove(table: "customers" | "contracts", id: number) {
     if (table === "customers") panel.value = false;
   });
 }
-function shortcut(quote = false, no = c.value?.primary_contract_no) {
-  if (!no) return;
-  openEntity(quote ? "quotes" : "calls", undefined, "new:" + no);
-}
 const info = computed(() => {
   const x = c.value;
   if (!x) return [];
@@ -409,28 +444,33 @@ const states = computed<Record<string, string>>(() => ({
   WON: t("已中单", "已中單"),
   LOST_CLOSED: t("已丢单", "已丟單"),
 }));
-const links = computed(() =>
-  ["calls", "quotes"].map((module) => ({
-    module,
-    label:
-      module === "calls"
-        ? t("关联 CALL", "關聯 CALL", "Calls")
-        : t("关联报价", "關聯報價", "Quotes"),
-    rows: related.value.filter(
-      (x) =>
-        x.module === module &&
-        (!relatedStatusFilter.value || x.status === relatedStatusFilter.value),
-    ),
-  })),
+const contractCalls = computed(() =>
+  contractRelated.value.filter((x) => x.module === "calls"),
 );
-const relatedStatusOptions = computed(() =>
-  Array.from(new Set(["CANCELLED", ...related.value.map((row) => row.status)])),
+const contractQuotes = computed(() =>
+  contractRelated.value.filter((x) => x.module === "quotes"),
 );
-watch(relatedStatusFilter, () => (linkPage.value = 1));
-watch(detailTab, () => {
-  linkPage.value = 1;
-  relatedStatusFilter.value = "";
-  editingContract.value = undefined;
+const contractCustomer = computed(() =>
+  activeContract.value
+    ? ids.value.get(activeContract.value.customer_id)
+    : undefined,
+);
+const contractFacts = computed(() => {
+  const row = activeContract.value;
+  const customer = contractCustomer.value;
+  if (!row) return [];
+  return [
+    [number(), row.contract_no],
+    [t("客户名称", "客戶名稱"), customer?.name || row.name],
+    [t("客户类型", "客戶類型"), typeName(customer?.customer_type)],
+    [t("区域", "區域"), regionName(customer?.region || "—")],
+    [t("类别", "類別", "Category"), customer?.business_category || "—"],
+    [t("政府 ECA / ECB"), row.eca_code || "—"],
+    [t("历史纸单编号", "歷史紙單編號"), row.legacy_no || "—"],
+    [t("客户状态", "客戶狀態"), customer?.enabled ? t("启用", "啟用") : t("停用", "停用")],
+    [t("联系人", "聯絡人"), customer?.contact || "—"],
+    [t("电话", "電話"), customer?.phone || "—"],
+  ];
 });
 const addressNames = computed<Record<string, string>>(() => ({
   HK: t("港岛", "港島"),
@@ -580,9 +620,13 @@ function updateContract() {
           :label="t('历史纸单号', '歷史紙單號')"
           prop="legacy_no"
       /></template>
-      <el-table-column :label="t('操作')" width="125" align="right"
+      <el-table-column :label="t('操作')" width="150" align="right"
         ><template #default="{ row }"
-          ><el-button link type="primary" @click.stop="inspect(row.clientId)">{{
+          ><el-button
+            link
+            type="primary"
+            @click.stop="mode === 'contracts' ? showContract(row.id) : inspect(row.clientId)"
+            >{{
             t("详情", "詳情", "Details")
           }}</el-button
           ><el-button
@@ -767,18 +811,8 @@ function updateContract() {
                 <el-button
                   link
                   type="primary"
-                  v-if="canCall"
-                  :disabled="!c.enabled"
-                  @click="shortcut(false, row.contract_no)"
-                  >+ {{ t("新建 CALL") }}</el-button
-                >
-                <el-button
-                  link
-                  type="primary"
-                  v-if="canQuote"
-                  :disabled="!c.enabled"
-                  @click="shortcut(true, row.contract_no)"
-                  >+ {{ t("新建报价", "新建報價") }}</el-button
+                  @click="showContract(row.id)"
+                  >{{ t("详情", "詳情", "Details") }}</el-button
                 >
                 <el-button
                   link
@@ -798,83 +832,7 @@ function updateContract() {
           ></el-table
         >
       </el-tab-pane>
-      <el-tab-pane
-        v-for="group in links"
-        :key="group.module"
-        :name="group.module"
-        :label="group.label + ' (' + group.rows.length + ')'"
-      >
-        <h3>
-          {{ group.label
-          }}<el-button
-            type="primary"
-            v-if="group.module === 'calls' ? canCall : canQuote"
-            :disabled="!c.enabled || !c.primary_contract_no"
-            @click="shortcut(group.module === 'quotes')"
-            >+
-            {{
-              group.module === "calls"
-                ? t("新建 CALL")
-                : t("新建报价", "新建報價")
-            }}</el-button
-          ><el-select
-            v-if="group.module === detailTab"
-            v-model="relatedStatusFilter"
-            clearable
-            class="related-status-filter"
-            :placeholder="t('全部状态', '全部狀態', 'All statuses')"
-          ><el-option
-              v-for="status in relatedStatusOptions"
-              :key="status"
-              :value="status"
-              :label="states[status] || status"
-          /></el-select>
-        </h3>
-        <el-table :data="group.rows.slice((linkPage - 1) * 10, linkPage * 10)">
-          <el-table-column
-            prop="number"
-            :label="t('单号', '單號', 'Number')"
-            min-width="155"
-          />
-          <el-table-column
-            prop="contractNo"
-            :label="number()"
-            min-width="134"
-          />
-          <el-table-column
-            prop="summary"
-            :label="t('摘要')"
-            show-overflow-tooltip
-          />
-          <el-table-column :label="t('时间', '時間')" width="155"
-            ><template #default="{ row }">{{
-              date(row.createdAt)
-            }}</template></el-table-column
-          >
-          <el-table-column :label="t('状态', '狀態')" width="119"
-            ><template #default="{ row }"
-              ><StatusTag :status="row.status">{{
-                states[row.status] || "—"
-              }}</StatusTag></template
-            ></el-table-column
-          >
-          <el-table-column width="78" :label="t('操作')"
-            ><template #default="{ row }"
-              ><el-button
-                link
-                type="primary"
-                @click="openEntity(row.module, row.id)"
-                >{{ t("查看") }}</el-button
-              ></template
-            ></el-table-column
-          > </el-table
-        ><el-pagination
-          v-if="group.module === detailTab"
-          v-model:current-page="linkPage"
-          :page-size="10"
-          :total="group.rows.length"
-          layout="total,prev,pager,next" /></el-tab-pane
-    ></el-tabs>
+    </el-tabs>
     <template #footer
       ><div class="line">
         <el-button
@@ -891,6 +849,175 @@ function updateContract() {
       </div></template
     >
   </el-drawer>
+  <el-dialog
+    v-model="contractDialog"
+    class="ec-dialog-lg contract-detail-dialog"
+    append-to-body
+    destroy-on-close
+    width="min(1140px,95vw)"
+    top="5vh"
+    :title="
+      t('合同详情', '合同詳情', 'Contract details') +
+      (activeContract ? ' · ' + activeContract.contract_no : '')
+    "
+  >
+    <el-tabs v-if="activeContract" v-model="contractTab">
+      <el-tab-pane name="contract" :label="t('合同资料', '合同資料', 'Contract')">
+        <div class="detail">
+          <section>
+            <h3>{{ t("合同资料", "合同資料", "Contract") }}</h3>
+            <div class="facts">
+              <div v-for="[key, value] in contractFacts" :key="key">
+                <small>{{ key }}</small>{{ value || "—" }}
+              </div>
+            </div>
+          </section>
+          <section v-if="contractCustomer">
+            <h3>{{ t("客户地址", "客戶地址", "Customer address") }}</h3>
+            <div class="facts">
+              <div>
+                <small>{{ t("楼宇地址", "樓宇地址") }}</small
+                >{{ contractCustomer.building_address || contractCustomer.address || "—" }}
+              </div>
+              <div>
+                <small>Email</small>{{ contractCustomer.email || "—" }}
+              </div>
+              <div>
+                <small>WhatsApp</small>{{ contractCustomer.whatsapp || "—" }}
+              </div>
+            </div>
+          </section>
+        </div>
+      </el-tab-pane>
+      <el-tab-pane
+        name="calls"
+        :label="t('关联 CALL', '關聯 CALL', 'Calls') + ' (' + contractCalls.length + ')'"
+      >
+        <el-table v-if="contractCalls.length" :data="contractCalls">
+          <el-table-column
+            prop="number"
+            :label="t('CALL 编号', 'CALL 編號', 'CALL no.')"
+            min-width="160"
+          />
+          <el-table-column
+            prop="summary"
+            :label="t('问题摘要', '問題摘要', 'Summary')"
+            min-width="240"
+            show-overflow-tooltip
+          />
+          <el-table-column :label="t('建立时间', '建立時間', 'Created')" width="160">
+            <template #default="{ row }">{{ date(row.createdAt) }}</template>
+          </el-table-column>
+          <el-table-column :label="t('状态', '狀態', 'Status')" width="130">
+            <template #default="{ row }">
+              <StatusTag :status="row.status">{{ states[row.status] || row.status }}</StatusTag>
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('操作')" width="90">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openEntity(row.module, row.id)">{{ t("查看") }}</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-empty
+          v-else
+          :description="
+            contractRelatedState === 'loading'
+              ? t('加载中…', '載入中…')
+              : contractRelatedState === 'error'
+                ? t('关联资料暂时无法加载', '關聯資料暫時無法載入')
+                : t('暂无关联 CALL', '暫無關聯 CALL')
+          "
+        />
+      </el-tab-pane>
+      <el-tab-pane
+        name="quotes"
+        :label="t('关联报价', '關聯報價', 'Quotes') + ' (' + contractQuotes.length + ')'"
+      >
+        <el-table v-if="contractQuotes.length" :data="contractQuotes">
+          <el-table-column
+            prop="number"
+            :label="t('报价编号', '報價編號', 'Quote no.')"
+            min-width="160"
+          />
+          <el-table-column
+            prop="summary"
+            :label="t('类别', '類別', 'Category')"
+            min-width="180"
+          />
+          <el-table-column :label="t('建立时间', '建立時間', 'Created')" width="160">
+            <template #default="{ row }">{{ date(row.createdAt) }}</template>
+          </el-table-column>
+          <el-table-column :label="t('状态', '狀態', 'Status')" width="130">
+            <template #default="{ row }">
+              <StatusTag :status="row.status">{{ states[row.status] || row.status }}</StatusTag>
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('操作')" width="90">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openEntity(row.module, row.id)">{{ t("查看") }}</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-empty
+          v-else
+          :description="
+            contractRelatedState === 'loading'
+              ? t('加载中…', '載入中…')
+              : contractRelatedState === 'error'
+                ? t('关联资料暂时无法加载', '關聯資料暫時無法載入')
+                : t('暂无关联报价', '暫無關聯報價')
+          "
+        />
+      </el-tab-pane>
+      <el-tab-pane
+        name="orders"
+        :label="t('关联工单', '關聯工單', 'Work orders') + ' (' + contractOrders.length + ')'"
+      >
+        <el-table v-if="contractOrders.length" :data="contractOrders">
+          <el-table-column
+            prop="orderNo"
+            :label="t('工单号', '工單號', 'Order no.')"
+            min-width="155"
+          />
+          <el-table-column prop="orderType" :label="t('类型', '類型', 'Type')" width="130" />
+          <el-table-column
+            prop="problem"
+            :label="t('问题摘要', '問題摘要', 'Summary')"
+            min-width="240"
+            show-overflow-tooltip
+          />
+          <el-table-column :label="t('状态', '狀態', 'Status')" width="130">
+            <template #default="{ row }">
+              <StatusTag :status="row.status">{{ states[row.status] || row.status }}</StatusTag>
+            </template>
+          </el-table-column>
+          <el-table-column
+            prop="operatorName"
+            :label="t('建立人', '建立人', 'Created by')"
+            min-width="130"
+          />
+          <el-table-column :label="t('操作')" width="90">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openEntity('dispatch', row.id)">{{ t("查看") }}</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-empty
+          v-else
+          :description="
+            contractOrdersState === 'loading'
+              ? t('加载中…', '載入中…')
+              : contractOrdersState === 'restricted'
+                ? t('此账号没有工单查看权限', '此帳號沒有工單檢視權限')
+                : contractOrdersState === 'error'
+                  ? t('工单资料暂时无法加载', '工單資料暫時無法載入')
+                  : t('暂无关联工单', '暫無關聯工單')
+          "
+        />
+      </el-tab-pane>
+    </el-tabs>
+  </el-dialog>
   <CustomerEditor
     v-if="editing"
     :source="source"
@@ -901,6 +1028,17 @@ function updateContract() {
   />
 </template>
 <style scoped>
+:global(.contract-detail-dialog.el-dialog),
+:global(.contract-detail-dialog .el-dialog) {
+  display: flex;
+  flex-direction: column;
+  height: min(820px, 90vh);
+}
+:global(.contract-detail-dialog .el-dialog__body) {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
 small {
   display: block;
   color: var(--ec-muted);
@@ -945,10 +1083,6 @@ h3 {
   align-items: center;
   gap: 8px;
   padding-bottom: 1px;
-}
-.related-status-filter {
-  width: min(180px, 28vw);
-  margin-inline-start: auto;
 }
 @media (max-width: 760px) {
   .contract-add-form {
