@@ -50,7 +50,13 @@ watch(active, (v) => {
           autocomplete="current-password"
           v-model="password"
       /></label> </van-cell-group
-    ><van-button block native-type="submit" type="primary" :disabled="busy">{{
+    ><van-button
+      block
+      native-type="submit"
+      type="primary"
+      :loading="busy"
+      :disabled="busy"
+    >{{
       t("登录", "登入")
     }}</van-button>
   </van-form>

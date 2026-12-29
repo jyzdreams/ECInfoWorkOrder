@@ -22,6 +22,7 @@ import { api } from "../../shared/api";
 import Registry from "./views/Registry.vue";
 import { simple, t } from "./language";
 import { useSession } from "../../shared/useSession";
+import StatusTag from "../../shared/StatusTag.vue";
 import Settings from "./views/Settings.vue";
 import FieldReports from "./views/FieldReports.vue";
 import Warehouse from "./views/Warehouse.vue";
@@ -36,21 +37,59 @@ const access = ref<Access>(),
   writable = ref(false),
   ready = ref(false);
 const { login, password, active, failed, busy, submit, logout } = useSession();
+const initializing = ref(false),
+  restoring = ref(false),
+  restoreFailed = ref(false);
+async function initializeApp() {
+  if (initializing.value) return;
+  initializing.value = true;
+  restoreFailed.value = false;
+  ready.value = false;
+  page.value = "";
+  access.value = undefined;
+  writable.value = false;
+  try {
+    access.value = await api<Access>("quotations/access");
+    writable.value = access.value.registry;
+    profile.value = await api<Profile>("auth/profile");
+    sync();
+    ready.value = true;
+  } catch {
+    restoreFailed.value = true;
+  } finally {
+    initializing.value = false;
+  }
+}
+async function restoreSession() {
+  if (restoring.value) return;
+  restoring.value = true;
+  restoreFailed.value = false;
+  try {
+    profile.value = await api<Profile>("auth/profile");
+    active.value = true;
+  } catch (error) {
+    // A 401 means there is no saved session and the login form is the right next step.
+    if (!(error instanceof Error && error.message === "401"))
+      restoreFailed.value = true;
+  } finally {
+    restoring.value = false;
+  }
+}
+async function retryInitialization() {
+  if (active.value) await initializeApp();
+  else await restoreSession();
+}
 watch(active, async (logged) => {
   ready.value = false;
   page.value = "";
   access.value = undefined;
   writable.value = false;
-  if (logged) {
-    try {
-      access.value = await api<Access>("quotations/access");
-      writable.value = access.value.registry;
-      profile.value = await api<Profile>("auth/profile");
-      sync();
-      ready.value = true;
-    } catch {
-      failed.value = true;
-    }
+  if (logged) await initializeApp();
+  else {
+    profile.value = undefined;
+    unread.value = 0;
+    preview.value = false;
+    restoreFailed.value = false;
   }
 });
 function group(key: string) {
@@ -118,8 +157,49 @@ const modules = computed(() =>
       title: t("基础设置", "基礎設置", "Settings"),
       show: access.value?.settings,
     },
-  ].filter((m) => m.show),
+  ].filter((m) => m.show && roleAllows(m.key)),
 );
+
+const roleMenus: Record<string, readonly string[]> = {
+  CS: ["dashboard", "registry", "calls", "dispatch", "field-reports"],
+  CR: [
+    "dashboard",
+    "registry",
+    "calls",
+    "dispatch",
+    "quotes",
+    "warehouse",
+    "provisioning",
+    "field-reports",
+    "reports",
+  ],
+  SUPERVISOR: [
+    "dashboard",
+    "registry",
+    "calls",
+    "dispatch",
+    "maintenance",
+    "warehouse",
+    "field-reports",
+    "reports",
+  ],
+  TENDER: ["dashboard", "tenders", "quotes", "registry"],
+  QUOTER: ["dashboard", "quotes", "warehouse", "registry"],
+  PUR: ["dashboard", "warehouse", "provisioning", "reports"],
+  WAREHOUSE: ["dashboard", "warehouse"],
+  FINANCE: ["dashboard", "finance", "reports"],
+  TECH: ["dashboard", "field-reports", "warehouse"],
+  TECHNICIAN: ["dashboard", "field-reports", "warehouse"],
+};
+function roleAllows(key: string) {
+  const roles = (profile.value?.roles || "")
+    .split(",")
+    .map((role) => role.trim().toUpperCase())
+    .filter(Boolean);
+  if (roles.includes("ADMIN")) return true;
+  if (roles.includes("BOSS")) return key !== "settings";
+  return roles.some((role) => roleMenus[role]?.includes(key));
+}
 
 import "element-plus/theme-chalk/dark/css-vars.css";
 import { ElIcon, ElTooltip } from "element-plus";
@@ -190,7 +270,8 @@ const identity = computed(() => {
     ADMIN: t("管理员", "管理員"),
     CS: t("客服"),
     SUPERVISOR: t("主管"),
-    TECHNICIAN: t("师傅", "師傅"),
+    TECH: t("师傅", "師傅", "Technician"),
+    TECHNICIAN: t("师傅", "師傅", "Technician"),
     TENDER: t("标书", "標書"),
     QUOTER: t("报价", "報價"),
     WAREHOUSE: t("仓库", "倉庫"),
@@ -211,13 +292,7 @@ const expanded = ref(""),
 const children = computed<Record<string, string[]>>(() => ({
   warehouse: ["stock", "prices", "mr", "po", "kit"],
   finance: ["pending", "invoices", "payments", "profiles"],
-  settings: [
-    "dict",
-    ...(access.value?.registryRead ? ["registry"] : []),
-    "users",
-    "roles",
-    "import",
-  ],
+  settings: ["dict", "users", "roles", "import"],
 }));
 const titles = computed<Record<string, string>>(() => ({
   sp: t("备货管理", "備貨管理", "Provisioning"),
@@ -250,13 +325,16 @@ function choose(key: string, child?: string) {
 }
 async function sync() {
   if (!active.value || !access.value) return;
-  const { module, id } = route();
+  const { module, id, tab } = route();
   preview.value = false;
   if (module && !modules.value.some((m) => m.key === module)) {
     if (
       access.value.registryRead &&
+      roleAllows("registry") &&
       id &&
-      ["calls", "quotes"].includes(module)
+      ["calls", "quotes"].includes(module) &&
+      roleAllows(module) &&
+      (module === "calls" ? access.value.calls : access.value.quotes)
     ) {
       try {
         summary.value = await api<Related>(
@@ -272,6 +350,9 @@ async function sync() {
     page.value = "dashboard";
     return;
   }
+  if (module === "warehouse" && tab === "sp" && !roleAllows("provisioning")) {
+    history.replaceState(null, "", "#warehouse");
+  }
   page.value = module || "dashboard";
   section.value = "";
   expanded.value = children.value[page.value] ? page.value : "";
@@ -279,11 +360,7 @@ async function sync() {
 }
 onMounted(async () => {
   window.addEventListener("hashchange", sync);
-  if (location.hash)
-    try {
-      await api("auth/profile");
-      active.value = true;
-    } catch {}
+  await restoreSession();
 });
 onUnmounted(() => window.removeEventListener("hashchange", sync));
 watch(active, (v) => {
@@ -313,10 +390,11 @@ watch(
   <el-config-provider :locale="language === 'en' ? en : simple ? cn : hk">
     <main :class="active ? ['workspace', { small, menu }] : 'welcome'">
       <aside v-if="active">
-        <strong
-          ><el-icon :size="24"><OfficeBuilding /></el-icon
-          ><span>EC {{ t("工单系统", "工單系統") }}</span></strong
-        >
+        <strong class="sidebar-brand">
+          <span class="sidebar-logo-window">
+            <img :src="ecLogo" alt="EC InfoTech Limited" />
+          </span>
+        </strong>
         <nav>
           <template v-for="(m, i) in modules" :key="m.key"
             ><div
@@ -380,7 +458,7 @@ watch(
               ></template
             >
             <el-tooltip
-              v-if="m.key === 'warehouse'"
+              v-if="m.key === 'warehouse' && roleAllows('provisioning')"
               :content="t('备货管理', '備貨管理', 'Provisioning')"
               placement="right"
               :disabled="!small"
@@ -489,7 +567,7 @@ watch(
                 Email: profile?.email,
                 [t('主管', '主管', 'Manager')]: profile?.managerName,
                 [t('最后登录', '最後登錄', 'Last login')]:
-                  profile?.lastLoginAt?.replace('T', ' '),
+                  profile?.lastLoginAt?.replace('T', ' ').slice(0, 16),
               }"
             >
               {{ key }} · {{ value || "—" }}
@@ -516,6 +594,17 @@ watch(
       <p v-if="failed && active" role="alert">
         {{ t("操作失败，请重试", "操作失敗，請重試") }}
       </p>
+      <div v-if="restoreFailed" class="restore-error" role="alert">
+        <span>{{ t("会话初始化失败，请重试。", "會話初始化失敗，請重試。") }}</span>
+        <el-button
+          text
+          type="primary"
+          :loading="initializing || restoring"
+          @click="retryInitialization"
+        >
+          {{ t("重试", "重試", "Retry") }}
+        </el-button>
+      </div>
       <el-form
         v-if="!active"
         class="signin"
@@ -615,7 +704,7 @@ watch(
       />
       <Calls
         :key="routeKey"
-        v-else-if="ready && page === 'calls'"
+        v-else-if="ready && page === 'calls' && access?.calls"
         :writable="!!access?.callWrite"
       />
       <Registry
@@ -632,7 +721,7 @@ watch(
         ><p>{{ summary?.customerName }}</p>
         <p>
           {{ t("仅限查看关联摘要", "僅限查看關聯摘要") }} ·
-          {{ summary?.status }}
+          <StatusTag :status="summary?.status || null" />
         </p></el-drawer
       >
     </main></el-config-provider
@@ -775,6 +864,38 @@ aside strong {
   font-size: 17px;
   border-bottom: 1px solid var(--ec-sidebar-border);
 }
+.sidebar-brand {
+  justify-content: flex-start;
+  gap: 0;
+}
+.sidebar-logo-window {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+  width: 176px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #fff;
+}
+.sidebar-logo-window img {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  display: block;
+  width: 160px;
+  max-width: none;
+  height: auto;
+  transform: translateY(-50%);
+}
+.restore-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  color: var(--ec-danger, #c45656);
+}
 nav {
   min-height: 0;
   overflow-y: auto;
@@ -823,9 +944,15 @@ aside .el-button.is-text[aria-current]:focus {
   background: var(--ec-brand) !important;
   color: white !important;
 }
-.small aside b,
-.small strong span {
+.small aside b {
   display: none;
+}
+.small .sidebar-logo-window {
+  width: 36px;
+  height: 36px;
+}
+.small .sidebar-logo-window img {
+  width: 176px;
 }
 .workspace header {
   height: 68px;
@@ -864,8 +991,7 @@ header .el-button {
   .menu aside {
     display: flex;
   }
-  .small aside b,
-  .small strong span {
+  .small aside b {
     display: inline;
   }
   .welcome {
