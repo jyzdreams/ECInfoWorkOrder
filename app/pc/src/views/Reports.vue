@@ -14,7 +14,7 @@ import {
   ElPagination,
   ElButton,
   ElInput,
-  ElDrawer,
+  ElDialog,
   ElSelect,
   ElOption,
   ElTable,
@@ -254,15 +254,138 @@ function matches(text: string) {
 const filtered = computed(() =>
   rows.value.filter(
     (c) =>
-      (status.value === "pending"
-        ? ["PENDING", "APPROVED"].includes(c.status)
-        : status.value === "closed"
-          ? ["CLOSED", "REJECTED"].includes(c.status)
-          : !status.value || status.value === c.status) &&
+      (!status.value || status.value === c.status) &&
       matches([c.requestNo, c.summary, refs(c)].join(" ")),
   ),
 );
 import { auditNames } from "../auditNames";
+function changeName(code: string) {
+  return kinds.value[code] || t("其他变更", "其他變更");
+}
+const auditDisplayNames = computed<Record<string, string>>(() => ({
+  ...auditNames.value,
+  ...states.value,
+  ...kinds.value,
+  ACTIVE: t("启用", "啟用"),
+  DISABLED: t("停用", "停用"),
+  RESIGNED: t("已离职", "已離職"),
+  ADMIN: t("管理员", "管理員"),
+  CR: t("客户关系部", "客戶關係部"),
+  PUR: t("采购部", "採購部"),
+  BOSS: t("管理层", "管理層"),
+  CS: t("客服", "客服"),
+  FINANCE: t("财务", "財務"),
+  QUOTER: t("报价", "報價"),
+  SUPERVISOR: t("主管", "主管"),
+  TECHNICIAN: t("师傅", "師傅"),
+  TENDER: t("标书", "標書"),
+  WAREHOUSE: t("仓管", "倉管"),
+  BANK: t("银行", "銀行"),
+  CASH: t("现金", "現金"),
+  CHEQUE: t("支票", "支票"),
+  FIELD: t("现场收款", "現場收款"),
+  CARD: t("刷卡", "刷卡"),
+  OTHER: t("其他", "其他"),
+  RECEIVED: t("已交款", "已交款"),
+  INVOICE: t("发票", "發票"),
+  PAYMENT: t("收款", "收款"),
+  SR: t("服务单", "服務單"),
+  CP: t("完工纸", "完工紙"),
+  HKD: "HK$",
+  PO: "PO",
+  MR: "MR",
+}));
+const auditFields = computed<Record<string, string>>(() => ({
+  action: t("操作", "操作"),
+  amount: t("金额", "金額"),
+  channel: t("收款渠道", "收款渠道"),
+  contractId: t("合同编号", "合約編號"),
+  createdAt: t("建立时间", "建立時間"),
+  customerId: t("客户编号", "客戶編號"),
+  customerName: t("客户", "客戶"),
+  displayName: t("姓名", "姓名"),
+  dueDate: t("到期日", "到期日"),
+  email: t("邮箱", "電郵"),
+  employeeNo: t("工号", "工號"),
+  enabled: t("启用", "啟用"),
+  entity: t("对象", "對象"),
+  entityId: t("对象编号", "對象編號"),
+  invoiceNo: t("发票号", "發票號"),
+  login: t("账号", "帳號"),
+  managerId: t("直属主管", "直屬主管"),
+  orderId: t("工单编号", "工單編號"),
+  paymentTerms: t("数期", "數期"),
+  phone: t("电话", "電話"),
+  quotationId: t("报价编号", "報價編號"),
+  referenceNo: t("流水号", "流水號"),
+  regionCode: t("所属区域", "所屬區域"),
+  role: t("角色", "角色"),
+  sourceType: t("来源", "來源"),
+  status: t("状态", "狀態"),
+  employmentStatus: t("任职状态", "任職狀態"),
+  updatedAt: t("更新时间", "更新時間"),
+  workOrderId: t("工单编号", "工單編號"),
+}));
+function actionName(code: string) {
+  return auditDisplayNames.value[code] || t("其他操作", "其他操作");
+}
+function entityName(code: string) {
+  return auditDisplayNames.value[code] || t("其他记录", "其他記錄");
+}
+function auditFieldName(code: string) {
+  return (
+    auditFields.value[code] ||
+    code.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/_/g, " ")
+  );
+}
+function readableAuditValue(field: string, value: unknown): unknown {
+  if (value == null) return "—";
+  if (typeof value === "boolean")
+    return field === "enabled"
+      ? value
+        ? t("启用", "啟用")
+        : t("停用", "停用")
+      : value
+        ? t("是", "是")
+        : t("否", "否");
+  if (typeof value === "number") return value;
+  if (Array.isArray(value))
+    return value.map((item) => readableAuditValue(field, item));
+  if (typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, item]) => [
+        auditFieldName(key),
+        readableAuditValue(key, item),
+      ]),
+    );
+  const text = String(value);
+  if (field === "regionCode") {
+    const regions: Record<string, string> = {
+      HK: t("香港", "香港"),
+      KLN: t("九龙", "九龍"),
+      NT: t("新界", "新界"),
+    };
+    if (regions[text]) return regions[text];
+  }
+  const displayName =
+    auditDisplayNames.value[text] || auditDisplayNames.value[text.toUpperCase()];
+  if (displayName) return displayName;
+  return /^[A-Z][A-Z0-9_]*$/.test(text) || /^[a-z][a-z0-9]*_[a-z0-9_]+$/.test(text)
+    ? t("其他", "其他")
+    : text;
+}
+function auditSnapshot(raw?: string) {
+  const value = snapshot(raw);
+  return value == null
+    ? "—"
+    : JSON.stringify(readableAuditValue("", value), null, 2);
+}
+function resetFilters() {
+  query.value = "";
+  status.value = "";
+  changePage.value = 1;
+  auditPage.value = 1;
+}
 const showZero = ref(false),
   conversionPage = ref(1),
   changePage = ref(1),
@@ -294,8 +417,10 @@ function auditSummary(log: Audit) {
         : { value };
   const a = fields(before),
     b = fields(after);
-  const show = (x: unknown) =>
-    x == null ? "—" : typeof x === "string" ? x : JSON.stringify(x);
+  const show = (field: string, x: unknown) => {
+    const value = readableAuditValue(field, x);
+    return typeof value === "string" ? value : JSON.stringify(value);
+  };
   const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
     (k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]),
   );
@@ -306,17 +431,16 @@ function auditSummary(log: Audit) {
         .slice(0, 5)
         .map(
           (k) =>
-            k +
+            auditFieldName(k) +
             " · " +
-            show(a[k]).slice(0, 80) +
+            show(k, a[k]).slice(0, 80) +
             " → " +
-            show(b[k]).slice(0, 80),
+            show(k, b[k]).slice(0, 80),
         ),
     ]
       .filter(Boolean)
       .join(" / ") ||
-    auditNames.value[log.action] ||
-    log.action
+    actionName(log.action)
   );
 }
 function reviews(c: Change) {
@@ -334,8 +458,8 @@ const recent = computed(() =>
     matches(
       [
         l.displayName,
-        auditNames.value[l.action],
-        auditNames.value[l.entity],
+        actionName(l.action),
+        entityName(l.entity),
         l.action,
         l.entity,
         l.entityId,
@@ -412,7 +536,7 @@ async function save() {
 <template>
   <div class="reports">
     <section class="head work-list">
-      <el-tabs v-model="tab" @tab-change="query = ''"
+      <el-tabs v-model="tab" @tab-change="resetFilters"
         ><el-tab-pane
           name="stats"
           :label="t('统计看板', '統計看板')" /><el-tab-pane
@@ -510,9 +634,9 @@ async function save() {
           />
         </section>
       </div>
-      <el-drawer
+      <el-dialog
+        class="ec-dialog-md"
         :title="caption"
-        size="55%"
         :model-value="!!detailRows"
         @close="detailRows = undefined"
         ><el-table
@@ -529,7 +653,11 @@ async function save() {
               label(row.status, simple)
             }}</template></el-table-column
           ></el-table
-        ></el-drawer
+        ><template #footer
+          ><el-button @click="detailRows = undefined">{{
+            t("关闭", "關閉")
+          }}</el-button></template
+        ></el-dialog
       ></template
     >
     <section v-else-if="tab === 'changes' && access.changes" class="work-list">
@@ -548,11 +676,19 @@ async function save() {
           style="width: 154px"
           ><el-option v-for="(v, k) in states" :key="k" :value="k" :label="v"
         /></el-select>
+        <el-button @click="resetFilters">{{ t("重置", "重設") }}</el-button>
         <div class="work-actions">
           <CsvExport
             name="异常变更"
-            :rows="filtered.map((c) => ({ ...c, refs: refs(c) }))"
-            columns="申请=requestNo 客户=customerName 原单=refs 摘要=summary 状态=status 申请人=requesterName 时间=createdAt"
+            :rows="
+              filtered.map((c) => ({
+                ...c,
+                refs: refs(c),
+                changeTypeName: changeName(c.changeType),
+                statusName: states[c.status] || t('其他状态', '其他狀態'),
+              }))
+            "
+            columns="申请=requestNo 客户=customerName 原单=refs 摘要=summary 类型=changeTypeName 状态=statusName 申请人=requesterName 时间=createdAt"
           />
           <el-button
             type="primary"
@@ -572,15 +708,16 @@ async function save() {
           prop="requesterName"
           :label="t('申请人', '申請人')"
           width="88"
+          show-overflow-tooltip
         /><el-table-column
           prop="requestNo"
           :label="t('变更编号', '變更編號')"
           min-width="164"
           show-overflow-tooltip
         />
-        <el-table-column :label="t('类型', '類型')" width="95"
+        <el-table-column :label="t('类型', '類型')" width="95" show-overflow-tooltip
           ><template #default="{ row }">{{
-            kinds[row.changeType]
+            changeName(row.changeType)
           }}</template></el-table-column
         >
         <el-table-column
@@ -601,7 +738,7 @@ async function save() {
           min-width="114"
           show-overflow-tooltip
         />
-        <el-table-column :label="t('申请时间', '申請時間')" width="162"
+        <el-table-column :label="t('申请时间', '申請時間')" width="162" show-overflow-tooltip
           ><template #default="{ row }">{{
             time(row.createdAt)
           }}</template></el-table-column
@@ -609,7 +746,7 @@ async function save() {
         <el-table-column :label="t('状态', '狀態')" width="100"
           ><template #default="{ row }"
             ><StatusTag :status="row.status">{{
-              states[row.status]
+              states[row.status] || t("其他状态", "其他狀態")
             }}</StatusTag></template
           ></el-table-column
         ><el-table-column width="76" :label="t('操作')"
@@ -637,27 +774,37 @@ async function save() {
           style="width: 300px"
           :placeholder="t('搜索操作人、动作或对象', '搜尋操作人、動作或對象')"
         /><span>{{ t("最近 100 条 · 只读", "最近 100 條 · 唯讀") }}</span>
+        <el-button @click="resetFilters">{{ t("重置", "重設") }}</el-button>
         <div class="work-actions">
           <CsvExport
             name="审计日志"
-            :rows="recent.map((l) => ({ ...l, summary: auditSummary(l) }))"
-            columns="时间=createdAt 操作人=displayName 动作=action 对象=entity 编号=entityId 变更摘要=summary"
+            :rows="
+              recent.map((l) => ({
+                ...l,
+                actionName: actionName(l.action),
+                entityName: entityName(l.entity),
+                summary: auditSummary(l),
+              }))
+            "
+            columns="时间=createdAt 操作人=displayName 动作=actionName 对象=entityName 编号=entityId 变更摘要=summary"
           />
         </div>
       </div>
       <el-table :data="paged(recent, auditPage)" @row-click="showLog"
-        ><el-table-column prop="id" label="ID" width="90" /><el-table-column
+        ><el-table-column prop="id" label="ID" width="76" /><el-table-column
           prop="displayName"
           :label="t('操作人')"
-          width="134"
+          width="120"
+          show-overflow-tooltip
         />
         <el-table-column
-          :formatter="(r: Audit) => auditNames[r.action] || r.action"
+          :formatter="(r: Audit) => actionName(r.action)"
           :label="t('动作', '動作')"
-          min-width="185"
-        /><el-table-column :label="t('对象', '對象')" min-width="185"
+          min-width="150"
+          show-overflow-tooltip
+        /><el-table-column :label="t('对象', '對象')" min-width="160" show-overflow-tooltip
           ><template #default="{ row }"
-            >{{ auditNames[row.entity] || row.entity }} #{{
+            >{{ entityName(row.entity) }} #{{
               row.entityId
             }}</template
           ></el-table-column
@@ -665,10 +812,10 @@ async function save() {
         <el-table-column
           :formatter="(r: Audit) => auditSummary(r)"
           :label="t('变更摘要', '變更摘要')"
-          min-width="165"
+          min-width="210"
           show-overflow-tooltip
         />
-        <el-table-column :label="t('操作时间', '操作時間')" width="175"
+        <el-table-column :label="t('操作时间', '操作時間')" width="165" show-overflow-tooltip
           ><template #default="{ row }">{{
             time(row.createdAt)
           }}</template></el-table-column
@@ -680,9 +827,9 @@ async function save() {
         layout="total,prev,pager,next"
       />
     </section>
-    <el-drawer
+    <el-dialog
       v-model="panel"
-      size="min(720px,96vw)"
+      class="ec-dialog-lg"
       :title="
         audit
           ? t('审计详情', '審計詳情')
@@ -694,11 +841,11 @@ async function save() {
       <div class="form">
         <template v-if="audit"
           ><h3>
-            {{ auditNames[audit.action] || audit.action }} · #{{ audit.id }}
+            {{ actionName(audit.action) }} · #{{ audit.id }}
           </h3>
           <p>{{ audit.displayName }} · {{ time(audit.createdAt) }}</p>
           <b
-            >{{ auditNames[audit.entity] || audit.entity }} #{{
+            >{{ entityName(audit.entity) }} #{{
               audit.entityId
             }}</b
           >
@@ -712,7 +859,7 @@ async function save() {
               }}
             </summary>
             <pre style="white-space: pre-wrap; overflow-wrap: anywhere">{{
-              JSON.stringify(snapshot(raw), null, 2)
+              auditSnapshot(raw)
             }}</pre>
           </details></template
         >
@@ -732,9 +879,9 @@ async function save() {
                 :label="t('申请单详情', '申請單詳情', 'Request')"
               >
                 <h3>
-                  {{ kinds[active.changeType] }}　<StatusTag
+                  {{ changeName(active.changeType) }}　<StatusTag
                     :status="active.status"
-                    >{{ states[active.status] }}</StatusTag
+                    >{{ states[active.status] || t("其他状态", "其他狀態") }}</StatusTag
                   >
                 </h3>
                 <b>{{ active.customerName }}</b>
@@ -778,7 +925,8 @@ async function save() {
                   }}
                 </p>
                 <p v-for="r in reviews(active)">
-                  {{ time(r.time) }} · {{ r.operator }} · {{ states[r.status] }}
+                  {{ time(r.time) }} · {{ r.operator }} ·
+                  {{ states[r.status] || t("其他状态", "其他狀態") }}
                   {{ r.note }}
                 </p>
                 <p v-if="!active.reviewHistory && active.reviewedAt">
@@ -849,6 +997,7 @@ async function save() {
         ></template>
       </div>
       <template #footer
+        ><el-button @click="panel = false">{{ t("关闭", "關閉") }}</el-button
         ><el-button
           v-if="
             !audit &&
@@ -863,10 +1012,17 @@ async function save() {
           }}</el-button
         ></template
       >
-    </el-drawer>
+    </el-dialog>
   </div>
 </template>
 <style scoped>
+.reports :deep(.el-table) {
+  width: 100%;
+  table-layout: fixed;
+}
+.reports :deep(.el-table th .cell) {
+  white-space: nowrap;
+}
 .bi {
   display: grid;
   grid-template-columns: 1fr 1fr;

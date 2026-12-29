@@ -1210,8 +1210,8 @@ watch(
               <th>{{ t("型号", "型號") }}</th>
               <th>{{ t("数量", "數量") }}</th>
               <th>{{ t("单位", "單位") }}</th>
-              <th>{{ t("单价", "單價") }}</th>
-              <th>{{ t("小计", "小計") }}</th>
+              <th>{{ t("单价", "單價") }} (HK$)</th>
+              <th>{{ t("小计", "小計") }} (HK$)</th>
             </tr>
           </thead>
           <tbody>
@@ -1283,7 +1283,12 @@ watch(
       "
     >
       <div class="work-tools">
-        <el-input v-model="firstNumber" style="width: 240px" /><el-button
+        <label class="required-label"
+          >{{ t("起始发票号", "起始發票號") }}<el-input
+            v-model="firstNumber"
+            style="width: 240px"
+            required /></label
+        ><el-button
           @click="renumber"
           >{{ t("顺序配号", "順序配號", "Renumber") }}</el-button
         ><label
@@ -1302,7 +1307,7 @@ watch(
             >{{ pi(row.p) }} · {{ row.p.customerName }}<br />{{
               row.p.serviceStart || row.p.number
             }}
-            · {{ fmt(row.p.remaining) }}</template
+            · HK$ {{ fmt(row.p.remaining) }}</template
           ></el-table-column
         ><el-table-column
           ><template #header
@@ -1312,7 +1317,7 @@ watch(
         ><el-table-column
           ><template #header>HK$ <span class="required-mark">*</span></template
           ><template #default="{ row }"
-            ><el-input v-model="row.amount" /></template></el-table-column
+            ><el-input v-model="row.amount" placeholder="0.00" /></template></el-table-column
         ><el-table-column :label="t('操作')"
           ><template #default="{ row, $index }"
             ><el-button link @click="copy(row as Draft)">{{
@@ -1349,8 +1354,22 @@ watch(
       class="ec-dialog-md"
       @close="detail = undefined"
       :title="detail && pi(detail)"
-      ><template v-if="detail"
+        ><template v-if="detail"
         ><h3>{{ detail.customerName }} · {{ detail.contractNo }}</h3>
+        <p class="document-followup-links">
+          <span>{{ t("关联记录", "關聯記錄") }}</span>
+          <EntityLink
+            v-if="detail.orderId"
+            module="dispatch"
+            :id="detail.orderId"
+            :number="detail.number"
+          />
+          <EntityLink
+            v-if="detail.quotationId"
+            module="quotes"
+            :id="detail.quotationId"
+          />
+        </p>
         <p>
           {{ detail.number }} · {{ sourceName(detail.source) }} ·
           {{ detail.terms }}
@@ -1364,12 +1383,23 @@ watch(
           {{ t("未见附件", "未見附件", "Missing attachments") }} ·
           {{ missingList.join(" / ") || "—" }}
         </p>
-        <p v-for="id in previewDocs?.reports">
-          <EntityLink module="field-reports" :id="id" :number="'SR #' + id" />
-        </p>
-        <p v-for="id in previewDocs?.papers">
-          {{ t("完工纸", "完工紙", "Completion Paper") }} #{{ id }}
-        </p>
+        <div v-if="previewDocs" class="document-followup">
+          <b>{{ t("可查看的附件", "可查看的附件", "Available documents") }}</b>
+          <p v-for="id in previewDocs.reports" :key="'report-' + id">
+            {{ t("服务单", "服務單", "Service report") }} ·
+            <EntityLink module="field-reports" :id="id" :number="'SR #' + id" />
+          </p>
+          <p v-for="id in previewDocs.papers" :key="'paper-' + id">
+            {{ t("完工纸", "完工紙", "Completion Paper") }} #{{ id }}
+          </p>
+          <p v-if="previewDocs.photos.length">
+            {{ t("现场照片", "現場照片", "Photos") }} · {{ previewDocs.photos.length }}
+          </p>
+          <p v-if="previewDocs.clientPos.length">
+            {{ t("客户采购单", "客戶採購單", "Client PO") }} ·
+            {{ previewDocs.clientPos.join(" / ") }}
+          </p>
+        </div>
         </template>
       <template #footer>
         <el-button @click="detail = undefined">{{ t("关闭", "關閉", "Close") }}</el-button>
@@ -1999,13 +2029,16 @@ watch(
             fmt(row[k])
           }}</template></el-table-column
         >
-        <el-table-column :label="t('单证', '單證')" min-width="92"
+        <el-table-column :label="t('单证', '單證')" min-width="112"
           ><template #default="{ row }"
-            ><el-tag :type="row.missingDocs ? 'warning' : 'success'">{{
-              row.missingDocs
-                ? t("欠件", "欠件", "Missing")
-                : t("已交单", "已交單")
-            }}</el-tag></template
+            ><el-button
+              v-if="row.missingDocs"
+              link
+              type="warning"
+              :aria-label="t('欠件，查看关联工单与附件', '欠件，查看關聯工單與附件')"
+              @click.stop="showPending(row as Pending)"
+              >{{ t("欠件 · 跟进", "欠件 · 跟進") }}</el-button
+            ><el-tag v-else type="success">{{ t("已交单", "已交單") }}</el-tag></template
           ></el-table-column
         >
         <el-table-column
@@ -2182,7 +2215,7 @@ watch(
           ></el-table-column
         >
         <el-table-column
-          :label="t('红字金额', '紅字金額')"
+          :label="t('红字金额 (HK$)', '紅字金額 (HK$)')"
           align="right"
           width="150"
           ><template #default="{ row }"
@@ -2414,8 +2447,8 @@ watch(
             }}</span
             ><span class="required-label">{{ t("数量", "數量") }}</span
             ><span>{{ t("单位", "單位") }}</span
-            ><span class="required-label">{{ t("单价", "單價") }}</span
-            ><span>{{ t("小计", "小計") }}</span>
+            ><span class="required-label">{{ t("单价", "單價") }} (HK$)</span
+            ><span>{{ t("小计", "小計") }} (HK$)</span>
           </div>
           <div class="invline" v-for="(l, i) in bill.items" :key="i">
             <el-input v-model="l.name" maxlength="200" /><el-input
@@ -2424,7 +2457,7 @@ watch(
             /><el-input v-model="l.qty" inputmode="decimal" /><el-input
               v-model="l.unit"
               maxlength="30"
-            /><el-input v-model="l.unitPrice" inputmode="decimal" /><b>{{
+            /><el-input v-model="l.unitPrice" inputmode="decimal" placeholder="0.00" /><b>{{
               money(decimal(subtotal(l)))
             }}</b
             ><el-button
@@ -2459,7 +2492,7 @@ watch(
                   ' · ' +
                   i.original.customerName +
                   ' · ' +
-                  money(i.totals.balance)
+                  'HK$ ' + money(i.totals.balance)
                 " /></el-select
           ></label>
           <label
@@ -2609,8 +2642,7 @@ watch(
             <div class="note">
               {{ t("原额", "原額") }} HK$ {{ money(focus.original.amount) }}　{{
                 t("净额", "淨額")
-              }}
-              {{ money(focus.totals.net) }}　{{ t("余额", "餘額") }}
+              }} HK$ {{ money(focus.totals.net) }}　{{ t("余额", "餘額") }} HK$
               {{ money(focus.totals.balance) }}
               <el-button
                 v-if="write && cents(focus.totals.net) > 0n"
@@ -2662,8 +2694,9 @@ watch(
                 :label="t('数量', '數量')"
               /><el-table-column
                 prop="unitPrice"
-                :label="t('单价', '單價')"
-              /><el-table-column label="HK$"
+                :label="t('单价 (HK$)', '單價 (HK$)')"
+                ><template #default="{ row }">{{ money(row.unitPrice) }}</template></el-table-column
+              /><el-table-column :label="t('小计 (HK$)', '小計 (HK$)')"
                 ><template #default="{ row }">{{
                   money(decimal(subtotal(row as Line)))
                 }}</template></el-table-column
@@ -2732,7 +2765,7 @@ watch(
               <label class="split" v-for="i in available" :key="i.original.id"
                 ><b>{{ i.original.invoiceNo }}</b
                 ><span
-                  >{{ t("应收", "應收") }} {{ money(i.totals.balance) }}</span
+                  >{{ t("应收", "應收") }} HK$ {{ money(i.totals.balance) }}</span
                 ><el-input
                   v-model="amounts[i.original.id]"
                   inputmode="decimal"
@@ -2830,7 +2863,7 @@ watch(
         <label class="required-label"><span class="sr-only">{{ t("红冲金额", "紅沖金額") }}</span><el-input
           v-model="amount"
           inputmode="decimal"
-          :placeholder="t('红冲金额 HK$', '紅沖金額 HK$')"
+          :placeholder="t('红冲金额 HK$ 0.00', '紅沖金額 HK$ 0.00')"
         /></label><label class="required-label"><span class="sr-only">{{ t("原因", "原因") }}</span><el-input
           v-model="reason"
           type="textarea"
@@ -2965,6 +2998,23 @@ watch(
   color: var(--ec-brand-text);
   border-radius: 10px;
   line-height: 1.8;
+}
+.document-followup {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background: var(--el-fill-color-lighter);
+}
+.document-followup p {
+  margin: 0;
+}
+.document-followup-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
 }
 .flag {
   color: var(--ec-brand-text);

@@ -22,7 +22,7 @@ import {
 import { api } from "../../../shared/api";
 import { t } from "../language";
 import CsvExport from "../components/CsvExport.vue";
-defineProps<{ actor: number }>();
+const props = defineProps<{ actor: number }>();
 type Dict = {
   id?: number;
   description?: string;
@@ -64,6 +64,8 @@ const tab = ref(["dict", "users", "roles"].includes(initialTab || "") ? initialT
   category = ref("REGION"),
   dict = ref<Dict>(),
   user = ref<User>(),
+  userEditing = ref(false),
+  passwordOnly = ref(false),
   q = ref(""),
   role = ref(""),
   state = ref(""),
@@ -192,13 +194,24 @@ onPageRefresh(() =>
   }),
 );
 onMounted(() => load().catch((e) => ElMessage.error(failure(e))));
-async function save(path: string, body: unknown, method = "POST") {
+async function save(
+  path: string,
+  body: unknown,
+  method = "POST",
+  keepUser = false,
+) {
   if (busy.value) return;
+  const keepUserId = keepUser ? user.value?.id : undefined;
   busy.value = true;
   try {
     await api("admin/" + path, method, body);
-    dict.value = user.value = undefined;
+    dict.value = undefined;
+    if (!keepUser) user.value = undefined;
     await load();
+    if (keepUserId) {
+      const updated = data.value?.users.find((item) => item.id === keepUserId);
+      user.value = updated ? { ...updated, password: "" } : undefined;
+    }
     ElMessage.success(t("已保存", "已儲存"));
   } catch (e) {
     ElMessage.error(failure(e));
@@ -243,15 +256,61 @@ const dictPage = ref(1),
 watch([category, tab, keyword, dictSize], () => (dictPage.value = 1));
 watch([q, role, state, tab, userSize], () => (userPage.value = 1));
 watch(user, () => (userTab.value = "account"));
+function createUser() {
+  user.value = {
+    employmentStatus: "ACTIVE",
+    login: "",
+    displayName: "",
+    role: "CS",
+    regionCode: "",
+    enabled: true,
+    password: "",
+  };
+  userEditing.value = true;
+  passwordOnly.value = false;
+}
+function openUser(row: User) {
+  user.value = { ...row, password: "" };
+  userEditing.value = false;
+  passwordOnly.value = false;
+}
+function editUser(resetPassword = false) {
+  if (!user.value) return;
+  user.value = { ...user.value, password: "" };
+  userEditing.value = true;
+  passwordOnly.value = resetPassword;
+  userTab.value = "account";
+}
+function closeUser() {
+  user.value = undefined;
+  userEditing.value = false;
+  passwordOnly.value = false;
+}
+function toggleUserEnabled() {
+  const current = user.value;
+  if (!current?.id || current.id === props.actor) return;
+  const enabled = !current.enabled;
+  void save(
+    "users",
+    {
+      ...current,
+      password: "",
+      enabled,
+      employmentStatus: enabled ? "ACTIVE" : "DISABLED",
+    },
+    "POST",
+    true,
+  );
+}
 const requiredRegion = computed(() =>
   ["SUPERVISOR", "TECHNICIAN"].includes(user.value?.role || ""),
 );
 function legacyRegionName(code: string) {
   return (
     {
-      HK: t("香港", "香港", "Hong Kong"),
-      KLN: t("九龙", "九龍", "Kowloon"),
-      NT: t("新界", "新界", "New Territories"),
+      HK: "香港",
+      KLN: "九龙",
+      NT: "新界",
     }[code] || code
   );
 }
@@ -261,11 +320,10 @@ const regions = computed(() => {
     .filter((d) => d.category === "REGION" && d.enabled)
     .map((d) => ({
       value: legacy.includes(d.itemCode) ? d.itemCode : d.nameHk,
-      label: t(
-        d.nameCn,
-        d.nameHk,
-        /^[1-8]區$/.test(d.nameHk) ? "Area " + d.nameHk[0] : d.itemCode,
-      ),
+      label:
+        d.nameCn ||
+        d.nameHk ||
+        (/^[1-8]區$/.test(d.nameHk) ? "第" + d.nameHk[0] + "区" : d.itemCode),
     }));
   for (const key of legacy)
     if (user.value?.regionCode === key && !options.some((x) => x.value === key))
@@ -286,6 +344,9 @@ const effective = computed(
       .filter((g) => g.code === user.value?.role)
       .map((g) => permissionNames.value[g.permission] || g.permission) || [],
 );
+function formatDateTime(value?: string) {
+  return value?.replace("T", " ").slice(0, 16) || "—";
+}
 const emitSection = defineEmits<{ section: [name: string] }>();
 watch(tab, (value) => emitSection("section", value), { immediate: true });
 </script>
@@ -437,26 +498,14 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
             name="用户"
             columns="账号=login 姓名=displayName 角色=role 区域=regionCode 启用=enabled"
           />
-          <el-button
-            type="primary"
-            @click="
-              user = {
-                employmentStatus: 'ACTIVE',
-                login: '',
-                displayName: '',
-                role: 'CS',
-                regionCode: '',
-                enabled: true,
-                password: '',
-              }
-            "
-            >{{ t("新建用户", "新增用戶") }}</el-button
-          >
+          <el-button type="primary" @click="createUser">{{
+            t("新建用户", "新增用戶")
+          }}</el-button>
         </div>
       </div>
       <el-table
         :data="users.slice((userPage - 1) * userSize, userPage * userSize)"
-        @row-click="(r) => (user = { ...r, password: '' })"
+        @row-click="(r) => openUser(r as User)"
         ><el-table-column
           min-width="170"
           show-overflow-tooltip
@@ -496,8 +545,8 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
           "
           :label="t('最后登录', '最後登錄', 'Last login')"
         /><el-table-column align="right" :label="t('操作')"
-          ><template #default
-            ><el-button link type="primary">{{
+          ><template #default="{ row }"
+            ><el-button link type="primary" @click.stop="openUser(row as User)">{{
               t("详情", "詳情", "Details")
             }}</el-button></template
           ></el-table-column
@@ -532,6 +581,11 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
             :value="r"
             :label="roles[r] || r" /></el-select
         >
+        <div class="role-matrix-legend" :aria-label="t('权限状态说明', '權限狀態說明')">
+          <span><i class="permission-box is-checked" />{{ t("已授权", "已授權") }}</span>
+          <span><i class="permission-box" />{{ t("未授权", "未授權") }}</span>
+          <span>{{ roles[activeRole] || activeRole }} · {{ t("可编辑", "可編輯") }}</span>
+        </div>
         <div class="work-actions">
           <el-button
             type="primary"
@@ -548,23 +602,33 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
         </div>
       </div>
       <el-table
+        class="role-matrix"
         :data="
           data.permissions.map((p) => ({ p, label: permissionNames[p] || p }))
         "
-        max-height="580"
+        height="580"
+        table-layout="fixed"
         ><el-table-column
+          fixed="left"
           prop="label"
           :label="t('权限点', '權限點')"
-          width="225" /><el-table-column
+          width="210"
+          show-overflow-tooltip /><el-table-column
           v-for="r in shownRoles"
-          :label="
-            (roles[r] || r) +
-            ' · ' +
-            data.users.filter((u) => u.role === r).length
-          "
+          :key="r"
+          width="84"
           align="center"
+          ><template #header
+            ><div class="role-heading" :title="roles[r] || r">
+              <strong>{{ roles[r] || r }}</strong>
+              <small>{{ data.users.filter((u) => u.role === r).length }} {{ t("人", "人") }}</small>
+              <small :class="{ editable: r === activeRole }">{{
+                r === activeRole ? t("可编辑", "可編輯") : t("只读", "唯讀")
+              }}</small>
+            </div></template
           ><template #default="{ row }"
             ><el-checkbox
+              class="role-permission"
               :model-value="grants[r]?.includes(row.p)"
               @change="
                 (checked) => {
@@ -573,7 +637,13 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
                     : grants[r].filter((p) => p !== row.p);
                 }
               "
-              :aria-label="r + ' ' + row.p"
+              :aria-label="
+                (roles[r] || r) + ' · ' + row.label + ' · ' +
+                (grants[r]?.includes(row.p) ? t('已授权', '已授權') : t('未授权', '未授權')) + ' · ' +
+                (r === activeRole && row.p !== 'admin.manage' && !(r === 'ADMIN' && row.p === 'finance.write')
+                  ? t('可编辑', '可編輯')
+                  : t('只读', '唯讀'))
+              "
               :disabled="
                 busy ||
                 r !== activeRole ||
@@ -631,126 +701,106 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
     >
     <el-drawer
       :model-value="!!user"
-      @close="user = undefined"
+      @close="closeUser"
       :title="
-        user?.id ? t('用户详情', '用戶詳情') : t('新增用户', '新增用戶')
+        !user?.id
+          ? t('新增用户', '新增用戶')
+          : userEditing && passwordOnly
+            ? t('重置密码', '重設密碼')
+            : userEditing
+              ? t('编辑用户', '編輯用戶')
+              : t('用户详情', '用戶詳情')
       "
       size="460px"
       ><el-tabs v-if="user" v-model="userTab"
         ><el-tab-pane
           name="account"
           :label="t('基本信息', '基本信息', 'Account')"
-          ><form
+          ><div v-if="!userEditing" class="user-summary">
+            <header class="user-summary-heading">
+              <span class="initial">{{ user.displayName?.[0] }}</span>
+              <div>
+                <h3>{{ user.displayName }}</h3>
+                <p>{{ user.login }}</p>
+              </div>
+              <el-tag :type="user.enabled ? 'success' : 'info'">{{
+                states[user.employmentStatus] || t("未知状态", "未知狀態")
+              }}</el-tag>
+            </header>
+            <div class="user-details">
+              <div><span>{{ t("角色", "角色") }}</span><strong>{{ roles[user.role] || user.role }}</strong></div>
+              <div><span>{{ t("所属区域", "所屬區域") }}</span><strong>{{ regionName(user.regionCode) }}</strong></div>
+              <div><span>{{ t("工号", "工號") }}</span><strong>{{ user.employeeNo || "—" }}</strong></div>
+              <div><span>{{ t("手机号", "手機號") }}</span><strong>{{ user.phone || "—" }}</strong></div>
+              <div><span>{{ t("邮箱", "電郵") }}</span><strong>{{ user.email || "—" }}</strong></div>
+              <div><span>{{ t("直属主管", "直屬主管") }}</span><strong>{{ data?.users.find((item) => item.id === user?.managerId)?.displayName || "—" }}</strong></div>
+              <div><span>{{ t("最后登录", "最後登錄") }}</span><strong>{{ formatDateTime(user.lastLoginAt) }}</strong></div>
+            </div>
+          </div>
+          <form
+            v-else
             id="user-form"
             class="edit-settings"
             @submit.prevent="
-              (!requiredRegion || user.regionCode) && save('users', user)
+              (passwordOnly || !requiredRegion || user.regionCode) &&
+                save('users', user)
             "
           >
-            <label>
-              {{ t("账号", "帳號") }}
-              <span v-if="!user.id" class="required-mark" aria-hidden="true">*</span>
-              <el-input
-                v-model.trim="user.login"
-                :disabled="!!user.id"
-                required
-                maxlength="80"
-              />
-            </label>
-            <label>
-              {{ t("真实姓名", "真實姓名") }}
-              <span v-if="!user.id" class="required-mark" aria-hidden="true">*</span>
-              <el-input
-                v-model.trim="user.displayName"
-                required
-                maxlength="80"
-              />
-            </label>
-            <label
-              >{{ t("工号", "工號", "Staff ID")
-              }}<el-input
-                maxlength="40"
-                v-model.trim="user.employeeNo" /></label
-            ><label
-              >{{ t("手机号", "手機號", "Mobile")
-              }}<el-input maxlength="40" v-model.trim="user.phone" /></label
-            ><label
-              >{{ t("邮箱", "郵箱", "Email")
-              }}<el-input
-                type="email"
-                maxlength="160"
-                v-model.trim="user.email" /></label
-            ><label
-              >{{ t("直属主管", "直屬主管", "Manager")
-              }}<el-select clearable filterable v-model="user.managerId"
-                ><el-option
-                  v-for="u in data?.users.filter(
-                    (x) => x.id !== user?.id && x.enabled,
-                  )"
-                  :value="u.id!"
-                  :label="u.displayName" /></el-select></label
-            ><label>
-              {{ t("角色") }}
-              <span v-if="!user.id" class="required-mark" aria-hidden="true">*</span>
-              <el-select
-                v-model="user.role"
-                :disabled="user.id === actor"
-                :required="!user.id"
-                ><el-option
-                  v-for="r in data?.roles"
-                  :value="r"
-                  :label="roles[r] || r" />
-              </el-select>
-            </label>
-            <label
-              >{{ t("所属区域", "所屬區域")
-              }}<strong
-                v-if="requiredRegion"
-                style="color: var(--el-color-danger)"
-              >
-                *
-                {{
-                  user.regionCode ? "" : t("请选择区域", "請選擇區域")
-                }}</strong
-              ><el-select clearable filterable v-model="user.regionCode"
-                ><el-option
-                  v-for="r in regions"
-                  :label="r.label"
-                  :value="r.value" /></el-select></label
-            ><label>
-              {{
-                user.id
-                  ? t("重置密码，留空不变", "重設密碼，留空不變")
-                  : t("初始密码", "初始密碼")
-              }}
-              <span v-if="!user.id" class="required-mark" aria-hidden="true">*</span>
+            <template v-if="!passwordOnly">
+              <label class="required-field">
+                {{ t("账号", "帳號") }}
+                <span v-if="!user.id" class="required-mark" aria-hidden="true">*</span>
+                <el-input v-model.trim="user.login" :disabled="!!user.id" required maxlength="80" />
+              </label>
+              <label class="required-field">
+                {{ t("真实姓名", "真實姓名") }}
+                <span v-if="!user.id" class="required-mark" aria-hidden="true">*</span>
+                <el-input v-model.trim="user.displayName" required maxlength="80" />
+              </label>
+              <label>{{ t("工号", "工號", "Staff ID") }}<el-input maxlength="40" v-model.trim="user.employeeNo" /></label>
+              <label>{{ t("手机号", "手機號", "Mobile") }}<el-input maxlength="40" v-model.trim="user.phone" /></label>
+              <label>{{ t("邮箱", "郵箱", "Email") }}<el-input type="email" maxlength="160" v-model.trim="user.email" /></label>
+              <label>{{ t("直属主管", "直屬主管", "Manager") }}
+                <el-select clearable filterable v-model="user.managerId">
+                  <el-option v-for="u in data?.users.filter((x) => x.id !== user?.id && x.enabled)" :value="u.id!" :label="u.displayName" />
+                </el-select>
+              </label>
+              <label class="required-field">
+                {{ t("角色", "角色") }}
+                <span v-if="!user.id" class="required-mark" aria-hidden="true">*</span>
+                <el-select v-model="user.role" :disabled="user.id === props.actor" :required="!user.id">
+                  <el-option v-for="r in data?.roles" :value="r" :label="roles[r] || r" />
+                </el-select>
+              </label>
+              <label class="required-field">
+                {{ t("所属区域", "所屬區域") }}
+                <span v-if="requiredRegion" class="required-mark" aria-hidden="true">*</span>
+                <el-select clearable filterable v-model="user.regionCode">
+                  <el-option v-for="r in regions" :label="r.label" :value="r.value" />
+                </el-select>
+                <small v-if="requiredRegion && !user.regionCode" class="field-error">{{ t("请选择区域", "請選擇區域") }}</small>
+              </label>
+              <label>{{ t("状态", "狀態") }}
+                <el-select v-model="user.employmentStatus" :disabled="user.id === props.actor" @change="user.enabled = user.employmentStatus === 'ACTIVE'">
+                  <el-option v-for="(n, k) in states" :value="k" :label="n" />
+                </el-select>
+              </label>
+            </template>
+            <label v-if="passwordOnly || !user.id" class="required-field">
+              {{ passwordOnly ? t("新密码", "新密碼") : t("初始密码", "初始密碼") }}
+              <span class="required-mark" aria-hidden="true">*</span>
               <el-input
                 type="password"
                 autocomplete="new-password"
-                :required="!user.id"
+                required
                 minlength="12"
                 v-model="user.password"
-                :placeholder="
-                  t(
-                    '至少 12 字符，最多 72 字节',
-                    '至少 12 字元，最多 72 位元組',
-                  )
-                "
+                :placeholder="t('至少 12 字符，最多 72 字节', '至少 12 字元，最多 72 位元組')"
               />
             </label>
-            <label
-              >{{ t("状态", "狀態")
-              }}<el-select
-                v-model="user.employmentStatus"
-                :disabled="user.id === actor"
-                @change="user.enabled = user.employmentStatus === 'ACTIVE'"
-                ><el-option
-                  v-for="(n, k) in states"
-                  :value="k"
-                  :label="n" /></el-select></label
-            >
           </form></el-tab-pane
         ><el-tab-pane
+          v-if="user.id"
           name="permissions"
           :label="t('权限信息', '權限信息', 'Permissions')"
           ><h3>{{ roles[user.role] }}</h3>
@@ -781,17 +831,23 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
           ></el-tab-pane
         ></el-tabs
       ><template #footer>
-        <el-button @click="user = undefined">{{
+        <el-button @click="closeUser">{{
           user?.id ? t("关闭", "關閉") : t("取消", "取消")
         }}</el-button>
-        <el-button
-          v-if="user && userTab === 'account'"
-          :loading="busy"
-          native-type="submit"
-          form="user-form"
-          type="primary"
-          >{{ user.id ? t("保存用户", "儲存用戶") : t("建立用户", "建立用戶") }}</el-button
-        >
+        <template v-if="user">
+          <template v-if="userEditing">
+            <el-button :loading="busy" native-type="submit" form="user-form" type="primary">{{
+              passwordOnly ? t("重置密码", "重設密碼") : user.id ? t("保存用户", "儲存用戶") : t("建立用户", "建立用戶")
+            }}</el-button>
+          </template>
+          <template v-else-if="user.id">
+            <el-button v-if="user.id !== props.actor" :disabled="busy" @click="toggleUserEnabled">{{
+              user.enabled ? t("停用用户", "停用用戶") : t("启用用户", "啟用用戶")
+            }}</el-button>
+            <el-button :disabled="busy" @click="editUser(true)">{{ t("重置密码", "重設密碼") }}</el-button>
+            <el-button type="primary" :disabled="busy" @click="editUser()">{{ t("编辑", "編輯") }}</el-button>
+          </template>
+        </template>
       </template></el-drawer
     >
   </section>
@@ -821,6 +877,132 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
   font-size: 15px;
   font-weight: 700;
   margin-left: 3px;
+}
+.role-matrix-legend {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  color: var(--ec-muted);
+  font-size: 12px;
+}
+.role-matrix-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.permission-box {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 3px;
+  background: var(--el-fill-color-light);
+}
+.permission-box.is-checked {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary);
+}
+.permission-box.is-checked::after {
+  display: block;
+  width: 4px;
+  height: 8px;
+  margin: 1px 0 0 4px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  content: "";
+  transform: rotate(45deg);
+}
+.role-heading {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  line-height: 1.15;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.role-heading strong {
+  display: block;
+  max-width: 76px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.role-heading small {
+  color: var(--ec-muted);
+  font-size: 10px;
+}
+.role-heading small.editable {
+  color: var(--el-color-primary);
+  font-weight: 700;
+}
+.role-matrix :deep(.el-table__header .cell) {
+  padding: 4px 2px;
+  white-space: nowrap;
+}
+.role-matrix :deep(.el-table__body .cell) {
+  white-space: nowrap;
+}
+.role-matrix :deep(.el-checkbox.is-disabled .el-checkbox__inner) {
+  opacity: 1;
+  border-color: var(--el-border-color);
+  background: var(--el-fill-color-light);
+}
+.role-matrix :deep(.el-checkbox.is-disabled.is-checked .el-checkbox__inner) {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-7);
+}
+.role-matrix :deep(.el-checkbox.is-disabled.is-checked .el-checkbox__inner::after) {
+  border-color: var(--el-color-primary);
+}
+.user-summary {
+  display: grid;
+  gap: 18px;
+}
+.user-summary-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  background: var(--el-fill-color-lighter);
+}
+.user-summary-heading h3,
+.user-summary-heading p {
+  margin: 0;
+}
+.user-summary-heading p {
+  color: var(--ec-muted);
+  font-size: 13px;
+}
+.user-summary-heading .el-tag {
+  margin-left: auto;
+}
+.user-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+}
+.user-details > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.user-details span,
+.field-error {
+  color: var(--ec-muted);
+  font-size: 12px;
+}
+.user-details strong {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.field-error {
+  color: var(--el-color-danger);
 }
 .upload {
   padding: 30px;
