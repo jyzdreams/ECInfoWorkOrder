@@ -65,7 +65,7 @@ const category = ref(""),
     default_contact: false,
   }),
   contactEditingId = ref<number>();
-const mode = ref("clients"),
+const mode = ref("contracts"),
   query = ref(route().tab?.startsWith("search:") ? route().tab!.slice(7) : ""),
   kind = ref(""),
   zone = ref(""),
@@ -73,8 +73,10 @@ const mode = ref("clients"),
   size = ref(10);
 const panel = ref(false),
   editing = ref(false),
+  creatingContract = ref(false),
   importing = ref(false),
   source = ref<Customer>(),
+  contractCreateSource = ref<Customer>(),
   selected = ref<number>(),
   busy = ref(false);
 const c = computed(() => clients.value.find((x) => x.id === selected.value));
@@ -426,10 +428,85 @@ function openContractEditor(customerId?: number, row?: Contract) {
   syncEditorSuggestedContractNo();
 }
 function openAddContract() {
-  openContractEditor(selected.value);
+  openCreateContractDialog(selected.value);
 }
-function openCreateContractDialog() {
-  openContractEditor();
+function openCreateContractDialog(customerId?: number) {
+  contractCreateSource.value = customerId
+    ? ids.value.get(customerId)
+    : undefined;
+  creatingContract.value = true;
+}
+function closeCreateContractDialog() {
+  creatingContract.value = false;
+  contractCreateSource.value = undefined;
+}
+async function createContractFromEditor(
+  customer: Customer,
+  draft: {
+    contract_no: string;
+    eca_code: string;
+    legacy_no: string;
+    contact_id?: number;
+    use_default_contact: boolean;
+    new_contact?: {
+      name: string;
+      phone?: string;
+      whatsapp?: string;
+      email?: string;
+      position?: string;
+      notes?: string;
+    };
+  },
+) {
+  if (customer.id > 0) {
+    const ok = await change(() =>
+      addContract(customer.id, {
+        contract_no: draft.contract_no,
+        eca_code: customer.customer_type === "GOVERNMENT" ? draft.eca_code : "",
+        legacy_no: draft.legacy_no,
+        contact_id: draft.contact_id,
+        use_default_contact: draft.use_default_contact,
+        new_contact: draft.new_contact,
+      }),
+    );
+    if (!ok) throw new Error("Unable to create contract");
+    return customer.id;
+  }
+
+  const created = await api<{ id: number; contract_no: string }>(
+    "customers",
+    "POST",
+    { ...customer, auto_contract: true },
+  );
+  if (draft.legacy_no || draft.eca_code) {
+    const matches = await api<Contract[]>(
+      "contracts/search?includeDisabled=true&q=" +
+        encodeURIComponent(created.contract_no),
+    );
+    const contract = matches.find(
+      (row) => row.contract_no === created.contract_no,
+    );
+    if (!contract) throw new Error("Created contract could not be found");
+    await api("contracts/" + contract.id, "PUT", {
+      contract_no: created.contract_no,
+      eca_code:
+        customer.customer_type === "GOVERNMENT"
+          ? draft.eca_code || customer.gov_prefix || ""
+          : "",
+      legacy_no: draft.legacy_no,
+      use_default_contact: true,
+    });
+  }
+  return created.id;
+}
+async function contractCreated() {
+  closeCreateContractDialog();
+  try {
+    await reload();
+    ElMessage.success(t("合约已建立", "合約已建立", "Contract created"));
+  } catch {
+    failure();
+  }
 }
 function closeContractEditor() {
   contractEditorDialog.value = false;
@@ -787,10 +864,10 @@ const addressNames = computed<Record<string, string>>(() => ({
     /></el-dialog>
     <el-tabs v-model="mode"
       ><el-tab-pane
-        name="clients"
-        :label="t('客户列表', '客戶列表', 'Clients')" /><el-tab-pane
         name="contracts"
-        :label="t('合约列表', '合約列表', 'Contracts')"
+        :label="t('合约列表', '合約列表', 'Contracts')" /><el-tab-pane
+        name="clients"
+        :label="t('客户列表', '客戶列表', 'Clients')"
     /></el-tabs>
     <div class="work-tools">
       <el-input
@@ -821,7 +898,7 @@ const addressNames = computed<Record<string, string>>(() => ({
       /></el-select>
       <el-button @click="reset">{{ t("重置") }}</el-button>
       <div class="work-actions">
-        <el-button v-if="write && canImport" @click="importing = true">{{
+        <el-button v-if="write && canImport && mode === 'clients'" @click="importing = true">{{
           t("导入客户", "匯入客戶", "Import customers")
         }}</el-button>
         <CsvExport
@@ -834,15 +911,10 @@ const addressNames = computed<Record<string, string>>(() => ({
           "
         />
         <el-button
-          v-if="write"
+          v-if="write && mode === 'contracts'"
           type="primary"
-          @click="mode === 'contracts' ? openCreateContractDialog() : edit()"
-          >+
-          {{
-            mode === "contracts"
-              ? t("新增合约", "新增合約", "Add contract")
-              : t("新增客户", "新增客戶", "New client")
-          }}</el-button
+          @click="openCreateContractDialog()"
+          >+ {{ t("新增合约", "新增合約", "Add contract") }}</el-button
         >
       </div>
     </div>
@@ -1324,6 +1396,17 @@ const addressNames = computed<Record<string, string>>(() => ({
       </el-tab-pane>
     </el-tabs>
   </el-dialog>
+  <CustomerEditor
+    v-if="creatingContract"
+    :source="contractCreateSource"
+    contract-mode
+    :contracts="contracts"
+    :areas="areas"
+    :finance="finance"
+    :create-contract="createContractFromEditor"
+    @close="closeCreateContractDialog"
+    @saved="contractCreated"
+  />
   <CustomerEditor
     v-if="editing"
     :source="source"

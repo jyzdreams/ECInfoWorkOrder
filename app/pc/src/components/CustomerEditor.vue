@@ -2,6 +2,7 @@
 import { listCustomers } from "../api";
 import { api } from "../../../shared/api";
 import { ElAutocomplete } from "element-plus";
+import { Search } from "@element-plus/icons-vue";
 import { computed, onMounted, ref } from "vue";
 import {
   ElForm,
@@ -16,20 +17,46 @@ import {
   ElSwitch,
   ElMessage,
 } from "element-plus";
+import type { Contract } from "../../../shared/api";
 import type { Customer } from "../types";
 import { saveCustomer } from "../api";
 import { t } from "../language";
+import CustomerPickerModal from "./CustomerPickerModal.vue";
+
+type EditorContractDraft = {
+  contract_no: string;
+  eca_code: string;
+  legacy_no: string;
+  contact_id?: number;
+  use_default_contact: boolean;
+  new_contact?: {
+    name: string;
+    phone?: string;
+    whatsapp?: string;
+    email?: string;
+    position?: string;
+    notes?: string;
+  };
+};
+
 const props = defineProps<{
   source?: Customer;
   create?: (data: Customer) => Promise<number>;
+  contractMode?: boolean;
+  contracts?: Contract[];
+  createContract?: (
+    customer: Customer,
+    contract: EditorContractDraft,
+  ) => Promise<number>;
   areas: string[];
   finance: string[];
 }>();
 const emit = defineEmits<{ close: []; saved: [number] }>();
 const expanded = ref((props.source?.addresses_json?.length || 0) > 1),
   visible = ref(true),
-  busy = ref(false);
-const c = ref<Customer>({
+  busy = ref(false),
+  customerPickerVisible = ref(false);
+const makeCustomer = (source?: Customer): Customer => ({
   id: 0,
   name: "",
   contact: "",
@@ -38,8 +65,10 @@ const c = ref<Customer>({
   grade: "普通",
   enabled: true,
   customer_type: "PRIVATE",
-  ...JSON.parse(JSON.stringify(props.source || {})),
+  ...JSON.parse(JSON.stringify(source || {})),
 });
+const c = ref<Customer>(makeCustomer(props.source));
+const customerLocked = computed(() => !!props.contractMode && c.value.id > 0);
 const financeOptions = computed(() => {
   const current = c.value.accounting_contact?.trim();
   return Array.from(
@@ -61,15 +90,35 @@ const year = new Intl.DateTimeFormat("en", {
   timeZone: "Asia/Hong_Kong",
   year: "2-digit",
 }).format(new Date());
+const nextContractNo = computed(() => {
+  if (!areaCode.value || !c.value.business_category) return "—";
+  const prefix = (
+    areaCode.value +
+    (c.value.business_category === "M" ? "M" : "P") +
+    year
+  ).toUpperCase();
+  const last = (props.contracts || []).reduce((max, contract) => {
+    const no = contract.contract_no.trim().toUpperCase();
+    if (c.value.id > 0 && !no.startsWith(prefix)) return max;
+    const sequence = no.slice(-5);
+    if (no.slice(-7, -5) !== year) return max;
+    return /^\d{5}$/.test(sequence)
+      ? Math.max(max, Number(sequence))
+      : max;
+  }, 0);
+  return `${prefix}${String(last + 1).padStart(5, "0")}`;
+});
 const preview = computed(() =>
-  c.value.id
-    ? c.value.primary_contract_no || "—"
-    : areaCode.value && c.value.business_category
-      ? areaCode.value +
-        (c.value.business_category === "M" ? "M" : "P") +
-        year +
-        "xxxxx"
-      : "—",
+  props.contractMode
+    ? nextContractNo.value
+    : c.value.id
+      ? c.value.primary_contract_no || "—"
+      : areaCode.value && c.value.business_category
+        ? areaCode.value +
+          (c.value.business_category === "M" ? "M" : "P") +
+          year +
+          "xxxxx"
+        : "—",
 );
 const codes = [
   "+852",
@@ -98,6 +147,18 @@ const parsePhones = () =>
   });
 const phones = ref(parsePhones());
 const contacts = ref((c.value.contacts_json || []).filter((x) => !x.primary));
+const contractContactId = ref(-1);
+const contractNewContact = ref(false);
+const contractNewContactDraft = ref<NonNullable<EditorContractDraft["new_contact"]>>({
+  name: "",
+});
+const contractEcaCode = ref("");
+const contractLegacyNo = ref("");
+const pickerContacts = computed(() =>
+  (c.value.contacts_json || []).filter(
+    (contact) => contact.id && !contact.primary && !contact.default_contact,
+  ),
+);
 const emptyAddress = () => ({
   defaultTl: "",
   region: "",
@@ -148,6 +209,39 @@ function fillCustomer(x: Record<string, any>) {
     ? copy.addresses_json
     : [{ ...emptyAddress(), address: copy.address }];
   expanded.value = addresses.value.length > 1;
+}
+function chooseLinkedCustomer(customer: Customer) {
+  const copy = JSON.parse(JSON.stringify(customer)) as Customer;
+  c.value = copy;
+  region.value = props.areas.includes(copy.region || "")
+    ? copy.region!
+    : "other";
+  phones.value = parsePhones();
+  contacts.value = (copy.contacts_json || []).filter(
+    (contact) => !contact.primary,
+  );
+  addresses.value = copy.addresses_json?.length
+    ? JSON.parse(JSON.stringify(copy.addresses_json))
+    : [{ ...emptyAddress(), address: copy.address || "" }];
+  expanded.value = addresses.value.length > 1;
+  contractContactId.value = -1;
+  contractNewContact.value = false;
+  contractNewContactDraft.value = { name: "" };
+  contractEcaCode.value = "";
+  contractLegacyNo.value = "";
+}
+function clearLinkedCustomer() {
+  c.value = makeCustomer();
+  region.value = "";
+  phones.value = parsePhones();
+  contacts.value = [];
+  addresses.value = [{ ...emptyAddress() }];
+  expanded.value = false;
+  contractContactId.value = -1;
+  contractNewContact.value = false;
+  contractNewContactDraft.value = { name: "" };
+  contractEcaCode.value = "";
+  contractLegacyNo.value = "";
 }
 const locations: Record<string, string[][]> = {
   HK: [
@@ -223,7 +317,11 @@ async function submit() {
     addresses.value.some(
       (x, i) => (i && !x.address?.trim()) || (x.noPhoto && !x.reason?.trim()),
     ) ||
-    contacts.value.some((x) => !x.name?.trim())
+    contacts.value.some((x) => !x.name?.trim()) ||
+    (props.contractMode &&
+      c.value.id > 0 &&
+      contractNewContact.value &&
+      !contractNewContactDraft.value.name.trim())
   ) {
     expanded.value = true;
     ElMessage.warning(
@@ -272,7 +370,31 @@ async function submit() {
         gov_contract_no: "",
         j_number: "",
       });
-    const id = await (props.create || saveCustomer)(data as Customer);
+    let id: number;
+    if (props.contractMode) {
+      if (!props.createContract)
+        throw new Error("Contract creation is unavailable");
+      id = await props.createContract(data as Customer, {
+        contract_no: preview.value,
+        eca_code: government.value ? contractEcaCode.value.trim() : "",
+        legacy_no: contractLegacyNo.value.trim(),
+        contact_id:
+          c.value.id > 0 &&
+          !contractNewContact.value &&
+          contractContactId.value > 0
+            ? contractContactId.value
+            : undefined,
+        use_default_contact:
+          c.value.id <= 0 ||
+          (!contractNewContact.value && contractContactId.value <= 0),
+        new_contact:
+          c.value.id > 0 && contractNewContact.value
+            ? { ...contractNewContactDraft.value }
+            : undefined,
+      });
+    } else {
+      id = await (props.create || saveCustomer)(data as Customer);
+    }
     emit("saved", id);
   } catch {
     ElMessage.error(t("操作失败，请核对资料", "操作失敗，請核對資料"));
@@ -284,13 +406,11 @@ async function submit() {
 <template>
   <el-dialog
     v-model="visible"
-    :title="
-      c.id
-        ? t('编辑客户', '編輯客戶', 'Edit client')
-        : t('新增客户', '新增客戶', 'New client')
-    "
-    width="860px"
-    top="4vh"
+    class="customer-editor-dialog"
+    :class="{ 'ec-dialog-lg': contractMode }"
+    :title="contractMode ? t('新增合约', '新增合約', 'Add contract') : c.id ? t('编辑客户', '編輯客戶', 'Edit client') : t('新增客户', '新增客戶', 'New client')"
+    :width="contractMode ? 'min(1140px, 95vw)' : '860px'"
+    top="5vh"
     :close-on-click-modal="false"
     @closed="emit('close')"
   >
@@ -299,11 +419,27 @@ async function submit() {
         <h3>{{ t("客户信息", "客戶資訊") }}</h3>
         <el-form-item required
           ><template #label
-            >{{
-              t("客户名称（中文）", "客戶名稱（中文）", "Chinese name")
-            }}</template
+            ><div class="customer-name-label">
+              <span>{{ t("客户名称（中文）", "客戶名稱（中文）", "Chinese name") }}</span>
+              <span v-if="customerLocked" class="linked-badge">{{ t("已关联", "已關聯", "Linked") }}</span>
+              <el-button
+                v-if="contractMode"
+                link
+                type="primary"
+                :disabled="busy"
+                :icon="Search"
+                @click="customerPickerVisible = true"
+              >{{ t("选择已有客户", "選擇現有客戶", "Choose existing customer") }}</el-button>
+              <el-button
+                v-if="customerLocked"
+                link
+                type="danger"
+                :disabled="busy"
+                @click="clearLinkedCustomer"
+              >{{ t("清除改建新客户", "清除並建立新客戶", "Clear and create new customer") }}</el-button>
+            </div></template
           ><el-autocomplete
-            v-if="!c.id"
+            v-if="!c.id && !contractMode"
             required
             maxlength="160"
             v-model="c.name"
@@ -315,8 +451,14 @@ async function submit() {
                 item.customer.primary_contract_no || item.customer.phone
               }}</template
             ></el-autocomplete
-          ><el-input v-else required maxlength="160" v-model.trim="c.name"
+          ><el-input
+            v-else
+            required
+            maxlength="160"
+            v-model.trim="c.name"
+            :disabled="customerLocked"
         /></el-form-item>
+        <fieldset :disabled="customerLocked" class="customer-fields">
         <el-form-item
           ><template #label>{{
             t("客户名称（英文）", "客戶名稱（英文）", "English name")
@@ -448,9 +590,54 @@ async function submit() {
           ><template #label>{{ t("启用", "啟用") }}</template
           ><el-switch v-model="c.enabled"
         /></el-form-item>
+        </fieldset>
       </section>
       <section>
         <h3>{{ t("联系人信息", "聯絡人資訊", "Contacts") }}</h3>
+        <el-form-item
+          v-if="contractMode && c.id"
+          class="wide contract-contact-picker"
+          :label="t('本次合约联系人', '本次合約聯絡人', 'Contract contact')"
+        >
+          <el-select v-if="!contractNewContact" v-model="contractContactId" filterable>
+            <el-option
+              :value="-1"
+              :label="t('使用默认联系人', '使用預設聯絡人', 'Use default contact') + (c.contact ? ' · ' + c.contact : '')"
+            />
+            <el-option
+              v-for="contact in pickerContacts"
+              :key="contact.id"
+              :value="contact.id || -2"
+              :label="[contact.name, contact.phone].filter(Boolean).join(' · ')"
+            />
+          </el-select>
+          <div v-else class="contract-new-contact">
+            <el-input v-model.trim="contractNewContactDraft.name" required maxlength="100" :placeholder="t('姓名')" />
+            <el-input v-model="contractNewContactDraft.phone" maxlength="40" :placeholder="t('电话', '電話')" />
+            <el-input v-model="contractNewContactDraft.whatsapp" maxlength="40" placeholder="WhatsApp" />
+            <el-input v-model="contractNewContactDraft.email" type="email" maxlength="160" placeholder="Email" />
+            <el-input v-model="contractNewContactDraft.position" maxlength="100" :placeholder="t('职位', '職位')" />
+            <el-input v-model="contractNewContactDraft.notes" maxlength="500" :placeholder="t('备注', '備註')" />
+          </div>
+          <el-button link type="primary" @click="contractNewContact = !contractNewContact">
+            {{ contractNewContact ? t("选择历史联系人", "選擇歷史聯絡人", "Choose saved contact") : "+ " + t("手填新联系人", "手填新聯絡人", "Enter a new contact") }}
+          </el-button>
+        </el-form-item>
+        <el-form-item
+          v-if="contractMode && government"
+          class="wide"
+          :label="t('政府 ECA / ECB')"
+        >
+          <el-input v-model.trim="contractEcaCode" maxlength="128" />
+        </el-form-item>
+        <el-form-item
+          v-if="contractMode"
+          class="wide"
+          :label="t('历史纸单编号', '歷史紙單編號')"
+        >
+          <el-input v-model.trim="contractLegacyNo" maxlength="128" />
+        </el-form-item>
+        <fieldset :disabled="customerLocked" class="customer-fields">
         <el-form-item required
           ><template #label
             >{{ t("主联系人", "主聯絡人", "Main contact") }}</template
@@ -537,9 +724,11 @@ async function submit() {
             >
           </el-collapse-item></el-collapse
         >
+        </fieldset>
       </section>
       <section>
         <h3>{{ t("地址与其他", "地址與其他", "Addresses & restrictions") }}</h3>
+        <fieldset :disabled="customerLocked" class="customer-fields">
         <el-form-item class="wide" required
           ><template #label
             >{{ t("楼宇地址", "樓宇地址", "Building address") }}</template
@@ -602,6 +791,7 @@ async function submit() {
             >+ {{ t("地址") }}</el-button
           >
         </div>
+        </fieldset>
       </section>
     </el-form>
     <template #footer
@@ -611,10 +801,17 @@ async function submit() {
         form="client-editor"
         native-type="submit"
         :loading="busy"
-        >{{ c.id ? t("保存", "儲存") : t("提交", "提交", "Submit") }}</el-button
+        >{{ contractMode ? t("建立合约", "建立合約", "Create contract") : c.id ? t("保存", "儲存") : t("提交", "提交", "Submit") }}</el-button
       ></template
     >
   </el-dialog>
+  <CustomerPickerModal
+    v-if="contractMode"
+    v-model="customerPickerVisible"
+    :customers="clients"
+    :areas="areas"
+    @select="chooseLinkedCustomer"
+  />
 </template>
 <style scoped>
 form {
@@ -642,6 +839,55 @@ h3 {
   margin-bottom: 0;
   min-width: 0;
 }
+.customer-fields {
+  display: contents;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.customer-name-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.linked-badge {
+  border-radius: 999px;
+  padding: 1px 8px;
+  color: var(--ec-success, #16865b);
+  background: color-mix(in srgb, var(--ec-success, #16865b) 10%, white);
+  font-size: 11px;
+  line-height: 20px;
+}
+.contract-contact-picker {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.contract-contact-picker :deep(.el-form-item__label) {
+  grid-column: 1 / -1;
+  margin-bottom: -4px;
+}
+.contract-contact-picker :deep(.el-form-item__content) {
+  display: contents;
+}
+.contract-new-contact {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+:global(.customer-editor-dialog.ec-dialog-lg.el-dialog) {
+  display: flex;
+  flex-direction: column;
+  height: min(820px, 90vh);
+}
+:global(.customer-editor-dialog.ec-dialog-lg .el-dialog__body) {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
 .inline {
   display: flex;
   gap: 6px;
@@ -656,6 +902,12 @@ h3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 12px;
+}
+@media (max-width: 760px) {
+  .contract-contact-picker,
+  .contract-new-contact {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 small {
   color: var(--ec-muted);
