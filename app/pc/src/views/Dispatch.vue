@@ -107,6 +107,30 @@ type DispatchOrderSummary = {
   }[];
   reworks: Order[];
 };
+type DispatchPlanDetail = {
+  plan: {
+    groupId?: string | null;
+    totalVisits: number;
+  };
+  visits: {
+    id: number;
+    visitNo: number;
+    scheduledDate: string;
+    status: string;
+    dispatchStatus?: string;
+    technicianName?: string;
+    startAt?: string;
+    serviceReportId?: number;
+    submittedAt?: string;
+  }[];
+  repair?: {
+    orderId: number;
+    orderStatus: string;
+    orderNo: string;
+    paperId?: number;
+  };
+};
+type MrReadiness = { status?: string };
 const props = defineProps<{ write: boolean; completion: boolean }>();
 const cm = ref<InstanceType<typeof CmDirect>>();
 const sources = ref<Source[]>([]),
@@ -170,6 +194,14 @@ const dispatchSummary = ref<DispatchOrderSummary>(),
   dispatchSummaryLoading = ref(false),
   dispatchSummaryError = ref("");
 let dispatchSummaryRequest = 0;
+const maintenancePlan = ref<DispatchPlanDetail>(),
+  maintenancePlanId = ref<number>();
+let maintenancePlanRequest = 0;
+const combinedRepairSummary = ref<DispatchOrderSummary>(),
+  combinedRepairSummaryOrderId = ref<number>();
+let combinedRepairSummaryRequest = 0;
+const mrReadiness = ref<Record<number, string>>({});
+const pendingMrReadiness = new Set<number>();
 const dispatchDocuments = computed(() =>
   dispatchSummary.value
     ? [
@@ -214,6 +246,146 @@ async function loadDispatchSummary(id: number, force = false) {
   } finally {
     if (request === dispatchSummaryRequest) dispatchSummaryLoading.value = false;
   }
+}
+async function loadMaintenancePlan(id: number) {
+  if (maintenancePlanId.value === id && maintenancePlan.value) return;
+  const request = ++maintenancePlanRequest;
+  maintenancePlanId.value = id;
+  maintenancePlan.value = undefined;
+  try {
+    const result = await api<DispatchPlanDetail>("maintenance-plans/" + id);
+    if (
+      request === maintenancePlanRequest &&
+      phases.value[0]?.planId === id
+    ) {
+      maintenancePlan.value = result;
+      if (result.plan.groupId && result.repair?.orderId)
+        void loadCombinedRepairSummary(result.repair.orderId);
+    }
+  } catch {
+    if (request === maintenancePlanRequest) maintenancePlan.value = undefined;
+  }
+}
+async function loadCombinedRepairSummary(id: number) {
+  if (
+    combinedRepairSummaryOrderId.value === id &&
+    combinedRepairSummary.value
+  )
+    return;
+  const request = ++combinedRepairSummaryRequest;
+  combinedRepairSummaryOrderId.value = id;
+  combinedRepairSummary.value = undefined;
+  try {
+    const result = await api<DispatchOrderSummary>(
+      "work-orders/" + id + "/summary",
+    );
+    if (
+      request === combinedRepairSummaryRequest &&
+      maintenancePlan.value?.repair?.orderId === id
+    )
+      combinedRepairSummary.value = result;
+  } catch {
+    if (request === combinedRepairSummaryRequest)
+      combinedRepairSummary.value = undefined;
+  }
+}
+function paperNumber(doc?: DispatchDocument | null, prefix = "") {
+  if (!doc) return "—";
+  try {
+    const parsed = JSON.parse(doc.contentJson) as Record<string, unknown>;
+    const number = parsed.paperNo || parsed.reportNo || parsed.serviceReportNo;
+    if (typeof number === "string" && number.trim()) return prefix + number.trim();
+  } catch {
+    // A saved report can still be identified by its record number.
+  }
+  return prefix + "#" + doc.id;
+}
+function displayDateTime(value?: string) {
+  return value ? value.slice(0, 16).replace("T", " ") : "—";
+}
+const combinedPlan = computed(() =>
+  maintenancePlan.value?.plan.groupId ? maintenancePlan.value : undefined,
+);
+const engineeringDispatch = computed(() => {
+  const id = combinedPlan.value?.repair?.orderId;
+  if (!id) return undefined;
+  const rows = history(id);
+  return rows.find((row) => ["ASSIGNED", "STARTED"].includes(row.status)) || rows.at(-1);
+});
+const maintenanceBranch = computed(() => {
+  const detail = combinedPlan.value;
+  if (!detail) return undefined;
+  const visits = detail.visits || [];
+  const completedVisits = visits.filter(
+    (visit) => visit.serviceReportId || visit.status === "COMPLETED",
+  ).length;
+  const latestReported = [...visits].reverse().find((visit) => visit.serviceReportId);
+  const nextVisit =
+    visits.find((visit) => ["ASSIGNED", "STARTED", "IN_PROGRESS"].includes(visit.dispatchStatus || "")) ||
+    visits.find((visit) => !visit.serviceReportId) ||
+    latestReported;
+  const latestReport = latestReported
+    ? dispatchSummary.value?.serviceReports.find(
+        (report) => report.id === latestReported.serviceReportId,
+      )
+    : undefined;
+  const total = detail.plan.totalVisits || visits.length;
+  const status =
+    completedVisits >= total && total > 0
+      ? t("已完成", "已完成", "Completed")
+      : nextVisit?.dispatchStatus === "STARTED"
+        ? t("施工中", "施工中", "In progress")
+        : nextVisit?.dispatchStatus === "ASSIGNED"
+          ? t("已安排", "已安排", "Scheduled")
+          : completedVisits > 0
+            ? t("進行中", "進行中", "In progress") + ` · ${completedVisits}/${total}`
+            : t("待安排", "待安排", "Pending schedule");
+  return {
+    status,
+    reportNo: latestReport ? paperNumber(latestReport, "SR-") : "—",
+    completedAt: latestReported?.submittedAt,
+    technician: nextVisit?.technicianName || "—",
+    appointment: nextVisit?.startAt || nextVisit?.scheduledDate,
+  };
+});
+function readinessText(id?: number) {
+  const status = id ? mrReadiness.value[id] : undefined;
+  if (status === "ALL_RELEASED" || status === "FULLY_ISSUED")
+    return t("全部備齊 · 可安排施工", "全部備齊 · 可安排施工", "All materials ready · schedule work");
+  if (status === "PARTIAL_RELEASED")
+    return t("階段備齊 · 可安排首階段", "階段備齊 · 可安排首階段", "Stage ready · schedule first stage");
+  return t("待倉庫確認備齊", "待倉庫確認備齊", "Awaiting warehouse readiness");
+}
+function readinessTone(id?: number) {
+  const status = id ? mrReadiness.value[id] : undefined;
+  return status === "ALL_RELEASED" || status === "FULLY_ISSUED"
+    ? "success"
+    : status === "PARTIAL_RELEASED"
+      ? "warning"
+      : "info";
+}
+async function loadMrReadiness(rows: DispatchMainRow[]) {
+  const ids = [
+    ...new Set(
+      rows
+        .filter((row): row is Extract<DispatchMainRow, { kind: "order" }> => row.kind === "order")
+        .map((row) => row.order.mrId)
+        .filter((id): id is number => !!id),
+    ),
+  ].filter((id) => !(id in mrReadiness.value) && !pendingMrReadiness.has(id));
+  await Promise.all(
+    ids.map(async (id) => {
+      pendingMrReadiness.add(id);
+      try {
+        const result = await api<MrReadiness>("mrs/" + id);
+        mrReadiness.value = { ...mrReadiness.value, [id]: result.status || "UNKNOWN" };
+      } catch {
+        mrReadiness.value = { ...mrReadiness.value, [id]: "UNKNOWN" };
+      } finally {
+        pendingMrReadiness.delete(id);
+      }
+    }),
+  );
 }
 function dispatchDocumentBody(contentJson: string) {
   try {
@@ -760,6 +932,8 @@ const filtered = computed(() =>
 function inspect(o: Order) {
   if (busy.value && !creating.value) return;
   active.value = o.id;
+  maintenancePlan.value = undefined;
+  maintenancePlanId.value = undefined;
   void loadOverviewContract(o);
   const first = phases.value.find((p) => p.stageStatus !== "DONE");
   choice.value = first ? key(first.id, first.stageId) : "";
@@ -879,7 +1053,13 @@ onMounted(async () => {
 });
 syncDrawer("dispatch", panel, () => active.value);
 const page = ref(1);
+watch(pageRows, (rows) => void loadMrReadiness(rows), { immediate: true });
 watch([active, pane], ([id, tab]) => {
+  const order = orders.value.find((row) => row.id === id);
+  if (id && order?.planId) {
+    void loadMaintenancePlan(order.planId);
+    void loadDispatchSummary(id);
+  }
   if (id && (tab === "materials" || tab === "summary"))
     void loadDispatchSummary(id);
 });
@@ -1053,11 +1233,20 @@ watch(mainRows, (rows) => {
         show-overflow-tooltip
         :label="t('问题描述', '問題描述', 'Problem')"
         min-width="94"
-        ><template #default="{ row }">{{
-          row.kind === "source"
-            ? row.call?.description || "—"
-            : row.order.problem || "—"
-        }}</template></el-table-column
+        ><template #default="{ row }">
+          <div class="dispatch-problem-summary">{{
+            row.kind === "source"
+              ? row.call?.description || "—"
+              : row.order.problem || "—"
+          }}</div>
+          <el-tag
+            v-if="row.kind === 'order' && row.order.mrId"
+            class="dispatch-readiness-tag"
+            size="small"
+            effect="light"
+            :type="readinessTone(row.order.mrId)"
+          >{{ readinessText(row.order.mrId) }}</el-tag>
+        </template></el-table-column
       >
       <el-table-column
         :label="t('客户', '客戶')"
@@ -1514,6 +1703,69 @@ watch(mainRows, (rows) => {
                 <dd>{{ label(phases[0].orderType, simple) }}</dd>
               </div>
             </dl>
+          </section>
+
+          <section
+            v-if="combinedPlan"
+            class="dispatch-overview-card dispatch-overview-full dispatch-branch-progress"
+          >
+            <h3>{{ t("組合單支線進度", "組合單支線進度", "Combined order progress") }}</h3>
+            <div class="dispatch-branch-grid">
+              <article class="dispatch-branch-card">
+                <h4>M 保養支線 (SR)</h4>
+                <dl class="dispatch-branch-fields">
+                  <div>
+                    <dt>{{ t("支線狀態", "支線狀態", "Branch status") }}</dt>
+                    <dd>{{ maintenanceBranch?.status || t("讀取中", "讀取中", "Loading") }}</dd>
+                  </div>
+                  <div>
+                    <dt>SR</dt>
+                    <dd>{{ maintenanceBranch?.reportNo || "—" }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ t("完工時間", "完工時間", "Completed at") }}</dt>
+                    <dd>{{ displayDateTime(maintenanceBranch?.completedAt) }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ t("施工師傅", "施工師傅", "Technician") }}</dt>
+                    <dd>{{ maintenanceBranch?.technician || "—" }}</dd>
+                  </div>
+                  <div class="dispatch-branch-wide">
+                    <dt>{{ t("預約時間", "預約時間", "Appointment") }}</dt>
+                    <dd>{{ displayDateTime(maintenanceBranch?.appointment) }}</dd>
+                  </div>
+                </dl>
+              </article>
+              <article class="dispatch-branch-card">
+                <h4>P 工程支線 (CP)</h4>
+                <dl class="dispatch-branch-fields">
+                  <div>
+                    <dt>{{ t("支線狀態", "支線狀態", "Branch status") }}</dt>
+                    <dd>{{ label(combinedPlan.repair?.orderStatus || phases[0].status, simple) }}</dd>
+                  </div>
+                  <div>
+                    <dt>CP</dt>
+                    <dd>{{ paperNumber(combinedRepairSummaryOrderId === combinedPlan.repair?.orderId ? combinedRepairSummary?.completionPaper : undefined, "CP-") }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ t("完工時間", "完工時間", "Completed at") }}</dt>
+                    <dd>{{ displayDateTime(combinedRepairSummaryOrderId === combinedPlan.repair?.orderId ? combinedRepairSummary?.completionPaper?.submittedAt : undefined) }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ t("施工師傅", "施工師傅", "Technician") }}</dt>
+                    <dd>{{ engineeringDispatch?.technicianName || "—" }}</dd>
+                  </div>
+                  <div class="dispatch-branch-wide">
+                    <dt>{{ t("預約時間", "預約時間", "Appointment") }}</dt>
+                    <dd v-if="engineeringDispatch?.startAt">
+                      {{ displayDateTime(engineeringDispatch.startAt) }}
+                      <span v-if="engineeringDispatch.endAt">– {{ displayDateTime(engineeringDispatch.endAt) }}</span>
+                    </dd>
+                    <dd v-else>—</dd>
+                  </div>
+                </dl>
+              </article>
+            </div>
           </section>
 
           <section class="dispatch-overview-card">
@@ -2241,6 +2493,56 @@ label {
   align-items: center;
   gap: 0 4px;
 }
+.dispatch-problem-summary {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dispatch-readiness-tag {
+  height: auto;
+  margin-top: 7px;
+  white-space: normal;
+  line-height: 1.35;
+}
+.dispatch-branch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.dispatch-branch-card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #dbe5ee;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+.dispatch-branch-card h4 {
+  margin: 0 0 12px;
+  color: var(--ec-ink);
+  font-size: 14px;
+}
+.dispatch-branch-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin: 0;
+}
+.dispatch-branch-fields > div {
+  min-width: 0;
+}
+.dispatch-branch-fields dt {
+  margin-bottom: 4px;
+  color: var(--ec-muted);
+  font-size: 12px;
+}
+.dispatch-branch-fields dd {
+  margin: 0;
+  color: var(--ec-ink);
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.dispatch-branch-wide {
+  grid-column: 1 / -1;
+}
 .dispatch-overview-full,
 .dispatch-overview-description {
   grid-column: 1 / -1;
@@ -2270,6 +2572,8 @@ label {
   .direct-assignment-grid,
   .dispatch-overview,
   .dispatch-overview-fields,
+  .dispatch-branch-grid,
+  .dispatch-branch-fields,
   .dispatch-task-summary-grid,
   .dispatch-schedule-settings-grid,
   .dispatch-technician-filters,
@@ -2285,6 +2589,9 @@ label {
   .dispatch-overview-description,
   .dispatch-schedule-notice,
   .dispatch-overview-note {
+    grid-column: auto;
+  }
+  .dispatch-branch-wide {
     grid-column: auto;
   }
 }

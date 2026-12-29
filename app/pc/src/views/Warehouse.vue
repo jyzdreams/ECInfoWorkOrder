@@ -46,10 +46,29 @@ import type {
   Detail,
   PoLine,
 } from "../types/warehouse";
+type MrListRow = Mr & {
+  manualContractId?: number;
+  manualType?: string;
+  contractNo?: string;
+  customerName?: string;
+  itemCount?: number;
+  orderNos?: string;
+};
+type MrMetadata = { type: string; source: string; site: string };
+type KitRow = {
+  mrId: number;
+  mrNo: string;
+  batchNo: string;
+  stageName: string;
+  releasedAt: string;
+  releasedQty: number;
+  issuedQty: number;
+  returnedQty: number;
+};
 const props = defineProps<{ write: boolean; manual: boolean }>();
 const skuFilter = ref("");
 const stock = ref<Balance[]>([]),
-  mrs = ref<Mr[]>([]),
+  mrs = ref<MrListRow[]>([]),
   mr = ref<Detail>(),
   busy = ref(false),
   q = ref(""),
@@ -137,7 +156,7 @@ async function run(fn: () => Promise<void>) {
   }
 }
 async function list(append = false) {
-  const rows = await api<Mr[]>(
+  const rows = await api<MrListRow[]>(
     "mrs?status=" +
       encodeURIComponent(filter.value || "") +
       "&q=" +
@@ -146,6 +165,98 @@ async function list(append = false) {
   );
   mrs.value = append ? [...mrs.value, ...rows] : rows;
   more.value = rows.length === 50;
+}
+const mrMetadata = ref<Record<number, MrMetadata>>({});
+const pendingMrMetadata = new Set<number>();
+const mrCategoryCache = new Map<string, Promise<string | undefined>>();
+const contractAddressCache = new Map<string, Promise<string | undefined>>();
+function categoryLabel(value?: string) {
+  return value === "M"
+    ? t("M 保養", "M 保養", "M Maintenance")
+    : value === "P"
+      ? t("P 工程", "P 工程", "P Engineering")
+      : value === "I"
+        ? t("I 內部自用", "I 內部自用", "I Internal use")
+        : value === "MP" || value === "M+P"
+          ? "M+P"
+          : "—";
+}
+function requestSource(row: MrListRow) {
+  return row.tenderId
+    ? t("中標標書", "中標標書", "Won tender")
+    : row.quotationId
+      ? t("成交報價", "成交報價", "Accepted quotation")
+      : t("倉管自主新增", "倉管自主新增", "Warehouse created");
+}
+function categoryFor(row: MrListRow) {
+  if (row.manualType) return Promise.resolve(row.manualType);
+  const key = row.tenderId
+    ? "tender:" + row.tenderId
+    : row.quotationId
+      ? "quotation:" + row.quotationId
+      : "manual:" + row.id;
+  let request = mrCategoryCache.get(key);
+  if (!request) {
+    request = row.tenderId
+      ? api<{ winCategory?: string; tenderCategory?: string }>(
+          "tenders/" + row.tenderId,
+        )
+          .then((result) => result.winCategory || result.tenderCategory)
+          .catch(() => undefined)
+      : row.quotationId
+        ? api<{ category?: string }>("quotations/" + row.quotationId)
+            .then((result) => result.category)
+            .catch(() => undefined)
+        : Promise.resolve(undefined);
+    mrCategoryCache.set(key, request);
+  }
+  return request;
+}
+function siteFor(row: MrListRow) {
+  const key = row.contractNo || "";
+  if (!key) return Promise.resolve(undefined);
+  let request = contractAddressCache.get(key);
+  if (!request) {
+    request = api<
+      { contract_no?: string; contractNo?: string; address?: string }[]
+    >("contracts/search?q=" + encodeURIComponent(key))
+      .then((contracts) => {
+        const match = contracts.find(
+          (contract) => (contract.contract_no || contract.contractNo) === key,
+        );
+        return match?.address;
+      })
+      .catch(() => undefined);
+    contractAddressCache.set(key, request);
+  }
+  return request;
+}
+async function loadMrMetadata(rows: MrListRow[]) {
+  const ids = rows
+    .map((row) => row.id)
+    .filter((id) => !(id in mrMetadata.value) && !pendingMrMetadata.has(id));
+  await Promise.all(
+    ids.map(async (id) => {
+      const row = rows.find((item) => item.id === id)!;
+      pendingMrMetadata.add(id);
+      try {
+        const [category, site] = await Promise.all([
+          categoryFor(row),
+          siteFor(row),
+        ]);
+        mrMetadata.value = {
+          ...mrMetadata.value,
+          [id]: {
+            type: categoryLabel(category),
+            source: requestSource(row),
+            site: site?.trim() || "—",
+          },
+        };
+      } finally {
+        pendingMrMetadata.delete(id);
+      }
+    }),
+  );
 }
 async function loadStock() {
   const all: Balance[] = [];
@@ -594,18 +705,8 @@ type PurchaseMrOption = Mr & {
   itemCount?: number;
 };
 const pos = ref<PO[]>([]),
-  kit = ref<
-    {
-      mrId: number;
-      mrNo: string;
-      batchNo: string;
-      stageName: string;
-      releasedAt: string;
-      releasedQty: number;
-      issuedQty: number;
-      returnedQty: number;
-    }[]
-  >([]),
+  kit = ref<KitRow[]>([]),
+  kitAssignedByMr = ref<Record<number, boolean | null>>({}),
   keyword = ref(""),
   facet = ref(""),
   date = ref(""),
@@ -832,6 +933,39 @@ const kitRows = computed(() => kit.value.filter(matches)),
   noticeRows = computed(() => notices.value.filter(matches));
 const paged = <T,>(xs: T[]) =>
   xs.slice((pageNo.value - 1) * 10, pageNo.value * 10);
+const mrPageRows = computed(() => paged(visible.value));
+const kitPageRows = computed(() => paged(kitRows.value));
+const pendingKitAssignments = new Set<number>();
+function kitIssueReady(mrId: number) {
+  return kitAssignedByMr.value[mrId] === true;
+}
+async function loadKitAssignments(rows: KitRow[]) {
+  if (!props.write) return;
+  const ids = [
+    ...new Set(rows.map((row) => row.mrId)),
+  ].filter(
+    (id) => !(id in kitAssignedByMr.value) && !pendingKitAssignments.has(id),
+  );
+  await Promise.all(
+    ids.map(async (id) => {
+      pendingKitAssignments.add(id);
+      kitAssignedByMr.value = { ...kitAssignedByMr.value, [id]: null };
+      try {
+        const people = await api<{ assigned: boolean }[]>(
+          "warehouse/recipients?mrId=" + id,
+        );
+        kitAssignedByMr.value = {
+          ...kitAssignedByMr.value,
+          [id]: people.some((person) => person.assigned),
+        };
+      } catch {
+        kitAssignedByMr.value = { ...kitAssignedByMr.value, [id]: false };
+      } finally {
+        pendingKitAssignments.delete(id);
+      }
+    }),
+  );
+}
 const total = computed(
   () =>
     (
@@ -851,6 +985,20 @@ watch(page, () => {
   keyword.value = facet.value = date.value = "";
   pageNo.value = 1;
 });
+watch(
+  [page, mrPageRows],
+  ([current]) => {
+    if (current === "mr") void loadMrMetadata(mrPageRows.value);
+  },
+  { immediate: true },
+);
+watch(
+  [page, kitPageRows, () => props.write],
+  ([current, rows, enabled]) => {
+    if (current === "kit" && enabled) void loadKitAssignments(rows as KitRow[]);
+  },
+  { immediate: true },
+);
 watch(
   [keyword, facet, date, filter, q, poStatus, low, skuFilter],
   () => (pageNo.value = 1),
@@ -896,7 +1044,10 @@ function pickSku(l: (typeof draftMr.value.items)[number]) {
 async function extras() {
   if (page.value === "mr") await list();
   if (page.value === "po") pos.value = await api("warehouse/pos");
-  if (page.value === "kit") kit.value = await api("warehouse/kitting");
+  if (page.value === "kit") {
+    kit.value = await api("warehouse/kitting");
+    kitAssignedByMr.value = {};
+  }
   if (props.write) prices.value = await api("stock/prices");
   if (page.value === "flow") flow.value = await api("stock/movements");
   if (page.value === "notices") await refreshNotices();
@@ -1336,7 +1487,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
   >
   <el-table
     v-if="page === 'kit'"
-    :data="paged(kitRows)"
+    :data="kitPageRows"
     @row-click="(r) => inspect({ id: r.mrId } as Mr)"
     ><el-table-column prop="mrNo" label="MR" /><el-table-column
       prop="batchNo"
@@ -1349,14 +1500,21 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
       :label="t('已领', '已領')" /><el-table-column
       prop="returnedQty"
       :label="t('已退仓', '已退倉')"
-      /><el-table-column v-if="write" fixed="right" width="170" :label="t('操作')">
+      /><el-table-column v-if="write" fixed="right" width="340" :label="t('操作')">
         <template #default="{ row }">
-          <el-button link type="primary" :disabled="row.issuedQty >= row.releasedQty" @click.stop="openKitAction('issue', row as { mrId: number; batchNo: string })">{{
-            t("領料", "領料", "Issue")
-          }}</el-button>
-          <el-button link type="primary" :disabled="row.issuedQty <= row.returnedQty" @click.stop="openKitAction('return', row as { mrId: number; batchNo: string })">{{
-            t("退倉", "退倉", "Return")
-          }}</el-button>
+          <div class="warehouse-kit-actions">
+            <div>
+              <el-button link type="primary" :disabled="!kitIssueReady(row.mrId) || row.issuedQty >= row.releasedQty" @click.stop="openKitAction('issue', row as KitRow)">{{
+                t("領料", "領料", "Issue")
+              }}</el-button>
+              <el-button link type="primary" :disabled="row.issuedQty <= row.returnedQty" @click.stop="openKitAction('return', row as KitRow)">{{
+                t("退倉", "退倉", "Return")
+              }}</el-button>
+            </div>
+            <small v-if="kitAssignedByMr[row.mrId] === false" class="warehouse-kit-dispatch-hint">
+              工單尚未分派師傅，待主管派工後方可領料出庫
+            </small>
+          </div>
         </template>
       </el-table-column></el-table>
   <el-dialog
@@ -1805,7 +1963,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         </div>
       </div>
       <el-table
-        :data="paged(visible)"
+        :data="mrPageRows"
         @row-click="inspect"
         highlight-current-row
       >
@@ -1830,7 +1988,20 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
           min-width="210"
           class-name="mr-order-column"
           :label="t('关联工单', '關聯工單', 'Orders')"
-        /><el-table-column :label="t('来源', '來源')" min-width="130"
+        /><el-table-column :label="t('類型', '類型', 'Type')" min-width="130"
+          ><template #default="{ row }">{{
+            mrMetadata[row.id]?.type ||
+            (row.manualType ? categoryLabel(row.manualType) : t("讀取中", "讀取中", "Loading"))
+          }}</template></el-table-column
+        ><el-table-column :label="t('申料來源', '申料來源', 'Request source')" min-width="150"
+          ><template #default="{ row }">{{
+            mrMetadata[row.id]?.source || requestSource(row as MrListRow)
+          }}</template></el-table-column
+        ><el-table-column :label="t('場地', '場地', 'Site')" min-width="190" show-overflow-tooltip
+          ><template #default="{ row }">{{
+            mrMetadata[row.id]?.site || t("讀取中", "讀取中", "Loading")
+          }}</template></el-table-column
+        ><el-table-column :label="t('來源單據', '來源單據', 'Source record')" min-width="130"
           ><template #default="{ row }"
             ><EntityLink
               v-if="row.tenderId"
@@ -2733,6 +2904,18 @@ section,
 }
 .warehouse-mr-item-action {
   padding-top: 25px;
+}
+.warehouse-kit-actions {
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+}
+.warehouse-kit-dispatch-hint {
+  max-width: 320px;
+  color: #b45309;
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: normal;
 }
 .warehouse-material-grid .el-input-number,
 .warehouse-material-grid .el-select,
