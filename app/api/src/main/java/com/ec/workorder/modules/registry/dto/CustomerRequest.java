@@ -68,12 +68,24 @@ public record CustomerRequest(
   }
 
   public record Contact(
+      Long id,
       @NotBlank @Size(max = 100) String name,
       @Size(max = 100) String position,
       @Size(max = 40) String phone,
       boolean primary,
       @Size(max = 40) String whatsapp,
-      @Email @Size(max = 160) String email) {}
+      @Email @Size(max = 160) String email,
+      @Size(max = 500) String notes) {
+    public Contact(
+        String name,
+        String position,
+        String phone,
+        boolean primary,
+        String whatsapp,
+        String email) {
+      this(null, name, position, phone, primary, whatsapp, email, null);
+    }
+  }
 
   public record Address(
       @Pattern(regexp = "HK|KLN|NT") String region,

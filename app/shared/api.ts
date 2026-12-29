@@ -18,12 +18,15 @@ export interface Customer {
   accounting_contact?: string;
   j_number?: string;
   contacts_json?: {
-    name: string;
-    position: string;
-    phone: string;
-    primary: boolean;
+    id?: number;
+    name?: string;
+    position?: string;
+    phone?: string;
+    primary?: boolean;
     whatsapp?: string;
     email?: string;
+    notes?: string;
+    default_contact?: boolean;
   }[];
   addresses_json?: {
     defaultTl?: string;
@@ -44,6 +47,18 @@ export interface Contract extends Customer {
   contract_no: string;
   eca_code: string;
   legacy_no: string;
+  contact_id?: number;
+}
+export interface CustomerContact {
+  id: number;
+  customer_id: number;
+  name: string;
+  phone?: string;
+  whatsapp?: string;
+  email?: string;
+  position?: string;
+  notes?: string;
+  default_contact: boolean;
 }
 export function api<T = void>(
   path: string,

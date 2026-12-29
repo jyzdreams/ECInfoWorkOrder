@@ -24,4 +24,12 @@ public class ContractEntity {
 
   @TableField(updateStrategy = FieldStrategy.ALWAYS)
   private String legacyNo;
+
+  @TableField(updateStrategy = FieldStrategy.ALWAYS)
+  private Long contactId;
+
+  public ContractEntity(
+      Long id, Long customerId, String contractNo, String ecaCode, String legacyNo) {
+    this(id, customerId, contractNo, ecaCode, legacyNo, null);
+  }
 }

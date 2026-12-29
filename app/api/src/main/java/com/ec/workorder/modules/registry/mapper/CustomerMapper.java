@@ -11,6 +11,16 @@ public interface CustomerMapper extends BaseMapper<CustomerEntity> {
   @Select("SELECT * FROM customers WHERE id=#{id} FOR UPDATE")
   CustomerEntity lock(long id);
 
+  @Update(
+      "update customers set contact=#{contact},phone=#{phone},whatsapp=#{whatsapp},email=#{email}"
+          + " where id=#{id}")
+  int syncContactProfile(
+      @Param("id") long id,
+      @Param("contact") String contact,
+      @Param("phone") String phone,
+      @Param("whatsapp") String whatsapp,
+      @Param("email") String email);
+
   @Select(
       "select c.*,u.display_name created_by_name,(select contract_no from contracts where"
           + " customer_id=c.id order by id limit 1) primary_contract_no from customers c left join"

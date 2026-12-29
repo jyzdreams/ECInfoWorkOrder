@@ -53,7 +53,18 @@ const areas = computed(() =>
 );
 const category = ref(""),
   detailTab = ref("info"),
-  editingContract = ref<Contract>();
+  contactDialog = ref(false),
+  contactEditing = ref(false),
+  contactDraft = ref({
+    name: "",
+    phone: "",
+    whatsapp: "",
+    email: "",
+    position: "",
+    notes: "",
+    default_contact: false,
+  }),
+  contactEditingId = ref<number>();
 const mode = ref("clients"),
   query = ref(route().tab?.startsWith("search:") ? route().tab!.slice(7) : ""),
   kind = ref(""),
@@ -85,16 +96,43 @@ const contractDialog = ref(false),
     "idle" | "loading" | "ready" | "error" | "restricted"
   >("idle");
 let contractLoadId = 0;
-const blank = () => ({ contract_no: "", eca_code: "", legacy_no: "" });
-const extra = ref(blank());
-const addingContract = ref(false);
-let generatedContractNo = "";
-const createContractDialog = ref(false),
-  globalContractCustomerId = ref<number>(),
-  globalContractDraft = ref(blank());
-let generatedGlobalContractNo = "";
-const globalContractCustomer = computed(() =>
-  clients.value.find((x) => x.id === globalContractCustomerId.value),
+type InlineContact = {
+  name: string;
+  phone?: string;
+  whatsapp?: string;
+  email?: string;
+  position?: string;
+  notes?: string;
+};
+type ContractDraft = {
+  contract_no: string;
+  eca_code: string;
+  legacy_no: string;
+  contact_id?: number;
+  use_default_contact: boolean;
+  new_contact?: InlineContact;
+};
+const blankContractDraft = (): ContractDraft => ({
+  contract_no: "",
+  eca_code: "",
+  legacy_no: "",
+  contact_id: -1,
+  use_default_contact: true,
+});
+const contractEditorDialog = ref(false),
+  contractEditorCustomerId = ref<number>(),
+  contractEditorTarget = ref<Contract>(),
+  contractEditorDraft = ref<ContractDraft>(blankContractDraft()),
+  contractEditorNewContact = ref(false);
+let generatedEditorContractNo = "";
+const contractEditorCustomer = computed(() =>
+  clients.value.find((x) => x.id === contractEditorCustomerId.value),
+);
+const contractEditorContacts = computed(
+  () => contractEditorCustomer.value?.contacts_json || [],
+);
+const contractSelectableContacts = computed(() =>
+  contractEditorContacts.value.filter((contact) => contact.id),
 );
 const number = t.bind(null, "EC 合约编号", "EC 合約編號", "EC Contract No");
 const typeName = (x?: string) => (x === "GOVERNMENT" ? t("政府") : t("私人"));
@@ -129,6 +167,8 @@ const filtered = computed<ListRow[]>(() => {
         x.contract_no,
         x.eca_code,
         x.legacy_no,
+        x.contact,
+        x.phone,
         ids.value.get(x.customer_id)?.name_en,
       ),
   );
@@ -139,6 +179,7 @@ const filtered = computed<ListRow[]>(() => {
         ...x,
         clientId: x.customer_id,
         customer_type: customer?.customer_type,
+        eca_code: customer?.customer_type === "GOVERNMENT" ? x.eca_code : "",
         typeName: typeName(customer?.customer_type),
         regionText: regionName(customer?.region || "—"),
         categoryText: customer?.business_category || "—",
@@ -215,39 +256,25 @@ function suggestedContractNoFor(customer?: Customer) {
   }, 0);
   return `${prefixYear}${String(last + 1).padStart(5, "0")}`;
 }
-function suggestedContractNo() {
-  return suggestedContractNoFor(c.value);
-}
-function syncSuggestedContractNo() {
-  const suggestion = suggestedContractNo();
+function syncEditorSuggestedContractNo() {
+  const suggestion = suggestedContractNoFor(contractEditorCustomer.value);
   if (
     suggestion &&
-    (!extra.value.contract_no || extra.value.contract_no === generatedContractNo)
+    (!contractEditorDraft.value.contract_no ||
+      contractEditorDraft.value.contract_no === generatedEditorContractNo)
   )
-    extra.value.contract_no = suggestion;
-  generatedContractNo = suggestion;
+    contractEditorDraft.value.contract_no = suggestion;
+  generatedEditorContractNo = suggestion;
 }
-function syncGlobalSuggestedContractNo() {
-  const suggestion = suggestedContractNoFor(globalContractCustomer.value);
-  if (
-    suggestion &&
-    (!globalContractDraft.value.contract_no ||
-      globalContractDraft.value.contract_no === generatedGlobalContractNo)
-  )
-    globalContractDraft.value.contract_no = suggestion;
-  generatedGlobalContractNo = suggestion;
-}
-watch([selected, contracts], syncSuggestedContractNo);
-watch([globalContractCustomerId, contracts], syncGlobalSuggestedContractNo);
-watch(selected, () => {
-  extra.value.contract_no = "";
-  generatedContractNo = "";
-  syncSuggestedContractNo();
-});
-watch(globalContractCustomerId, () => {
-  globalContractDraft.value = blank();
-  generatedGlobalContractNo = "";
-  syncGlobalSuggestedContractNo();
+watch([contractEditorCustomerId, contracts], syncEditorSuggestedContractNo);
+watch(contractEditorCustomerId, (current, previous) => {
+  if (current !== previous && !contractEditorTarget.value) {
+    contractEditorDraft.value.contact_id = -1;
+    contractEditorNewContact.value = false;
+    contractEditorDraft.value.new_contact = undefined;
+  }
+  if (contractEditorCustomer.value?.customer_type !== "GOVERNMENT")
+    contractEditorDraft.value.eca_code = "";
 });
 async function loadContracts() {
   const all: Contract[] = [];
@@ -286,10 +313,7 @@ syncDrawer("registry", panel, () => selected.value);
 function inspect(id: number) {
   if (!ids.value.has(id)) return;
   detailTab.value = "info";
-  editingContract.value = undefined;
   selected.value = id;
-  addingContract.value = false;
-  extra.value = blank();
   panel.value = true;
 }
 function loadContractAssociations(row: Contract) {
@@ -369,11 +393,7 @@ async function change(action: () => Promise<unknown>): Promise<boolean> {
   busy.value = true;
   try {
     await action();
-    editingContract.value = undefined;
     await reload();
-    extra.value = blank();
-    generatedContractNo = "";
-    syncSuggestedContractNo();
     ElMessage.success(t("已保存", "已儲存"));
     return true;
   } catch (e) {
@@ -389,42 +409,100 @@ async function change(action: () => Promise<unknown>): Promise<boolean> {
     busy.value = false;
   }
 }
+function openContractEditor(customerId?: number, row?: Contract) {
+  contractEditorCustomerId.value = customerId;
+  contractEditorTarget.value = row;
+  contractEditorNewContact.value = false;
+  contractEditorDraft.value = {
+    ...blankContractDraft(),
+    contract_no: row?.contract_no || "",
+    eca_code: row?.eca_code || "",
+    legacy_no: row?.legacy_no || "",
+    contact_id: row?.contact_id || -1,
+    use_default_contact: !row?.contact_id,
+  };
+  generatedEditorContractNo = "";
+  contractEditorDialog.value = true;
+  syncEditorSuggestedContractNo();
+}
 function openAddContract() {
-  extra.value = blank();
-  generatedContractNo = "";
-  addingContract.value = true;
-  syncSuggestedContractNo();
+  openContractEditor(selected.value);
 }
 function openCreateContractDialog() {
-  globalContractCustomerId.value = undefined;
-  globalContractDraft.value = blank();
-  generatedGlobalContractNo = "";
-  createContractDialog.value = true;
+  openContractEditor();
 }
-function closeCreateContractDialog() {
-  createContractDialog.value = false;
-  globalContractCustomerId.value = undefined;
-  globalContractDraft.value = blank();
-  generatedGlobalContractNo = "";
+function closeContractEditor() {
+  contractEditorDialog.value = false;
+  contractEditorCustomerId.value = undefined;
+  contractEditorTarget.value = undefined;
+  contractEditorDraft.value = blankContractDraft();
+  contractEditorNewContact.value = false;
+  generatedEditorContractNo = "";
 }
-function cancelAddContract() {
-  addingContract.value = false;
-  extra.value = blank();
-  generatedContractNo = "";
-}
-async function submitContract() {
-  if (!selected.value) return;
-  await change(async () => {
-    await addContract(selected.value!, extra.value);
-    addingContract.value = false;
-  });
-}
-async function submitGlobalContract() {
-  const customerId = globalContractCustomerId.value;
-  const draft = { ...globalContractDraft.value };
+async function submitContractEditor() {
+  const customerId = contractEditorCustomerId.value;
+  const draft = contractEditorDraft.value;
   if (!customerId || !draft.contract_no.trim()) return;
-  if (await change(() => addContract(customerId, draft)))
-    closeCreateContractDialog();
+  const contact = {
+    contact_id:
+      contractEditorNewContact.value || !draft.contact_id || draft.contact_id < 0
+        ? undefined
+        : draft.contact_id,
+    use_default_contact:
+      !contractEditorNewContact.value &&
+      (!draft.contact_id || draft.contact_id < 0),
+    new_contact: contractEditorNewContact.value ? draft.new_contact : undefined,
+  };
+  const fields = {
+    contract_no: draft.contract_no.trim(),
+    eca_code:
+      contractEditorCustomer.value?.customer_type === "GOVERNMENT"
+        ? draft.eca_code
+        : "",
+    legacy_no: draft.legacy_no,
+    ...contact,
+  };
+  const target = contractEditorTarget.value;
+  const saved = target
+    ? await change(() => api("contracts/" + target.id, "PUT", fields))
+    : await change(() => addContract(customerId, fields));
+  if (saved) closeContractEditor();
+}
+function openContactEditor(row?: NonNullable<Customer["contacts_json"]>[number]) {
+  contactEditing.value = !!row;
+  contactEditingId.value = row?.id;
+  contactDraft.value = {
+    name: row?.name || "",
+    phone: row?.phone || "",
+    whatsapp: row?.whatsapp || "",
+    email: row?.email || "",
+    position: row?.position || "",
+    notes: row?.notes || "",
+    default_contact: !!(row?.default_contact || row?.primary),
+  };
+  contactDialog.value = true;
+}
+async function saveContact() {
+  if (!selected.value || !contactDraft.value.name.trim()) return;
+  const path = "customers/" + selected.value + "/contacts";
+  const id = contactEditingId.value;
+  const ok = await change(() =>
+    api(id ? path + "/" + id : path, id ? "PUT" : "POST", contactDraft.value),
+  );
+  if (ok) contactDialog.value = false;
+}
+async function removeContact(row: NonNullable<Customer["contacts_json"]>[number]) {
+  if (!selected.value || !row.id) return;
+  try {
+    await ElMessageBox.confirm(
+      t("确定删除", "確定刪除") + "?",
+      t("确认删除", "確認刪除"),
+      { type: "warning" },
+    );
+  } catch {
+    return;
+  }
+  await change(() => api("customers/" + selected.value + "/contacts/" + row.id, "DELETE"));
 }
 async function remove(table: "customers" | "contracts", id: number) {
   try {
@@ -511,11 +589,15 @@ const contractFacts = computed(() => {
     [t("客户类型", "客戶類型"), typeName(customer?.customer_type)],
     [t("区域", "區域"), regionName(customer?.region || "—")],
     [t("类别", "類別", "Category"), customer?.business_category || "—"],
-    [t("政府 ECA / ECB"), row.eca_code || "—"],
+    ...(customer?.customer_type === "GOVERNMENT"
+      ? [[t("政府 ECA / ECB"), row.eca_code || "—"]]
+      : []),
     [t("历史纸单编号", "歷史紙單編號"), row.legacy_no || "—"],
     [t("客户状态", "客戶狀態"), customer?.enabled ? t("启用", "啟用") : t("停用", "停用")],
-    [t("联系人", "聯絡人"), customer?.contact || "—"],
-    [t("电话", "電話"), customer?.phone || "—"],
+    [t("合同联系人", "合約聯絡人", "Contract contact"), row.contact || customer?.contact || "—"],
+    [t("电话", "電話"), row.phone || customer?.phone || "—"],
+    ["WhatsApp", row.whatsapp || customer?.whatsapp || "—"],
+    [t("电邮", "電郵", "Email"), row.email || customer?.email || "—"],
   ];
 });
 const addressNames = computed<Record<string, string>>(() => ({
@@ -523,43 +605,38 @@ const addressNames = computed<Record<string, string>>(() => ({
   KLN: t("九龙", "九龍"),
   NT: t("新界"),
 }));
-function updateContract() {
-  const row = editingContract.value;
-  if (!row?.contract_no.trim()) return;
-  return change(() =>
-    api("contracts/" + row.id, "PUT", {
-      contract_no: row.contract_no,
-      eca_code: row.eca_code,
-      legacy_no: row.legacy_no,
-    }),
-  );
-}
 </script>
 <template>
   <section class="work-list">
     <el-dialog
-      v-model="createContractDialog"
+      v-model="contractEditorDialog"
       class="ec-dialog-md"
       append-to-body
       destroy-on-close
       width="min(720px,92vw)"
-      :title="t('新增合约', '新增合約', 'Add contract')"
+      :title="
+        contractEditorTarget
+          ? t('编辑合约', '編輯合約', 'Edit contract')
+          : t('新增合约', '新增合約', 'Add contract')
+      "
       :close-on-click-modal="!busy"
       :close-on-press-escape="!busy"
       :show-close="!busy"
     >
       <el-form
+        id="contract-editor-form"
         class="contract-create-form"
         label-position="top"
-        @submit.prevent="submitGlobalContract"
+        @submit.prevent="submitContractEditor"
       >
         <el-form-item
+          v-if="!contractEditorTarget && (!selected || selected !== contractEditorCustomerId)"
           class="contract-customer-field"
           required
           :label="t('所属客户', '所屬客戶', 'Customer')"
         >
           <el-select
-            v-model="globalContractCustomerId"
+            v-model="contractEditorCustomerId"
             filterable
             :disabled="busy"
             :placeholder="t('选择客户', '選擇客戶', 'Select a customer')"
@@ -578,38 +655,128 @@ function updateContract() {
         </el-form-item>
         <el-form-item required :label="number()">
           <el-input
-            v-model.trim="globalContractDraft.contract_no"
+            v-model.trim="contractEditorDraft.contract_no"
             required
             maxlength="128"
-            :disabled="busy || !globalContractCustomerId"
+            :disabled="busy || !contractEditorCustomerId"
           />
         </el-form-item>
-        <el-form-item :label="t('政府 ECA / ECB')">
+        <el-form-item
+          v-if="contractEditorCustomer?.customer_type === 'GOVERNMENT'"
+          :label="t('政府 ECA / ECB')"
+        >
           <el-input
-            v-model="globalContractDraft.eca_code"
+            v-model="contractEditorDraft.eca_code"
             maxlength="128"
-            :disabled="busy || !globalContractCustomerId"
+            :disabled="busy || !contractEditorCustomerId"
           />
         </el-form-item>
         <el-form-item :label="t('历史纸单编号', '歷史紙單編號')">
           <el-input
-            v-model="globalContractDraft.legacy_no"
+            v-model="contractEditorDraft.legacy_no"
             maxlength="128"
-            :disabled="busy || !globalContractCustomerId"
+            :disabled="busy || !contractEditorCustomerId"
           />
         </el-form-item>
+        <el-form-item
+          class="contract-contact-field"
+          :label="t('合同联系人', '合約聯絡人', 'Contract contact')"
+        >
+          <el-select
+            v-if="!contractEditorNewContact"
+            v-model="contractEditorDraft.contact_id"
+            filterable
+            :disabled="busy || !contractEditorCustomerId"
+          >
+            <el-option
+              :value="-1"
+              :label="
+                t('使用默认联系人', '使用預設聯絡人', 'Use default contact') +
+                (contractEditorCustomer?.contact
+                  ? ' · ' + contractEditorCustomer.contact
+                  : '')
+              "
+            />
+            <el-option
+              v-for="contact in contractSelectableContacts"
+              :key="contact.id"
+              :value="contact.id || -2"
+              :label="[contact.name, contact.phone].filter(Boolean).join(' · ')"
+            />
+          </el-select>
+          <div v-else class="contract-inline-contact">
+            <el-input
+              v-model.trim="contractEditorDraft.new_contact!.name"
+              required
+              maxlength="100"
+              :placeholder="t('姓名')"
+            />
+            <el-input
+              v-model="contractEditorDraft.new_contact!.phone"
+              maxlength="40"
+              :placeholder="t('电话', '電話')"
+            />
+            <el-input
+              v-model="contractEditorDraft.new_contact!.whatsapp"
+              maxlength="40"
+              placeholder="WhatsApp"
+            />
+            <el-input
+              v-model="contractEditorDraft.new_contact!.email"
+              type="email"
+              maxlength="160"
+              placeholder="Email"
+            />
+            <el-input
+              v-model="contractEditorDraft.new_contact!.position"
+              maxlength="100"
+              :placeholder="t('职位', '職位')"
+            />
+            <el-input
+              v-model="contractEditorDraft.new_contact!.notes"
+              maxlength="500"
+              :placeholder="t('备注', '備註')"
+            />
+          </div>
+          <el-button
+            link
+            type="primary"
+            :disabled="busy || !contractEditorCustomerId"
+            @click="
+              contractEditorNewContact = !contractEditorNewContact;
+              contractEditorDraft.new_contact = contractEditorNewContact
+                ? { name: '' }
+                : undefined;
+              if (!contractEditorNewContact)
+                contractEditorDraft.contact_id = -1;
+            "
+          >
+            {{
+              contractEditorNewContact
+                ? t('选择已有联系人', '選擇現有聯絡人', 'Choose saved contact')
+                : '+ ' + t('新增联系人', '新增聯絡人', 'New contact')
+            }}
+          </el-button>
+        </el-form-item>
+      </el-form>
+      <template #footer>
         <div class="contract-create-actions">
-          <el-button :disabled="busy" @click="closeCreateContractDialog">{{
+          <el-button :disabled="busy" @click="closeContractEditor">{{
             t("取消", "取消", "Cancel")
           }}</el-button>
           <el-button
             type="primary"
             native-type="submit"
+            form="contract-editor-form"
             :loading="busy"
-            :disabled="!globalContractCustomerId"
-          >{{ t("建立合约", "建立合約", "Create contract") }}</el-button>
+            :disabled="!contractEditorCustomerId"
+          >{{
+            contractEditorTarget
+              ? t("保存", "儲存", "Save")
+              : t("建立合约", "建立合約", "Create contract")
+          }}</el-button>
         </div>
-      </el-form>
+      </template>
     </el-dialog>
     <el-dialog
       v-model="importing"
@@ -744,9 +911,18 @@ function updateContract() {
           width="100"
         /><el-table-column
           :label="t('政府号', '政府號')"
-          prop="eca_code" /><el-table-column
+          ><template #default="{ row }">{{ row.customer_type === 'GOVERNMENT' ? row.eca_code || '—' : '—' }}</template></el-table-column
+        /><el-table-column
           :label="t('历史纸单号', '歷史紙單號')"
           prop="legacy_no"
+        /><el-table-column
+          :label="t('合同联系人', '合約聯絡人')"
+          prop="contact"
+          min-width="130"
+        /><el-table-column
+          :label="t('电话', '電話')"
+          prop="phone"
+          min-width="130"
       /></template>
       <el-table-column :label="t('操作')" width="150" align="right"
         ><template #default="{ row }"
@@ -761,8 +937,14 @@ function updateContract() {
             v-if="write"
             link
             type="primary"
-            @click.stop="edit(row.clientId)"
+            @click.stop="mode === 'contracts' ? openContractEditor(row.clientId, row as Contract) : edit(row.clientId)"
             >{{ t("编辑", "編輯") }}</el-button
+          ><el-button
+            v-if="write && mode === 'contracts'"
+            link
+            type="danger"
+            @click.stop="remove('contracts', row.id)"
+            >{{ t("删除", "刪除") }}</el-button
           ></template
         ></el-table-column
       >
@@ -826,20 +1008,6 @@ function updateContract() {
                 <small>{{ k }}</small>{{ val || "—" }}
               </div>
             </div>
-            <div
-              class="facts address"
-              v-for="x in c.contacts_json?.filter((x) => !x.primary)"
-            >
-              <div>
-                <small>{{ t("联系人", "聯絡人") }}</small>{{ x.name }} ·
-                {{ x.position }}
-              </div>
-              <div>
-                <small>{{ t("电话", "電話") }} / WhatsApp</small>{{ x.phone }} ·
-                {{ x.whatsapp }}
-              </div>
-              <div><small>Email</small>{{ x.email }}</div>
-            </div>
             <p v-if="!c.addresses_json?.length">{{ c.address }}</p>
             <div class="facts address" v-for="a in c.addresses_json">
               <div v-if="a.defaultTl">
@@ -871,6 +1039,37 @@ function updateContract() {
         </div></el-tab-pane
       >
       <el-tab-pane
+        name="contacts"
+        :label="t('联系人', '聯絡人') + ' (' + (c.contacts_json?.length || 0) + ')'"
+      >
+        <div class="contracts-toolbar">
+          <el-button v-if="write" type="primary" @click="openContactEditor()">
+            + {{ t("新增联系人", "新增聯絡人", "Add contact") }}
+          </el-button>
+        </div>
+        <el-table :data="c.contacts_json || []">
+          <el-table-column :label="t('姓名')" prop="name" min-width="130" />
+          <el-table-column :label="t('电话', '電話')" prop="phone" min-width="130" />
+          <el-table-column label="WhatsApp" prop="whatsapp" min-width="130" />
+          <el-table-column :label="t('电邮', '電郵', 'Email')" prop="email" min-width="160" />
+          <el-table-column :label="t('职位', '職位')" prop="position" min-width="120" />
+          <el-table-column :label="t('备注', '備註')" prop="notes" min-width="150" show-overflow-tooltip />
+          <el-table-column :label="t('默认联系人', '預設聯絡人')" width="115">
+            <template #default="{ row }">
+              <el-tag v-if="row.default_contact || row.primary" type="success">{{ t("默认", "預設", "Default") }}</el-tag>
+              <span v-else>—</span>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="write" :label="t('操作')" width="130" align="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openContactEditor(row)">{{ t("编辑", "編輯") }}</el-button>
+              <el-button link type="danger" @click="removeContact(row)">{{ t("删除", "刪除") }}</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-empty v-if="!c.contacts_json?.length" :description="t('暂无联系人', '暫無聯絡人', 'No contacts')" />
+      </el-tab-pane>
+      <el-tab-pane
         name="contracts"
         :label="t('名下合同') + ' (' + linked.length + ')'"
       >
@@ -879,83 +1078,18 @@ function updateContract() {
             + {{ t("新增合同", "新增合約", "Add contract") }}
           </el-button>
         </div>
-        <el-form
-          v-if="write && addingContract"
-          class="contract-add-form"
-          label-position="top"
-          @submit.prevent="submitContract"
-        >
-          <el-form-item required :label="number()">
-            <el-input required maxlength="128" v-model.trim="extra.contract_no" />
-          </el-form-item>
-          <el-form-item :label="t('政府 ECA / ECB')">
-            <el-input maxlength="128" v-model="extra.eca_code" />
-          </el-form-item>
-          <el-form-item :label="t('历史纸单编号', '歷史紙單編號')">
-            <el-input maxlength="128" v-model="extra.legacy_no" />
-          </el-form-item>
-          <div class="contract-add-actions">
-            <el-button :disabled="busy" @click="cancelAddContract">{{
-              t("取消", "取消", "Cancel")
-            }}</el-button>
-            <el-button type="primary" native-type="submit" :loading="busy">{{
-              t("建立合同", "建立合約", "Create contract")
-            }}</el-button>
-          </div>
-        </el-form>
         <el-table :data="linked">
-          <el-table-column
-            v-for="(label, key) in {
-              contract_no: number(),
-              eca_code: t('政府号', '政府號'),
-              legacy_no: t('历史纸单号', '歷史紙單號'),
-            }"
-            :label="label"
-            :key="key"
-          >
-            <template #default="{ row }"
-              ><el-input
-                v-if="editingContract && editingContract.id === row.id"
-                v-model.trim="editingContract[key]"
-                maxlength="128"
-              /><template v-else>{{ row[key] || "—" }}</template></template
-            >
-          </el-table-column>
-          <el-table-column :label="t('操作')" width="324" align="right"
+          <el-table-column :label="number()" prop="contract_no" min-width="160" />
+          <el-table-column v-if="c.customer_type === 'GOVERNMENT'" :label="t('政府号', '政府號')" prop="eca_code" min-width="150" />
+          <el-table-column :label="t('历史纸单号', '歷史紙單號')" prop="legacy_no" min-width="140" />
+          <el-table-column :label="t('合同联系人', '合約聯絡人')" prop="contact" min-width="140" />
+          <el-table-column :label="t('电话', '電話')" prop="phone" min-width="140" />
+          <el-table-column :label="t('操作')" width="190" align="right"
             ><template #default="{ row }">
-              <template v-if="editingContract?.id === row.id"
-                ><el-button link @click="editingContract = undefined">{{
-                  t("取消")
-                }}</el-button
-                ><el-button
-                  link
-                  type="primary"
-                  :loading="busy"
-                  @click="updateContract"
-                  >{{ t("保存", "儲存") }}</el-button
-                ></template
-              >
-              <template v-else>
-                <el-button
-                  link
-                  type="primary"
-                  @click="showContract(row.id)"
-                  >{{ t("详情", "詳情", "Details") }}</el-button
-                >
-                <el-button
-                  link
-                  v-if="write"
-                  @click="editingContract = { ...(row as Contract) }"
-                  >{{ t("编辑", "編輯") }}</el-button
-                >
-                <el-button
-                  v-if="write"
-                  type="danger"
-                  link
-                  @click="remove('contracts', row.id)"
-                  >{{ t("删除", "刪除") }}</el-button
-                ></template
-              ></template
+              <el-button link type="primary" @click="showContract(row.id)">{{ t("详情", "詳情", "Details") }}</el-button>
+              <el-button v-if="write" link @click="openContractEditor(selected, row as Contract)">{{ t("编辑", "編輯") }}</el-button>
+              <el-button v-if="write" type="danger" link @click="remove('contracts', row.id)">{{ t("删除", "刪除") }}</el-button>
+            </template
             ></el-table-column
           ></el-table
         >
@@ -977,6 +1111,50 @@ function updateContract() {
       </div></template
     >
   </el-drawer>
+  <el-dialog
+    v-model="contactDialog"
+    class="ec-dialog-sm"
+    append-to-body
+    width="min(620px,92vw)"
+    :title="contactEditing ? t('编辑联系人', '編輯聯絡人') : t('新增联系人', '新增聯絡人')"
+    :close-on-click-modal="!busy"
+    :show-close="!busy"
+  >
+    <el-form
+      id="customer-contact-form"
+      class="contact-editor-form"
+      label-position="top"
+      @submit.prevent="saveContact"
+    >
+      <el-form-item required :label="t('姓名')">
+        <el-input v-model.trim="contactDraft.name" required maxlength="100" />
+      </el-form-item>
+      <el-form-item :label="t('电话', '電話')">
+        <el-input v-model="contactDraft.phone" maxlength="40" />
+      </el-form-item>
+      <el-form-item label="WhatsApp">
+        <el-input v-model="contactDraft.whatsapp" maxlength="40" />
+      </el-form-item>
+      <el-form-item :label="t('电邮', '電郵', 'Email')">
+        <el-input v-model="contactDraft.email" type="email" maxlength="160" />
+      </el-form-item>
+      <el-form-item :label="t('职位', '職位')">
+        <el-input v-model="contactDraft.position" maxlength="100" />
+      </el-form-item>
+      <el-form-item :label="t('备注', '備註')">
+        <el-input v-model="contactDraft.notes" maxlength="500" />
+      </el-form-item>
+      <el-form-item class="contact-default-field" :label="t('默认联系人', '預設聯絡人')">
+        <el-switch v-model="contactDraft.default_contact" />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <div class="contract-create-actions">
+        <el-button :disabled="busy" @click="contactDialog = false">{{ t("取消", "取消", "Cancel") }}</el-button>
+        <el-button type="primary" native-type="submit" form="customer-contact-form" :loading="busy">{{ t("保存", "儲存", "Save") }}</el-button>
+      </div>
+    </template>
+  </el-dialog>
   <el-dialog
     v-model="contractDialog"
     class="ec-dialog-lg contract-detail-dialog"
@@ -1191,27 +1369,6 @@ h3 {
   justify-content: flex-end;
   margin-bottom: 10px;
 }
-.contract-add-form {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
-  align-items: end;
-  gap: 12px;
-  margin-bottom: 12px;
-  padding: 12px;
-  border: 1px solid var(--ec-border);
-  border-radius: 10px;
-  background: var(--ec-canvas);
-}
-.contract-add-form :deep(.el-form-item) {
-  min-width: 0;
-  margin-bottom: 0;
-}
-.contract-add-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-bottom: 1px;
-}
 .contract-create-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1220,6 +1377,26 @@ h3 {
 .contract-create-form :deep(.el-form-item) {
   min-width: 0;
   margin-bottom: 0;
+}
+.contract-contact-field {
+  grid-column: 1 / -1;
+}
+.contract-inline-contact {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.contact-editor-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.contact-editor-form :deep(.el-form-item) {
+  min-width: 0;
+  margin-bottom: 0;
+}
+.contact-default-field {
+  grid-column: 1 / -1;
 }
 .contract-customer-field,
 .contract-create-actions {
@@ -1231,16 +1408,16 @@ h3 {
   gap: 8px;
 }
 @media (max-width: 760px) {
-  .contract-add-form,
-  .contract-create-form {
+  .contract-create-form,
+  .contact-editor-form,
+  .contract-inline-contact {
     grid-template-columns: minmax(0, 1fr);
   }
   .contract-customer-field,
-  .contract-create-actions {
+  .contract-create-actions,
+  .contract-contact-field,
+  .contact-default-field {
     grid-column: auto;
-  }
-  .contract-add-actions {
-    justify-content: flex-end;
   }
 }
 .pager {

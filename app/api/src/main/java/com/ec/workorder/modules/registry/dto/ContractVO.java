@@ -13,4 +13,8 @@ public record ContractVO(
     String name,
     String contact,
     String phone,
-    String address) {}
+    String address,
+    Long contactId,
+    String whatsapp,
+    String email,
+    String customerType) {}

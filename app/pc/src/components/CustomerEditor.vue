@@ -138,7 +138,12 @@ function fillCustomer(x: Record<string, any>) {
     ? copy.region!
     : "other";
   phones.value = parsePhones();
-  contacts.value = copy.contacts_json?.filter((c) => !c.primary) || [];
+  contacts.value =
+    copy.contacts_json?.filter((c) => !c.primary).map((c) => {
+      const item = { ...c };
+      delete item.id;
+      return item;
+    }) || [];
   addresses.value = copy.addresses_json?.length
     ? copy.addresses_json
     : [{ ...emptyAddress(), address: copy.address }];
@@ -218,7 +223,7 @@ async function submit() {
     addresses.value.some(
       (x, i) => (i && !x.address?.trim()) || (x.noPhoto && !x.reason?.trim()),
     ) ||
-    contacts.value.some((x) => !x.name.trim())
+    contacts.value.some((x) => !x.name?.trim())
   ) {
     expanded.value = true;
     ElMessage.warning(
@@ -235,7 +240,7 @@ async function submit() {
       contacts_json: [
         ...(c.value.contacts_json || [])
           .filter((x) => x.primary)
-          .map((x) => ({ ...x })),
+          .map((x) => ({ ...x, id: c.value.id ? x.id : undefined })),
         ...contacts.value,
       ],
       addresses_json: addresses.value.map((x, i) => ({
@@ -257,6 +262,8 @@ async function submit() {
       if (x.primary) {
         x.name = data.contact;
         x.phone = data.phone;
+        x.whatsapp = data.whatsapp;
+        x.email = data.email;
       }
 
     if (!government.value)

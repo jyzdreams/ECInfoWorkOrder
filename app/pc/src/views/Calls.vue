@@ -829,7 +829,11 @@ watch([manager, size], () => (pageNo.value = 1));
                 v-for="c in contractRows"
                 :key="c.id"
                 :value="c.id"
-                :label="c.contract_no + ' · ' + c.name"
+                :label="
+                  [c.contract_no, c.name, c.contact, c.phone]
+                    .filter(Boolean)
+                    .join(' · ')
+                "
               />
               <template #footer v-if="search?.more.value"
                 ><el-button link @click="search.search(true)">{{

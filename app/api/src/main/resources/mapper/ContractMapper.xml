@@ -4,8 +4,17 @@
   <!-- [F02] 按 ContractVO 构造参数顺序投影，历史纸单号保持字符串。 -->
   <select id="search" resultType="com.ec.workorder.modules.registry.dto.ContractVO">
     SELECT c.id, c.customer_id, c.contract_no, c.eca_code, c.legacy_no,
-           u.name, u.contact, u.phone, u.address
+           u.name,
+           COALESCE(NULLIF(bound.name,''), NULLIF(def.name,''), u.contact) contact,
+           COALESCE(NULLIF(bound.phone,''), NULLIF(def.phone,''), u.phone) phone,
+           u.address,
+           c.contact_id,
+           COALESCE(NULLIF(bound.whatsapp,''), NULLIF(def.whatsapp,''), u.whatsapp) whatsapp,
+           COALESCE(NULLIF(bound.email,''), NULLIF(def.email,''), u.email) email,
+           u.customer_type
     FROM contracts c JOIN customers u ON u.id = c.customer_id
+      LEFT JOIN customer_contacts bound ON bound.id=c.contact_id AND bound.customer_id=c.customer_id
+      LEFT JOIN customer_contacts def ON def.customer_id=c.customer_id AND def.is_default=TRUE
     WHERE (#{includeDisabled} OR u.enabled=1) AND c.id &lt; #{before}
       AND (c.contract_no LIKE #{term} ESCAPE '!'
         OR u.name LIKE #{term} ESCAPE '!'
