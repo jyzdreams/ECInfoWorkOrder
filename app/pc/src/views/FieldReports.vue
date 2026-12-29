@@ -82,7 +82,8 @@ const rows = ref<Row[]>([]),
   sign = ref(""),
   q = ref(""),
   dates = ref<string[]>([]),
-  busy = ref(false);
+  busy = ref(false),
+  supplementing = ref(false);
 const types = computed<Record<string, string>>(() => ({
   SR: t("服务单 SR", "服務單 SR"),
   WG: t("完工纸", "完工紙"),
@@ -235,6 +236,10 @@ async function saved() {
   await load();
   active.value = rows.value.find((r) => r.entity === entity && r.id === id);
 }
+async function supplementSaved() {
+  supplementing.value = false;
+  await saved();
+}
 onPageRefresh(() => load());
 onMounted(async () => {
   await load();
@@ -251,68 +256,86 @@ const page = ref(1);
 <template>
   <Metrics :items="cards" v-model="metric" />
   <section class="work-list">
-    <div class="work-tools">
-      <el-select
-        v-model="area"
-        clearable
-        style="width: 120px"
-        :placeholder="t('区域', '區域', 'Region')"
-        ><el-option
-          v-for="x in new Set(rows.map((r) => r.region).filter(Boolean))"
-          :value="x" /></el-select
-      ><el-select
-        clearable
-        v-model="status"
-        style="width: 150px"
-        :placeholder="t('工单状态', '工單狀態', 'Status')"
-        ><el-option
-          v-for="x in new Set(rows.map((r) => r.orderStatus))"
-          :value="x"
-          :label="label(x, simple)" /></el-select
-      ><el-input
-        style="width: 145px"
-        v-model="purpose"
-        clearable
-        :placeholder="t('工作目的', '工作目的', 'Objective')"
-      />
-      <el-input
-        clearable
-        v-model="q"
-        style="width: 185px"
-        :placeholder="
-          t('报告 / 工单 / 合同 / 客户', '報告 / 工單 / 合同 / 客戶')
-        "
-      /><el-select
-        clearable
-        v-model="kind"
-        style="width: 120px"
-        :placeholder="t('全部类型', '全部類型')"
-        ><el-option v-for="(v, k) in types" :value="k" :label="v" /></el-select
-      ><el-select
-        clearable
-        v-model="sign"
-        style="width: 112px"
-        :placeholder="t('签署状态', '簽署狀態')"
-        ><el-option v-for="(v, k) in signs" :value="k" :label="v" /></el-select
-      ><el-date-picker
-        type="daterange"
-        value-format="YYYY-MM-DD"
-        v-model="dates"
-        style="max-width: 235px"
-      /><el-button
-        @click="
-          reset();
-          kind = 'SR';
-          sign = 'missing';
-        "
-        type="danger"
-        plain
-        >{{ t("SR 欠签名", "SR 欠簽名") }}</el-button
-      ><el-button @click="reset">{{ t("重置") }}</el-button
-      ><el-button @click="load" :loading="busy">{{
-        t("刷新", "重新整理")
-      }}</el-button>
-      <div class="work-actions">
+    <div class="work-tools field-reports-tools">
+      <div class="field-report-filters">
+        <el-select
+          v-model="area"
+          clearable
+          class="field-report-area"
+          :placeholder="t('区域', '區域', 'Region')"
+        >
+          <el-option
+            v-for="x in new Set(rows.map((r) => r.region).filter(Boolean))"
+            :key="x"
+            :value="x"
+          />
+        </el-select>
+        <el-select
+          clearable
+          v-model="status"
+          class="field-report-status"
+          :placeholder="t('工单状态', '工單狀態', 'Status')"
+        >
+          <el-option
+            v-for="x in new Set(rows.map((r) => r.orderStatus))"
+            :key="x"
+            :value="x"
+            :label="label(x, simple)"
+          />
+        </el-select>
+        <el-input
+          class="field-report-purpose"
+          v-model="purpose"
+          clearable
+          :placeholder="t('工作目的', '工作目的', 'Objective')"
+        />
+        <el-input
+          class="field-report-search"
+          clearable
+          v-model="q"
+          :placeholder="
+            t('报告 / 工单 / 合同 / 客户', '報告 / 工單 / 合同 / 客戶')
+          "
+        />
+        <el-select
+          clearable
+          v-model="kind"
+          class="field-report-kind"
+          :placeholder="t('全部类型', '全部類型')"
+        >
+          <el-option v-for="(v, k) in types" :key="k" :value="k" :label="v" />
+        </el-select>
+        <el-select
+          clearable
+          v-model="sign"
+          class="field-report-sign"
+          :placeholder="t('签署状态', '簽署狀態')"
+        >
+          <el-option v-for="(v, k) in signs" :key="k" :value="k" :label="v" />
+        </el-select>
+        <el-date-picker
+          clearable
+          type="daterange"
+          value-format="YYYY-MM-DD"
+          v-model="dates"
+          class="field-report-dates"
+        />
+      </div>
+      <div class="field-report-shortcuts">
+        <el-button
+          @click="
+            reset();
+            kind = 'SR';
+            sign = 'missing';
+          "
+          type="danger"
+          plain
+        >
+          {{ t("SR 欠签名", "SR 欠簽名") }}
+        </el-button>
+        <el-button @click="reset">{{ t("重置") }}</el-button>
+      </div>
+      <div class="work-actions field-report-actions">
         <CsvExport
           name="报告"
           :rows="filtered"
@@ -392,8 +415,15 @@ const page = ref(1);
           }}</el-button></template
         ></el-table-column
       ><el-table-column :label="t('操作')" align="right" width="110"
-        ><template #default
-          ><el-button link type="primary">{{
+        ><template #default="{ row }"
+          ><el-button
+            link
+            type="primary"
+            @click.stop="
+              active = row as Row;
+              pane = 'body';
+            "
+            >{{
             t("查看详情", "查看詳情")
           }}</el-button></template
         ></el-table-column
@@ -406,13 +436,18 @@ const page = ref(1);
       :page-size="10"
     />
   </section>
-  <el-drawer
+  <el-dialog
     :model-value="!!active"
-    size="min(900px,100vw)"
+    class="ec-dialog-lg"
+    append-to-body
+    destroy-on-close
     :title="active?.number"
+    :close-on-click-modal="false"
     @close="
       active = undefined;
       pane = 'body';
+      sending = false;
+      supplementing = false;
     "
   >
     <template v-if="active">
@@ -422,37 +457,35 @@ const page = ref(1);
       <el-dialog
         append-to-body
         v-model="sending"
-        width="min(960px,95vw)"
+        class="ec-dialog-lg"
+        destroy-on-close
+        :close-on-click-modal="!busy"
+        :close-on-press-escape="!busy"
+        :show-close="!busy"
         :title="
           active.number + ' · ' + t('发送客户', '發送客戶', 'Send to customer')
         "
-        ><div class="work-tools">
-          <el-select style="width: 130px" v-model="channel"
-            ><el-option label="Email" value="EMAIL" /><el-option
-              label="WhatsApp"
-              value="WHATSAPP" /></el-select
-          ><el-input
+      >
+        <div class="work-tools">
+          <el-select style="width: 130px" v-model="channel">
+            <el-option label="Email" value="EMAIL" />
+            <el-option label="WhatsApp" value="WHATSAPP" />
+          </el-select>
+          <el-input
             style="width: 200px"
             v-model="recipient"
             maxlength="254"
             :placeholder="t('收件人')"
-          /><el-input
+          />
+          <el-input
             style="width: 160px"
             v-model="remark"
             maxlength="500"
             :placeholder="t('备注', '備註', 'Note')"
-          /><el-button :disabled="!recipient.trim()" @click="draft">{{
-            t("打开草稿", "開啟草稿", "Open draft")
-          }}</el-button
-          ><el-button
-            type="primary"
-            :loading="busy"
-            :disabled="!recipient.trim()"
-            @click="delivery(true)"
-            >{{
-              t("确认已发送并登记", "確認已發送並登記", "Record sent message")
-            }}</el-button
-          >
+          />
+          <el-button :disabled="!recipient.trim()" @click="draft">
+            {{ t("打开草稿", "開啟草稿", "Open draft") }}
+          </el-button>
         </div>
         <h3>{{ t("发送日志", "發送日誌", "Delivery log") }}</h3>
         <el-table :data="logs"
@@ -476,8 +509,24 @@ const page = ref(1);
             prop="sentAt"
             :label="t('时间', '時間', 'Time')" /><el-table-column
             prop="remark"
-            :label="t('备注', '備註', 'Note')" /></el-table
-      ></el-dialog>
+            :label="t('备注', '備註', 'Note')" />
+        </el-table>
+        <template #footer>
+          <el-button :disabled="busy" @click="sending = false">
+            {{ t("取消", "取消", "Cancel") }}
+          </el-button>
+          <el-button
+            type="primary"
+            :loading="busy"
+            :disabled="!recipient.trim()"
+            @click="delivery(true)"
+          >
+            {{
+              t("确认已发送并登记", "確認已發送並登記", "Record sent message")
+            }}
+          </el-button>
+        </template>
+      </el-dialog>
       <el-tabs v-model="pane">
         <el-tab-pane
           v-for="n in ['body', 'print']"
@@ -579,11 +628,40 @@ const page = ref(1);
             v-if="pane === 'photos'"
             :files="active.files"
             :cp="active.kind !== 'SR'"
-            :supplement="
-              write && active.missingSignature ? active.id : undefined
-            "
             @saved="saved"
           />
+          <el-button
+            v-if="write && active.missingSignature"
+            type="primary"
+            @click="supplementing = true"
+          >
+            {{ t("補簽 / 補傳正本", "補簽 / 補傳正本", "Upload signed original") }}
+          </el-button>
+          <el-dialog
+            v-model="supplementing"
+            class="ec-dialog-md"
+            append-to-body
+            destroy-on-close
+            :title="active.number + ' · ' + t('補簽', '補簽', 'Supplement signature')"
+            :close-on-click-modal="false"
+            :close-on-press-escape="false"
+            :show-close="false"
+          >
+            <p class="field-report-supplement-note">
+              {{ t("請上傳已簽署正本。", "請上傳已簽署正本。", "Upload the signed original.") }}
+            </p>
+            <ReportFiles
+              :files="[]"
+              :cp="active.kind !== 'SR'"
+              :supplement="active.id"
+              @saved="supplementSaved"
+            />
+            <template #footer>
+              <el-button @click="supplementing = false">
+                {{ t("取消", "取消", "Cancel") }}
+              </el-button>
+            </template>
+          </el-dialog>
         </el-tab-pane>
         <el-tab-pane
           name="links"
@@ -607,9 +685,67 @@ const page = ref(1);
             section="history"
           /> </el-tab-pane
       ></el-tabs> </template
-  ></el-drawer>
+  >
+    <template #footer>
+      <el-button @click="active = undefined; pane = 'body';">
+        {{ t("关闭", "關閉", "Close") }}
+      </el-button>
+    </template>
+  </el-dialog>
 </template>
 <style>
+.field-reports-tools {
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.field-report-filters {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+}
+.field-report-filters .el-select,
+.field-report-filters .el-input,
+.field-report-filters .el-date-editor {
+  flex: none;
+}
+.field-report-area {
+  width: 86px;
+}
+.field-report-status {
+  width: 110px;
+}
+.field-report-purpose {
+  width: 125px;
+}
+.field-report-search {
+  width: 165px;
+}
+.field-report-kind {
+  width: 105px;
+}
+.field-report-sign {
+  width: 105px;
+}
+.field-report-dates {
+  width: 200px;
+}
+.field-report-shortcuts,
+.field-report-actions {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+}
+.field-report-actions {
+  margin-left: auto;
+}
+.field-report-supplement-note {
+  margin-top: 0;
+  color: var(--ec-muted);
+}
 .report-sheet {
   display: block;
   line-height: 1.5;
@@ -641,7 +777,12 @@ const page = ref(1);
     visibility: visible;
   }
   body:has(.report-sheet.printing)
-    :is(.el-overlay, .el-drawer, .el-drawer__body, .el-tabs__content) {
+    :is(
+      .el-overlay,
+      .el-dialog,
+      .el-dialog__body,
+      .el-tabs__content
+    ) {
     position: static !important;
     overflow: visible !important;
     height: auto !important;
