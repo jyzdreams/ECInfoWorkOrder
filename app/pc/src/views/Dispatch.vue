@@ -722,6 +722,15 @@ function callTypeLabel(value?: string) {
     }) as Record<string, string>
   )[value || ""] || value || "—";
 }
+function orderSourceLabel(order: Order) {
+  if (order.orderType === "INSPECTION")
+    return t("自主分派", "自主分派", "Direct");
+  if (order.orderType === "CM") return "CM";
+  if (order.planId) return t("保养", "保養", "PM");
+  if (order.callId) return "CALL";
+  if (order.mrId) return "MR";
+  return order.orderType;
+}
 function processSource(row: DispatchMainRow) {
   if (row.kind !== "source" || busy.value) return;
   source.value = row.source;
@@ -1027,7 +1036,7 @@ watch(mainRows, (rows) => {
             : row.order.orderNo
         }}</template></el-table-column
       >
-      <el-table-column :label="t('来源', '來源', 'Source')" width="78"
+      <el-table-column :label="t('来源', '來源', 'Source')" width="100"
         ><template #default="{ row }"
           ><el-tag>{{
             row.kind === "source"
@@ -1036,15 +1045,7 @@ watch(mainRows, (rows) => {
                 : row.source.mrId
                   ? "MR"
                   : "—"
-              : row.order.orderType === "CM"
-              ? "CM"
-              : row.order.planId
-                ? t("保养", "保養", "PM")
-                : row.order.callId
-                  ? "CALL"
-                  : row.order.mrId
-                    ? "MR"
-                    : row.order.orderType
+              : orderSourceLabel(row.order)
           }}</el-tag></template
         ></el-table-column
       >
@@ -1117,7 +1118,7 @@ watch(mainRows, (rows) => {
           }}</StatusTag></template
         ></el-table-column
       >
-      <el-table-column width="220" align="right" :label="t('操作')"
+      <el-table-column width="270" align="right" fixed="right" :label="t('操作')"
         ><template #default="{ row }">
           <el-button
             v-if="write && row.kind === 'order' && match(row.order, 'pending')"
@@ -1835,16 +1836,17 @@ label {
   max-width: 100%;
 }
 .dispatch-tools {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  overflow: visible;
   gap: 6px;
 }
 .dispatch-filters {
   display: flex;
   align-items: center;
-  flex: none;
+  flex: 1 1 620px;
+  min-width: 0;
+  flex-wrap: wrap;
   gap: 4px;
 }
 .dispatch-filters .el-select,
@@ -1880,6 +1882,8 @@ label {
 .dispatch-actions {
   margin-left: auto;
   gap: 6px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 .dispatch-source-create {
   display: flex;
