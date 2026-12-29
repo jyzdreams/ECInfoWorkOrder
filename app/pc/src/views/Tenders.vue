@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import BusinessLinks from "../components/BusinessLinks.vue";
 import { watch } from "vue";
-import { ElPagination } from "element-plus";
+import {
+  ElDescriptions,
+  ElDescriptionsItem,
+  ElEmpty,
+  ElPagination,
+} from "element-plus";
 const pageNo = ref(1),
   kind = ref(""),
   area = ref("");
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
+import CustomerPickerModal from "../components/CustomerPickerModal.vue";
+import { Search } from "@element-plus/icons-vue";
 import {
   route,
   openEntity,
@@ -16,7 +23,7 @@ import {
 } from "../navigation";
 import { ElCard, ElRadio, ElRadioGroup, ElMessageBox } from "element-plus";
 import { today } from "../../../shared/field";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import {
   ElTabs,
   ElTabPane,
@@ -42,6 +49,7 @@ import StatusTag from "../../../shared/StatusTag.vue";
 import { t } from "../language";
 import { detail, list, options, save } from "../api/tender";
 import type { Option, Tender, TenderDetail } from "../types/tender";
+import type { Customer } from "../../../shared/api";
 const props = defineProps<{ write: boolean }>();
 const labels = computed<Record<string, string>>(() => ({
   PENDING_BID: t("待投标", "待投標"),
@@ -69,13 +77,18 @@ const rows = ref<Tender[]>([]),
   busy = ref(false),
   loading = ref(false);
 const active = ref<TenderDetail>(),
+  activeFiles = ref<{ id: number; originalName: string }[]>([]),
+  filesLoading = ref(false),
+  filesError = ref(false),
   panel = ref(false),
   editing = ref(false),
+  customerPickerVisible = ref(false),
   customer = ref<number>(),
   contract = ref<number>(),
   title = ref(""),
   deadline = ref(""),
   customers = ref<Option[]>([]),
+  pickerCustomers = ref<Customer[]>([]),
   contracts = ref<Option[]>([]);
 const outcome = ref(""),
   category = ref(""),
@@ -99,6 +112,7 @@ function report(e: unknown) {
   );
 }
 let sequence = 0;
+let fileSequence = 0;
 async function load(append = false) {
   const seq = ++sequence;
   loading.value = true;
@@ -135,6 +149,32 @@ const dict = ref<Record<string, Dict[]>>({}),
     frequency: "ONCE",
     technicianId: undefined as number | undefined,
   });
+function dictionaryText(group: string, value?: string) {
+  if (!value) return "—";
+  const item = (dict.value[group] || []).find(
+    (entry) =>
+      entry.itemCode === value || entry.nameCn === value || entry.nameHk === value,
+  );
+  return item ? t(item.nameCn, item.nameHk, item.itemCode) : value;
+}
+function categoryText(value?: string) {
+  return value === "MP" ? "M+P" : value || "—";
+}
+function money(value?: number | null) {
+  return value == null
+    ? "—"
+    : "HKD " +
+        Number(value).toLocaleString("en-HK", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+}
+function dateTime(value?: string) {
+  return value ? value.replace("T", " ").slice(0, 16) : "—";
+}
+function date(value?: string) {
+  return value ? value.slice(0, 10) : "—";
+}
 const cycles = computed<Record<string, string>>(() => ({
   ONCE: t("单次", "單次", "Once"),
   DAILY: t("每天", "每天", "Daily"),
@@ -178,6 +218,33 @@ function matchCustomer() {
   ownerUserId.value = undefined;
   contract.value = undefined;
   find("", true);
+}
+const pickerAreas = computed(() =>
+  Array.from(
+    new Set([
+      ...pickerCustomers.value
+        .map((row) => row.region)
+        .filter((region): region is string => !!region),
+      ...(dict.value.REGION || []).map((row) => row.nameHk),
+    ]),
+  ),
+);
+async function showCustomerPicker() {
+  if (!pickerCustomers.value.length) {
+    try {
+      pickerCustomers.value = await api<Customer[]>("customers");
+    } catch (e) {
+      report(e);
+      return;
+    }
+  }
+  customerPickerVisible.value = true;
+}
+function chooseCustomer(row: Customer) {
+  customers.value = [{ id: row.id, name: row.name, region: row.region }];
+  customer.value = row.id;
+  hint.value = "";
+  matchCustomer();
 }
 async function scan(file: UploadUserFile) {
   if (!file.raw || busy.value) return;
@@ -259,6 +326,66 @@ function bidForm(row: Tender) {
 function hours(d: string) {
   return Math.ceil((Date.parse(d + "+08:00") - Date.now()) / 3600000);
 }
+function deadlineDistance(value?: string) {
+  if (!value) return "—";
+  const remaining = hours(value);
+  return remaining <= 0
+    ? t("已逾期", "已逾期", "Overdue")
+    : Math.ceil(remaining / 24) + t(" 天", " 天", " days");
+}
+const detailItems = computed(() => {
+  const row = active.value;
+  if (!row) return [];
+  return [
+    { label: t("标书编号", "標書編號", "Tender no."), value: row.tenderNo },
+    { label: t("标题", "標題", "Title"), value: row.title, span: 2 },
+    { label: t("状态", "狀態", "Status"), value: labels.value[row.status] || row.status },
+    {
+      label: t("客户与合同", "客戶與合約", "Customer & contract"),
+      value:
+        row.customerName +
+        " · " +
+        (row.contractNo || t("未绑定合同", "未綁定合約", "No contract")),
+    },
+    {
+      label: t("项目类型", "項目類型", "Project type"),
+      value: row.isGovernment
+        ? t("政府项目", "政府項目", "Government")
+        : t("非政府项目", "非政府項目", "Private"),
+    },
+    {
+      label: t("类别", "類別", "Category"),
+      value: categoryText(row.tenderCategory || row.winCategory),
+    },
+    { label: t("区域", "區域", "Region"), value: dictionaryText("REGION", row.regionCode) },
+    { label: t("接标日期", "接標日期", "Received date"), value: date(row.receivedDate) },
+    { label: t("截标时间", "截標時間", "Deadline"), value: dateTime(row.deadlineAt) },
+    { label: t("距离截止", "距離截止", "Time to deadline"), value: deadlineDistance(row.deadlineAt) },
+    { label: t("标书金额", "標書金額", "Tender amount"), value: money(row.tenderAmount) },
+    { label: t("回标金额", "回標金額", "Submitted amount"), value: money(row.submittedAmount) },
+    { label: t("EC 负责人", "EC 負責人", "EC owner"), value: row.ownerName || t("未指定", "未指定", "Unassigned") },
+    { label: t("来源", "來源", "Source"), value: dictionaryText("TENDER_SOURCE", row.tenderSource) },
+    { label: t("投标日期", "投標日期", "Bid date"), value: date(row.bidDate) },
+    { label: t("回标时间", "回標時間", "Submitted at"), value: dateTime(row.submittedAt) },
+    ...(row.replyMethod &&
+    dictionaryText("REPLY_METHOD", row.replyMethod) !==
+      dictionaryText("TENDER_SOURCE", row.tenderSource)
+      ? [
+          {
+            label: t("回标方式", "回標方式", "Reply method"),
+            value: dictionaryText("REPLY_METHOD", row.replyMethod),
+          },
+        ]
+      : []),
+    { label: t("回执号", "回執號", "Receipt no."), value: row.receiptNo || "—" },
+    { label: t("项目描述", "項目描述", "Project description"), value: row.projectDescription || "—", span: 2 },
+    { label: t("回标备注", "回標備註", "Submission note"), value: row.submissionNote || "—", span: 2 },
+    { label: t("备注", "備註", "Notes"), value: row.remark || "—", span: 2 },
+    ...(row.closeReason
+      ? [{ label: t("结案原因", "結案原因", "Close reason"), value: row.closeReason, span: 2 }]
+      : []),
+  ];
+});
 function edit(row?: Tender) {
   attachments.value = [];
   hint.value = "";
@@ -292,9 +419,12 @@ function edit(row?: Tender) {
 }
 async function open(id: number, submitNow = false) {
   tab.value = "base";
+  activeFiles.value = [];
+  filesError.value = false;
   busy.value = true;
   try {
     active.value = await detail(id);
+    void loadTenderFiles(id);
     materials.value = [];
     outcome.value = category.value = reason.value = plan.value = "";
     panel.value = true;
@@ -303,6 +433,21 @@ async function open(id: number, submitNow = false) {
     report(e);
   } finally {
     busy.value = false;
+  }
+}
+async function loadTenderFiles(id: number) {
+  const seq = ++fileSequence;
+  filesLoading.value = true;
+  filesError.value = false;
+  try {
+    const links = await api<{ files?: { id: number; originalName: string }[] }>(
+      "tenders/" + id + "/links",
+    );
+    if (seq === fileSequence) activeFiles.value = links.files || [];
+  } catch {
+    if (seq === fileSequence) filesError.value = true;
+  } finally {
+    if (seq === fileSequence) filesLoading.value = false;
   }
 }
 async function act(action: string, body?: unknown) {
@@ -326,6 +471,7 @@ async function act(action: string, body?: unknown) {
     await load();
     if (id) {
       active.value = await detail(id);
+      void loadTenderFiles(id);
       materials.value = [];
       if (
         action === "decide" &&
@@ -381,6 +527,15 @@ const names = computed(() =>
     .filter(Boolean),
 );
 watch([size, source, owner, kind, area, q, status], () => (pageNo.value = 1));
+let queryTimer: ReturnType<typeof setTimeout> | undefined;
+watch(q, () => {
+  pageNo.value = 1;
+  if (queryTimer) clearTimeout(queryTimer);
+  queryTimer = setTimeout(() => load(), 250);
+});
+onUnmounted(() => {
+  if (queryTimer) clearTimeout(queryTimer);
+});
 const matching = computed(() =>
   rows.value.filter(
     (r) =>
@@ -428,15 +583,16 @@ const filtered = computed(() =>
       <el-input
         v-model="q"
         clearable
-        :placeholder="t('标书编号、标题或客户', '標書編號、標題或客戶')"
-        @keyup.enter="load()"
-        @clear="load()"
+        :placeholder="t('标书编号、标题或客户', '標書編號、標題或客戶', 'Tender no., title or customer')"
       />
       <el-select
         clearable
         v-model="kind"
         :placeholder="t('类别', '類別', 'Category')"
-        ><el-option v-for="x in ['P', 'M', 'MP']" :value="x" /></el-select
+        ><el-option
+          v-for="x in ['P', 'M', 'MP']"
+          :value="x"
+          :label="categoryText(x)" /></el-select
       ><el-select
         v-model="area"
         clearable
@@ -449,13 +605,9 @@ const filtered = computed(() =>
       ><el-button
         @click="
           q = kind = area = source = owner = status = '';
-          load();
         "
         >{{ t("重置") }}</el-button
       >
-      <el-button :loading="loading" @click="load()">{{
-        t("查询", "查詢")
-      }}</el-button>
       <div class="work-actions">
         <el-button v-if="write" @click="ocr = true">{{
           t("导入标书", "匯入標書", "Import tender")
@@ -494,18 +646,10 @@ const filtered = computed(() =>
       />
       <el-table-column
         prop="tenderAmount"
-        :formatter="
-          (r) =>
-            r.tenderAmount == null
-              ? '—'
-              : 'HKD ' +
-                Number(r.tenderAmount).toLocaleString('en-HK', {
-                  minimumFractionDigits: 2,
-                })
-        "
         :label="t('标书金额', '標書金額', 'Amount')"
-        min-width="91"
-      /><el-table-column
+        min-width="145"
+      ><template #default="{ row }"><span class="tender-amount">{{ money(row.tenderAmount) }}</span></template></el-table-column
+      ><el-table-column
         prop="receivedDate"
         :label="t('接标日', '接標日', 'Received')"
         width="105"
@@ -514,7 +658,7 @@ const filtered = computed(() =>
         :label="t('截标时间', '截標時間', 'Deadline')"
         min-width="122"
         ><template #default="{ row }"
-          >{{ row.deadlineAt.replace("T", " ").slice(0, 16) }}
+          >{{ dateTime(row.deadlineAt) }}
         </template></el-table-column
       ><el-table-column :label="t('距离截止日期', '距離截止日期', 'Days left')"
         ><template #default="{ row }"
@@ -604,65 +748,40 @@ const filtered = computed(() =>
       }}</el-button
       ><el-tabs v-model="tab"
         ><el-tab-pane name="base" :label="t('基本信息', '基本資訊', 'Overview')"
-          ><div class="doc-summary">
-            <b>{{ active.customerName }}</b> · {{ active.contractNo || "—" }} ·
-            {{ active.ownerName || t("未指定", "未指定") }} ·
-            {{ active.createdAt?.replace("T", " ").slice(0, 16) }}
-            <p>
-              {{ active.tenderNo }} · HK$ {{ active.tenderAmount ?? "—" }} ·
-              {{ active.bidDate }} · {{ active.projectDescription }} ·
-              {{ active.submissionNote }}
-            </p>
-          </div>
-          <h3>
-            {{ active.title }}
-            <StatusTag tender :status="active.status">{{
-              labels[active.status]
-            }}</StatusTag>
-          </h3>
-          <p>
-            {{ active.customerName }} ·
-            {{ active.contractNo || t("未绑合同", "未綁合同") }} ·
-            {{
-              active.isGovernment
-                ? t("政府项目", "政府項目")
-                : t("非政府项目", "非政府項目")
-            }}
-          </p>
-          <p>
-            {{ t("截标", "截標") }}
-            {{ (active.deadlineAt || "").slice(0, 16).replace("T", " ") }}
-            <template v-if="active.submittedAt">
-              · {{ t("投标", "投標") }}
-              {{
-                (active.submittedAt || "").slice(0, 16).replace("T", " ")
-              }}</template
-            >
-          </p>
-          <p>
-            {{
-              [
-                active.tenderCategory,
-                active.regionCode,
-                active.receivedDate,
-                active.tenderSource,
-                active.replyMethod,
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            }}
-          </p>
-          <p>
-            {{ t("回标金额", "回標金額", "Submitted bid") }} HK$
-            {{ active.submittedAmount ?? "—" }} · {{ active.receiptNo }}
-            {{ active.remark }}
-          </p>
-          <BusinessLinks
-            :record="active"
-            kind="files"
-            :path="'tenders/' + active.id"
-          />
-          <p v-if="active.closeReason">{{ active.closeReason }}</p>
+          ><el-card
+            shadow="never"
+            class="tender-detail-card"
+            :header="t('标书基本资料', '標書基本資料', 'Tender details')"
+            ><el-descriptions border :column="2"
+              ><el-descriptions-item
+                v-for="item in detailItems"
+                :key="item.label"
+                :label="item.label"
+                :span="item.span || 1"
+                ><span :class="{ 'tender-amount': item.label === t('标书金额', '標書金額', 'Tender amount') || item.label === t('回标金额', '回標金額', 'Submitted amount') }">{{ item.value || "—" }}</span></el-descriptions-item
+              ><el-descriptions-item
+                :label="t('附件列表', '附件列表', 'Attachments')"
+                :span="2"
+                ><span v-if="filesLoading">{{ t("加载中…", "載入中…", "Loading…") }}</span>
+                <el-alert
+                  v-else-if="filesError"
+                  type="error"
+                  :closable="false"
+                  :title="t('附件读取失败', '附件讀取失敗', 'Could not load attachments')"
+                />
+                <el-empty
+                  v-else-if="!activeFiles.length"
+                  :image-size="48"
+                  :description="t('暂无附件', '暫無附件', 'No attachments')"
+                />
+                <div v-else class="tender-file-list">
+                  <p v-for="file in activeFiles" :key="file.id">
+                    <a :href="'/api/v1/files/' + file.id" download>{{ file.originalName }}</a>
+                  </p>
+                </div></el-descriptions-item
+              ></el-descriptions
+            ></el-card
+          >
           <el-button
             v-if="
               write &&
@@ -868,8 +987,13 @@ const filtered = computed(() =>
   ></el-drawer>
   <el-dialog
     v-model="bidding"
+    class="ec-dialog-md"
+    append-to-body
+    top="6vh"
     :title="t('回标', '回標', 'Submit bid')"
-    width="440px"
+    :close-on-click-modal="!busy"
+    :close-on-press-escape="!busy"
+    :show-close="!busy"
     ><el-form label-position="top"
       ><el-form-item :label="t('回标日期', '回標日期', 'Reply date')"
         ><el-date-picker
@@ -884,16 +1008,25 @@ const filtered = computed(() =>
         ><el-input v-model="bid.receiptNo" maxlength="80" /></el-form-item
       ><el-form-item :label="t('备注', '備註')"
         ><el-input v-model="bid.submissionNote" maxlength="500" /></el-form-item
+      ></el-form
+    ><template #footer
+      ><el-button :disabled="busy" @click="bidding = false">{{
+        t("取消", "取消", "Cancel")
+      }}</el-button
       ><el-button type="primary" :loading="busy" @click="act('submit', bid)">{{
-        t("确认", "確認")
-      }}</el-button></el-form
+        t("确认回标", "確認回標", "Submit bid")
+      }}</el-button></template
     ></el-dialog
   >
   <el-dialog
     v-model="editing"
+    class="ec-dialog-lg"
     append-to-body
-    width="min(940px,96vw)"
-    top="4vh"
+    destroy-on-close
+    top="5vh"
+    :close-on-click-modal="!busy"
+    :close-on-press-escape="!busy"
+    :show-close="!busy"
     :title="active ? t('编辑标书', '編輯標書') : t('新建标书', '新建標書')"
   >
     <el-form class="tender-edit" label-position="top" @submit.prevent="submit"
@@ -903,19 +1036,29 @@ const filtered = computed(() =>
         ><div v-if="hint">
           {{ t("请核对客户", "請核對客戶", "Verify customer") }} · {{ hint }}
         </div>
-        <el-form-item required :label="t('客户', '客戶')"
-          ><el-select
-            v-model="customer"
-            :disabled="!!active"
-            filterable
-            remote
-            :remote-method="(s: string) => find(s)"
-            @change="matchCustomer()"
-            ><el-option
-              v-for="x in customers"
-              :key="x.id"
-              :value="x.id"
-              :label="x.name + ' #' + x.id" /></el-select
+        <el-form-item required :label="t('客户', '客戶', 'Customer')"
+          ><div class="tender-customer-line"
+            ><el-select
+              v-model="customer"
+              :disabled="!!active"
+              filterable
+              remote
+              :remote-method="(s: string) => find(s)"
+              @change="matchCustomer()"
+              ><el-option
+                v-for="x in customers"
+                :key="x.id"
+                :value="x.id"
+                :label="x.name + ' #' + x.id" /></el-select
+            ><el-button
+              v-if="!active"
+              type="primary"
+              plain
+              :icon="Search"
+              :aria-label="t('选择客户', '選擇客戶', 'Choose customer')"
+              :title="t('选择客户', '選擇客戶', 'Choose customer')"
+              @click="showCustomerPicker()"
+            /></div
         ></el-form-item>
         <el-form-item :label="t('合同（可后补）', '合同（可後補）')"
           ><el-select
@@ -1110,12 +1253,44 @@ const filtered = computed(() =>
         prop="technician"
         :label="t('师傅', '師傅')" /></el-table
   ></el-dialog>
+  <CustomerPickerModal
+    v-model="customerPickerVisible"
+    :customers="pickerCustomers"
+    :areas="pickerAreas"
+    @select="chooseCustomer"
+  />
 </template>
 <style scoped>
 .tender-edit {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+.tender-edit :deep(.el-form-item.is-required .el-form-item__label::before) {
+  color: var(--el-color-danger);
+}
+.tender-customer-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+.tender-customer-line .el-select {
+  min-width: 0;
+  flex: 1;
+}
+.tender-customer-line > .el-button {
+  height: 32px;
+}
+.tender-detail-card {
+  margin: 12px 0;
+}
+.tender-detail-card :deep(.el-descriptions__content) {
+  overflow-wrap: anywhere;
+}
+.tender-amount {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .tender-edit .el-radio {
   margin-right: 8px;
@@ -1159,5 +1334,10 @@ const filtered = computed(() =>
 h3,
 p {
   overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .tender-edit {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>
