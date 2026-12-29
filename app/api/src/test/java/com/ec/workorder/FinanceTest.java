@@ -237,6 +237,38 @@ class FinanceTest {
     ledger();
     reject(write("/invoices", bill("Z", 10, "补件")), 403, "ACCESS_DENIED");
     reject(write("/payments", receipt("ADMIN", 10)), 403, "ACCESS_DENIED");
+    reject(write(rev, red("INVOICE", a, "1", "ADMIN 尝试红冲")), 403, "ACCESS_DENIED");
+    reject(write(rev, red("PAYMENT", p, "1", "ADMIN 尝试红冲")), 403, "ACCESS_DENIED");
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void fullInvoiceReversalRestoresPendingSourceForCorrectedReissue() throws Exception {
+    prepare();
+    db.update("update work_orders set status='COMPLETED' where id=?", order);
+    assertTrue(
+        data(get(API + "/finance/pending").session(session))
+            .findValuesAsText("orderId")
+            .contains("" + order));
+
+    long original = create("/invoices", bill("REOPEN-OLD", 100, "原金额有误"));
+    assertFalse(
+        data(get(API + "/finance/pending").session(session))
+            .findValuesAsText("orderId")
+            .contains("" + order));
+    create(rev, red("INVOICE", original, "100", "全额红冲后更正重开"));
+    assertEquals("REVERSED", ledger().at("/invoices/0/totals/status").asText());
+    assertTrue(
+        data(get(API + "/finance/pending").session(session))
+            .findValuesAsText("orderId")
+            .contains("" + order));
+
+    long corrected = create("/invoices", bill("REOPEN-NEW", 90, "更正后重新开票"));
+    assertEquals(90, lookup("select amount from invoices where id=?", corrected));
+    assertFalse(
+        data(get(API + "/finance/pending").session(session))
+            .findValuesAsText("orderId")
+            .contains("" + order));
   }
 
   @Test

@@ -145,9 +145,17 @@ class DispatchFieldTest {
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("SCHEDULE_CONFLICT"))
         .andExpect(jsonPath("$.data.conflicts[0].orderNo").exists());
+    assertEquals(0, lookup("select count(*) from dispatches where order_id=?", inspection));
     var confirmed = new java.util.HashMap<String, Object>(same);
     confirmed.put("confirmConflict", true);
-    String change = "/dispatches/" + create(another, confirmed);
+    long confirmedId = create(another, confirmed);
+    String change = "/dispatches/" + confirmedId;
+    assertEquals(tech, lookup("select technician_id from dispatches where id=?", confirmedId));
+    assertEquals(
+        "ASSIGNED",
+        db.queryForObject(
+            "select status from dispatches where id=?", String.class, confirmedId));
+    assertEquals(1, lookup("select count(*) from dispatches where order_id=?", inspection));
     login("admin1");
     long other = db.queryForObject("select id from users where login='tech2'", Long.class);
     var move =

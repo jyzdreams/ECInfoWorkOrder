@@ -173,6 +173,22 @@ class QuotationTest {
                 + " action='WIN'",
             Integer.class,
             id));
+    long mrId = won.get("mrId").asLong();
+    login("sup_hk");
+    long workOrder = create("/work-orders", Map.of("mrId", mrId));
+    assertEquals(
+        1,
+        db.queryForObject(
+            "select count(*) from work_orders where id=? and mr_id=?",
+            Integer.class,
+            workOrder,
+            mrId));
+    login("finance1");
+    var pending = data(get(API + "/finance/pending").session(session));
+    assertTrue(
+        java.util.stream.StreamSupport.stream(pending.spliterator(), false)
+            .anyMatch(row -> row.path("quotationId").asLong() == id));
+    login("quoter1");
     long lost = data(write("/quotations", Map.of("contractId", contract))).get("id").asLong();
     data(write("/quotations/" + lost + "/claim", Map.of()));
     assertEquals(

@@ -65,6 +65,17 @@ class CallTest {
     return write(path, data).header("X-Idempotency-Key", key);
   }
 
+  com.fasterxml.jackson.databind.JsonNode data(MockHttpServletRequestBuilder request)
+      throws Exception {
+    return json.readTree(
+            mvc.perform(request)
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsByteArray())
+        .required("data");
+  }
+
   @Test
   void threeRoutes() throws Exception {
     login("cs");
@@ -152,6 +163,43 @@ class CallTest {
     mvc.perform(get(API + "/calls/" + c).session(session)).andExpect(status().isOk());
     login("quoter1");
     mvc.perform(get(API + "/calls").session(session)).andExpect(status().isForbidden());
+  }
+
+  @Test
+  void callSnapshotPrefersContractBoundSecondaryContact() throws Exception {
+    login("cs");
+    String token = java.util.UUID.randomUUID().toString().substring(0, 8);
+    long customer =
+        create(
+            "/customers",
+            Map.of(
+                "name", "Contact snapshot " + token,
+                "contact", "Primary " + token,
+                "phone", "+852 1000"));
+    long secondary =
+        create(
+            "/customers/" + customer + "/contacts",
+            Map.of(
+                "name", "Contract contact " + token,
+                "phone", "+852 2000",
+                "position", "Manager",
+                "default_contact", false));
+    String contractNo = "CONTACT-CALL-" + token;
+    long contract =
+        create(
+            "/contracts",
+            Map.of("customer_id", customer, "contract_no", contractNo, "contact_id", secondary));
+
+    mvc.perform(get(API + "/contracts/search?q=" + contractNo).session(session))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[0].contact_id").value(secondary))
+        .andExpect(jsonPath("$.data[0].contact").value("Contract contact " + token))
+        .andExpect(jsonPath("$.data[0].phone").value("+852 2000"));
+
+    long call = create("/calls", Map.of("contractId", contract, "description", "Bound contact"));
+    var detail = data(get(API + "/calls/" + call).session(session));
+    assertEquals("Contract contact " + token, detail.path("contactSnap").asText());
+    assertEquals("+852 2000", detail.path("phoneSnap").asText());
   }
 
   @Test
