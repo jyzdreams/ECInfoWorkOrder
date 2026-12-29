@@ -15,6 +15,8 @@ import {
   ElTag,
   ElTabs,
   ElTabPane,
+  ElForm,
+  ElFormItem,
 } from "element-plus";
 import { api, type Customer, type Contract } from "../../../shared/api";
 import { listCustomers, addContract, removeRecord } from "../api";
@@ -74,6 +76,7 @@ const related = ref<
 >([]);
 const blank = () => ({ contract_no: "", eca_code: "", legacy_no: "" });
 const extra = ref(blank());
+const addingContract = ref(false);
 let generatedContractNo = "";
 const number = t.bind(null, "EC 合约编号", "EC 合約編號", "EC Contract No");
 const typeName = (x?: string) => (x === "GOVERNMENT" ? t("政府") : t("私人"));
@@ -257,6 +260,7 @@ function inspect(id: number) {
   editingContract.value = undefined;
   selected.value = id;
   relatedStatusFilter.value = "";
+  addingContract.value = false;
   related.value = [];
   extra.value = blank();
   panel.value = true;
@@ -318,6 +322,24 @@ async function change(action: () => Promise<unknown>) {
   } finally {
     busy.value = false;
   }
+}
+function openAddContract() {
+  extra.value = blank();
+  generatedContractNo = "";
+  addingContract.value = true;
+  syncSuggestedContractNo();
+}
+function cancelAddContract() {
+  addingContract.value = false;
+  extra.value = blank();
+  generatedContractNo = "";
+}
+async function submitContract() {
+  if (!selected.value) return;
+  await change(async () => {
+    await addContract(selected.value!, extra.value);
+    addingContract.value = false;
+  });
 }
 async function remove(table: "customers" | "contracts", id: number) {
   try {
@@ -680,6 +702,35 @@ function updateContract() {
         name="contracts"
         :label="t('名下合同') + ' (' + linked.length + ')'"
       >
+        <div class="contracts-toolbar">
+          <el-button v-if="write" type="primary" @click="openAddContract">
+            + {{ t("新增合同", "新增合約", "Add contract") }}
+          </el-button>
+        </div>
+        <el-form
+          v-if="write && addingContract"
+          class="contract-add-form"
+          label-position="top"
+          @submit.prevent="submitContract"
+        >
+          <el-form-item required :label="number()">
+            <el-input required maxlength="128" v-model.trim="extra.contract_no" />
+          </el-form-item>
+          <el-form-item :label="t('政府 ECA / ECB')">
+            <el-input maxlength="128" v-model="extra.eca_code" />
+          </el-form-item>
+          <el-form-item :label="t('历史纸单编号', '歷史紙單編號')">
+            <el-input maxlength="128" v-model="extra.legacy_no" />
+          </el-form-item>
+          <div class="contract-add-actions">
+            <el-button :disabled="busy" @click="cancelAddContract">{{
+              t("取消", "取消", "Cancel")
+            }}</el-button>
+            <el-button type="primary" native-type="submit" :loading="busy">{{
+              t("建立合同", "建立合約", "Create contract")
+            }}</el-button>
+          </div>
+        </el-form>
         <el-table :data="linked">
           <el-table-column
             v-for="(label, key) in {
@@ -746,28 +797,6 @@ function updateContract() {
             ></el-table-column
           ></el-table
         >
-        <form
-          v-if="write"
-          class="line"
-          @submit.prevent="change(() => addContract(selected!, extra))"
-        >
-          <el-input
-            required
-            maxlength="128"
-            v-model.trim="extra.contract_no"
-            :placeholder="t('合同编号', '合同編號') + ' *'"
-          /><el-input
-            maxlength="128"
-            v-model="extra.eca_code"
-            :placeholder="t('政府 ECA / ECB')"
-          /><el-input
-            maxlength="128"
-            v-model="extra.legacy_no"
-            :placeholder="t('历史纸单编号', '歷史紙單編號')"
-          /><el-button type="primary" native-type="submit" :loading="busy">{{
-            t("建立合同")
-          }}</el-button>
-        </form>
       </el-tab-pane>
       <el-tab-pane
         v-for="group in links"
@@ -891,9 +920,43 @@ h3 {
 h3 {
   justify-content: space-between;
 }
+.contracts-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+}
+.contract-add-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--ec-border);
+  border-radius: 10px;
+  background: var(--ec-canvas);
+}
+.contract-add-form :deep(.el-form-item) {
+  min-width: 0;
+  margin-bottom: 0;
+}
+.contract-add-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 1px;
+}
 .related-status-filter {
   width: min(180px, 28vw);
   margin-inline-start: auto;
+}
+@media (max-width: 760px) {
+  .contract-add-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .contract-add-actions {
+    justify-content: flex-end;
+  }
 }
 .pager {
   margin-top: 18px;

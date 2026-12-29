@@ -258,7 +258,8 @@ defineExpose({ create });
       :header="t('2. 基本信息', '2. 基本資訊', '2. Quote details')"
       ><div class="fields">
         <label
-          >{{ t("标题", "標題") }} *<el-input
+          >{{ t("标题", "標題") }} <span class="required-mark">*</span><el-input
+            required
             maxlength="200"
             v-model="draft.title" /></label
         ><label
@@ -273,7 +274,8 @@ defineExpose({ create });
           >{{ t("负责人", "負責人")
           }}<el-input readonly :model-value="person" /></label
         ><label
-          >{{ t("报价日期", "報價日期", "Quote date") }} *<el-date-picker
+          >{{ t("报价日期", "報價日期", "Quote date") }} <span class="required-mark">*</span><el-date-picker
+            required
             value-format="YYYY-MM-DD"
             v-model="date" /></label
         ><label
@@ -356,10 +358,13 @@ defineExpose({ create });
               </el-select></div></template
         ></el-table-column>
         <el-table-column
-          :label="t('具体位置', '具體位置', 'Location') + ' *'"
           min-width="120"
+          ><template #header
+            >{{ t("具体位置", "具體位置", "Location") }}
+            <span class="required-mark">*</span></template
           ><template #default="{ row }"
             ><el-input
+              required
               v-model="row.location"
               maxlength="200" /></template></el-table-column
         ><el-table-column :label="t('单位', '單位', 'Unit')" min-width="76"
@@ -534,6 +539,10 @@ defineExpose({ create });
   min-height: 30px;
   padding: 0;
   font-size: 20px;
+}
+.required-mark {
+  color: #ef4444;
+  font-weight: 700;
 }
 .line-grid {
   margin-bottom: 12px;
