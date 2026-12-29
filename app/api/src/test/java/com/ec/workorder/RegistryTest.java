@@ -283,4 +283,93 @@ SELECT after_data->>'$.legacy_no' FROM audit_logs WHERE entity='contracts' AND e
             Integer.class,
             b));
   }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void customerContactLibraryAndContractBinding() throws Exception {
+    session =
+        (MockHttpSession)
+            mvc.perform(write("/auth/login", Map.of("login", "admin1", "password", password)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getRequest()
+                .getSession();
+    String token = java.util.UUID.randomUUID().toString().substring(0, 8);
+    long customer =
+        create(
+            "/customers",
+            Map.of(
+                "name", "Contact " + token,
+                "contact", "Default " + token,
+                "phone", "+852 1000"));
+    var directory =
+        json.readTree(
+            mvc.perform(get(API + "/customers").session(session))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+    var defaultContact =
+        directory.path("data").findValue("contacts_json").get(0);
+    assertTrue(defaultContact.path("primary").asBoolean());
+    assertEquals("Default " + token, defaultContact.path("name").asText());
+
+    long contact =
+        create(
+            "/customers/" + customer + "/contacts",
+            Map.of(
+                "name", "Contract contact " + token,
+                "phone", "+852 2000",
+                "position", "Manager",
+                "notes", "Prefer WhatsApp",
+                "default_contact", false));
+    String contractNo = "CONTACT-" + token;
+    long contract =
+        create(
+            "/contracts",
+            Map.of("customer_id", customer, "contract_no", contractNo, "contact_id", contact));
+    mvc.perform(get(API + "/contracts/search?q=" + contractNo).session(session))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[0].contact").value("Contract contact " + token))
+        .andExpect(jsonPath("$.data[0].phone").value("+852 2000"))
+        .andExpect(jsonPath("$.data[0].contact_id").value(contact));
+
+    String inlineNo = "INLINE-" + token;
+    long inlineContract =
+        create(
+            "/contracts",
+            Map.of(
+                "customer_id",
+                customer,
+                "contract_no",
+                inlineNo,
+                "new_contact",
+                Map.of("name", "Inline " + token, "phone", "+852 3000")));
+    mvc.perform(get(API + "/contracts/search?q=" + inlineNo).session(session))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[0].contact").value("Inline " + token))
+        .andExpect(jsonPath("$.data[0].phone").value("+852 3000"));
+
+    long call = create("/calls", Map.of("contractId", inlineContract, "description", "Contact snapshot"));
+    mvc.perform(get(API + "/calls/" + call).session(session))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.contactSnap").value("Inline " + token))
+        .andExpect(jsonPath("$.data.phoneSnap").value("+852 3000"));
+
+    mvc.perform(
+            put(API + "/contracts/" + contract)
+                .session(session)
+                .header("X-EC-Request", "1")
+                .contentType("application/json")
+                .content(
+                    json.writeValueAsBytes(
+                        Map.of(
+                            "contract_no", contractNo,
+                            "use_default_contact", true))))
+        .andExpect(status().isOk());
+    mvc.perform(get(API + "/contracts/search?q=" + contractNo).session(session))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[0].contact").value("Default " + token))
+        .andExpect(jsonPath("$.data[0].phone").value("+852 1000"));
+  }
 }

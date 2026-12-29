@@ -8,6 +8,7 @@ import { today, label, type Task } from "../shared/field";
 const props = defineProps<{
   simple: boolean;
   task: Task;
+  compact?: boolean;
   expenseOnly?: boolean;
   revisionId?: number;
 }>();
@@ -656,15 +657,17 @@ async function submit() {
       @click="open(expenseOnly ? 'travel-expenses' : draft || defaultMode)"
     >
       {{
-        expenseOnly
-          ? revisionId
-            ? t("修订车资", "修訂車資")
-            : t("补报车资", "補報車資")
-          : draft
-            ? t("有草稿 · 恢复", "有草稿 · 恢復")
-            : defaultMode === "sr"
-              ? t("填交服务单 (SR)", "填交服務單 (SR)")
-              : t("填交完工纸", "填交完工紙")
+        compact
+          ? t("填报单据", "填報單據", "Fill report")
+          : expenseOnly
+            ? revisionId
+              ? t("修订车资", "修訂車資")
+              : t("补报车资", "補報車資")
+            : draft
+              ? t("有草稿 · 恢复", "有草稿 · 恢復")
+              : defaultMode === "sr"
+                ? t("填交服务单 (SR)", "填交服務單 (SR)")
+                : t("填交完工纸", "填交完工紙")
       }}</van-button
     >
     <span role="status" v-if="notice">{{ t("已提交", "已提交") }}</span>

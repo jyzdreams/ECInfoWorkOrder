@@ -20,12 +20,16 @@ import { today } from "../../../shared/field";
 import { t } from "../language";
 import { detail, save } from "../api/quotation";
 import type { Quote, Item } from "../types/quotation";
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   contractId?: number;
   region?: string;
   references: Quote[];
+  showActions?: boolean;
+}>(), { showActions: true });
+const emit = defineEmits<{
+  created: [id: number];
+  busy: [value: boolean];
 }>();
-const emit = defineEmits<{ created: [id: number] }>();
 const draft = ref({
   title: "",
   category: "P",
@@ -201,6 +205,7 @@ async function create(generateTender: boolean) {
     fingerprint = json;
   }
   busy.value = true;
+  emit("busy", true);
   try {
     const row = await save("/complete", body, key);
     emit("created", row.id);
@@ -214,8 +219,10 @@ async function create(generateTender: boolean) {
     );
   } finally {
     busy.value = false;
+    emit("busy", false);
   }
 }
+defineExpose({ create });
 </script>
 <template>
   <div class="composer">
@@ -251,7 +258,8 @@ async function create(generateTender: boolean) {
       :header="t('2. 基本信息', '2. 基本資訊', '2. Quote details')"
       ><div class="fields">
         <label
-          >{{ t("标题", "標題") }} *<el-input
+          >{{ t("标题", "標題") }} <span class="required-mark">*</span><el-input
+            required
             maxlength="200"
             v-model="draft.title" /></label
         ><label
@@ -266,7 +274,8 @@ async function create(generateTender: boolean) {
           >{{ t("负责人", "負責人")
           }}<el-input readonly :model-value="person" /></label
         ><label
-          >{{ t("报价日期", "報價日期", "Quote date") }} *<el-date-picker
+          >{{ t("报价日期", "報價日期", "Quote date") }} <span class="required-mark">*</span><el-date-picker
+            required
             value-format="YYYY-MM-DD"
             v-model="date" /></label
         ><label
@@ -325,35 +334,40 @@ async function create(generateTender: boolean) {
     >
       <el-table :data="lines" class="line-grid"
         ><el-table-column
-          min-width="155"
+          min-width="190"
           :label="t('货品 / SKU', '貨品 / SKU', 'Item / SKU')"
           ><template #default="{ row }"
-            ><el-autocomplete
-              v-model="row.itemName"
-              :fetch-suggestions="suggest"
-              @input="
-                row.skuCode = row.available = undefined;
-                row.model = '';
-              "
-              @select="(x) => select(row as Item, x)"
+            ><div class="line-item-cell"><el-autocomplete
+                v-model="row.itemName"
+                :fetch-suggestions="suggest"
+                @input="
+                  row.skuCode = row.available = undefined;
+                  row.model = '';
+                "
+                @select="(x) => select(row as Item, x)"
               ><template #default="{ item }"
                 >{{ item.skuCode }} · {{ item.value }}</template
               ></el-autocomplete
-            ><el-select v-model="row.itemType"
-              ><el-option
-                value="MATERIAL"
-                :label="t('材料', '材料', 'Material')" /><el-option
-                value="SERVICE"
-                :label="t('服务', '服務', 'Service')" /></el-select></template
+              ><small v-if="row.skuCode" class="line-sku">{{ row.skuCode }}</small>
+              <el-select v-model="row.itemType" style="width: 100%">
+                <el-option
+                  value="MATERIAL"
+                  :label="t('材料', '材料', 'Material')" /><el-option
+                  value="SERVICE"
+                  :label="t('服务', '服務', 'Service')" />
+              </el-select></div></template
         ></el-table-column>
         <el-table-column
-          :label="t('具体位置', '具體位置', 'Location') + ' *'"
-          min-width="115"
+          min-width="120"
+          ><template #header
+            >{{ t("具体位置", "具體位置", "Location") }}
+            <span class="required-mark">*</span></template
           ><template #default="{ row }"
             ><el-input
+              required
               v-model="row.location"
               maxlength="200" /></template></el-table-column
-        ><el-table-column :label="t('单位', '單位', 'Unit')"
+        ><el-table-column :label="t('单位', '單位', 'Unit')" min-width="76"
           ><template #default="{ row }"
             ><el-select v-model="row.unit"
               ><el-option
@@ -367,7 +381,7 @@ async function create(generateTender: boolean) {
             discountPercent: t('折扣 %', '折扣 %', 'Discount %'),
           }"
           :label="name"
-          min-width="94"
+          min-width="84"
           ><template #default="{ row }"
             ><el-input-number
               v-model="row[k]"
@@ -378,7 +392,7 @@ async function create(generateTender: boolean) {
         ></el-table-column>
         <el-table-column
           :label="t('库存判定', '庫存判定', 'Stock')"
-          min-width="95"
+          min-width="90"
           ><template #default="{ row }"
             ><el-tag
               v-if="row.itemType === 'MATERIAL'"
@@ -399,20 +413,23 @@ async function create(generateTender: boolean) {
             ></template
           ></el-table-column
         >
-        <el-table-column :label="t('备注', '備註')" min-width="100"
+        <el-table-column :label="t('备注', '備註')" min-width="110"
           ><template #default="{ row }"
             ><el-input v-model="row.lineNote" maxlength="500" /></template
         ></el-table-column>
-        <el-table-column label="HKD" min-width="105"
-          ><template #default="{ row, $index }"
-            >{{ (cents(row as Item) / 100).toFixed(2)
-            }}<el-button
+        <el-table-column label="HKD" min-width="110"
+          ><template #default="{ row }"
+            ><span class="line-amount">{{ (cents(row as Item) / 100).toFixed(2) }}</span></template
+          ></el-table-column
+        ><el-table-column :label="t('删除', '刪除', 'Remove')" width="62" align="center"
+          ><template #default="{ $index }"><el-button
+              class="line-remove"
               link
               :disabled="lines.length === 1"
+              :aria-label="t('删除明细', '刪除明細', 'Remove line')"
               @click="lines.splice($index, 1)"
               >×</el-button
-            ></template
-          ></el-table-column
+            ></template></el-table-column
         ></el-table
       >
       <el-button @click="lines.push(blank())"
@@ -451,14 +468,14 @@ async function create(generateTender: boolean) {
           <el-switch v-model="split"
         /></label>
       </div>
-      <el-table v-if="maintenance" :data="periods" max-height="220"
+      <el-table v-if="maintenance" :data="periods"
         ><el-table-column
           prop="date"
           :label="
             t('每期待开票预览', '每期待開票預覽', 'Proposed billing dates')
           " /><el-table-column prop="amount" label="HKD" /></el-table
     ></el-card>
-    <div class="actions">
+    <div v-if="showActions" class="actions">
       <el-button :loading="busy" @click="create(true)">{{
         t("新建报价并生成标书", "新建報價並生成標書", "Create quote and tender")
       }}</el-button><el-button
@@ -500,6 +517,32 @@ async function create(generateTender: boolean) {
 }
 .line-grid :deep(.el-input-number) {
   width: 100%;
+}
+.line-item-cell {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.line-sku {
+  color: var(--ec-muted);
+  font-size: 11px;
+  line-height: 1.2;
+}
+.line-amount {
+  display: block;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.line-remove {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  font-size: 20px;
+}
+.required-mark {
+  color: #ef4444;
+  font-weight: 700;
 }
 .line-grid {
   margin-bottom: 12px;

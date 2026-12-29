@@ -18,8 +18,13 @@ public interface CallMapper extends BaseMapper<CallEntity> {
 
   @Select(
       """
-SELECT c.customer_type,c.name AS customer_name_snap,c.address AS address_snap,c.phone AS phone_snap,c.contact AS contact_snap
-FROM contracts k JOIN customers c ON c.id=k.customer_id WHERE k.id=#{id} FOR SHARE
+SELECT c.customer_type,c.name AS customer_name_snap,c.address AS address_snap,
+       COALESCE(NULLIF(bound.phone,''),NULLIF(def.phone,''),c.phone) AS phone_snap,
+       COALESCE(NULLIF(bound.name,''),NULLIF(def.name,''),c.contact) AS contact_snap
+FROM contracts k JOIN customers c ON c.id=k.customer_id
+LEFT JOIN customer_contacts bound ON bound.id=k.contact_id AND bound.customer_id=k.customer_id
+LEFT JOIN customer_contacts def ON def.customer_id=k.customer_id AND def.is_default=TRUE
+WHERE k.id=#{id} FOR SHARE
 """)
   CallEntity snapshot(long id);
 

@@ -3,7 +3,13 @@ import { schedule as saveSchedule } from "../scheduling";
 import JobSummary from "../../../shared/JobSummary.vue";
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
-import { route, openEntity, syncDrawer, type Related } from "../navigation";
+import {
+  route,
+  openEntity,
+  syncDrawer,
+  onPageRefresh,
+  type Related,
+} from "../navigation";
 import Metrics from "../components/Metrics.vue";
 import CmDirect from "../components/CmDirect.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
@@ -25,10 +31,11 @@ import {
   ElEmpty,
   ElInput,
 } from "element-plus";
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import { api } from "../../../shared/api";
 import { type Task, type Order, today, label } from "../../../shared/field";
 import { simple, t } from "../language";
+import type { CallRow } from "../types";
 import CompletionDetails from "../components/CompletionDetails.vue";
 type Source = {
   callId: number | null;
@@ -36,6 +43,9 @@ type Source = {
   sourceNo: string;
   contractNo: string;
 };
+type DispatchMainRow =
+  | { kind: "order"; key: string; order: Order }
+  | { kind: "source"; key: string; source: Source; call?: CallRow };
 type Tech = {
   skills?: string;
   phone?: string;
@@ -51,6 +61,7 @@ const cm = ref<InstanceType<typeof CmDirect>>();
 const sources = ref<Source[]>([]),
   orders = ref<Order[]>([]),
   techs = ref<Tech[]>([]),
+  callDetails = ref<CallRow[]>([]),
   rows = ref<Task[]>([]);
 const source = ref<Source>(),
   choice = ref(""),
@@ -225,6 +236,85 @@ const pendingSources = computed(() =>
       !kind.value,
   ),
 );
+async function loadPendingCallDetails(sourceRows: Source[]) {
+  const callIds = new Set(
+    sourceRows.map((row) => row.callId).filter((id): id is number => !!id),
+  );
+  if (!callIds.size) return [];
+  const found: CallRow[] = [];
+  let before = "9223372036854775807";
+  for (;;) {
+    const params = new URLSearchParams({ status: "ROUTED_DISPATCH", before });
+    const chunk = await api<CallRow[]>("calls?" + params.toString());
+    found.push(...chunk.filter((call) => callIds.has(call.id)));
+    if (found.length >= callIds.size || chunk.length < 50) break;
+    before = String(chunk.at(-1)!.id);
+  }
+  return found;
+}
+const mainRows = computed<DispatchMainRow[]>(() => {
+  const sourceRows =
+    !metric.value || metric.value === "pending"
+      ? pendingSources.value.map((source): DispatchMainRow => ({
+          kind: "source",
+          key: "source:" + (source.callId ?? source.mrId),
+          source,
+          call: source.callId
+            ? callDetails.value.find((call) => call.id === source.callId)
+            : undefined,
+        }))
+      : [];
+  return [
+    ...sourceRows,
+    ...filtered.value.map((order): DispatchMainRow => ({
+      kind: "order",
+      key: `order:${order.id}:${order.stageId ?? "none"}`,
+      order,
+    })),
+  ];
+});
+const pageRows = computed(() =>
+  mainRows.value.slice((page.value - 1) * 10, page.value * 10),
+);
+const exportRows = computed(() =>
+  mainRows.value.map((row) =>
+    row.kind === "source"
+      ? {
+          orderNo: row.call?.callNo || row.source.sourceNo,
+          customerName: row.call?.customerNameSnap || "—",
+          contractNo: row.source.contractNo,
+          orderType: row.call?.callType || (row.source.mrId ? "MR" : "CALL"),
+          status: "PENDING_ROUTE",
+          operatorName: "—",
+        }
+      : {
+          orderNo: row.order.orderNo,
+          customerName: row.order.customerName,
+          contractNo: row.order.contractNo,
+          orderType: row.order.orderType,
+          status: row.order.status,
+          operatorName: row.order.operatorName,
+        },
+  ),
+);
+function callTypeLabel(value?: string) {
+  return (
+    ({
+      M: t("维修", "維修", "Repair"),
+      P: t("保养", "保養", "Maintenance"),
+      "M+P": t("保养及维修", "保養及維修", "Repair & maintenance"),
+    }) as Record<string, string>
+  )[value || ""] || value || "—";
+}
+function processSource(row: DispatchMainRow) {
+  if (row.kind !== "source" || busy.value) return;
+  source.value = row.source;
+  creating.value = true;
+  void refresh("create");
+}
+function openMainRow(row: DispatchMainRow) {
+  if (row.kind === "order") inspect(row.order);
+}
 const cards = computed(() =>
   ["", "pending", "assigned", "COMPLETED"].map((code, i) => ({
     code,
@@ -307,6 +397,9 @@ async function refresh(action?: "create" | "schedule") {
         api<Order[]>("work-orders"),
         api<Tech[]>("technicians"),
       ]);
+      callDetails.value = await loadPendingCallDetails(sources.value).catch(
+        () => [],
+      );
       const first = orders.value.find((o) => o.id === created);
       if (first) {
         inspect(first);
@@ -341,6 +434,7 @@ function requeue(r: Task) {
     ?.querySelector<HTMLInputElement>('input[type="datetime-local"]')
     ?.focus();
 }
+onPageRefresh(() => refresh());
 onMounted(async () => {
   await refresh();
   if (route().tab === "cm") cm.value?.open();
@@ -352,21 +446,11 @@ onMounted(async () => {
 });
 syncDrawer("dispatch", panel, () => active.value);
 const page = ref(1);
+watch(mainRows, (rows) => {
+  page.value = Math.min(page.value, Math.max(1, Math.ceil(rows.length / 10)));
+});
 </script>
 <template>
-  <el-tabs
-    :model-value="metric || 'all'"
-    @tab-change="
-      (n) => {
-        metric = n === 'all' ? '' : String(n);
-        page = 1;
-      }
-    "
-    ><el-tab-pane
-      v-for="c in cards"
-      :name="c.code || 'all'"
-      :label="c.title + ' (' + c.count + ')'"
-  /></el-tabs>
   <el-drawer
     :model-value="!!technician"
     @close="technician = undefined"
@@ -375,6 +459,19 @@ const page = ref(1);
     {{ technician?.skills || "—" }}</el-drawer
   >
   <section class="work-list">
+    <el-tabs
+      :model-value="metric || 'all'"
+      @tab-change="
+        (n) => {
+          metric = n === 'all' ? '' : String(n);
+          page = 1;
+        }
+      "
+      ><el-tab-pane
+        v-for="c in cards"
+        :name="c.code || 'all'"
+        :label="c.title + ' (' + c.count + ')'"
+    /></el-tabs>
     <div class="work-tools">
       <el-select
         clearable
@@ -465,37 +562,37 @@ const page = ref(1);
       <el-button :loading="busy" @click="refresh()">{{
         t("刷新", "重新整理")
       }}</el-button>
-      <el-button
-        class="push"
-        v-if="write"
-        type="primary"
-        @click="
-          source = undefined;
-          creating = true;
-          lookup('');
-        "
-        >{{ t("新增分派", "新增分派", "New assignment") }}</el-button
-      >
-      <CmDirect
-        v-if="write"
-        ref="cm"
-        :techs="techs"
-        @saved="
-          (day: string) => {
-            date = day;
-            metric = '';
-            query = '';
-            panel = false;
-
-            refresh();
-          }
-        "
-      />
-      <CsvExport
-        name="排期派工"
-        :rows="filtered"
-        columns="工单号=orderNo 客户=customerName 合同=contractNo 类型=orderType 状态=status 建单人=operatorName"
-      />
+      <div class="work-actions">
+        <CsvExport
+          name="排期派工"
+          :rows="exportRows"
+          columns="工单号=orderNo 客户=customerName 合同=contractNo 类型=orderType 状态=status 建单人=operatorName"
+        />
+        <CmDirect
+          v-if="write"
+          ref="cm"
+          :techs="techs"
+          @saved="
+            (day: string) => {
+              date = day;
+              metric = '';
+              query = '';
+              panel = false;
+              refresh();
+            }
+          "
+        />
+        <el-button
+          v-if="write"
+          type="primary"
+          @click="
+            source = undefined;
+            creating = true;
+            lookup('');
+          "
+          >{{ t("新增分派", "新增分派", "New assignment") }}</el-button
+        >
+      </div>
     </div>
     <p role="alert" v-if="error">{{ label(error, simple) }}</p>
     <p role="status" v-if="notice">
@@ -506,72 +603,76 @@ const page = ref(1);
       }}
     </p>
     <el-table
-      v-if="write && (!metric || metric === 'pending') && pendingSources.length"
-      :data="pendingSources"
-      ><el-table-column
-        prop="sourceNo"
-        :label="t('待处理', '待處理', 'Pending')"
-      /><el-table-column prop="contractNo" :label="t('合同')" /><el-table-column
-        align="right"
-        ><template #default="{ row }"
-          ><el-button
-            :disabled="busy"
-            type="primary"
-            @click="
-              source = row as Source;
-              creating = true;
-              refresh('create');
-            "
-            >{{ t("处理", "處理", "Process") }}</el-button
-          ></template
-        ></el-table-column
-      ></el-table
-    >
-    <el-table
-      :data="filtered.slice((page - 1) * 10, page * 10)"
-      @row-click="inspect"
+      :data="pageRows"
+      @row-click="openMainRow"
     >
       <el-table-column
-        prop="orderNo"
         min-width="165"
         :label="t('工单号', '工單號')"
-      />
+        ><template #default="{ row }">{{
+          row.kind === "source"
+            ? row.call?.callNo || row.source.sourceNo
+            : row.order.orderNo
+        }}</template></el-table-column
+      >
       <el-table-column :label="t('来源', '來源', 'Source')" width="78"
         ><template #default="{ row }"
           ><el-tag>{{
-            row.orderType === "CM"
+            row.kind === "source"
+              ? row.source.callId
+                ? "CALL"
+                : row.source.mrId
+                  ? "MR"
+                  : "—"
+              : row.order.orderType === "CM"
               ? "CM"
-              : row.planId
+              : row.order.planId
                 ? t("保养", "保養", "PM")
-                : row.callId
+                : row.order.callId
                   ? "CALL"
-                  : row.mrId
+                  : row.order.mrId
                     ? "MR"
-                    : row.orderType
+                    : row.order.orderType
           }}</el-tag></template
         ></el-table-column
       >
       <el-table-column
-        prop="problem"
         show-overflow-tooltip
         :label="t('问题描述', '問題描述', 'Problem')"
         min-width="94"
-      />
+        ><template #default="{ row }">{{
+          row.kind === "source"
+            ? row.call?.description || "—"
+            : row.order.problem || "—"
+        }}</template></el-table-column
+      >
       <el-table-column
-        prop="customerName"
         :label="t('客户', '客戶')"
         min-width="96"
-      />
+        ><template #default="{ row }">{{
+          row.kind === "source"
+            ? row.call?.customerNameSnap || "—"
+            : row.order.customerName || "—"
+        }}</template></el-table-column
+      >
       <el-table-column
-        prop="contractNo"
         min-width="110"
         :label="t('合同号', '合同號')"
-      />
+        ><template #default="{ row }">{{
+          row.kind === "source" ? row.source.contractNo : row.order.contractNo
+        }}</template></el-table-column
+      >
       <el-table-column :label="t('类型', '類型')" min-width="108"
         ><template #default="{ row }"
-          >{{ label(row.orderType, simple) }}
+          >{{
+            row.kind === "source"
+              ? row.source.callId
+                ? callTypeLabel(row.call?.callType)
+                : "—"
+              : label(row.order.orderType, simple)
+          }}
           <StatusTag
-            v-if="history(row.id).some((r) => r.priority === 'URGENT')"
+            v-if="row.kind === 'order' && history(row.order.id).some((r) => r.priority === 'URGENT')"
             status="URGENT"
             >{{ t("紧急", "緊急") }}</StatusTag
           ></template
@@ -579,37 +680,54 @@ const page = ref(1);
       >
       <el-table-column min-width="115" :label="t('最近排期', '最近排期')"
         ><template #default="{ row }">{{
-          (history(row.id).at(-1)?.startAt || "—")
-            .slice(0, 16)
-            .replace("T", " ")
+          row.kind === "source"
+            ? "—"
+            : (history(row.order.id).at(-1)?.startAt || "—")
+                .slice(0, 16)
+                .replace("T", " ")
         }}</template></el-table-column
       >
       <el-table-column min-width="102" :label="t('师傅', '師傅')"
         ><template #default="{ row }">{{
-          history(row.id).at(-1)?.technicianName || "—"
+          row.kind === "source"
+            ? "—"
+            : history(row.order.id).at(-1)?.technicianName || "—"
         }}</template></el-table-column
       >
       <el-table-column width="116" :label="t('状态', '狀態')"
         ><template #default="{ row }"
-          ><StatusTag :status="row.status">{{
-            match(row as Order, "pending")
-              ? t("待派工")
-              : label(row.status, simple)
+          ><StatusTag :status="row.kind === 'source' ? 'PENDING_ROUTE' : row.order.status">{{
+            row.kind === "source"
+              ? t("待处理", "待處理", "Pending")
+              : match(row.order, "pending")
+                ? t("待派工")
+                : label(row.order.status, simple)
           }}</StatusTag></template
         ></el-table-column
       >
       <el-table-column width="104" align="right" :label="t('操作')"
-        ><template #default
-          ><el-button link type="primary">{{
-            t("查看详情", "查看詳情")
-          }}</el-button></template
+        ><template #default="{ row }"
+          ><el-button
+            link
+            type="primary"
+            :disabled="row.kind === 'source' && busy"
+            @click.stop="
+              row.kind === 'source'
+                ? processSource(row as DispatchMainRow)
+                : inspect(row.order)
+            "
+            >{{
+              row.kind === "source"
+                ? t("处理", "處理", "Process")
+                : t("查看详情", "查看詳情")
+            }}</el-button></template
         ></el-table-column
       >
     </el-table>
     <el-pagination
       v-model:current-page="page"
       layout="total, prev, pager, next"
-      :total="filtered.length"
+      :total="mainRows.length"
       :page-size="10"
     />
   </section>

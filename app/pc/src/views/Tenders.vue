@@ -7,7 +7,13 @@ const pageNo = ref(1),
   area = ref("");
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
-import { route, openEntity, syncDrawer, type Related } from "../navigation";
+import {
+  route,
+  openEntity,
+  syncDrawer,
+  onPageRefresh,
+  type Related,
+} from "../navigation";
 import { ElCard, ElRadio, ElRadioGroup, ElMessageBox } from "element-plus";
 import { today } from "../../../shared/field";
 import { computed, onMounted, ref } from "vue";
@@ -205,6 +211,7 @@ async function scan(file: UploadUserFile) {
     busy.value = false;
   }
 }
+onPageRefresh(() => load());
 onMounted(() => {
   api<Record<string, Dict[]>>("dicts/active")
     .then((d) => (dict.value = d))
@@ -449,21 +456,23 @@ const filtered = computed(() =>
       <el-button :loading="loading" @click="load()">{{
         t("查询", "查詢")
       }}</el-button>
-      <el-button
-        class="push"
-        v-if="write"
-        type="primary"
-        :disabled="busy"
-        @click="edit()"
-        >{{ t("新建标书", "新建標書") }}</el-button
-      >
-      <el-button v-if="write" @click="ocr = true">{{
-        t("导入标书", "匯入標書", "Import tender")
-      }}</el-button><CsvExport
-        name="标书"
-        :rows="filtered"
-        columns="标书号=tenderNo 标题=title 客户=customerName 合同=contractNo 负责人=ownerName 截止=deadlineAt 金额=tenderAmount 状态=status"
-      />
+      <div class="work-actions">
+        <el-button v-if="write" @click="ocr = true">{{
+          t("导入标书", "匯入標書", "Import tender")
+        }}</el-button>
+        <CsvExport
+          name="标书"
+          :rows="filtered"
+          columns="标书号=tenderNo 标题=title 客户=customerName 合同=contractNo 负责人=ownerName 截止=deadlineAt 金额=tenderAmount 状态=status"
+        />
+        <el-button
+          v-if="write"
+          type="primary"
+          :disabled="busy"
+          @click="edit()"
+          >{{ t("新建标书", "新建標書") }}</el-button
+        >
+      </div>
     </div>
     <el-table
       :data="filtered.slice((pageNo - 1) * size, pageNo * size)"

@@ -106,6 +106,47 @@ section,
 .el-drawer {
   max-width: 100%;
 }
+.el-dialog {
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  margin: 8vh auto !important;
+  overflow: hidden;
+}
+.el-dialog.ec-dialog-sm {
+  width: min(480px, 92vw) !important;
+  height: auto;
+  max-height: 70vh;
+}
+.el-dialog.ec-dialog-md {
+  width: min(720px, 94vw) !important;
+  height: min(560px, 78vh);
+}
+.el-dialog.ec-dialog-lg {
+  width: min(960px, 96vw) !important;
+  height: min(680px, 82vh);
+}
+.el-dialog > .el-dialog__header,
+.el-dialog > .el-dialog__footer {
+  flex: none;
+}
+.el-dialog > .el-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+.el-dialog > .el-dialog__body::-webkit-scrollbar {
+  width: 5px;
+}
+.el-dialog > .el-dialog__body::-webkit-scrollbar-track {
+  background: transparent;
+}
+.el-dialog > .el-dialog__body::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 99px;
+}
 @media (max-width: 900px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);

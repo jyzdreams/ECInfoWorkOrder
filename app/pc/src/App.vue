@@ -6,13 +6,19 @@ import {
   ElForm,
   ElInput,
   ElFormItem,
+  ElTag,
 } from "element-plus";
 import cn from "element-plus/es/locale/lang/zh-cn";
 import hk from "element-plus/es/locale/lang/zh-tw";
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch, type Component } from "vue";
 import { onMounted, onUnmounted } from "vue";
 import { ElDrawer, ElMessage } from "element-plus";
-import { openEntity, route, type Related } from "./navigation";
+import {
+  openEntity,
+  requestPageRefresh,
+  route,
+  type Related,
+} from "./navigation";
 import Inbox from "./components/Inbox.vue";
 import Dashboard from "./views/Dashboard.vue";
 import Tenders from "./views/Tenders.vue";
@@ -22,6 +28,7 @@ import { api } from "../../shared/api";
 import Registry from "./views/Registry.vue";
 import { simple, t } from "./language";
 import { useSession } from "../../shared/useSession";
+import StatusTag from "../../shared/StatusTag.vue";
 import Settings from "./views/Settings.vue";
 import FieldReports from "./views/FieldReports.vue";
 import Warehouse from "./views/Warehouse.vue";
@@ -36,21 +43,64 @@ const access = ref<Access>(),
   writable = ref(false),
   ready = ref(false);
 const { login, password, active, failed, busy, submit, logout } = useSession();
+const initializing = ref(false),
+  restoring = ref(false),
+  restoreFailed = ref(false);
+async function initializeApp() {
+  if (initializing.value) return;
+  initializing.value = true;
+  restoreFailed.value = false;
+  ready.value = false;
+  page.value = "";
+  access.value = undefined;
+  writable.value = false;
+  try {
+    access.value = await api<Access>("quotations/access");
+    writable.value = access.value.registry;
+    profile.value = await api<Profile>("auth/profile");
+    sync();
+    ready.value = true;
+  } catch {
+    restoreFailed.value = true;
+  } finally {
+    initializing.value = false;
+  }
+}
+async function restoreSession() {
+  if (restoring.value) return;
+  restoring.value = true;
+  restoreFailed.value = false;
+  try {
+    profile.value = await api<Profile>("auth/profile");
+    login.value = localStorage.getItem("ec.login") || "";
+    active.value = true;
+  } catch (error) {
+    // A 401 means there is no saved session and the login form is the right next step.
+    if (!(error instanceof Error && error.message === "401"))
+      restoreFailed.value = true;
+  } finally {
+    restoring.value = false;
+  }
+}
+async function retryInitialization() {
+  if (active.value) await initializeApp();
+  else await restoreSession();
+}
 watch(active, async (logged) => {
   ready.value = false;
   page.value = "";
   access.value = undefined;
   writable.value = false;
   if (logged) {
-    try {
-      access.value = await api<Access>("quotations/access");
-      writable.value = access.value.registry;
-      profile.value = await api<Profile>("auth/profile");
-      sync();
-      ready.value = true;
-    } catch {
-      failed.value = true;
-    }
+    if (login.value) localStorage.setItem("ec.login", login.value);
+    await initializeApp();
+  }
+  else {
+    localStorage.removeItem("ec.login");
+    profile.value = undefined;
+    unread.value = 0;
+    preview.value = false;
+    restoreFailed.value = false;
   }
 });
 function group(key: string) {
@@ -58,7 +108,11 @@ function group(key: string) {
   if (["dashboard", "reports"].includes(key)) return t("总览", "總覽");
   if (["calls", "registry", "tenders", "quotes"].includes(key))
     return t("商机与受理", "商機與受理");
-  return key === "finance" ? t("财务", "財務") : t("备料与履约", "備料與履約");
+  if (key === "warehouse")
+    return t("采购与仓库", "採購與倉庫", "Purchasing & warehouse");
+  if (["dispatch", "maintenance", "field-reports"].includes(key))
+    return t("现场与工程", "現場與工程", "Field & engineering");
+  return t("财务", "財務", "Accounting");
 }
 const modules = computed(() =>
   [
@@ -118,8 +172,49 @@ const modules = computed(() =>
       title: t("基础设置", "基礎設置", "Settings"),
       show: access.value?.settings,
     },
-  ].filter((m) => m.show),
+  ].filter((m) => m.show && roleAllows(m.key)),
 );
+
+const roleMenus: Record<string, readonly string[]> = {
+  CS: ["dashboard", "registry", "calls", "dispatch", "field-reports"],
+  CR: [
+    "dashboard",
+    "registry",
+    "calls",
+    "dispatch",
+    "quotes",
+    "warehouse",
+    "provisioning",
+    "field-reports",
+    "reports",
+  ],
+  SUPERVISOR: [
+    "dashboard",
+    "registry",
+    "calls",
+    "dispatch",
+    "maintenance",
+    "warehouse",
+    "field-reports",
+    "reports",
+  ],
+  TENDER: ["dashboard", "tenders", "quotes", "registry"],
+  QUOTER: ["dashboard", "quotes", "warehouse", "registry"],
+  PUR: ["dashboard", "warehouse", "provisioning", "reports"],
+  WAREHOUSE: ["dashboard", "warehouse"],
+  FINANCE: ["dashboard", "finance", "reports"],
+  TECH: ["dashboard", "field-reports", "warehouse"],
+  TECHNICIAN: ["dashboard", "field-reports", "warehouse"],
+};
+function roleAllows(key: string) {
+  const roles = (profile.value?.roles || "")
+    .split(",")
+    .map((role) => role.trim().toUpperCase())
+    .filter(Boolean);
+  if (roles.includes("ADMIN")) return true;
+  if (roles.includes("BOSS")) return key !== "settings";
+  return roles.some((role) => roleMenus[role]?.includes(key));
+}
 
 import "element-plus/theme-chalk/dark/css-vars.css";
 import { ElIcon, ElTooltip } from "element-plus";
@@ -138,7 +233,13 @@ import {
   Expand,
   Brush,
   ArrowDown,
+  Refresh,
   User,
+  UserFilled,
+  Message,
+  Clock,
+  Connection,
+  SwitchButton,
   Lock,
   Menu,
 } from "@element-plus/icons-vue";
@@ -190,7 +291,8 @@ const identity = computed(() => {
     ADMIN: t("管理员", "管理員"),
     CS: t("客服"),
     SUPERVISOR: t("主管"),
-    TECHNICIAN: t("师傅", "師傅"),
+    TECH: t("师傅", "師傅", "Technician"),
+    TECHNICIAN: t("师傅", "師傅", "Technician"),
     TENDER: t("标书", "標書"),
     QUOTER: t("报价", "報價"),
     WAREHOUSE: t("仓库", "倉庫"),
@@ -206,18 +308,59 @@ const identity = computed(() => {
     .filter(Boolean)
     .join(" · ");
 });
+const profileRole = computed(() => identity.value.split(" · ")[0] || "—");
+const profileRegion = computed(
+  () => profile.value?.regionCode || t("未分区", "未分區", "Unassigned"),
+);
+const profileAccount = computed(() => {
+  const extended = profile.value as
+    | (Profile & { account?: string; login?: string; username?: string })
+    | undefined;
+  const roleAlias = profile.value?.roles?.split(",")[0]?.trim().toLowerCase();
+  return login.value || extended?.login || extended?.username || extended?.account || roleAlias || "—";
+});
+const profileDetails = computed<
+  { label: string; value: string; icon: Component; linked?: boolean }[]
+>(() => [
+  {
+    label: t("工号", "工號", "Employee ID"),
+    value: profile.value?.employeeNo || "—",
+    icon: User,
+  },
+  {
+    label: t("手机", "手機", "Phone"),
+    value: profile.value?.phone || "—",
+    icon: Phone,
+  },
+  {
+    label: t("电邮", "電郵", "Email"),
+    value: profile.value?.email || "—",
+    icon: Message,
+  },
+  {
+    label: t("直属主管", "直屬主管", "Manager"),
+    value: profile.value?.managerName || "—",
+    icon: UserFilled,
+  },
+  {
+    label: t("最后登录", "最後登入", "Last login"),
+    value: profile.value?.lastLoginAt?.replace("T", " ").slice(0, 16) || "—",
+    icon: Clock,
+  },
+  {
+    label: t("钉钉绑定", "釘釘綁定", "DingTalk"),
+    value: profile.value?.dingtalkUserId
+      ? t("已绑定", "已綁定", "Linked")
+      : t("待对接", "待對接", "Pending"),
+    icon: Connection,
+    linked: !!profile.value?.dingtalkUserId,
+  },
+]);
 const expanded = ref(""),
   section = ref("");
 const children = computed<Record<string, string[]>>(() => ({
   warehouse: ["stock", "prices", "mr", "po", "kit"],
-  finance: ["pending", "invoices", "payments", "profiles"],
-  settings: [
-    "dict",
-    ...(access.value?.registryRead ? ["registry"] : []),
-    "users",
-    "roles",
-    "import",
-  ],
+  settings: ["dict", "users", "roles"],
 }));
 const titles = computed<Record<string, string>>(() => ({
   sp: t("备货管理", "備貨管理", "Provisioning"),
@@ -238,7 +381,6 @@ const titles = computed<Record<string, string>>(() => ({
   registry: t("客户管理", "客戶管理", "Customers"),
   users: t("用户管理", "用戶管理", "Users"),
   roles: t("角色权限", "角色權限", "Roles"),
-  import: t("Excel 导入", "Excel 導入", "Excel import"),
 }));
 function choose(key: string, child?: string) {
   menu.value = false;
@@ -250,13 +392,16 @@ function choose(key: string, child?: string) {
 }
 async function sync() {
   if (!active.value || !access.value) return;
-  const { module, id } = route();
+  const { module, id, tab } = route();
   preview.value = false;
   if (module && !modules.value.some((m) => m.key === module)) {
     if (
       access.value.registryRead &&
+      roleAllows("registry") &&
       id &&
-      ["calls", "quotes"].includes(module)
+      ["calls", "quotes"].includes(module) &&
+      roleAllows(module) &&
+      (module === "calls" ? access.value.calls : access.value.quotes)
     ) {
       try {
         summary.value = await api<Related>(
@@ -272,6 +417,9 @@ async function sync() {
     page.value = "dashboard";
     return;
   }
+  if (module === "warehouse" && tab === "sp" && !roleAllows("provisioning")) {
+    history.replaceState(null, "", "#warehouse");
+  }
   page.value = module || "dashboard";
   section.value = "";
   expanded.value = children.value[page.value] ? page.value : "";
@@ -279,11 +427,7 @@ async function sync() {
 }
 onMounted(async () => {
   window.addEventListener("hashchange", sync);
-  if (location.hash)
-    try {
-      await api("auth/profile");
-      active.value = true;
-    } catch {}
+  await restoreSession();
 });
 onUnmounted(() => window.removeEventListener("hashchange", sync));
 watch(active, (v) => {
@@ -313,10 +457,29 @@ watch(
   <el-config-provider :locale="language === 'en' ? en : simple ? cn : hk">
     <main :class="active ? ['workspace', { small, menu }] : 'welcome'">
       <aside v-if="active">
-        <strong
-          ><el-icon :size="24"><OfficeBuilding /></el-icon
-          ><span>EC {{ t("工单系统", "工單系統") }}</span></strong
-        >
+        <strong class="sidebar-brand">
+          <svg
+            class="sidebar-mark"
+            viewBox="0 0 38 38"
+            role="img"
+            aria-label="EC"
+          >
+            <rect width="38" height="38" rx="10" fill="#ffffff" />
+            <path
+              d="M8 10h10v3.5h-6v2h5v3.2h-5v3.8h6V26H8z"
+              fill="#0f1e26"
+            />
+            <path
+              class="sidebar-mark-c"
+              d="M30 13.6c-1.2-1.4-3-2.2-5-2.2a7.6 7.6 0 1 0 0 15.2c2 0 3.8-.8 5-2.2l-2.5-2.2c-.7.8-1.5 1.2-2.5 1.2a4.4 4.4 0 1 1 0-8.8c1 0 1.8.4 2.5 1.2z"
+            />
+            <rect x="29.5" y="6.5" width="3.5" height="3.5" rx="1" fill="#2990d0" />
+          </svg>
+          <span class="sidebar-wordmark">
+            <span class="sidebar-brand-name">EC InfoTech</span>
+            <small>{{ t("工单管理系统", "工單管理系統", "Work Orders") }}</small>
+          </span>
+        </strong>
         <nav>
           <template v-for="(m, i) in modules" :key="m.key"
             ><div
@@ -379,22 +542,7 @@ watch(
                 >{{ titles[c] }}</el-button
               ></template
             >
-            <el-tooltip
-              v-if="m.key === 'warehouse'"
-              :content="t('备货管理', '備貨管理', 'Provisioning')"
-              placement="right"
-              :disabled="!small"
-              ><el-button
-                text
-                :aria-label="t('备货管理', '備貨管理', 'Provisioning')"
-                @click="choose('warehouse', 'sp')"
-                ><el-icon><Tickets /></el-icon
-                ><b>{{
-                  t("备货管理", "備貨管理", "Provisioning")
-                }}</b></el-button
-              ></el-tooltip
-            ></template
-          >
+          </template>
         </nav>
         <footer>
           <el-button
@@ -439,6 +587,17 @@ watch(
           titles[section] || modules.find((m) => m.key === page)?.title
         }}</strong>
         <Inbox v-if="ready" ref="inbox" @count="unread = $event" />
+        <el-tooltip
+          :content="t('刷新当前页', '重新整理目前頁面', 'Refresh current page')"
+          placement="bottom"
+        >
+          <el-button
+            text
+            :aria-label="t('刷新当前页', '重新整理目前頁面', 'Refresh current page')"
+            @click="requestPageRefresh"
+            ><el-icon><Refresh /></el-icon
+          ></el-button>
+        </el-tooltip>
         <el-dropdown trigger="click" @command="theme = $event">
           <el-button text :aria-label="t('切换主题', '切換主題')"
             ><el-icon><Brush /></el-icon><el-icon><ArrowDown /></el-icon
@@ -462,7 +621,8 @@ watch(
           v-if="ready"
           trigger="click"
           placement="bottom-end"
-          :width="260"
+          :width="300"
+          popper-class="profile-popover"
         >
           <template #reference
             ><button class="profile">
@@ -477,45 +637,70 @@ watch(
                 }}<small>{{ identity }}</small></span
               ><el-icon><ArrowDown /></el-icon></button
           ></template>
-          <b>{{ profile?.displayName || login }}</b>
-          <details>
-            <summary style="cursor: pointer; margin-top: 10px">
-              {{ t("个人信息", "個人信息", "Personal information") }}
-            </summary>
-            <p
-              v-for="(value, key) in {
-                [t('工号', '工號', 'Employee ID')]: profile?.employeeNo,
-                [t('电话', '電話', 'Phone')]: profile?.phone,
-                Email: profile?.email,
-                [t('主管', '主管', 'Manager')]: profile?.managerName,
-                [t('最后登录', '最後登錄', 'Last login')]:
-                  profile?.lastLoginAt?.replace('T', ' '),
-              }"
-            >
-              {{ key }} · {{ value || "—" }}
-            </p>
-          </details>
-          <p>{{ t("账号", "帳號") }} · {{ login }}</p>
-          <p>
-            {{ t("角色与区域", "角色與區域", "Role & region") }} ·
-            {{ identity }}
-          </p>
-          <p>
-            {{ t("钉钉账号", "釘釘帳號", "DingTalk") }} ·
-            {{
-              profile?.dingtalkUserId
-                ? t("已绑定", "已綁定", "Linked")
-                : t("待对接 / 未绑定", "待對接 / 未綁定", "Not linked")
-            }}
-          </p>
-          <el-button style="width: 100%" @click="logout">{{
-            t("退出登录", "登出", "Sign Out")
-          }}</el-button></el-popover
+          <div class="profile-card">
+            <div class="profile-card-head">
+              <el-avatar
+                :size="48"
+                :src="profile?.avatarUrl"
+                class="profile-card-avatar"
+                >{{ (profile?.displayName || login).slice(0, 1) }}</el-avatar
+              >
+              <div class="profile-card-name">
+                <strong>{{ profile?.displayName || login }}</strong>
+                <div class="profile-card-pills">
+                  <span class="profile-pill profile-role-pill">{{ profileRole }}</span>
+                  <span class="profile-pill profile-region-pill">{{ profileRegion }}</span>
+                </div>
+                <small>@{{ profileAccount }}</small>
+              </div>
+            </div>
+            <div class="profile-details">
+              <div
+                v-for="item in profileDetails"
+                :key="item.label"
+                class="profile-detail-row"
+              >
+                <span class="profile-detail-label">
+                  <el-icon><component :is="item.icon" /></el-icon>{{ item.label }}
+                </span>
+                <el-tag
+                  v-if="item.linked !== undefined"
+                  size="small"
+                  round
+                  :type="item.linked ? 'success' : 'info'"
+                  >{{ item.value }}</el-tag
+                >
+                <strong v-else>{{ item.value }}</strong>
+              </div>
+            </div>
+            <div class="profile-card-footer">
+              <el-button
+                class="profile-signout"
+                type="danger"
+                plain
+                :icon="SwitchButton"
+                @click="logout"
+                >{{ t("退出登录", "登出", "Sign out") }}</el-button
+              >
+            </div>
+          </div>
+        </el-popover
         >
       </header>
       <p v-if="failed && active" role="alert">
         {{ t("操作失败，请重试", "操作失敗，請重試") }}
       </p>
+      <div v-if="restoreFailed" class="restore-error" role="alert">
+        <span>{{ t("会话初始化失败，请重试。", "會話初始化失敗，請重試。") }}</span>
+        <el-button
+          text
+          type="primary"
+          :loading="initializing || restoring"
+          @click="retryInitialization"
+        >
+          {{ t("重试", "重試", "Retry") }}
+        </el-button>
+      </div>
       <el-form
         v-if="!active"
         class="signin"
@@ -553,7 +738,7 @@ watch(
       <Dashboard
         :roles="profile?.roles || ''"
         :latest="inbox?.latest || []"
-        @read="inbox?.read($event, true)"
+        @read="inbox?.read($event)"
         :key="routeKey"
         v-else-if="ready && page === 'dashboard' && access"
         :access="access"
@@ -615,15 +800,15 @@ watch(
       />
       <Calls
         :key="routeKey"
-        v-else-if="ready && page === 'calls'"
+        v-else-if="ready && page === 'calls' && access?.calls"
         :writable="!!access?.callWrite"
       />
       <Registry
         :key="routeKey"
         v-else-if="ready && page === 'registry' && access?.registryRead"
         :write="writable"
-        :can-call="access.callWrite"
-        :can-quote="access.write"
+        :can-import="access.settings"
+        :can-work-orders="access.dispatch"
       />
       <el-drawer
         v-model="preview"
@@ -632,7 +817,7 @@ watch(
         ><p>{{ summary?.customerName }}</p>
         <p>
           {{ t("仅限查看关联摘要", "僅限查看關聯摘要") }} ·
-          {{ summary?.status }}
+          <StatusTag :status="summary?.status || null" />
         </p></el-drawer
       >
     </main></el-config-provider
@@ -640,6 +825,118 @@ watch(
 </template>
 
 <style>
+.profile-popover {
+  padding: 0 !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+}
+.profile-card {
+  width: 300px;
+  max-width: calc(100vw - 32px);
+  color: var(--ec-ink, #24343d);
+}
+.profile-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: linear-gradient(135deg, var(--ec-brand-soft, #e8f5f2), #f7fbfa);
+}
+.profile-card-avatar {
+  flex: none;
+  color: white;
+  background: var(--el-color-primary) !important;
+  font-size: 20px;
+  font-weight: 700;
+}
+.profile-card-name {
+  min-width: 0;
+}
+.profile-card-name > strong {
+  display: block;
+  overflow: hidden;
+  color: var(--ec-ink, #24343d);
+  font-size: 16px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile-card-name > small {
+  display: block;
+  margin-top: 5px;
+  color: var(--ec-muted, #74838b);
+  font-size: 12px;
+}
+.profile-card-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+.profile-pill {
+  max-width: 145px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile-role-pill {
+  color: var(--ec-brand-text, #17675f);
+  background: #d9f0eb;
+}
+.profile-region-pill {
+  color: #49627a;
+  background: #e8eef5;
+}
+.profile-details {
+  padding: 7px 16px;
+}
+.profile-detail-row {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--ec-border, #e6ebee);
+}
+.profile-detail-row:last-child {
+  border-bottom: 0;
+}
+.profile-detail-label {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  color: var(--ec-muted, #74838b);
+  font-size: 12px;
+}
+.profile-detail-label .el-icon {
+  font-size: 14px;
+  color: var(--el-color-primary);
+}
+.profile-detail-row > strong {
+  min-width: 0;
+  color: var(--ec-ink, #24343d);
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.profile-detail-row .el-tag {
+  flex: none;
+}
+.profile-card-footer {
+  padding: 12px 16px 15px;
+  border-top: 1px solid var(--ec-border, #e6ebee);
+}
+.profile-signout {
+  width: 100%;
+  justify-content: center;
+  border-radius: 8px;
+}
 .doc-summary {
   background: var(--ec-brand-soft);
   border-radius: 12px;
@@ -775,11 +1072,57 @@ aside strong {
   font-size: 17px;
   border-bottom: 1px solid var(--ec-sidebar-border);
 }
+.sidebar-brand {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.sidebar-mark {
+  display: block;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+}
+.sidebar-mark-c {
+  fill: var(--el-color-primary);
+}
+.sidebar-wordmark {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  line-height: 1;
+}
+.sidebar-brand-name {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.sidebar-wordmark small {
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.restore-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  color: var(--ec-danger, #c45656);
+}
 nav {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   margin-top: 8px;
+}
+nav::-webkit-scrollbar {
+  display: none;
 }
 footer {
   flex-shrink: 0;
@@ -823,8 +1166,15 @@ aside .el-button.is-text[aria-current]:focus {
   background: var(--ec-brand) !important;
   color: white !important;
 }
-.small aside b,
-.small strong span {
+.small aside b {
+  display: none;
+}
+.small .sidebar-brand {
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+}
+.small .sidebar-wordmark {
   display: none;
 }
 .workspace header {
@@ -864,8 +1214,7 @@ header .el-button {
   .menu aside {
     display: flex;
   }
-  .small aside b,
-  .small strong span {
+  .small aside b {
     display: inline;
   }
   .welcome {

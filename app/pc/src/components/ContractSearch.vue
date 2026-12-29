@@ -49,7 +49,7 @@ defineExpose({ search });
             @click="$emit('select', row.customer_id)"
             >{{ row.contract_no }}</el-button
           >
-          <div>ECA/ECB {{ row.eca_code || "—" }}</div>
+          <div v-if="row.customer_type === 'GOVERNMENT'">ECA/ECB {{ row.eca_code || "—" }}</div>
           {{ t("纸单", "紙單") }} {{ row.legacy_no || "—" }}</template
         ></el-table-column
       >

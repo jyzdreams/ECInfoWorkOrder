@@ -2,7 +2,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   margin-bottom: 18px;
 }
 .work-tools > .el-input {
@@ -15,8 +15,26 @@
 .work-tools > .el-button {
   margin: 0;
 }
-.work-tools > .push {
+.work-tools > .push,
+.work-tools > .work-actions {
   margin-left: auto;
+}
+.work-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.work-actions .export-row {
+  margin: 0;
+}
+.work-tools .el-button,
+.work-actions .el-button {
+  min-height: 32px;
+  height: 32px;
+}
+.work-actions > .el-button {
+  margin: 0;
 }
 .work-list > .el-table .el-table__row {
   height: 55px;

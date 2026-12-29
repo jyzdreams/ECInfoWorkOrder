@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
-import { route, openEntity, syncDrawer, type Related } from "../navigation";
+import {
+  route,
+  openEntity,
+  syncDrawer,
+  onPageRefresh,
+  type Related,
+} from "../navigation";
 import { computed, onMounted, ref, watch } from "vue";
 import {
   ElSwitch,
@@ -93,6 +99,7 @@ async function load() {
     loading.value = false;
   }
 }
+onPageRefresh(() => load());
 onMounted(async () => {
   await load();
   const row = rows.value.find((x) => x.id === route().id);
@@ -404,7 +411,7 @@ async function save() {
 </script>
 <template>
   <div class="reports">
-    <div class="head">
+    <section class="head work-list">
       <el-tabs v-model="tab" @tab-change="query = ''"
         ><el-tab-pane
           name="stats"
@@ -419,7 +426,7 @@ async function save() {
       <el-button :loading="loading" @click="load">{{
         t("刷新", "重新整理")
       }}</el-button>
-    </div>
+    </section>
     <template v-if="tab === 'stats'">
       <Metrics :items="cards" @update:model-value="jump" />
       <div v-if="info" class="bi">
@@ -544,19 +551,21 @@ async function save() {
           style="width: 154px"
           ><el-option v-for="(v, k) in states" :key="k" :value="k" :label="v"
         /></el-select>
-        <el-button
-          type="primary"
-          style="margin-left: auto"
-          v-if="access.changesWrite"
-          @click="inspect()"
-          >{{ t("＋ 登记异常", "＋ 登記異常") }}</el-button
-        >
+        <div class="work-actions">
+          <CsvExport
+            name="异常变更"
+            :rows="filtered.map((c) => ({ ...c, refs: refs(c) }))"
+            columns="申请=requestNo 客户=customerName 原单=refs 摘要=summary 状态=status 申请人=requesterName 时间=createdAt"
+          />
+          <el-button
+            type="primary"
+            v-if="access.changesWrite"
+            @click="inspect()"
+            >{{ t("＋ 登记异常", "＋ 登記異常") }}</el-button
+          >
+        </div>
       </div>
-      <CsvExport
-        name="异常变更"
-        :rows="filtered.map((c) => ({ ...c, refs: refs(c) }))"
-        columns="申请=requestNo 客户=customerName 原单=refs 摘要=summary 状态=status 申请人=requesterName 时间=createdAt"
-      /><el-table :data="paged(filtered, changePage)" @row-click="inspect"
+      <el-table :data="paged(filtered, changePage)" @row-click="inspect"
         ><el-table-column
           prop="customerName"
           :label="t('客户', '客戶')"
@@ -631,12 +640,15 @@ async function save() {
           style="width: 300px"
           :placeholder="t('搜索操作人、动作或对象', '搜尋操作人、動作或對象')"
         /><span>{{ t("最近 100 条 · 只读", "最近 100 條 · 唯讀") }}</span>
+        <div class="work-actions">
+          <CsvExport
+            name="审计日志"
+            :rows="recent.map((l) => ({ ...l, summary: auditSummary(l) }))"
+            columns="时间=createdAt 操作人=displayName 动作=action 对象=entity 编号=entityId 变更摘要=summary"
+          />
+        </div>
       </div>
-      <CsvExport
-        name="审计日志"
-        :rows="recent.map((l) => ({ ...l, summary: auditSummary(l) }))"
-        columns="时间=createdAt 操作人=displayName 动作=action 对象=entity 编号=entityId 变更摘要=summary"
-      /><el-table :data="paged(recent, auditPage)" @row-click="showLog"
+      <el-table :data="paged(recent, auditPage)" @row-click="showLog"
         ><el-table-column prop="id" label="ID" width="90" /><el-table-column
           prop="displayName"
           :label="t('操作人')"

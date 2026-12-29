@@ -12,7 +12,7 @@ import {
 import { api } from "../../../shared/api";
 import { t } from "../language";
 import { download, templates, readImport } from "../csv";
-const props = defineProps<{ finance?: boolean }>(),
+const props = defineProps<{ finance?: boolean; customerOnly?: boolean }>(),
   emit = defineEmits(["saved"]);
 type Kind = keyof typeof templates;
 const labels = computed(() => ({
@@ -104,7 +104,9 @@ async function confirm() {
   <div class="import-layout">
     <nav>
       <button
-        v-for="k in kinds.filter((k) => !finance || financial(k))"
+        v-for="k in kinds.filter((k) =>
+          customerOnly ? k === 'customer' : !finance || financial(k),
+        )"
         :disabled="busy"
         :aria-pressed="type === k"
         @click="
@@ -176,7 +178,7 @@ async function confirm() {
           >{{ t("确认导入", "確認匯入", "Import") }}</el-button
         >
       </div>
-      <el-table v-if="batch && checks.length" :data="checks" max-height="300"
+      <el-table v-if="batch && checks.length" :data="checks"
         ><el-table-column label="#" prop="line" width="52" /><el-table-column
           :label="t('校验', '校驗', 'Validation')"
           ><template #default="{ row }"

@@ -44,6 +44,17 @@ watchEffect(() => {
   else if (simple.value) Locale.use("zh-CN", cn);
   else Locale.use("zh-HK", hk);
 });
+function role(key: string) {
+  return (
+    (
+      {
+        TECH: t("师傅", "師傅", "Technician"),
+        TL: t("主管", "主管", "Supervisor"),
+        CR: t("客户关系", "客戶關係", "Customer relations"),
+      } as Record<string, string>
+    )[key] || t("查看人员", "查閱人員", "Viewer")
+  );
+}
 </script>
 <template>
   <main class="mobile">
@@ -101,37 +112,106 @@ watchEffect(() => {
         <div class="lookup" v-if="tasks === 2">
           <ContractSearch readonly :simple="simple" />
         </div>
-        <section v-if="tasks === 5" style="margin: 16px; padding: 16px">
-          <h2>{{ desk.profile?.name || account }}</h2>
-          <p>
-            {{ account }} ·
-            {{
-              desk.role === "TECH" ? t("师傅", "師傅", "Technician") : desk.role
-            }}
-            · {{ desk.profile?.region }}
-          </p>
-          <p>{{ desk.profile?.phone }} {{ desk.profile?.email }}</p>
-          <Languages />
-          <h3>{{ t("主题", "主題", "Theme") }}</h3>
-          <van-button
-            v-for="(color, k) in palettes"
-            :color="color"
-            @click="theme = k"
-            >{{
-              {
-                dark: t("暗色", "暗色", "Dark"),
-                warm: t("暖色", "暖色", "Warm"),
-                slate: t("蓝色", "藍色", "Blue"),
-                teal: t("青绿", "青綠", "Teal"),
-              }[k]
-            }}</van-button
+        <div v-if="tasks === 5" class="mine">
+          <div class="identity">
+            <b>{{ (desk.profile?.name || account).slice(0, 1) }}</b>
+            <div>
+              <strong>{{ desk.profile?.name || account }}</strong>
+              <div>
+                {{ account }} · {{ role(desk.role) }} ·
+                {{ desk.profile?.region || "—" }}
+              </div>
+              <small>{{
+                t(
+                  "钉钉绑定待开放",
+                  "釘釘綁定待開放",
+                  "DingTalk binding unavailable",
+                )
+              }}</small>
+            </div>
+          </div>
+          <van-cell-group
+            inset
+            v-if="technician"
+            :title="t('工作概览', '工作概覽', 'Overview')"
           >
-          <p>
-            <van-button block @click="logout">{{
-              t("退出", "登出", "Sign out")
+            <van-cell
+              icon="passed"
+              :title="
+                t('本月已完成工单', '本月已完成工單', 'Completed this month')
+              "
+              :value="desk.completed ?? '—'"
+            />
+            <van-cell
+              icon="balance-o"
+              :title="t('本月车资', '本月車資', 'Monthly fares')"
+              :value="'HK$ ' + (desk.fares ?? '—')"
+              is-link
+              @click="tasks = 1"
+            />
+            <van-cell
+              icon="edit"
+              :title="t('待填报车资', '待填報車資', 'Unfiled fares')"
+              :value="desk.pending ?? '—'"
+              is-link
+              @click="tasks = 1"
+            />
+          </van-cell-group>
+          <van-cell-group inset :title="t('界面语言', '介面語言', 'Language')"
+            ><div class="choices">
+              <button
+                v-for="(name, k) in {
+                  'zh-HK': '繁體中文',
+                  'zh-CN': '简体中文',
+                  en: 'English',
+                }"
+                :aria-pressed="language === k"
+                @click="language = k"
+              >
+                {{ name }}
+              </button>
+            </div></van-cell-group
+          >
+          <van-cell-group inset :title="t('主题风格', '主題風格', 'Appearance')"
+            ><div class="choices colors">
+              <button
+                v-for="(color, k) in palettes"
+                :aria-pressed="theme === k"
+                @click="theme = k"
+              >
+                <i :style="{ background: color }" />{{
+                  {
+                    dark: t("暗色", "暗色", "Dark"),
+                    warm: t("暖色", "暖色", "Warm"),
+                    slate: t("蓝色", "藍色", "Blue"),
+                    teal: t("青绿", "青綠", "Teal"),
+                  }[k]
+                }}<van-icon v-if="theme === k" name="success" />
+              </button></div
+          ></van-cell-group>
+          <van-cell-group inset :title="t('系统信息', '系統資訊', 'System')"
+            ><van-cell title="EC WorkOrder" value="1.0-SNAPSHOT" /><van-cell
+              :title="role(desk.role)"
+              :value="
+                technician
+                  ? t(
+                      '本人任务与现场填报',
+                      '本人任務與現場填報',
+                      'Own jobs and forms',
+                    )
+                  : desk.role === 'TL'
+                    ? t('调度与审批', '調度與審批', 'Scheduling and approval')
+                    : desk.role === 'CR'
+                      ? t('客户与合同查询', '客戶與合同查詢', 'Customer lookup')
+                      : t('只读', '唯讀', 'Read only')
+              "
+          /></van-cell-group>
+          <div style="padding: 4px 16px 24px">
+            <van-button block class="exit" @click="logout">{{
+              t("退出登录", "登出", "Sign out")
             }}</van-button>
-          </p>
-        </section>
+          </div>
+        </div>
         <van-tabbar
           v-model="tasks"
           placeholder
@@ -233,5 +313,118 @@ main.mobile {
 }
 .mobile .van-field__control {
   min-width: 0;
+}
+
+main.mobile,
+.mobile .van-tabbar {
+  max-width: 480px;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+}
+.mobile .van-nav-bar__right > .van-button:last-child {
+  display: none;
+}
+.mobile .van-nav-bar {
+  --van-nav-bar-height: 52px;
+}
+.mobile .van-nav-bar .inbox-button {
+  border: 0;
+  background: none;
+}
+.mobile .van-popup--bottom {
+  margin: auto;
+  right: 0;
+  left: 0;
+  width: min(100%, 480px);
+}
+.identity {
+  margin: 16px 16px 0;
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  background: linear-gradient(125deg, var(--ec-sidebar-bg), var(--ec-brand));
+  border-radius: 18px;
+  color: white;
+  font-size: 13px;
+}
+.identity strong {
+  font-size: 21px;
+}
+.identity b {
+  display: grid;
+  place-items: center;
+  background: #ffffff25;
+  border: 1px solid #ffffff66;
+  border-radius: 50%;
+  width: 58px;
+  height: 58px;
+  font-size: 26px;
+  flex: none;
+}
+.identity small {
+  display: inline-block;
+  margin-top: 6px;
+  border-radius: 15px;
+  background: #ffffff20;
+  padding: 3px 9px;
+}
+.mine .van-cell-group {
+  margin-bottom: 0;
+  border-radius: 14px;
+}
+.mine .van-cell-group__title {
+  padding: 14px 20px 6px;
+  font-weight: 600;
+  color: var(--ec-muted);
+}
+.mine .van-cell {
+  color: var(--ec-ink);
+  background: var(--ec-surface);
+}
+.mine .van-cell__value,
+.mine .van-cell__left-icon {
+  color: var(--ec-brand-text);
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 10px;
+  background: var(--ec-surface);
+}
+.choices.colors {
+  grid-template-columns: repeat(2, 1fr);
+}
+.choices button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  border: 1px solid var(--ec-border);
+  border-radius: 10px;
+  color: var(--ec-ink);
+  background: var(--ec-surface);
+  font-size: 14px;
+}
+.choices button[aria-pressed="true"] {
+  background: var(--ec-brand-soft);
+  border-color: var(--ec-brand);
+  color: var(--ec-brand-text);
+  font-weight: 600;
+}
+.choices i:not(.van-icon) {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+}
+.mine .exit {
+  margin-top: 14px;
+  border: 1px solid #efaaaa;
+  background: #fff4f4;
+  color: #ba3131;
+  border-radius: 12px;
 }
 </style>

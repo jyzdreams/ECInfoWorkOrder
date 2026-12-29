@@ -5,6 +5,7 @@ import static org.springframework.http.HttpStatus.*;
 import com.ec.workorder.common.*;
 import com.ec.workorder.modules.registry.dto.*;
 import com.ec.workorder.modules.registry.entity.ContractEntity;
+import com.ec.workorder.modules.registry.entity.CustomerContactEntity;
 import com.ec.workorder.modules.registry.entity.CustomerEntity;
 import com.ec.workorder.modules.registry.mapper.ContractMapper;
 import com.ec.workorder.modules.registry.mapper.CustomerMapper;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class CustomerService {
   private final CustomerMapper mapper;
   private final ContractMapper contracts;
+  private final CustomerContactService customerContacts;
 
   public List<String> finance() {
     return mapper.finance();
@@ -101,6 +103,8 @@ public class CustomerService {
       if (!defaults.isEmpty()) {
         row.setContact(defaults.get(0).name());
         row.setPhone(defaults.get(0).phone());
+        row.setWhatsapp(defaults.get(0).whatsapp());
+        row.setEmail(defaults.get(0).email());
       }
       row.setContactsJson(json.valueToTree(f.contactsJson()).toString());
     }
@@ -119,6 +123,9 @@ public class CustomerService {
 
   // [F01] 允许重名，按自增编号倒序展示客户。
   public List<CustomerVO> list() {
+    var contactRows =
+        customerContacts.all().stream()
+            .collect(java.util.stream.Collectors.groupingBy(CustomerContactEntity::getCustomerId));
     return mapper.directory().stream()
         .map(
             c ->
@@ -135,7 +142,7 @@ public class CustomerService {
                     c.getEnabled(),
                     c.getAccountingContact(),
                     c.getJNumber(),
-                    array(c.getContactsJson()),
+                    contactJson(contactRows.getOrDefault(c.getId(), List.of())),
                     array(c.getAddressesJson()),
                     c.getBusinessCategory(),
                     c.getPeachtreeId(),
@@ -157,6 +164,7 @@ public class CustomerService {
     var before = lock(id);
     var after = build(id, input);
     mapper.updateById(after);
+    customerContacts.syncFromCustomer(id, input);
     audit.append(actor, "UPDATE", "customers", id, before, after);
   }
 
@@ -173,6 +181,7 @@ public class CustomerService {
     var row = build(null, input);
     row.setCreatedBy(actor);
     mapper.insert(row);
+    customerContacts.syncFromCustomer(row.getId(), input);
     audit.append(actor, "CREATE", "customers", row.getId(), null, row);
     return row.getId();
   }
@@ -190,5 +199,29 @@ public class CustomerService {
       throw new BizException(CONFLICT, "LINKED_RECORDS");
     }
     audit.append(actor, "DELETE", "customers", id, before, null);
+  }
+
+  private com.fasterxml.jackson.databind.JsonNode contactJson(List<CustomerContactEntity> rows) {
+    var result = json.createArrayNode();
+    for (var row : rows) {
+      var item = json.createObjectNode();
+      item.put("id", row.getId());
+      if (row.getName() != null) item.put("name", row.getName());
+      else item.putNull("name");
+      if (row.getPosition() != null) item.put("position", row.getPosition());
+      else item.putNull("position");
+      if (row.getPhone() != null) item.put("phone", row.getPhone());
+      else item.putNull("phone");
+      if (row.getWhatsapp() != null) item.put("whatsapp", row.getWhatsapp());
+      else item.putNull("whatsapp");
+      if (row.getEmail() != null) item.put("email", row.getEmail());
+      else item.putNull("email");
+      if (row.getNotes() != null) item.put("notes", row.getNotes());
+      else item.putNull("notes");
+      item.put("primary", Boolean.TRUE.equals(row.getDefaultContact()));
+      item.put("default_contact", Boolean.TRUE.equals(row.getDefaultContact()));
+      result.add(item);
+    }
+    return result;
   }
 }
