@@ -15,6 +15,7 @@ import CmDirect from "../components/CmDirect.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 import {
   ElForm,
+  ElFormItem,
   ElDatePicker,
   ElButton,
   ElPagination,
@@ -42,6 +43,12 @@ type Source = {
   mrId: number | null;
   sourceNo: string;
   contractNo: string;
+};
+type ContractOverview = {
+  contract_no: string;
+  contact?: string;
+  phone?: string;
+  address?: string;
 };
 type DispatchMainRow =
   | { kind: "order"; key: string; order: Order }
@@ -99,6 +106,29 @@ const byOrder = computed(() => {
 });
 const history = (id: number) => byOrder.value.get(id) ?? [];
 const visible = computed(() => history(active.value ?? 0));
+const currentDispatch = computed(
+  () =>
+    visible.value.find((r) => ["ASSIGNED", "STARTED"].includes(r.status)) ||
+    visible.value.at(-1),
+);
+const overviewContract = ref<ContractOverview>();
+let overviewContractRequest = 0;
+async function loadOverviewContract(order: Order) {
+  const request = ++overviewContractRequest;
+  overviewContract.value = undefined;
+  if (!order.contractNo) return;
+  try {
+    const rows = await api<ContractOverview[]>(
+      "contracts/search?q=" + encodeURIComponent(order.contractNo),
+    );
+    if (request === overviewContractRequest && active.value === order.id)
+      overviewContract.value = rows.find(
+        (contract) => contract.contract_no === order.contractNo,
+      );
+  } catch {
+    if (request === overviewContractRequest) overviewContract.value = undefined;
+  }
+}
 const phases = computed(() =>
   orders.value.filter((o) => o.id === active.value),
 );
@@ -130,7 +160,6 @@ async function cancel(r: Task) {
 const technician = ref<Tech>(),
   techQ = ref(""),
   availability = ref(""),
-  customer = ref(""),
   origin = ref(""),
   operator = ref("");
 const direct = ref({
@@ -183,7 +212,6 @@ const options = computed(() =>
 const matches = computed(() =>
   all.value.filter(
     (o) =>
-      (!customer.value || o.customerName?.includes(customer.value)) &&
       (!operator.value || o.operatorName === operator.value) &&
       (!origin.value ||
         origin.value ===
@@ -222,18 +250,23 @@ function match(o: Order, code: string) {
 }
 const pendingSources = computed(() =>
   sources.value.filter(
-    (s) =>
-      (!origin.value || origin.value === (s.callId ? "CALL" : "MR")) &&
-      [s.sourceNo, s.contractNo]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.value.toLowerCase()) &&
-      !worker.value &&
-      !operator.value &&
-      !customer.value &&
-      !date.value &&
-      !region.value &&
-      !kind.value,
+    (s) => {
+      const call = s.callId
+        ? callDetails.value.find((row) => row.id === s.callId)
+        : undefined;
+      return (
+        (!origin.value || origin.value === (s.callId ? "CALL" : "MR")) &&
+        [s.sourceNo, s.contractNo, call?.customerNameSnap, call?.description]
+          .join(" ")
+          .toLowerCase()
+          .includes(query.value.trim().toLowerCase()) &&
+        !worker.value &&
+        !operator.value &&
+        !date.value &&
+        !region.value &&
+        !kind.value
+      );
+    },
   ),
 );
 async function loadPendingCallDetails(sourceRows: Source[]) {
@@ -335,6 +368,7 @@ const filtered = computed(() =>
 function inspect(o: Order) {
   if (busy.value && !creating.value) return;
   active.value = o.id;
+  void loadOverviewContract(o);
   const first = phases.value.find((p) => p.stageStatus !== "DONE");
   choice.value = first ? key(first.id, first.stageId) : "";
   tech.value = undefined;
@@ -472,11 +506,12 @@ watch(mainRows, (rows) => {
         :name="c.code || 'all'"
         :label="c.title + ' (' + c.count + ')'"
     /></el-tabs>
-    <div class="work-tools">
+    <div class="work-tools dispatch-tools">
+      <div class="dispatch-filters">
       <el-select
+        class="dispatch-region-filter"
         clearable
         v-model="region"
-        style="width: 120px"
         :placeholder="t('区域', '區域', 'Region')"
         ><el-option
           v-for="z in [
@@ -485,9 +520,9 @@ watch(mainRows, (rows) => {
           :value="z!"
       /></el-select>
       <el-select
+        class="dispatch-kind-filter"
         clearable
         v-model="kind"
-        style="width: 150px"
         :placeholder="t('类型', '類型')"
         ><el-option
           v-for="z in [...new Set(all.map((o) => o.orderType))]"
@@ -495,9 +530,9 @@ watch(mainRows, (rows) => {
           :label="label(z, simple)"
       /></el-select>
       <el-select
+        class="dispatch-worker-filter"
         clearable
         v-model="worker"
-        style="width: 140px"
         :placeholder="t('师傅', '師傅')"
         ><el-option
           v-for="[id, name] in new Map(
@@ -507,21 +542,17 @@ watch(mainRows, (rows) => {
           :label="name"
       /></el-select>
       <el-input
+        class="dispatch-search-filter"
         clearable
         v-model="query"
         :placeholder="
           t('工单 / 合同 / 客户 / 师傅', '工單 / 合同 / 客戶 / 師傅')
         "
       />
-      <el-input
-        v-model="customer"
-        clearable
-        style="width: 145px"
-        :placeholder="t('客户名称', '客戶名稱', 'Customer')"
-      /><el-select
+      <el-select
+        class="dispatch-origin-filter"
         clearable
         v-model="origin"
-        style="width: 140px"
         :placeholder="t('分派来源', '分派來源', 'Source')"
         ><el-option
           v-for="x in ['CALL', 'MR', 'M', 'DIRECT']"
@@ -530,39 +561,30 @@ watch(mainRows, (rows) => {
             x === 'DIRECT' ? t('自主分派', '自主分派', 'Direct') : x
           " /></el-select
       ><el-select
+        class="dispatch-operator-filter"
         clearable
         v-model="operator"
-        style="width: 145px"
         :placeholder="t('分派人员', '分派人員', 'Operator')"
         ><el-option
           v-for="x in new Set(all.map((o) => o.operatorName).filter(Boolean))"
           :value="x!" /></el-select
-      ><el-button
-        @click="
-          customer =
-            region =
-            kind =
-            query =
-            origin =
-            operator =
-            date =
-            metric =
-              '';
-          worker = undefined;
-          page = 1;
-        "
-        >{{ t("重置", "重置", "Reset") }}</el-button
       ><el-date-picker
-        style="width: 170px"
+        class="dispatch-date-filter"
+        clearable
         value-format="YYYY-MM-DD"
         v-model="date"
         :title="t('派工日期', '派工日期')"
       />
-      <el-button @click="date = ''">{{ t("全部日期", "全部日期") }}</el-button>
-      <el-button :loading="busy" @click="refresh()">{{
-        t("刷新", "重新整理")
-      }}</el-button>
-      <div class="work-actions">
+      </div>
+      <el-button
+        class="dispatch-reset"
+        @click="
+          region = kind = query = origin = operator = date = metric = '';
+          worker = undefined;
+          page = 1;
+        "
+      >{{ t("重置", "重置", "Reset") }}</el-button>
+      <div class="work-actions dispatch-actions">
         <CsvExport
           name="排期派工"
           :rows="exportRows"
@@ -733,54 +755,91 @@ watch(mainRows, (rows) => {
   </section>
   <el-dialog
     v-model="creating"
-    width="540px"
-    :title="t('按源建工单', '按源建工單')"
+    class="ec-dialog-md"
+    append-to-body
+    destroy-on-close
+    :title="source ? t('按來源建工單', '按來源建工單', 'Create from source') : t('新增分派', '新增分派', 'New assignment')"
+    :close-on-click-modal="!busy"
+    :close-on-press-escape="!busy"
+    :show-close="!busy"
   >
-    <el-form class="ec-card" @submit.prevent="refresh('create')">
-      <el-select
-        filterable
-        remote
-        :remote-method="lookup"
-        v-model="direct.contractId"
-        :placeholder="t('客户 / 合同', '客戶 / 合同', 'Customer / contract')"
-        ><el-option
-          v-for="c in contracts"
-          :value="c.id"
-          :label="c.name + ' · ' + c.contractNo"
-      /></el-select>
-      <el-input
-        v-model="direct.region"
-        :placeholder="t('区域', '區域', 'Region')"
-      /><el-select v-model="direct.priority"
-        ><el-option
-          v-for="(name, k) in {
-            NORMAL: t('普通'),
-            HIGH: t('优先', '優先', 'High'),
-            URGENT: t('紧急', '緊急', 'Urgent'),
-          }"
-          :value="k"
-          :label="name"
-      /></el-select>
-      <el-input
-        type="textarea"
-        v-model="direct.problem"
-        :placeholder="
-          t('问题及派工备注', '問題及派工備註', 'Problem and notes')
-        "
-        maxlength="1000"
-      /><el-button
+    <div v-if="source" class="dispatch-source-create">
+      <strong>{{ source.sourceNo }}</strong>
+      <span>{{ source.contractNo }}</span>
+    </div>
+    <el-form
+      v-else
+      id="dispatch-create-form"
+      class="dispatch-create-form"
+      label-position="top"
+      :disabled="busy"
+      @submit.prevent="refresh('create')"
+    >
+      <div class="dispatch-create-grid">
+        <el-form-item
+          class="dispatch-create-wide"
+          required
+          :label="t('客戶 / 合約', '客戶 / 合約', 'Customer / contract')"
+        >
+          <el-select
+            filterable
+            remote
+            :remote-method="lookup"
+            v-model="direct.contractId"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="c in contracts"
+              :key="c.id"
+              :value="c.id"
+              :label="c.name + ' · ' + c.contractNo"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item required :label="t('區域', '區域', 'Region')">
+          <el-input v-model.trim="direct.region" maxlength="40" />
+        </el-form-item>
+        <el-form-item :label="t('優先級', '優先級', 'Priority')">
+          <el-select v-model="direct.priority" style="width: 100%">
+            <el-option
+              v-for="(name, k) in {
+                NORMAL: t('普通'),
+                HIGH: t('优先', '優先', 'High'),
+                URGENT: t('紧急', '緊急', 'Urgent'),
+              }"
+              :key="k"
+              :value="k"
+              :label="name"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item
+          class="dispatch-create-wide"
+          required
+          :label="t('問題及派工備註', '問題及派工備註', 'Problem and notes')"
+        >
+          <el-input
+            type="textarea"
+            v-model.trim="direct.problem"
+            :rows="4"
+            maxlength="1000"
+            show-word-limit
+          />
+        </el-form-item>
+      </div>
+    </el-form>
+    <template #footer>
+      <el-button :disabled="busy" @click="creating = false">{{ t("取消", "取消", "Cancel") }}</el-button>
+      <el-button
         type="primary"
-        native-type="submit"
-        :disabled="
-          busy ||
-          !direct.contractId ||
-          !direct.problem.trim() ||
-          !direct.region.trim()
-        "
-        >{{ t("创建工单", "建立工單", "Create order") }}</el-button
-      >
-    </el-form></el-dialog
-  >
+        :native-type="source ? 'button' : 'submit'"
+        :form="source ? undefined : 'dispatch-create-form'"
+        :loading="busy"
+        :disabled="!source && (!direct.contractId || !direct.problem.trim() || !direct.region.trim())"
+        @click="source && refresh('create')"
+      >{{ t("建立工單", "建立工單", "Create order") }}</el-button>
+    </template>
+  </el-dialog>
   <el-drawer
     v-model="panel"
     :title="phases[0]?.orderNo"
@@ -794,48 +853,109 @@ watch(mainRows, (rows) => {
         name="overview"
         :label="t('概览与来源', '概覽與來源', 'Overview & source')"
       >
-        <div
-          v-if="visible[0]"
-          style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px"
-        >
-          <strong>{{ visible[0].contact }} · {{ visible[0].phone }}</strong
-          ><span>{{ visible[0].address }}</span
-          ><span>{{ visible[0].technicianName }}</span
-          ><span>{{ visible[0].startAt?.replace("T", " ") }}</span>
+        <div v-if="phases[0]" class="dispatch-overview">
+          <section class="dispatch-overview-card">
+            <h3>{{ t("工單與來源", "工單與來源", "Order & source") }}</h3>
+            <dl class="dispatch-overview-fields">
+              <div>
+                <dt>{{ t("工單編號", "工單編號", "Work order") }}</dt>
+                <dd class="dispatch-overview-strong">{{ phases[0].orderNo }}</dd>
+              </div>
+              <div>
+                <dt>{{ t("狀態", "狀態", "Status") }}</dt>
+                <dd><StatusTag :status="phases[0].status">{{ label(phases[0].status, simple) }}</StatusTag></dd>
+              </div>
+              <div>
+                <dt>{{ t("來源", "來源", "Source") }}</dt>
+                <dd class="dispatch-overview-source">
+                  <template v-if="phases[0].callId">
+                    CALL <EntityLink module="calls" :id="phases[0].callId" />
+                  </template>
+                  <template v-if="phases[0].mrId">
+                    <span v-if="phases[0].callId"> · </span>
+                    MR <EntityLink module="warehouse" :id="phases[0].mrId" />
+                  </template>
+                  <template v-if="phases[0].planId">
+                    <span v-if="phases[0].callId || phases[0].mrId"> · </span>
+                    <EntityLink
+                      module="maintenance"
+                      :id="phases[0].planId"
+                      :number="t('保養計劃', '保養計劃', 'Maintenance plan')"
+                    />
+                  </template>
+                  <span v-if="!phases[0].callId && !phases[0].mrId && !phases[0].planId">
+                    {{ phases[0].orderType === "CM" ? "CM" : t("自主分派", "自主分派", "Direct") }}
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt>{{ t("類型", "類型", "Type") }}</dt>
+                <dd>{{ label(phases[0].orderType, simple) }}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="dispatch-overview-card">
+            <h3>{{ t("客戶與合約", "客戶與合約", "Customer & contract") }}</h3>
+            <dl class="dispatch-overview-fields">
+              <div>
+                <dt>{{ t("客戶名稱", "客戶名稱", "Customer") }}</dt>
+                <dd>{{ phases[0].customerName || "—" }}</dd>
+              </div>
+              <div>
+                <dt>{{ t("合約編號", "合約編號", "Contract") }}</dt>
+                <dd>{{ phases[0].contractNo || "—" }}</dd>
+              </div>
+              <div>
+                <dt>{{ t("區域", "區域", "Region") }}</dt>
+                <dd>{{ phases[0].regionCode || "—" }}</dd>
+              </div>
+              <div>
+                <dt>{{ t("聯絡人與電話", "聯絡人與電話", "Contact & phone") }}</dt>
+                <dd>{{ currentDispatch?.contact || overviewContract?.contact || "—" }}<span v-if="currentDispatch?.phone || overviewContract?.phone"> · {{ currentDispatch?.phone || overviewContract?.phone }}</span></dd>
+              </div>
+              <div class="dispatch-overview-full">
+                <dt>{{ t("樓宇地址", "樓宇地址", "Building address") }}</dt>
+                <dd>{{ currentDispatch?.address || overviewContract?.address || "—" }}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="dispatch-overview-card">
+            <h3>{{ t("負責人與排期", "負責人與排期", "Owner & schedule") }}</h3>
+            <dl class="dispatch-overview-fields">
+              <div>
+                <dt>{{ t("負責主管", "負責主管", "Responsible supervisor") }}</dt>
+                <dd>{{ phases[0].operatorName || "—" }}</dd>
+              </div>
+              <div>
+                <dt>{{ t("當前師傅與排期", "當前師傅與排期", "Technician & schedule") }}</dt>
+                <dd v-if="currentDispatch">
+                  {{ currentDispatch.technicianName || "—" }}
+                  <span v-if="currentDispatch.startAt">
+                    · {{ currentDispatch.startAt.slice(0, 16).replace("T", " ") }}
+                    – {{ currentDispatch.endAt.slice(0, 16).replace("T", " ") }}
+                  </span>
+                </dd>
+                <dd v-else>{{ t("尚未分派", "尚未分派", "Not assigned") }}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="dispatch-overview-card dispatch-overview-description">
+            <h3>{{ t("問題描述", "問題描述", "Problem description") }}</h3>
+            <p>{{ phases[0].problem || "—" }}</p>
+            <p role="alert" v-if="phases[0].photoWarning" class="dispatch-photo-warning">
+              {{ t("不可拍照", "不可拍照", "No photos") }} · {{ phases[0].photoWarning }}
+            </p>
+          </section>
+          <p v-if="notice === 'schedule'" class="dispatch-schedule-notice" role="status">
+            {{ t("派工已保存", "派工已儲存") }}
+          </p>
+          <p v-if="phases[0].planId" class="dispatch-overview-note">
+            {{ t("請到「保養與 M+P」按期次派工或回排。", "請到「保養與 M+P」按期次派工或回排。") }}
+          </p>
         </div>
-        <p>
-          {{ phases[0]?.contractNo }} · {{ phases[0]?.regionCode }} ·
-          {{ phases[0]?.problem }}
-        </p>
-        <p role="alert" v-if="phases[0]?.photoWarning">
-          {{ t("不可拍照") }} · {{ phases[0]?.photoWarning }}
-        </p>
-        <p v-if="phases[0]">
-          {{ phases[0].customerName }} · {{ phases[0].operatorName }}
-          <EntityLink
-            v-if="phases[0].callId"
-            module="calls"
-            :id="phases[0].callId"
-          /><EntityLink
-            v-if="phases[0].mrId"
-            module="warehouse"
-            :id="phases[0].mrId"
-          /><EntityLink
-            v-if="phases[0].planId"
-            module="maintenance"
-            :id="phases[0].planId"
-            :number="t('保养计划', '保養計劃')"
-          />
-        </p>
-        <p v-if="notice === 'schedule'">{{ t("派工已保存", "派工已儲存") }}</p>
-        <p v-if="phases[0]?.planId">
-          {{
-            t(
-              "请到「保养与 M+P」按期次派工或回排。",
-              "請到「保養與 M+P」按期次派工或回排。",
-            )
-          }}
-        </p>
       </el-tab-pane>
       <el-tab-pane
         name="materials"
@@ -1112,5 +1232,173 @@ label {
 .el-select {
   width: 260px;
   max-width: 100%;
+}
+.dispatch-tools {
+  flex-wrap: nowrap;
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  gap: 6px;
+}
+.dispatch-filters {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+}
+.dispatch-filters .el-select,
+.dispatch-filters .el-input,
+.dispatch-filters .el-date-editor {
+  flex: none;
+}
+.dispatch-region-filter {
+  width: 86px;
+}
+.dispatch-kind-filter {
+  width: 94px;
+}
+.dispatch-worker-filter {
+  width: 100px;
+}
+.dispatch-search-filter {
+  width: 170px;
+}
+.dispatch-origin-filter {
+  width: 102px;
+}
+.dispatch-operator-filter {
+  width: 110px;
+}
+.dispatch-date-filter {
+  width: 134px;
+}
+.dispatch-tools > .dispatch-reset,
+.dispatch-actions {
+  flex: none;
+}
+.dispatch-actions {
+  margin-left: auto;
+  gap: 6px;
+}
+.dispatch-source-create {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  color: var(--ec-ink);
+  overflow-wrap: anywhere;
+}
+.dispatch-source-create span {
+  color: var(--ec-muted);
+}
+.dispatch-create-form {
+  display: block;
+}
+.dispatch-create-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 18px;
+}
+.dispatch-create-grid .el-form-item {
+  min-width: 0;
+}
+.dispatch-create-wide {
+  grid-column: 1 / -1;
+}
+.dispatch-create-grid .el-select,
+.dispatch-create-grid .el-input {
+  width: 100%;
+}
+.dispatch-overview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+  padding: 4px 2px 12px;
+}
+.dispatch-overview-card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 3%);
+}
+.dispatch-overview-card h3 {
+  margin: 0 0 16px;
+  color: var(--ec-ink);
+  font-size: 15px;
+}
+.dispatch-overview-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+  margin: 0;
+}
+.dispatch-overview-fields > div {
+  min-width: 0;
+}
+.dispatch-overview-fields dt {
+  margin-bottom: 5px;
+  color: var(--ec-muted);
+  font-size: 12px;
+}
+.dispatch-overview-fields dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--ec-ink);
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.dispatch-overview-fields .dispatch-overview-strong {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.dispatch-overview-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+}
+.dispatch-overview-full,
+.dispatch-overview-description {
+  grid-column: 1 / -1;
+}
+.dispatch-overview-description p {
+  margin: 0;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dispatch-overview-description .dispatch-photo-warning {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: #9a3412;
+  background: #fff7ed;
+}
+.dispatch-schedule-notice,
+.dispatch-overview-note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.dispatch-overview-note {
+  color: var(--ec-muted);
+}
+@media (max-width: 680px) {
+  .dispatch-create-grid,
+  .dispatch-overview,
+  .dispatch-overview-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dispatch-create-wide,
+  .dispatch-overview-full,
+  .dispatch-overview-description,
+  .dispatch-schedule-notice,
+  .dispatch-overview-note {
+    grid-column: auto;
+  }
 }
 </style>
