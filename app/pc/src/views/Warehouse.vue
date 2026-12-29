@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
-import { route, openEntity, syncDrawer, type Related } from "../navigation";
+import {
+  route,
+  openEntity,
+  syncDrawer,
+  onPageRefresh,
+  type Related,
+} from "../navigation";
 import StatusTag from "../../../shared/StatusTag.vue";
 import { watch, ref, computed, onMounted } from "vue";
 import {
@@ -165,8 +171,7 @@ async function open(id: number) {
   mr.value = detail;
   stock.value = items;
 }
-onMounted(() =>
-  run(async () => {
+async function loadPage() {
     stock.value = await loadStock();
     if (route().tab?.startsWith("low:")) {
       page.value = "stock";
@@ -180,8 +185,9 @@ onMounted(() =>
       panel.value = "mr";
     }
     await refreshNotices();
-  }),
-);
+}
+onPageRefresh(() => run(loadPage));
+onMounted(() => run(loadPage));
 function round(n: number) {
   return Math.round(n * 1000) / 1000;
 }
@@ -913,7 +919,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
           :label="t('已收')" /><el-table-column
           prop="unitPrice"
           label="HKD" /></el-table></template></el-drawer
-  ><el-tabs
+  ><section class="work-list warehouse-page"><el-tabs
     v-if="page !== 'sp'"
     :model-value="page === 'flow' ? 'kit' : page"
     @tab-change="
@@ -938,19 +944,21 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         t('采购收货 (PO)', '採購收貨 (PO)', 'Purchases (PO)')
       " /><el-tab-pane name="kit" :label="t('备料领退', '備料領退', 'Kitting')"
   /></el-tabs>
-  <el-button @click="resetFilters">{{ t("重置", "重置", "Reset") }}</el-button>
-  <el-button
-    v-if="page === 'kit' || page === 'flow'"
-    @click="
-      page = page === 'kit' ? 'flow' : 'kit';
-      run(extras);
-    "
-    >{{
-      page === "kit"
-        ? t("出入库流水", "出入庫流水", "Movements")
-        : t("备料领退", "備料領退", "Kitting")
-    }}</el-button
-  >
+  <div class="work-tools">
+    <el-button @click="resetFilters">{{ t("重置", "重置", "Reset") }}</el-button>
+    <el-button
+      v-if="page === 'kit' || page === 'flow'"
+      @click="
+        page = page === 'kit' ? 'flow' : 'kit';
+        run(extras);
+      "
+      >{{
+        page === "kit"
+          ? t("出入库流水", "出入庫流水", "Movements")
+          : t("备料领退", "備料領退", "Kitting")
+      }}</el-button
+    >
+  </div>
   <template v-if="page === 'sp'"
     ><h3>{{ t("备货管理", "備貨管理", "Provisioning") }} · SP</h3>
     <el-button
@@ -982,7 +990,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
       ></el-table
     ></template
   >
-  <div class="tools" v-if="!['mr', 'stock'].includes(page)">
+  <div class="work-tools" v-if="!['mr', 'stock'].includes(page)">
     <el-input
       v-model="keyword"
       clearable
@@ -1020,12 +1028,20 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
       v-model="date"
       value-format="YYYY-MM-DD"
     />
-    <CsvExport
-      v-if="page === 'po'"
-      name="PO"
-      :rows="poRows"
-      columns="PO=poNo MR=mrNo 供应商=supplier 状态=status 金额=totalAmount 到货日=expectedDate 客户参考=clientPoRef"
-    />
+    <div class="work-actions" v-if="page === 'po'">
+      <CsvExport
+        name="PO"
+        :rows="poRows"
+        columns="PO=poNo MR=mrNo 供应商=supplier 状态=status 金额=totalAmount 到货日=expectedDate 客户参考=clientPoRef"
+      />
+    </div>
+    <div class="work-actions" v-if="page === 'flow'">
+      <CsvExport
+        name="出入库流水"
+        :rows="movementRows"
+        columns="时间=createdAt SKU=skuCode 库位=location 方式=kind 数量=qty 原因=reason 经办人=actor"
+      />
+    </div>
   </div>
   <el-table
     v-if="page === 'po'"
@@ -1281,20 +1297,24 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
       >{{ t("建立 MR") }}</el-button
     ></el-dialog
   >
-  <section class="ledger" v-if="page === 'prices'">
+  <div class="ledger" v-if="page === 'prices'">
     <div class="work-tools">
-      <el-button
-        type="primary"
-        @click="
-          price = emptyPrice();
-          editingPrice = false;
-          priceOpen = true;
-        "
-        >{{ t("新增价目", "新增價目") }}</el-button><CsvExport
-        name="供应商价目"
-        :rows="priceRows"
-        columns="供应商=name 联系人=contact 电话=phone SKU=skuCode 单价=unitPrice"
-      />
+      <div class="work-actions">
+        <CsvExport
+          name="供应商价目"
+          :rows="priceRows"
+          columns="供应商=name 联系人=contact 电话=phone SKU=skuCode 单价=unitPrice"
+        />
+        <el-button
+          type="primary"
+          @click="
+            price = emptyPrice();
+            editingPrice = false;
+            priceOpen = true;
+          "
+          >{{ t("新增价目", "新增價目") }}</el-button
+        >
+      </div>
     </div>
     <el-dialog
       width="440px"
@@ -1373,13 +1393,8 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         ></el-table-column
       ></el-table
     >
-  </section>
-  <CsvExport
-    name="出入库流水"
-    :rows="movementRows"
-    columns="时间=createdAt SKU=skuCode 库位=location 方式=kind 数量=qty 原因=reason 经办人=actor"
-    v-if="page === 'flow'"
-  /><el-table v-if="page === 'flow'" :data="paged(movementRows)"
+  </div>
+  <el-table v-if="page === 'flow'" :data="paged(movementRows)"
     ><el-table-column
       v-for="(n, k) in {
         createdAt: '时间',
@@ -1401,8 +1416,8 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
       "
   /></el-table>
   <template v-if="page === 'mr'">
-    <section class="ledger">
-      <el-form @submit.prevent="search" class="tools"
+    <div class="ledger">
+      <el-form @submit.prevent="search" class="work-tools"
         ><el-select
           clearable
           v-model="mrType"
@@ -1434,14 +1449,17 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         <el-button native-type="submit" type="primary" :loading="busy">{{
           t("查询", "查詢")
         }}</el-button>
-        <el-button type="primary" v-if="manual" @click="newMr">{{
-          t("新建 MR")
-        }}</el-button>
-        <CsvExport
-          name="材料单"
-          :rows="visible"
-          columns="MR=mrNo 客户=customerName 合同=contractNo 项数=itemCount 工单=orderNos 来源报价=quotationId 标书=tenderId 手工类型=manualType 创建时间=createdAt 状态=status"
-      /></el-form>
+        <div class="work-actions">
+          <CsvExport
+            name="材料单"
+            :rows="visible"
+            columns="MR=mrNo 客户=customerName 合同=contractNo 项数=itemCount 工单=orderNos 来源报价=quotationId 标书=tenderId 手工类型=manualType 创建时间=createdAt 状态=status"
+          />
+          <el-button type="primary" v-if="manual" @click="newMr">{{
+            t("新建 MR")
+          }}</el-button>
+        </div>
+      </el-form>
       <el-table
         :data="paged(visible)"
         @row-click="inspect"
@@ -1507,37 +1525,42 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
           t("加载更多", "載入更多")
         }}</el-button>
       </div>
-    </section>
+    </div>
   </template>
   <div v-if="page === 'stock'">
-    <el-button v-if="write" type="primary" @click="start('stock')">{{
-      t("新增物料")
-    }}</el-button>
-    <el-input
-      clearable
-      v-model="skuFilter"
-      :placeholder="
-        t(
-          'SKU / 名称 / 型号 / 品牌',
-          'SKU / 名稱 / 型號 / 品牌',
-          'SKU / name / model / brand',
-        )
-      "
-      style="width: 200px; margin: 0 16px"
-    /><el-select
-      style="width: 150px"
-      v-model="facet"
-      clearable
-      :placeholder="t('分类', '分類')"
-      ><el-option
-        v-for="x in new Set(stock.map((b) => b.category).filter(Boolean))"
-        :value="x" /></el-select
-    ><el-checkbox v-model="low">{{ t("仅低库存", "僅低庫存") }}</el-checkbox
-    ><CsvExport
-      name="库存"
-      :rows="stockRows"
-      columns="库位=warehouseCode SKU=skuCode 品名=itemName 实存=onHandQty 安全库存=safetyQty 预留=reservedQty 可用=availableQty 分类=category 品牌=brand 型号=model 单位=unit 参考成本=referenceCost 售价=salesPrice 产地=origin"
-    /><el-table :data="paged(stockRows)" @row-click="historyOf"
+    <div class="work-tools">
+      <el-input
+        clearable
+        v-model="skuFilter"
+        :placeholder="
+          t(
+            'SKU / 名称 / 型号 / 品牌',
+            'SKU / 名稱 / 型號 / 品牌',
+            'SKU / name / model / brand',
+          )
+        "
+        style="width: 200px"
+      /><el-select
+        style="width: 150px"
+        v-model="facet"
+        clearable
+        :placeholder="t('分类', '分類')"
+        ><el-option
+          v-for="x in new Set(stock.map((b) => b.category).filter(Boolean))"
+          :value="x" /></el-select
+      ><el-checkbox v-model="low">{{ t("仅低库存", "僅低庫存") }}</el-checkbox>
+      <div class="work-actions">
+        <CsvExport
+          name="库存"
+          :rows="stockRows"
+          columns="库位=warehouseCode SKU=skuCode 品名=itemName 实存=onHandQty 安全库存=safetyQty 预留=reservedQty 可用=availableQty 分类=category 品牌=brand 型号=model 单位=unit 参考成本=referenceCost 售价=salesPrice 产地=origin"
+        />
+        <el-button v-if="write" type="primary" @click="start('stock')">{{
+          t("新增物料")
+        }}</el-button>
+      </div>
+    </div>
+    <el-table :data="paged(stockRows)" @row-click="historyOf"
       ><el-table-column
         prop="salesPrice"
         :label="t('销售单价', '銷售單價', 'Sale price')"
@@ -1608,14 +1631,19 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
     </el-table>
   </div>
   <div v-else-if="page === 'notices'">
-    <el-button :loading="busy" @click="run(refreshNotices)">{{
-      t("刷新", "重新整理")
-    }}</el-button>
-    <CsvExport
-      name="放行通知"
-      :rows="noticeRows"
-      columns="MR=mrNo 阶段=stageName 批次=batchNo 时间=releasedAt 施工范围=scopeNote"
-    /><el-table :data="paged(noticeRows)"
+    <div class="work-tools">
+      <el-button :loading="busy" @click="run(refreshNotices)">{{
+        t("刷新", "重新整理")
+      }}</el-button>
+      <div class="work-actions">
+        <CsvExport
+          name="放行通知"
+          :rows="noticeRows"
+          columns="MR=mrNo 阶段=stageName 批次=batchNo 时间=releasedAt 施工范围=scopeNote"
+        />
+      </div>
+    </div>
+    <el-table :data="paged(noticeRows)"
       ><el-table-column
         prop="scopeNote"
         :label="t('施工范围', '施工范圍')" /><el-table-column
@@ -2242,6 +2270,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
       >
     </el-form>
   </el-dialog>
+  </section>
 </template>
 <style scoped>
 .product {

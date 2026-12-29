@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
-import { route as currentRoute, syncDrawer } from "../navigation";
+import {
+  route as currentRoute,
+  syncDrawer,
+  onPageRefresh,
+} from "../navigation";
 import {
   ElDialog,
   ElDescriptions,
@@ -372,6 +376,11 @@ async function load(append = false) {
   }
 }
 import { api, type Customer } from "../../../shared/api";
+onPageRefresh(async () => {
+  if (view.value === "clients")
+    profiles.value = await api<Customer[]>("customers");
+  else await load();
+});
 onMounted(async () => {
   load();
   directory("")
@@ -578,19 +587,24 @@ async function submit() {
 watch([manager, size], () => (pageNo.value = 1));
 </script>
 <template>
-  <el-tabs v-model="view"
+  <section class="work-list">
+    <el-tabs v-model="view"
     ><el-tab-pane
       name="calls"
       :label="t('CALL视图', 'CALL視圖', 'Calls')" /><el-tab-pane
       name="clients"
       :label="t('客户视图', '客戶視圖', 'Customers')"
   /></el-tabs>
-  <section class="work-list" v-if="view === 'clients'">
-    <el-input
-      v-model="clientQuery"
-      clearable
-      :placeholder="t('客户 / 电话', '客戶 / 電話', 'Customer / phone')"
-    /><el-table
+  <template v-if="view === 'clients'">
+    <div class="work-tools">
+      <el-input
+        v-model="clientQuery"
+        clearable
+        :placeholder="t('客户 / 电话', '客戶 / 電話', 'Customer / phone')"
+      />
+      <el-button @click="clientQuery = ''">{{ t("重置", "重設", "Reset") }}</el-button>
+    </div>
+    <el-table
       :data="profiles.filter((x) => (x.name + x.phone).includes(clientQuery))"
       ><el-table-column
         prop="name"
@@ -603,8 +617,8 @@ watch([manager, size], () => (pageNo.value = 1));
         :formatter="(r) => region(r.region)"
         :label="t('区域', '區域')"
     /></el-table>
-  </section>
-  <section v-else class="work-list">
+  </template>
+  <template v-else>
     <el-form class="work-tools" @submit.prevent="load()">
       <el-input
         v-model="filters.q"
@@ -661,14 +675,17 @@ watch([manager, size], () => (pageNo.value = 1));
         "
         >{{ t("重置", "重置", "Reset") }}</el-button
       >
-      <el-button v-if="writable" class="push" type="primary" @click="open()">{{
-        t("新建 CALL")
-      }}</el-button>
-      <CsvExport
-        name="CALL"
-        :rows="ordered"
-        columns="单号=callNo 合同=contractNo 建立时间=createdAt 主管=supervisorName 区域=regionCode 类型=callType 客户=customerNameSnap 联系人=contactSnap 电话=phoneSnap 地址=addressSnap 问题描述=description 优先级=priority 状态=status 结果=closeResult"
-    /></el-form>
+      <div class="work-actions">
+        <CsvExport
+          name="CALL"
+          :rows="ordered"
+          columns="单号=callNo 合同=contractNo 建立时间=createdAt 主管=supervisorName 区域=regionCode 类型=callType 客户=customerNameSnap 联系人=contactSnap 电话=phoneSnap 地址=addressSnap 问题描述=description 优先级=priority 状态=status 结果=closeResult"
+        />
+        <el-button v-if="writable" type="primary" @click="open()">{{
+          t("新建 CALL")
+        }}</el-button>
+      </div>
+    </el-form>
     <el-table
       :data="ordered.slice((pageNo - 1) * size, pageNo * size)"
       @sort-change="
@@ -764,6 +781,7 @@ watch([manager, size], () => (pageNo.value = 1));
     <el-button v-if="more" :loading="loading" @click="load(true)">{{
       t("加载更多", "載入更多")
     }}</el-button>
+  </template>
   </section>
   <component
     :is="target ? ElDrawer : ElDialog"

@@ -3,7 +3,13 @@ import { schedule as saveSchedule } from "../scheduling";
 import JobSummary from "../../../shared/JobSummary.vue";
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
-import { route, openEntity, syncDrawer, type Related } from "../navigation";
+import {
+  route,
+  openEntity,
+  syncDrawer,
+  onPageRefresh,
+  type Related,
+} from "../navigation";
 import Metrics from "../components/Metrics.vue";
 import CmDirect from "../components/CmDirect.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
@@ -341,6 +347,7 @@ function requeue(r: Task) {
     ?.querySelector<HTMLInputElement>('input[type="datetime-local"]')
     ?.focus();
 }
+onPageRefresh(() => refresh());
 onMounted(async () => {
   await refresh();
   if (route().tab === "cm") cm.value?.open();
@@ -354,19 +361,6 @@ syncDrawer("dispatch", panel, () => active.value);
 const page = ref(1);
 </script>
 <template>
-  <el-tabs
-    :model-value="metric || 'all'"
-    @tab-change="
-      (n) => {
-        metric = n === 'all' ? '' : String(n);
-        page = 1;
-      }
-    "
-    ><el-tab-pane
-      v-for="c in cards"
-      :name="c.code || 'all'"
-      :label="c.title + ' (' + c.count + ')'"
-  /></el-tabs>
   <el-drawer
     :model-value="!!technician"
     @close="technician = undefined"
@@ -375,6 +369,19 @@ const page = ref(1);
     {{ technician?.skills || "—" }}</el-drawer
   >
   <section class="work-list">
+    <el-tabs
+      :model-value="metric || 'all'"
+      @tab-change="
+        (n) => {
+          metric = n === 'all' ? '' : String(n);
+          page = 1;
+        }
+      "
+      ><el-tab-pane
+        v-for="c in cards"
+        :name="c.code || 'all'"
+        :label="c.title + ' (' + c.count + ')'"
+    /></el-tabs>
     <div class="work-tools">
       <el-select
         clearable
@@ -465,37 +472,37 @@ const page = ref(1);
       <el-button :loading="busy" @click="refresh()">{{
         t("刷新", "重新整理")
       }}</el-button>
-      <el-button
-        class="push"
-        v-if="write"
-        type="primary"
-        @click="
-          source = undefined;
-          creating = true;
-          lookup('');
-        "
-        >{{ t("新增分派", "新增分派", "New assignment") }}</el-button
-      >
-      <CmDirect
-        v-if="write"
-        ref="cm"
-        :techs="techs"
-        @saved="
-          (day: string) => {
-            date = day;
-            metric = '';
-            query = '';
-            panel = false;
-
-            refresh();
-          }
-        "
-      />
-      <CsvExport
-        name="排期派工"
-        :rows="filtered"
-        columns="工单号=orderNo 客户=customerName 合同=contractNo 类型=orderType 状态=status 建单人=operatorName"
-      />
+      <div class="work-actions">
+        <CsvExport
+          name="排期派工"
+          :rows="filtered"
+          columns="工单号=orderNo 客户=customerName 合同=contractNo 类型=orderType 状态=status 建单人=operatorName"
+        />
+        <CmDirect
+          v-if="write"
+          ref="cm"
+          :techs="techs"
+          @saved="
+            (day: string) => {
+              date = day;
+              metric = '';
+              query = '';
+              panel = false;
+              refresh();
+            }
+          "
+        />
+        <el-button
+          v-if="write"
+          type="primary"
+          @click="
+            source = undefined;
+            creating = true;
+            lookup('');
+          "
+          >{{ t("新增分派", "新增分派", "New assignment") }}</el-button
+        >
+      </div>
     </div>
     <p role="alert" v-if="error">{{ label(error, simple) }}</p>
     <p role="status" v-if="notice">

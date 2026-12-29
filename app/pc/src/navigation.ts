@@ -1,4 +1,17 @@
-import { watch, type Ref } from "vue";
+import { onMounted, onUnmounted, watch, type Ref } from "vue";
+
+const pageRefreshEvent = "ec:refresh-page";
+export function requestPageRefresh() {
+  window.dispatchEvent(new Event(pageRefreshEvent));
+}
+export function onPageRefresh(refresh: () => void | Promise<void>) {
+  const listener = () => {
+    void Promise.resolve(refresh()).catch(() => undefined);
+  };
+  onMounted(() => window.addEventListener(pageRefreshEvent, listener));
+  onUnmounted(() => window.removeEventListener(pageRefreshEvent, listener));
+}
+
 export function route() {
   const [module, search] = location.hash.slice(1).split("?");
   const q = new URLSearchParams(search);

@@ -24,7 +24,7 @@ function save() {
 </script>
 <template>
   <div class="export-row">
-    <el-button size="small" :icon="Download" @click="save">{{
+    <el-button :icon="Download" @click="save">{{
       t("导出 CSV", "匯出 CSV")
     }}</el-button>
   </div>
@@ -34,6 +34,6 @@ function save() {
   display: inline-flex;
   vertical-align: middle;
   justify-content: flex-end;
-  margin-inline-start: 8px;
+  margin-inline-start: 0;
 }
 </style>

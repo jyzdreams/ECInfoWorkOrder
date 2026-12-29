@@ -13,7 +13,12 @@ import hk from "element-plus/es/locale/lang/zh-tw";
 import { computed, ref, watch, type Component } from "vue";
 import { onMounted, onUnmounted } from "vue";
 import { ElDrawer, ElMessage } from "element-plus";
-import { openEntity, route, type Related } from "./navigation";
+import {
+  openEntity,
+  requestPageRefresh,
+  route,
+  type Related,
+} from "./navigation";
 import Inbox from "./components/Inbox.vue";
 import Dashboard from "./views/Dashboard.vue";
 import Tenders from "./views/Tenders.vue";
@@ -103,7 +108,11 @@ function group(key: string) {
   if (["dashboard", "reports"].includes(key)) return t("总览", "總覽");
   if (["calls", "registry", "tenders", "quotes"].includes(key))
     return t("商机与受理", "商機與受理");
-  return key === "finance" ? t("财务", "財務") : t("备料与履约", "備料與履約");
+  if (key === "warehouse")
+    return t("采购与仓库", "採購與倉庫", "Purchasing & warehouse");
+  if (["dispatch", "maintenance", "field-reports"].includes(key))
+    return t("现场与工程", "現場與工程", "Field & engineering");
+  return t("财务", "財務", "Accounting");
 }
 const modules = computed(() =>
   [
@@ -224,6 +233,7 @@ import {
   Expand,
   Brush,
   ArrowDown,
+  Refresh,
   User,
   UserFilled,
   Message,
@@ -350,7 +360,6 @@ const expanded = ref(""),
   section = ref("");
 const children = computed<Record<string, string[]>>(() => ({
   warehouse: ["stock", "prices", "mr", "po", "kit"],
-  finance: ["pending", "invoices", "payments", "profiles"],
   settings: ["dict", "users", "roles", "import"],
 }));
 const titles = computed<Record<string, string>>(() => ({
@@ -534,22 +543,7 @@ watch(
                 >{{ titles[c] }}</el-button
               ></template
             >
-            <el-tooltip
-              v-if="m.key === 'warehouse' && roleAllows('provisioning')"
-              :content="t('备货管理', '備貨管理', 'Provisioning')"
-              placement="right"
-              :disabled="!small"
-              ><el-button
-                text
-                :aria-label="t('备货管理', '備貨管理', 'Provisioning')"
-                @click="choose('warehouse', 'sp')"
-                ><el-icon><Tickets /></el-icon
-                ><b>{{
-                  t("备货管理", "備貨管理", "Provisioning")
-                }}</b></el-button
-              ></el-tooltip
-            ></template
-          >
+          </template>
         </nav>
         <footer>
           <el-button
@@ -594,6 +588,17 @@ watch(
           titles[section] || modules.find((m) => m.key === page)?.title
         }}</strong>
         <Inbox v-if="ready" ref="inbox" @count="unread = $event" />
+        <el-tooltip
+          :content="t('刷新当前页', '重新整理目前頁面', 'Refresh current page')"
+          placement="bottom"
+        >
+          <el-button
+            text
+            :aria-label="t('刷新当前页', '重新整理目前頁面', 'Refresh current page')"
+            @click="requestPageRefresh"
+            ><el-icon><Refresh /></el-icon
+          ></el-button>
+        </el-tooltip>
         <el-dropdown trigger="click" @command="theme = $event">
           <el-button text :aria-label="t('切换主题', '切換主題')"
             ><el-icon><Brush /></el-icon><el-icon><ArrowDown /></el-icon
@@ -805,6 +810,7 @@ watch(
         :write="writable"
         :can-call="access.callWrite"
         :can-quote="access.write"
+        :can-import="access.settings"
       />
       <el-drawer
         v-model="preview"
@@ -1113,7 +1119,12 @@ nav {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   margin-top: 8px;
+}
+nav::-webkit-scrollbar {
+  display: none;
 }
 footer {
   flex-shrink: 0;

@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
-import { route, openEntity, syncDrawer, type Related } from "../navigation";
+import {
+  route,
+  openEntity,
+  syncDrawer,
+  onPageRefresh,
+  type Related,
+} from "../navigation";
 import { computed, onMounted, ref, watch } from "vue";
 import {
   ElPagination,
@@ -384,6 +390,7 @@ async function load() {
     loading.value = false;
   }
 }
+onPageRefresh(() => load());
 onMounted(async () => {
   await load();
   const { tab: t, id } = route();
@@ -1442,11 +1449,6 @@ watch(
             v-model="ceiling"
             :placeholder="t('最高金额', '最高金額', 'Max')"
         /></template>
-        <el-button
-          v-if="write && ['INVOICE', 'PAYMENT'].includes(tab)"
-          @click="imports = true"
-          >{{ t("财务导入", "財務匯入", "Finance import") }}</el-button
-        >
         <el-select
           v-if="tab === 'INVOICE'"
           v-model="customer"
@@ -1469,24 +1471,14 @@ watch(
             v-model="filters[key]"
             clearable
             :placeholder="title"
-          /><el-button v-if="write" @click="addProfile = true">{{
-            t("新增会计客户", "新增會計客戶", "Add billing profile")
-          }}</el-button></template
+          /></template
         >
         <template v-if="tab === 'PENDING'"
           ><el-date-picker
             v-model="range"
             type="daterange"
             value-format="YYYY-MM-DD"
-            style="max-width: 270px" /><el-button
-            v-if="write"
-            type="primary"
-            :disabled="!selected.length"
-            @click="batch(selected)"
-            >{{ t("批量开票", "批量開票", "Issue batch") }} ({{
-              selected.length
-            }})</el-button
-          >
+            style="max-width: 270px" />
           <el-select
             filterable
             clearable
@@ -1574,17 +1566,12 @@ watch(
             v-model="range"
             style="max-width: 290px"
         /></template>
-        <el-button
-          v-if="write && !['PROFILE', 'PERIOD', 'RED'].includes(tab)"
-          type="primary"
-          style="margin-left: auto"
-          @click="start"
-          >{{
-            tab !== "PAYMENT"
-              ? t("＋ 开具发票", "＋ 開具發票")
-              : t("＋ 登记收款", "＋ 登記收款")
-          }}</el-button
-        >
+        <div class="work-actions">
+          <el-button
+            v-if="write && ['INVOICE', 'PAYMENT'].includes(tab)"
+            @click="imports = true"
+            >{{ t("财务导入", "財務匯入", "Finance import") }}</el-button
+          >
         <CsvExport
           name="会计客户"
           :rows="profileRows"
@@ -1621,6 +1608,29 @@ watch(
           columns="类型=targetType 单据=number 金额=amount 原因=reason 经办人=operatorName 时间=createdAt"
           v-if="tab === 'RED'"
         />
+          <el-button v-if="write && tab === 'PROFILE'" @click="addProfile = true">{{
+            t("新增会计客户", "新增會計客戶", "Add billing profile")
+          }}</el-button>
+          <el-button
+            v-if="write && tab === 'PENDING'"
+            type="primary"
+            :disabled="!selected.length"
+            @click="batch(selected)"
+            >{{ t("批量开票", "批量開票", "Issue batch") }} ({{
+              selected.length
+            }})</el-button
+          >
+          <el-button
+            v-if="write && !['PROFILE', 'PERIOD', 'RED'].includes(tab)"
+            type="primary"
+            @click="start"
+            >{{
+              tab !== "PAYMENT"
+                ? t("＋ 开具发票", "＋ 開具發票")
+                : t("＋ 登记收款", "＋ 登記收款")
+            }}</el-button
+          >
+        </div>
       </div>
       <el-drawer
         :model-value="!!profile"

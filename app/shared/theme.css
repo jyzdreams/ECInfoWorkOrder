@@ -115,12 +115,16 @@ section,
 }
 .el-dialog.ec-dialog-sm {
   width: min(480px, 92vw) !important;
+  height: auto;
+  max-height: 70vh;
 }
 .el-dialog.ec-dialog-md {
   width: min(720px, 94vw) !important;
+  height: min(560px, 78vh);
 }
 .el-dialog.ec-dialog-lg {
   width: min(960px, 96vw) !important;
+  height: min(680px, 82vh);
 }
 .el-dialog > .el-dialog__header,
 .el-dialog > .el-dialog__footer {

@@ -8,6 +8,7 @@ import {
   ElInput,
   ElSelect,
   ElOption,
+  ElDialog,
   ElMessage,
   ElMessageBox,
   ElPagination,
@@ -17,15 +18,23 @@ import {
 } from "element-plus";
 import { api, type Customer, type Contract } from "../../../shared/api";
 import { listCustomers, addContract, removeRecord } from "../api";
-import { route, openEntity, syncDrawer, type Related } from "../navigation";
+import {
+  route,
+  openEntity,
+  syncDrawer,
+  onPageRefresh,
+  type Related,
+} from "../navigation";
 import { t } from "../language";
 import CsvExport from "../components/CsvExport.vue";
+import ExcelImport from "../components/ExcelImport.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 import CustomerEditor from "../components/CustomerEditor.vue";
 const props = defineProps<{
   write: boolean;
   canCall: boolean;
   canQuote: boolean;
+  canImport: boolean;
 }>();
 const clients = ref<Customer[]>([]),
   contracts = ref<Contract[]>([]),
@@ -51,6 +60,7 @@ const mode = ref("clients"),
   size = ref(10);
 const panel = ref(false),
   editing = ref(false),
+  importing = ref(false),
   source = ref<Customer>(),
   selected = ref<number>(),
   busy = ref(false);
@@ -151,7 +161,10 @@ onMounted(async () => {
     await reload();
     if (route().id) inspect(route().id);
     regions.value = await api("customers/regions");
-    if (props.write) finance.value = await api("customers/finance-contacts");
+    if (props.write)
+      finance.value = await api<string[]>("customers/finance-contacts").catch(
+        () => [],
+      );
   } catch {
     failure();
   }
@@ -174,6 +187,10 @@ function loadRelated(id: number) {
     })
     .catch(failure);
 }
+onPageRefresh(async () => {
+  await reload();
+  if (selected.value) loadRelated(selected.value);
+});
 function edit(id?: number) {
   source.value = id ? ids.value.get(id) : undefined;
   editing.value = true;
@@ -184,6 +201,14 @@ async function saved(id: number) {
     await reload();
     inspect(id);
     ElMessage.success(t("已保存", "已儲存"));
+  } catch {
+    failure();
+  }
+}
+async function imported() {
+  importing.value = false;
+  try {
+    await reload();
   } catch {
     failure();
   }
@@ -310,6 +335,13 @@ function updateContract() {
 </script>
 <template>
   <section class="work-list">
+    <el-dialog
+      v-model="importing"
+      destroy-on-close
+      width="min(1140px,95vw)"
+      :title="t('客户导入', '客戶匯入', 'Customer import')"
+      ><ExcelImport customer-only @saved="imported"
+    /></el-dialog>
     <el-tabs v-model="mode"
       ><el-tab-pane
         name="clients"
@@ -345,18 +377,23 @@ function updateContract() {
         ><el-option v-for="x in ['M', 'P', 'M+P']" :value="x" :label="x"
       /></el-select>
       <el-button @click="reset">{{ t("重置") }}</el-button>
-      <CsvExport
-        :name="t('客户', '客戶')"
-        :rows="filtered"
-        :columns="
-          mode === 'clients'
-            ? 'EC=contract_no 客戶=name English=name_en 類型=typeName 區域=region 聯絡人=contact 電話=phone 類別=business_category 等級=grade 狀態=enabled Peachtree=peachtree_id 會計部聯絡人=accounting_contact 政府前綴=gov_prefix 政府號=gov_contract_no JNumber=j_number'
-            : 'EC=contract_no 客戶=name 政府號=eca_code 紙單=legacy_no'
-        "
-      />
-      <el-button v-if="write" class="push" type="primary" @click="edit()"
-        >+ {{ t("新增客户", "新增客戶", "New client") }}</el-button
-      >
+      <div class="work-actions">
+        <el-button v-if="write && canImport" @click="importing = true">{{
+          t("导入客户", "匯入客戶", "Import customers")
+        }}</el-button>
+        <CsvExport
+          :name="t('客户', '客戶')"
+          :rows="filtered"
+          :columns="
+            mode === 'clients'
+              ? 'EC=contract_no 客戶=name English=name_en 類型=typeName 區域=region 聯絡人=contact 電話=phone 類別=business_category 等級=grade 狀態=enabled Peachtree=peachtree_id 會計部聯絡人=accounting_contact 政府前綴=gov_prefix 政府號=gov_contract_no JNumber=j_number'
+              : 'EC=contract_no 客戶=name 政府號=eca_code 紙單=legacy_no'
+          "
+        />
+        <el-button v-if="write" type="primary" @click="edit()"
+          >+ {{ t("新增客户", "新增客戶", "New client") }}</el-button
+        >
+      </div>
     </div>
     <el-table
       :data="filtered.slice((page - 1) * size, page * size)"

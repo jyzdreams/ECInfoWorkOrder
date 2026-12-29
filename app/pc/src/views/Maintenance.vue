@@ -2,7 +2,13 @@
 import { schedule as saveSchedule } from "../scheduling";
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
-import { route, openEntity, syncDrawer, type Related } from "../navigation";
+import {
+  route,
+  openEntity,
+  syncDrawer,
+  onPageRefresh,
+  type Related,
+} from "../navigation";
 import { computed, onMounted, ref, watch } from "vue";
 import {
   ElButton,
@@ -241,6 +247,7 @@ async function load() {
     failure(e);
   }
 }
+onPageRefresh(() => load());
 onMounted(() => {
   load();
   if (route().id) show({ id: route().id });
@@ -454,14 +461,16 @@ const page = ref(1);
         style="width: 280px"
       />
       <el-button @click="load">{{ t("刷新", "重新整理") }}</el-button>
-      <el-button v-if="write" class="push" type="primary" @click="open"
-        >＋ {{ t("新建保养计划", "新建保養計劃") }}</el-button
-      >
-      <CsvExport
-        name="保养计划"
-        :rows="filtered"
-        columns="计划编号=planNo 客户=customerName 合同=contractNo 开始=startDate 结束=endDate 已完成=completedVisits 总期数=totalVisits 状态=status"
-      />
+      <div class="work-actions">
+        <CsvExport
+          name="保养计划"
+          :rows="filtered"
+          columns="计划编号=planNo 客户=customerName 合同=contractNo 开始=startDate 结束=endDate 已完成=completedVisits 总期数=totalVisits 状态=status"
+        />
+        <el-button v-if="write" type="primary" @click="open"
+          >＋ {{ t("新建保养计划", "新建保養計劃") }}</el-button
+        >
+      </div>
     </div>
     <el-table
       :data="filtered.slice((page - 1) * 10, page * 10)"

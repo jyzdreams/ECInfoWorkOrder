@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { route, openEntity, syncDrawer, type Related } from "../navigation";
+import {
+  route,
+  openEntity,
+  syncDrawer,
+  onPageRefresh,
+  type Related,
+} from "../navigation";
 import { auditNames } from "../auditNames";
 import {
   ElForm,
@@ -16,7 +22,7 @@ import {
 } from "element-plus";
 import { watch, computed, onMounted, ref, type Component } from "vue";
 import { ElInput, ElButton, ElIcon, ElEmpty } from "element-plus";
-import { ArrowRight, Refresh } from "@element-plus/icons-vue";
+import { ArrowRight } from "@element-plus/icons-vue";
 import { money } from "../types/finance";
 import Metrics from "../components/Metrics.vue";
 import { api, type Contract } from "../../../shared/api";
@@ -951,6 +957,7 @@ function reloadDashboard() {
   if (position.value === "CS") void loadCsCalls();
 }
 onMounted(reloadDashboard);
+onPageRefresh(reloadDashboard);
 const cards = computed(() =>
   jobs.value.map((j) => ({
     ...j,
@@ -1022,9 +1029,6 @@ const role = computed(
       <h2>{{ t("欢迎回来", "歡迎回來") }}，{{ login }}</h2>
       <span>{{ role }}</span>
     </div>
-    <el-button :icon="Refresh" :loading="busy || csCallsBusy" @click="reloadDashboard">{{
-      t("刷新", "重新整理")
-    }}</el-button>
   </div>
   <Metrics
     :class="{ 'admin-metrics': management }"
@@ -1062,9 +1066,6 @@ const role = computed(
       <div v-if="position === 'CS'" class="cs-call-workspace">
         <div class="card-heading cs-call-heading">
           <h3>{{ t("CALL 工作台", "CALL 工作台", "CALL workspace") }}</h3>
-          <el-button link :loading="csCallsBusy" @click="loadCsCalls">
-            <el-icon><Refresh /></el-icon>{{ t("重新整理", "重新整理", "Refresh") }}
-          </el-button>
         </div>
         <el-tabs v-model="csTab" type="card" class="cs-home-tabs">
           <el-tab-pane v-for="tab in csTabs" :key="tab.key" :name="tab.key">
@@ -1199,9 +1200,6 @@ const role = computed(
           <h3>
             {{ quickCardTitle }}
           </h3>
-          <el-button v-if="access.audit" link @click="openEntity('reports')"
-            >{{ t("查看经营看板", "查看經營看板") }} →</el-button
-          >
         </div>
         <div class="quick-actions">
           <el-button
@@ -1298,11 +1296,13 @@ const role = computed(
             )
           }}</small>
         </div>
-        <el-button text @click="fullPage(listCode)">
-          {{ t("前往完整页面 →", "前往完整頁面 →", "Open full page →") }}
-        </el-button>
       </div>
     </template>
+    <div class="dashboard-dialog-actions">
+      <el-button text @click="fullPage(listCode)">{{
+        t("更多", "更多", "More")
+      }}</el-button>
+    </div>
     <el-table
       v-if="listRows.length"
       :data="listRows"
@@ -1349,11 +1349,13 @@ const role = computed(
           <h3>{{ reference(detailRow || {}) || detailRow?.title || listTitle }}</h3>
           <small>{{ detailTitle }}</small>
         </div>
-        <el-button text @click="fullPage(detailCode, detailRow)">
-          {{ t("前往完整页面 →", "前往完整頁面 →", "Open full page →") }}
-        </el-button>
       </div>
     </template>
+    <div class="dashboard-dialog-actions">
+      <el-button text @click="fullPage(detailCode, detailRow)">{{
+        t("更多", "更多", "More")
+      }}</el-button>
+    </div>
     <p v-if="detailNote" class="dashboard-dialog-note" role="status">
       {{ detailNote }}
     </p>
@@ -1580,6 +1582,14 @@ const role = computed(
   color: var(--ec-muted);
   font-size: 12px;
   line-height: 1.5;
+}
+.dashboard-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+.dashboard-dialog-actions .el-button {
+  margin: 0;
 }
 .dashboard-dialog-header .el-button {
   flex: none;

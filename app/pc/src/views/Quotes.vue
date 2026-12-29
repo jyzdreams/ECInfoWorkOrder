@@ -7,7 +7,13 @@ const pageNo = ref(1),
   area = ref("");
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
-import { route, openEntity, syncDrawer, type Related } from "../navigation";
+import {
+  route,
+  openEntity,
+  syncDrawer,
+  onPageRefresh,
+  type Related,
+} from "../navigation";
 import QuoteComposer from "../components/QuoteComposer.vue";
 import QuoteDocuments from "../components/QuoteDocuments.vue";
 import { today } from "../../../shared/field";
@@ -207,6 +213,7 @@ async function refresh(append = false) {
     message(e);
   }
 }
+onPageRefresh(() => refresh());
 onMounted(() => {
   if (props.access.write)
     api<string[]>("quotations/finance-contacts")
@@ -542,20 +549,23 @@ const filtered = computed(() =>
             scope = 'all';
             refresh();
           "
-          >{{ t("重置", "重設", "Reset") }}</el-button><el-button
-          v-if="access.write"
-          type="primary"
-          @click="
-            creating = true;
-            search('');
-          "
-          >{{ t("新建报价", "新建報價") }}</el-button
-        >
-        <CsvExport
-          name="报价"
-          :rows="filtered"
-          columns="报价号=quoteNo 客户=customerName 标题=title 类别=category 金额=latestAmount CALL=callNo 合同=contractNo 来源=sourceType 接手人=ownerName 状态=status MR=mrNo"
-        />
+          >{{ t("重置", "重設", "Reset") }}</el-button>
+        <div class="work-actions">
+          <CsvExport
+            name="报价"
+            :rows="filtered"
+            columns="报价号=quoteNo 客户=customerName 标题=title 类别=category 金额=latestAmount CALL=callNo 合同=contractNo 来源=sourceType 接手人=ownerName 状态=status MR=mrNo"
+          />
+          <el-button
+            v-if="access.write"
+            type="primary"
+            @click="
+              creating = true;
+              search('');
+            "
+            >{{ t("新建报价", "新建報價") }}</el-button
+          >
+        </div>
       </div>
       <el-table
         :data="filtered.slice((pageNo - 1) * size, pageNo * size)"

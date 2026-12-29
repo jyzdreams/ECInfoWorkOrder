@@ -23,7 +23,7 @@ import ReportFiles from "../../../shared/ReportFiles.vue";
 import JobSummary from "../../../shared/JobSummary.vue";
 import Metrics from "../components/Metrics.vue";
 import { simple } from "../language";
-import { route, openEntity } from "../navigation";
+import { route, openEntity, onPageRefresh } from "../navigation";
 import logo from "../../../shared/logo_ecinfo.svg";
 defineProps<{ write: boolean; dispatch: boolean }>();
 import { label } from "../../../shared/field";
@@ -235,6 +235,7 @@ async function saved() {
   await load();
   active.value = rows.value.find((r) => r.entity === entity && r.id === id);
 }
+onPageRefresh(() => load());
 onMounted(async () => {
   await load();
   if (route().id)
@@ -311,11 +312,13 @@ const page = ref(1);
       ><el-button @click="load" :loading="busy">{{
         t("刷新", "重新整理")
       }}</el-button>
-      <CsvExport
-        name="报告"
-        :rows="filtered"
-        columns="报告编号=number 纸单号=body.paperNo 类型=kind 工单=orderNo 合同=contractNo 客户=name 师傅=technician 提交时间=submittedAt 签署=signature 缺签原因=reason"
-      />
+      <div class="work-actions">
+        <CsvExport
+          name="报告"
+          :rows="filtered"
+          columns="报告编号=number 纸单号=body.paperNo 类型=kind 工单=orderNo 合同=contractNo 客户=name 师傅=technician 提交时间=submittedAt 签署=signature 缺签原因=reason"
+        />
+      </div>
     </div>
     <el-table
       :data="filtered.slice((page - 1) * 10, page * 10)"

@@ -40,6 +40,12 @@ const c = ref<Customer>({
   customer_type: "PRIVATE",
   ...JSON.parse(JSON.stringify(props.source || {})),
 });
+const financeOptions = computed(() => {
+  const current = c.value.accounting_contact?.trim();
+  return Array.from(
+    new Set([...props.finance.filter(Boolean), ...(current ? [current] : [])]),
+  );
+});
 const custom = ref(!!c.value.region && !props.areas.includes(c.value.region));
 const region = ref(custom.value ? "other" : c.value.region || "");
 const area = computed(() =>
@@ -479,7 +485,7 @@ async function submit() {
             clearable
             v-model="c.accounting_contact"
             ><el-option
-              v-for="n in finance"
+              v-for="n in financeOptions"
               :key="n"
               :label="n"
               :value="n" /></el-select

@@ -12,7 +12,7 @@ import {
 import { api } from "../../../shared/api";
 import { t } from "../language";
 import { download, templates, readImport } from "../csv";
-const props = defineProps<{ finance?: boolean }>(),
+const props = defineProps<{ finance?: boolean; customerOnly?: boolean }>(),
   emit = defineEmits(["saved"]);
 type Kind = keyof typeof templates;
 const labels = computed(() => ({
@@ -104,7 +104,9 @@ async function confirm() {
   <div class="import-layout">
     <nav>
       <button
-        v-for="k in kinds.filter((k) => !finance || financial(k))"
+        v-for="k in kinds.filter((k) =>
+          customerOnly ? k === 'customer' : !finance || financial(k),
+        )"
         :disabled="busy"
         :aria-pressed="type === k"
         @click="

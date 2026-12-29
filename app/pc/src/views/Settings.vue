@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { route } from "../navigation";
+import { route, onPageRefresh } from "../navigation";
 import { computed, ref, watch, onMounted } from "vue";
 import {
   ElPagination,
@@ -192,6 +192,11 @@ async function load() {
     ]),
   );
 }
+onPageRefresh(() =>
+  load().catch((e) => {
+    ElMessage.error(failure(e));
+  }),
+);
 onMounted(() => load().catch((e) => ElMessage.error(failure(e))));
 async function save(path: string, body: unknown, method = "POST") {
   if (busy.value) return;
@@ -313,26 +318,28 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
             "
           /><el-button @click="keyword = ''">{{
             t("重置", "重設", "Reset")
-          }}</el-button
-          ><CsvExport
-            :rows="items"
-            name="字典"
-            columns="编码=itemCode 简体=nameCn 繁体=nameHk 说明=description 渠道=channel 启用=enabled 时间=createdAt"
-          /><el-button
-            class="push"
-            type="primary"
-            @click="
-              dict = {
-                category,
-                itemCode: '',
-                nameCn: '',
-                nameHk: '',
-                sortOrder: 10,
-                enabled: true,
-              }
-            "
-            >{{ t("新增字典项", "新增字典項") }}</el-button
-          >
+          }}</el-button>
+          <div class="work-actions">
+            <CsvExport
+              :rows="items"
+              name="字典"
+              columns="编码=itemCode 简体=nameCn 繁体=nameHk 说明=description 渠道=channel 启用=enabled 时间=createdAt"
+            />
+            <el-button
+              type="primary"
+              @click="
+                dict = {
+                  category,
+                  itemCode: '',
+                  nameCn: '',
+                  nameHk: '',
+                  sortOrder: 10,
+                  enabled: true,
+                }
+              "
+              >{{ t("新增字典项", "新增字典項") }}</el-button
+            >
+          </div>
         </div>
         <el-table
           :data="items.slice((dictPage - 1) * dictSize, dictPage * dictSize)"
@@ -423,27 +430,29 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
         ><el-button @click="q = role = state = ''">{{
           t("重置", "重設", "Reset")
         }}</el-button
-        ><el-button
-          type="primary"
-          class="push"
-          @click="
-            user = {
-              employmentStatus: 'ACTIVE',
-              login: '',
-              displayName: '',
-              role: 'CS',
-              regionCode: '',
-              enabled: true,
-              password: '',
-            }
-          "
-          >{{ t("新建用户", "新增用戶") }}</el-button
         >
-        <CsvExport
-          :rows="users"
-          name="用户"
-          columns="账号=login 姓名=displayName 角色=role 区域=regionCode 启用=enabled"
-        />
+        <div class="work-actions">
+          <CsvExport
+            :rows="users"
+            name="用户"
+            columns="账号=login 姓名=displayName 角色=role 区域=regionCode 启用=enabled"
+          />
+          <el-button
+            type="primary"
+            @click="
+              user = {
+                employmentStatus: 'ACTIVE',
+                login: '',
+                displayName: '',
+                role: 'CS',
+                regionCode: '',
+                enabled: true,
+                password: '',
+              }
+            "
+            >{{ t("新建用户", "新增用戶") }}</el-button
+          >
+        </div>
       </div>
       <el-table
         :data="users.slice((userPage - 1) * userSize, userPage * userSize)"
@@ -520,18 +529,21 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
             v-for="r in data.roles"
             :value="r"
             :label="roles[r] || r" /></el-select
-        ><el-button
-          type="primary"
-          :loading="busy"
-          @click="
-            save(
-              'roles/' + activeRole,
-              { permissions: grants[activeRole] },
-              'PUT',
-            )
-          "
-          >{{ t("保存权限", "儲存權限") }}</el-button
         >
+        <div class="work-actions">
+          <el-button
+            type="primary"
+            :loading="busy"
+            @click="
+              save(
+                'roles/' + activeRole,
+                { permissions: grants[activeRole] },
+                'PUT',
+              )
+            "
+            >{{ t("保存权限", "儲存權限") }}</el-button
+          >
+        </div>
       </div>
       <el-table
         :data="
