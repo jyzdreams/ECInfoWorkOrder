@@ -50,6 +50,11 @@ type ContractOverview = {
   phone?: string;
   address?: string;
 };
+type RegionOption = {
+  itemCode: string;
+  nameCn: string;
+  nameHk: string;
+};
 type DispatchMainRow =
   | { kind: "order"; key: string; order: Order }
   | { kind: "source"; key: string; source: Source; call?: CallRow };
@@ -168,6 +173,43 @@ const direct = ref({
   problem: "",
   priority: "NORMAL",
 });
+const legacyRegions: RegionOption[] = [
+  { itemCode: "HK", nameCn: "港岛", nameHk: "港島" },
+  { itemCode: "KLN", nameCn: "九龙", nameHk: "九龍" },
+  { itemCode: "NT", nameCn: "新界", nameHk: "新界" },
+];
+const regionOptions = ref<RegionOption[]>([...legacyRegions]);
+async function loadRegionOptions() {
+  try {
+    const dictionaries = await api<Record<string, RegionOption[]>>(
+      "dicts/active",
+    );
+    const options = new Map(
+      (dictionaries.REGION ?? []).map((item) => [item.itemCode, item]),
+    );
+    for (const item of legacyRegions)
+      if (!options.has(item.itemCode)) options.set(item.itemCode, item);
+    regionOptions.value = Array.from(options.values());
+  } catch {
+    regionOptions.value = [...legacyRegions];
+  }
+}
+function regionName(code?: string) {
+  if (!code) return "—";
+  const item = regionOptions.value.find(
+    (option) =>
+      option.itemCode === code ||
+      option.nameHk === code ||
+      option.nameCn === code,
+  );
+  if (!item) return code;
+  const english: Record<string, string> = {
+    HK: "HK Island",
+    KLN: "Kowloon",
+    NT: "New Territories",
+  };
+  return t(item.nameCn, item.nameHk, english[item.itemCode] ?? item.itemCode);
+}
 const contracts = ref<{ id: number; contractNo: string; name: string }[]>([]);
 async function lookup(q: string) {
   try {
@@ -470,7 +512,7 @@ function requeue(r: Task) {
 }
 onPageRefresh(() => refresh());
 onMounted(async () => {
-  await refresh();
+  await Promise.all([refresh(), loadRegionOptions()]);
   if (route().tab === "cm") cm.value?.open();
   const row = orders.value.find((o) => o.id === route().id);
   if (row) {
@@ -797,7 +839,14 @@ watch(mainRows, (rows) => {
           </el-select>
         </el-form-item>
         <el-form-item required :label="t('區域', '區域', 'Region')">
-          <el-input v-model.trim="direct.region" maxlength="40" />
+          <el-select v-model="direct.region" filterable style="width: 100%">
+            <el-option
+              v-for="item in regionOptions"
+              :key="item.itemCode"
+              :value="item.itemCode"
+              :label="regionName(item.itemCode)"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item :label="t('優先級', '優先級', 'Priority')">
           <el-select v-model="direct.priority" style="width: 100%">
@@ -908,7 +957,7 @@ watch(mainRows, (rows) => {
               </div>
               <div>
                 <dt>{{ t("區域", "區域", "Region") }}</dt>
-                <dd>{{ phases[0].regionCode || "—" }}</dd>
+                <dd>{{ regionName(phases[0].regionCode) }}</dd>
               </div>
               <div>
                 <dt>{{ t("聯絡人與電話", "聯絡人與電話", "Contact & phone") }}</dt>

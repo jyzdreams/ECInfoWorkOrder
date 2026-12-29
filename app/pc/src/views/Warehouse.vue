@@ -1958,8 +1958,9 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
           }}</el-tag></template
         ></el-table-column
       ><el-table-column
+        fixed="right"
         :label="t('操作')"
-        width="179"
+        width="229"
         class-name="stock-actions"
         ><template #default="{ row }"
           ><el-button link @click.stop="historyOf(row as Balance)">{{
