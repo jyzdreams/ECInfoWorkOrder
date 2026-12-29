@@ -129,6 +129,8 @@ const selected = computed(() =>
   orders.value.find((o) => key(o.id, o.stageId) === choice.value),
 );
 const creating = ref(false),
+  processing = ref(false),
+  processingOrder = ref<Order>(),
   panel = ref(false),
   metric = ref(
     /^[A-Z_]+$|^pending$/.test(route().tab || "") ? route().tab! : "",
@@ -154,6 +156,12 @@ const currentDispatch = computed(
   () =>
     visible.value.find((r) => ["ASSIGNED", "STARTED"].includes(r.status)) ||
     visible.value.at(-1),
+);
+const processingDispatch = computed(() =>
+  processingOrder.value
+    ? history(processingOrder.value.id).find((row) => ["ASSIGNED", "STARTED"].includes(row.status)) ||
+      history(processingOrder.value.id).at(-1)
+    : undefined,
 );
 const overviewContract = ref<ContractOverview>();
 let overviewContractRequest = 0;
@@ -306,12 +314,31 @@ const region = ref(""),
   worker = ref<number>(),
   editing = ref<number>();
 function edit(r: Task) {
-  editing.value = r.id;
-  tech.value = r.technicianId;
-  start.value = r.startAt.slice(0, 16);
-  end.value = r.endAt.slice(0, 16);
-  choice.value = key(r.orderId, r.stageId);
-  editor.value?.$el.scrollIntoView({ block: "center" });
+  const order = orders.value.find((row) => row.id === r.orderId);
+  if (order) openTaskProcessing(order, r);
+}
+function openTaskProcessing(order: Order, row?: Task, asRequeue = false) {
+  error.value = "";
+  active.value = order.id;
+  processingOrder.value = order;
+  void loadOverviewContract(order);
+  choice.value = key(row?.orderId ?? order.id, row?.stageId ?? order.stageId);
+  editing.value = row && !asRequeue ? row.id : undefined;
+  tech.value = row?.technicianId;
+  if (row && asRequeue) {
+    start.value = today() + "T" + (row.startAt || "").slice(11, 16);
+    end.value = today() + "T" + (row.endAt || "").slice(11, 16);
+  } else {
+    start.value = row?.startAt.slice(0, 16) || today() + "T09:00";
+    end.value = row?.endAt.slice(0, 16) || today() + "T10:00";
+  }
+  processing.value = true;
+}
+function closeTaskProcessing() {
+  if (busy.value) return;
+  processing.value = false;
+  processingOrder.value = undefined;
+  editing.value = undefined;
 }
 async function cancel(r: Task) {
   try {
@@ -788,6 +815,8 @@ async function refresh(action?: "create" | "schedule") {
       );
       editing.value = undefined;
       date.value = "";
+      processing.value = false;
+      processingOrder.value = undefined;
 
       notice.value = "schedule";
     }
@@ -802,9 +831,8 @@ async function refresh(action?: "create" | "schedule") {
       );
       const first = orders.value.find((o) => o.id === created);
       if (first) {
-        inspect(first);
-        pane.value = "schedule";
         creating.value = false;
+        openTaskProcessing(first);
       }
     }
     if (!props.write) orders.value = await api<Order[]>("work-orders");
@@ -827,16 +855,8 @@ function requeue(r: Task) {
     cm.value?.open(r);
     return;
   }
-  pane.value = "schedule";
-  choice.value = key(r.orderId, r.stageId);
-  tech.value = r.technicianId;
-  start.value = today() + "T" + (r.startAt || "").slice(11, 16);
-  end.value = today() + "T" + (r.endAt || "").slice(11, 16);
-  const form: HTMLFormElement | undefined = editor.value?.$el;
-  form?.scrollIntoView({ block: "center" });
-  form
-    ?.querySelector<HTMLInputElement>('input[type="datetime-local"]')
-    ?.focus();
+  const order = orders.value.find((item) => item.id === r.orderId);
+  if (order) openTaskProcessing(order, r, true);
 }
 onPageRefresh(() => refresh());
 onMounted(async () => {
@@ -1097,9 +1117,14 @@ watch(mainRows, (rows) => {
           }}</StatusTag></template
         ></el-table-column
       >
-      <el-table-column width="104" align="right" :label="t('操作')"
-        ><template #default="{ row }"
-          ><el-button
+      <el-table-column width="220" align="right" :label="t('操作')"
+        ><template #default="{ row }">
+          <el-button
+            v-if="write && row.kind === 'order' && match(row.order, 'pending')"
+            type="primary"
+            @click.stop="openTaskProcessing(row.order)"
+          >{{ t("派工 / 處理", "派工 / 處理", "Assign / process") }}</el-button>
+          <el-button
             link
             type="primary"
             :disabled="row.kind === 'source' && busy"
@@ -1108,12 +1133,8 @@ watch(mainRows, (rows) => {
                 ? processSource(row as DispatchMainRow)
                 : inspect(row.order)
             "
-            >{{
-              row.kind === "source"
-                ? t("处理", "處理", "Process")
-                : t("查看详情", "查看詳情")
-            }}</el-button></template
-        ></el-table-column
+          >{{ row.kind === "source" ? t("处理", "處理", "Process") : t("查看詳情", "查看詳情", "Details") }}</el-button>
+        </template></el-table-column
       >
     </el-table>
     <el-pagination
@@ -1303,6 +1324,142 @@ watch(mainRows, (rows) => {
       <el-button @click="directCustomerPicker = false">{{ t("取消", "取消", "Cancel") }}</el-button>
     </template>
   </el-dialog>
+  <el-dialog
+    v-model="processing"
+    class="ec-dialog-lg"
+    append-to-body
+    destroy-on-close
+    :title="t('任務處理與排期', '任務處理與排期', 'Task processing & scheduling')"
+    :close-on-click-modal="!busy"
+    :close-on-press-escape="!busy"
+    :show-close="!busy"
+    @close="closeTaskProcessing"
+  >
+    <section v-if="processingOrder" class="dispatch-task-summary-card">
+      <div class="dispatch-detail-heading">
+        <div>
+          <h3>{{ t("任務資料", "任務資料", "Task details") }}</h3>
+          <p>{{ t("此區資料只讀，請在下方設定排期及師傅。", "此區資料只讀，請在下方設定排期及師傅。", "Task information is read-only. Set the schedule and technician below.") }}</p>
+        </div>
+      </div>
+      <dl class="dispatch-task-summary-grid">
+        <div>
+          <dt>{{ t("來源", "來源", "Source") }}</dt>
+          <dd>{{ processingOrder.callId ? "CALL" : processingOrder.mrId ? "MR" : processingOrder.planId ? t("保養計劃", "保養計劃", "Maintenance plan") : processingOrder.orderType === "CM" ? "CM" : t("自主分派", "自主分派", "Direct") }}</dd>
+        </div>
+        <div>
+          <dt>{{ t("客戶名稱", "客戶名稱", "Customer") }}</dt>
+          <dd>{{ processingOrder.customerName || "—" }}</dd>
+        </div>
+        <div>
+          <dt>{{ t("EC 合約編號", "EC 合約編號", "EC contract") }}</dt>
+          <dd>{{ processingOrder.contractNo || "—" }}</dd>
+        </div>
+        <div>
+          <dt>{{ t("區域", "區域", "Region") }}</dt>
+          <dd>{{ regionName(processingOrder.regionCode) }}</dd>
+        </div>
+        <div>
+          <dt>{{ t("優先級", "優先級", "Priority") }}</dt>
+          <dd>{{ processingDispatch?.priority === "URGENT" ? t("緊急", "緊急", "Urgent") : processingDispatch?.priority === "HIGH" ? t("優先", "優先", "High") : t("普通", "普通", "Normal") }}</dd>
+        </div>
+        <div class="dispatch-task-summary-wide">
+          <dt>{{ t("服務地址", "服務地址", "Service address") }}</dt>
+          <dd>{{ processingDispatch?.address || overviewContract?.address || "—" }}</dd>
+        </div>
+        <div class="dispatch-task-summary-wide">
+          <dt>{{ t("任務內容", "任務內容", "Task details") }}</dt>
+          <dd>{{ processingOrder.problem || processingDispatch?.problem || "—" }}</dd>
+        </div>
+      </dl>
+    </section>
+    <p v-if="error" class="dispatch-process-error" role="alert">{{ label(error, simple) }}</p>
+    <el-form
+      id="dispatch-task-process-form"
+      class="dispatch-schedule-form dispatch-task-process-form"
+      label-position="top"
+      :disabled="busy"
+      ref="editor"
+      @submit.prevent="refresh('schedule')"
+    >
+      <section class="dispatch-detail-card dispatch-schedule-settings">
+        <div class="dispatch-detail-heading">
+          <div>
+            <h3>{{ t("排期設定", "排期設定", "Schedule settings") }}</h3>
+          </div>
+        </div>
+        <div class="dispatch-schedule-settings-grid">
+          <el-form-item required :label="t('工單與階段', '工單與階段', 'Work order & stage')">
+            <el-select v-model="choice" :disabled="!!editing" style="width: 100%">
+              <el-option
+                v-for="o in phases"
+                :key="key(o.id, o.stageId)"
+                :value="key(o.id, o.stageId)"
+                :disabled="o.orderType === 'CM' || o.status === 'COMPLETED' || o.stageStatus === 'DONE'"
+                :label="[o.orderNo, o.contractNo, o.stageName, label(o.stageStatus || o.orderType, simple)].filter(Boolean).join(' · ')"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item required :label="t('開始時間', '開始時間', 'Start time')">
+            <el-date-picker v-model="start" type="datetime" value-format="YYYY-MM-DDTHH:mm" style="width: 100%" />
+          </el-form-item>
+          <el-form-item required :label="t('結束時間', '結束時間', 'End time')">
+            <el-date-picker v-model="end" type="datetime" value-format="YYYY-MM-DDTHH:mm" style="width: 100%" />
+          </el-form-item>
+        </div>
+      </section>
+      <section class="dispatch-detail-card dispatch-technician-card">
+        <div class="dispatch-detail-heading">
+          <div>
+            <h3>{{ t("選擇師傅", "選擇師傅", "Choose a technician") }}</h3>
+            <p>{{ t("忙碌或與現有排期撞期的師傅不可選。", "忙碌或與現有排期撞期的師傅不可選。", "Busy technicians and schedule conflicts cannot be selected.") }}</p>
+          </div>
+        </div>
+        <div class="dispatch-technician-filters">
+          <el-input v-model="techQ" clearable :placeholder="t('師傅 / 技能', '師傅 / 技能', 'Technician / skill')" />
+          <el-select v-model="availability" clearable :placeholder="t('狀態', '狀態', 'Status')">
+            <el-option v-for="(name, code) in availabilityLabels" :key="code" :value="code" :label="name" />
+          </el-select>
+        </div>
+        <el-table
+          :data="options"
+          class="dispatch-technician-table"
+          :empty-text="t('暫無可用師傅', '暫無可用師傅', 'No technicians available')"
+        >
+          <el-table-column :label="t('師傅', '師傅', 'Technician')" min-width="140">
+            <template #default="{ row }"><el-button link type="primary" @click="technician = row as Tech">{{ row.displayName }}</el-button></template>
+          </el-table-column>
+          <el-table-column prop="skills" :label="t('技能', '技能', 'Skills')" min-width="170" show-overflow-tooltip />
+          <el-table-column :label="t('區域', '區域', 'Region')" width="145">
+            <template #default="{ row }">{{ regionChineseName(row.regionCode) }}</template>
+          </el-table-column>
+          <el-table-column prop="todayCount" :label="t('今日負載', '今日負載', 'Today')" width="115" />
+          <el-table-column :label="t('狀態', '狀態', 'Status')" width="155">
+            <template #default="{ row }">
+              <el-tag v-if="availabilityOf(row as Tech) === 'busy'" type="warning">{{ t("時段撞期", "時段撞期", "Schedule conflict") }}</el-tag>
+              <el-tag v-else-if="availabilityOf(row as Tech) === 'leave'" type="info">{{ availabilityLabels.leave }}</el-tag>
+              <el-tag v-else type="success">{{ availabilityLabels.free }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('操作', '操作', 'Action')" width="110" align="right" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" :disabled="availabilityOf(row as Tech) !== 'free'" @click="tech = row.id">{{ tech === row.id ? t("已選中", "已選中", "Selected") : t("選中", "選中", "Select") }}</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </section>
+    </el-form>
+    <template #footer>
+      <el-button :disabled="busy" @click="closeTaskProcessing">{{ t("取消", "取消", "Cancel") }}</el-button>
+      <el-button
+        type="primary"
+        native-type="submit"
+        form="dispatch-task-process-form"
+        :loading="busy"
+        :disabled="busy || !selected || selected.stageStatus === 'DONE' || !tech || end <= start"
+      >{{ editing ? t("保存改派", "儲存改派", "Save changes") : t("確認派工", "確認派工", "Confirm assignment") }}</el-button>
+    </template>
+  </el-dialog>
   <el-drawer
     v-model="panel"
     :title="phases[0]?.orderNo"
@@ -1475,172 +1632,48 @@ watch(mainRows, (rows) => {
       </el-tab-pane>
       <el-tab-pane
         name="schedule"
-        :label="t('排期与派工', '排期與派工', 'Scheduling')"
+        :label="t('排期記錄', '排期記錄', 'Schedule history')"
       >
-        <div class="dispatch-schedule-page">
-          <p v-if="notice === 'schedule'" class="dispatch-schedule-notice" role="status">
-            {{ t("派工已保存", "派工已儲存") }}
-          </p>
-          <p v-if="phases[0]?.planId" class="dispatch-schedule-guidance">
-            {{ t("請到「保養與 M+P」按期次派工或回排。", "請到「保養與 M+P」按期次派工或回排。") }}
-          </p>
-          <el-form
-            v-if="editing || (write && !phases[0]?.planId && phases[0]?.orderType !== 'CM' && phases[0]?.status !== 'COMPLETED')"
-            class="dispatch-schedule-form"
-            ref="editor"
-            :disabled="busy"
-            @submit.prevent="refresh('schedule')"
-          >
-            <section class="dispatch-detail-card dispatch-schedule-settings">
-              <div class="dispatch-detail-heading">
-                <div>
-                  <h3>{{ t("排期設定", "排期設定", "Schedule settings") }}</h3>
-                  <p>{{ t("先選擇工單與階段，再設定派工時間。", "先選擇工單與階段，再設定派工時間。", "Choose an order and stage, then set the assignment time.") }}</p>
-                </div>
-              </div>
-              <div class="dispatch-schedule-settings-grid">
-                <el-form-item required :label="t('工單與階段', '工單與階段', 'Work order & stage')">
-                  <el-select
-                    v-model="choice"
-                    :placeholder="t('選擇工單與階段', '選擇工單與階段', 'Choose work order and stage')"
-                    :disabled="!!editing"
-                    style="width: 100%"
-                  >
-                    <el-option
-                      v-for="o in phases"
-                      :key="key(o.id, o.stageId)"
-                      :value="key(o.id, o.stageId)"
-                      :disabled="o.orderType === 'CM' || o.status === 'COMPLETED' || o.stageStatus === 'DONE'"
-                      :label="[o.orderNo, o.contractNo, o.customerName, o.stageName, label(o.stageStatus || o.orderType, simple)].filter(Boolean).join(' · ')"
-                    />
-                  </el-select>
-                </el-form-item>
-                <el-form-item required :label="t('開始時間', '開始時間', 'Start time')">
-                  <el-date-picker
-                    v-model="start"
-                    type="datetime"
-                    value-format="YYYY-MM-DDTHH:mm"
-                    required
-                    style="width: 100%"
-                  />
-                </el-form-item>
-                <el-form-item required :label="t('結束時間', '結束時間', 'End time')">
-                  <el-date-picker
-                    v-model="end"
-                    type="datetime"
-                    value-format="YYYY-MM-DDTHH:mm"
-                    required
-                    style="width: 100%"
-                  />
-                </el-form-item>
-              </div>
-            </section>
-            <section class="dispatch-detail-card dispatch-technician-card">
-              <div class="dispatch-detail-heading">
-                <div>
-                  <h3>{{ t("選擇師傅", "選擇師傅", "Choose a technician") }}</h3>
-                  <p>{{ t("按技能與可用狀態篩選，再選擇合適師傅。", "按技能與可用狀態篩選，再選擇合適師傅。", "Filter by skill and availability, then select a technician.") }}</p>
-                </div>
-              </div>
-              <div class="dispatch-technician-filters">
-                <el-input
-                  v-model="techQ"
-                  clearable
-                  :placeholder="t('師傅 / 技能', '師傅 / 技能', 'Technician / skill')"
-                />
-                <el-select
-                  v-model="availability"
-                  clearable
-                  :placeholder="t('狀態', '狀態', 'Status')"
-                >
-                  <el-option v-for="(name, code) in availabilityLabels" :key="code" :value="code" :label="name" />
-                </el-select>
-              </div>
-              <el-table
-                :data="options"
-                class="dispatch-technician-table"
-                :empty-text="t('暫無可用師傅', '暫無可用師傅', 'No technicians available')"
-              >
-                <el-table-column :label="t('師傅', '師傅', 'Technician')" min-width="140">
-                  <template #default="{ row }">
-                    <el-button link type="primary" @click="technician = row as Tech">{{ row.displayName }}</el-button>
-                  </template>
-                </el-table-column>
-                <el-table-column prop="skills" :label="t('技能', '技能', 'Skills')" min-width="170" show-overflow-tooltip />
-                <el-table-column :label="t('區域', '區域', 'Region')" width="145">
-                  <template #default="{ row }">{{ regionChineseName(row.regionCode) }}</template>
-                </el-table-column>
-                <el-table-column prop="todayCount" :label="t('今日負載', '今日負載', 'Today')" width="115" />
-                <el-table-column :label="t('狀態', '狀態', 'Status')" width="130">
-                  <template #default="{ row }">{{ availabilityLabels[availabilityOf(row as Tech)] }}</template>
-                </el-table-column>
-                <el-table-column :label="t('操作', '操作', 'Action')" width="110" align="right" fixed="right">
-                  <template #default="{ row }">
-                    <el-button
-                      link
-                      type="primary"
-                      :disabled="availabilityOf(row as Tech) !== 'free'"
-                      @click="tech = row.id"
-                    >{{ tech === row.id ? t("已選中", "已選中", "Selected") : t("選中", "選中", "Select") }}</el-button>
-                  </template>
-                </el-table-column>
-              </el-table>
-              <div class="dispatch-schedule-actions">
-                <el-button v-if="editing" @click="editing = undefined">{{ t("取消改派", "取消改派", "Cancel changes") }}</el-button>
-                <el-button
-                  type="primary"
-                  native-type="submit"
-                  :loading="busy"
-                  :disabled="busy || !selected || selected.stageStatus === 'DONE' || !tech || end <= start"
-                >{{ editing ? t("保存改派", "儲存改派", "Save changes") : t("確認派工", "確認派工", "Confirm assignment") }}</el-button>
-              </div>
-            </section>
-          </el-form>
-          <el-empty
-            v-else-if="!visible.length && !phases[0]?.planId && phases[0]?.orderType !== 'CM' && phases[0]?.status === 'COMPLETED'"
-            :description="t('此工單已完成，暫不可新增派工。', '此工單已完成，暫不可新增派工。', 'This order is complete and cannot be assigned again.')"
-          />
-          <section class="dispatch-detail-card dispatch-history-card">
-            <div class="dispatch-detail-heading dispatch-history-heading">
-              <div>
-                <h3>{{ t("歷史派工記錄", "歷史派工記錄", "Assignment history") }}</h3>
-                <p>{{ t("查看排期、執行狀態及可用操作。", "查看排期、執行狀態及可用操作。", "Review schedules, status, and available actions.") }}</p>
-              </div>
-              <el-button
-                v-if="write && phases[0]?.orderType === 'CM' && phases[0].status === 'BLOCKED_REQUEUE' && !visible.some((row) => row.status === 'BLOCKED_REQUEUE')"
-                type="primary"
-                @click="cm?.open({ orderId: phases[0].id, orderNo: phases[0].orderNo, problem: phases[0].problem })"
-              >{{ t("發起回排", "發起回排", "Reschedule") }}</el-button>
+        <section class="dispatch-detail-card dispatch-history-card">
+          <div class="dispatch-detail-heading dispatch-history-heading">
+            <div>
+              <h3>{{ t("排期記錄", "排期記錄", "Schedule history") }}</h3>
+              <p>{{ t("查看過往派工與執行狀態。需要改派或改期時，請使用記錄中的操作。", "查看過往派工與執行狀態。需要改派或改期時，請使用記錄中的操作。", "Review assignment history. Use the row actions to reschedule or reassign.") }}</p>
             </div>
-            <el-table v-if="visible.length" :data="visible" class="dispatch-history-table">
-              <el-table-column :label="t('排期時間', '排期時間', 'Schedule')" min-width="190">
-                <template #default="{ row }">{{ (row.startAt || "").slice(0, 16).replace("T", " ") }}<br />{{ (row.endAt || "").slice(0, 16).replace("T", " ") }}</template>
-              </el-table-column>
-              <el-table-column :label="t('工單與階段', '工單與階段', 'Order & stage')" min-width="180" show-overflow-tooltip>
-                <template #default="{ row }">{{ row.orderNo }}<span v-if="row.stageName"> · {{ row.stageName }}</span></template>
-              </el-table-column>
-              <el-table-column prop="technicianName" :label="t('師傅', '師傅', 'Technician')" min-width="120" />
-              <el-table-column :label="t('狀態', '狀態', 'Status')" width="120">
-                <template #default="{ row }"><StatusTag :status="row.status">{{ label(row.status, simple) }}</StatusTag></template>
-              </el-table-column>
-              <el-table-column :label="t('任務內容', '任務內容', 'Task')" min-width="190" show-overflow-tooltip>
-                <template #default="{ row }"><StatusTag v-if="row.priority === 'URGENT'" status="URGENT">{{ t("緊急", "緊急") }}</StatusTag> {{ row.problem || row.blockedReason || "—" }}</template>
-              </el-table-column>
-              <el-table-column v-if="write" :label="t('操作', '操作', 'Actions')" width="200" fixed="right">
-                <template #default="{ row }">
-                  <el-button v-if="row.status === 'ASSIGNED' && row.orderStatus !== 'COMPLETED'" link type="primary" @click="edit(row as Task)">{{ t("改派 / 改期", "改派 / 改期", "Reschedule") }}</el-button>
-                  <el-button v-if="row.status === 'ASSIGNED' && row.orderStatus !== 'COMPLETED'" link type="danger" @click="cancel(row as Task)">{{ t("取消", "取消", "Cancel") }}</el-button>
-                  <el-button v-if="!row.visitId && row.status === 'BLOCKED_REQUEUE' && phases[0]?.status === 'BLOCKED_REQUEUE'" link type="primary" @click="requeue(row as Task)">{{ t("發起回排", "發起回排", "Reschedule") }}</el-button>
-                </template>
-              </el-table-column>
-            </el-table>
-            <el-empty
-              v-else
-              :image-size="68"
-              :description="t('暫無歷史派工記錄', '暫無歷史派工記錄', 'No assignment history yet')"
-            />
-          </section>
-        </div>
+            <el-button
+              v-if="write && phases[0]?.orderType === 'CM' && phases[0].status === 'BLOCKED_REQUEUE' && !visible.some((row) => row.status === 'BLOCKED_REQUEUE')"
+              type="primary"
+              @click="cm?.open({ orderId: phases[0].id, orderNo: phases[0].orderNo, problem: phases[0].problem })"
+            >{{ t("發起回排", "發起回排", "Reschedule") }}</el-button>
+          </div>
+          <el-table v-if="visible.length" :data="visible" class="dispatch-history-table">
+            <el-table-column :label="t('排期時間', '排期時間', 'Schedule')" min-width="190">
+              <template #default="{ row }">{{ (row.startAt || "").slice(0, 16).replace("T", " ") }}<br />{{ (row.endAt || "").slice(0, 16).replace("T", " ") }}</template>
+            </el-table-column>
+            <el-table-column :label="t('工單與階段', '工單與階段', 'Order & stage')" min-width="180" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.orderNo }}<span v-if="row.stageName"> · {{ row.stageName }}</span></template>
+            </el-table-column>
+            <el-table-column prop="technicianName" :label="t('師傅', '師傅', 'Technician')" min-width="120" />
+            <el-table-column :label="t('狀態', '狀態', 'Status')" width="120">
+              <template #default="{ row }"><StatusTag :status="row.status">{{ label(row.status, simple) }}</StatusTag></template>
+            </el-table-column>
+            <el-table-column :label="t('任務內容', '任務內容', 'Task')" min-width="190" show-overflow-tooltip>
+              <template #default="{ row }"><StatusTag v-if="row.priority === 'URGENT'" status="URGENT">{{ t("緊急", "緊急") }}</StatusTag> {{ row.problem || row.blockedReason || "—" }}</template>
+            </el-table-column>
+            <el-table-column v-if="write" :label="t('操作', '操作', 'Actions')" width="200" fixed="right">
+              <template #default="{ row }">
+                <el-button v-if="row.status === 'ASSIGNED' && row.orderStatus !== 'COMPLETED'" link type="primary" @click="edit(row as Task)">{{ t("改派 / 改期", "改派 / 改期", "Reschedule") }}</el-button>
+                <el-button v-if="row.status === 'ASSIGNED' && row.orderStatus !== 'COMPLETED'" link type="danger" @click="cancel(row as Task)">{{ t("取消", "取消", "Cancel") }}</el-button>
+                <el-button v-if="!row.visitId && row.status === 'BLOCKED_REQUEUE' && phases[0]?.status === 'BLOCKED_REQUEUE'" link type="primary" @click="requeue(row as Task)">{{ t("發起回排", "發起回排", "Reschedule") }}</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-empty
+            v-else
+            :image-size="68"
+            :description="t('暫無排期記錄', '暫無排期記錄', 'No schedule history yet')"
+          />
+        </section>
       </el-tab-pane>
       <el-tab-pane
         name="summary"
@@ -1945,6 +1978,44 @@ label {
   background: var(--ec-surface);
   box-shadow: 0 2px 8px rgb(15 23 42 / 4%);
 }
+.dispatch-task-summary-card {
+  margin-bottom: 16px;
+  padding: 18px;
+  border: 1px solid var(--ec-border);
+  border-radius: 12px;
+  background: var(--ec-surface);
+}
+.dispatch-task-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 18px;
+  margin: 0;
+}
+.dispatch-task-summary-grid > div {
+  min-width: 0;
+}
+.dispatch-task-summary-grid dt {
+  margin-bottom: 5px;
+  color: var(--ec-muted);
+  font-size: 12px;
+}
+.dispatch-task-summary-grid dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--ec-ink);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.dispatch-task-summary-grid .dispatch-task-summary-wide {
+  grid-column: 1 / -1;
+}
+.dispatch-task-process-form {
+  margin: 0;
+}
+.dispatch-process-error {
+  margin: 0 0 12px;
+  color: var(--el-color-danger);
+}
 .dispatch-detail-heading {
   display: flex;
   align-items: center;
@@ -2195,6 +2266,7 @@ label {
   .direct-assignment-grid,
   .dispatch-overview,
   .dispatch-overview-fields,
+  .dispatch-task-summary-grid,
   .dispatch-schedule-settings-grid,
   .dispatch-technician-filters,
   .dispatch-completion-grid {
@@ -2204,6 +2276,7 @@ label {
     grid-column: auto;
   }
   .direct-assignment-wide,
+  .dispatch-task-summary-wide,
   .dispatch-overview-full,
   .dispatch-overview-description,
   .dispatch-schedule-notice,

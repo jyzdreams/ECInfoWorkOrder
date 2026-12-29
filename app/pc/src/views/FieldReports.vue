@@ -16,6 +16,8 @@ import {
   ElInput,
   ElMessage,
   ElTag,
+  ElForm,
+  ElFormItem,
 } from "element-plus";
 import { api } from "../../../shared/api";
 import { t } from "../language";
@@ -443,6 +445,8 @@ const page = ref(1);
     destroy-on-close
     :title="active?.number"
     :close-on-click-modal="false"
+    :close-on-press-escape="false"
+    :show-close="false"
     @close="
       active = undefined;
       pane = 'body';
@@ -466,27 +470,31 @@ const page = ref(1);
           active.number + ' · ' + t('发送客户', '發送客戶', 'Send to customer')
         "
       >
-        <div class="work-tools">
-          <el-select style="width: 130px" v-model="channel">
-            <el-option label="Email" value="EMAIL" />
-            <el-option label="WhatsApp" value="WHATSAPP" />
-          </el-select>
-          <el-input
-            style="width: 200px"
-            v-model="recipient"
-            maxlength="254"
-            :placeholder="t('收件人')"
-          />
-          <el-input
-            style="width: 160px"
-            v-model="remark"
-            maxlength="500"
-            :placeholder="t('备注', '備註', 'Note')"
-          />
+        <el-form class="field-report-send-form" label-position="top" :disabled="busy">
+          <el-form-item required :label="t('发送渠道', '發送渠道', 'Channel')">
+            <el-select style="width: 100%" v-model="channel">
+              <el-option label="Email" value="EMAIL" />
+              <el-option label="WhatsApp" value="WHATSAPP" />
+            </el-select>
+          </el-form-item>
+          <el-form-item required :label="t('收件人', '收件人', 'Recipient')">
+            <el-input
+              v-model="recipient"
+              maxlength="254"
+              :placeholder="t('输入邮箱或 WhatsApp 联系方式', '輸入電郵或 WhatsApp 聯絡方式', 'Email or WhatsApp contact')"
+            />
+          </el-form-item>
+          <el-form-item :label="t('备注', '備註', 'Note')">
+            <el-input
+              v-model="remark"
+              maxlength="500"
+              :placeholder="t('备注', '備註', 'Note')"
+            />
+          </el-form-item>
           <el-button :disabled="!recipient.trim()" @click="draft">
             {{ t("打开草稿", "開啟草稿", "Open draft") }}
           </el-button>
-        </div>
+        </el-form>
         <h3>{{ t("发送日志", "發送日誌", "Delivery log") }}</h3>
         <el-table :data="logs"
           ><el-table-column
@@ -650,12 +658,19 @@ const page = ref(1);
             <p class="field-report-supplement-note">
               {{ t("請上傳已簽署正本。", "請上傳已簽署正本。", "Upload the signed original.") }}
             </p>
-            <ReportFiles
-              :files="[]"
-              :cp="active.kind !== 'SR'"
-              :supplement="active.id"
-              @saved="supplementSaved"
-            />
+            <el-form class="field-report-supplement-form" label-position="top">
+              <el-form-item
+                required
+                :label="t('已簽署正本附件', '已簽署正本附件', 'Signed original attachment')"
+              >
+                <ReportFiles
+                  :files="[]"
+                  :cp="active.kind !== 'SR'"
+                  :supplement="active.id"
+                  @saved="supplementSaved"
+                />
+              </el-form-item>
+            </el-form>
             <template #footer>
               <el-button @click="supplementing = false">
                 {{ t("取消", "取消", "Cancel") }}
@@ -746,6 +761,22 @@ const page = ref(1);
   margin-top: 0;
   color: var(--ec-muted);
 }
+.field-report-send-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 0 12px;
+}
+.field-report-send-form .el-form-item {
+  min-width: 0;
+}
+.field-report-send-form > .el-button {
+  justify-self: start;
+  margin-bottom: 18px;
+}
+.field-report-supplement-form .el-form-item {
+  margin-bottom: 0;
+}
 .report-sheet {
   display: block;
   line-height: 1.5;
@@ -799,6 +830,14 @@ const page = ref(1);
     right: 0;
     margin: 0;
     box-shadow: none;
+  }
+}
+@media (max-width: 680px) {
+  .field-report-send-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .field-report-send-form > .el-button {
+    margin-bottom: 8px;
   }
 }
 </style>
