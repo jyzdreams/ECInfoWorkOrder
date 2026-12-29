@@ -25,6 +25,9 @@ import { ElInput, ElButton, ElIcon, ElEmpty } from "element-plus";
 import { ArrowRight } from "@element-plus/icons-vue";
 import { money } from "../types/finance";
 import Metrics from "../components/Metrics.vue";
+import CmDirect from "../components/CmDirect.vue";
+import QuickQuote from "../components/QuickQuote.vue";
+import QuickTender from "../components/QuickTender.vue";
 import { api, type Contract } from "../../../shared/api";
 import { register } from "../api/calls";
 import { today } from "../../../shared/field";
@@ -115,7 +118,7 @@ const tables: Record<string, string> = {
   "dispatch": "number title status",
   "dispatch:pending": "number title status",
   "dispatch:create": "number title status contact createdAt",
-  "dispatch:team": "number title status",
+  "dispatch:team": "number name status",
   quotes: "number category contractNo status createdAt",
   "quotes:following": "number category contractNo status createdAt",
   "quotes:instant": "number createdAt",
@@ -136,6 +139,7 @@ const tables: Record<string, string> = {
 const columns = computed<Record<string, string>>(() => ({
   number: t("编号", "編號", "Reference"),
   title: t("名称", "名稱", "Name"),
+  name: t("名称", "名稱", "Name"),
   contact: t("联系人", "聯絡人", "Contact"),
   phone: t("电话", "電話", "Phone"),
   description: t("说明", "說明", "Details"),
@@ -152,20 +156,48 @@ const columns = computed<Record<string, string>>(() => ({
   missingDocs: t("欠件提示", "欠件提示", "Missing documents"),
   amount: t("金额", "金額", "Amount"),
 }));
-const sections = computed(
-  () =>
-    (
-      ({
-        CS: ["calls:open", "calls:recent"],
-        CR: ["calls:open", "quotes"],
-        PUR: ["warehouse:incoming", "warehouse:flow"],
-        SUPERVISOR: ["dispatch:create", "dispatch:team"],
-        QUOTER: ["quotes", "quotes:following"],
-        WAREHOUSE: ["warehouse:flow"],
-        FINANCE: ["finance:pending", "finance:recent"],
-        TENDER: ["tenders"],
-      }) as Record<string, string[]>
-    )[position.value] || [],
+type WorkspaceTab = { key: string; title: string; codes: string[] };
+const workspaceTabs = computed<WorkspaceTab[]>(() => {
+  if (management.value)
+    return [
+      {
+        key: "business",
+        title: t("业务工作概览", "業務工作概覽", "Business overview"),
+        codes: ["calls", "quotes", "tenders", "dispatch:team"],
+      },
+      {
+        key: "exceptions",
+        title: t("异常关注", "異常關注", "Exceptions"),
+        codes: ["dispatch", "warehouse:low", "finance:pending"],
+      },
+    ];
+  const sets: Record<string, string[]> = {
+    CR: ["calls:open", "quotes", "dispatch"],
+    PUR: ["warehouse:incoming", "warehouse:flow", "warehouse:low"],
+    TENDER: ["tenders", "tenders:submitted", "tenders:won"],
+    SUPERVISOR: ["dispatch:pending", "dispatch:create", "dispatch:team"],
+    QUOTER: ["quotes", "quotes:following", "quotes:instant"],
+    FINANCE: ["finance:pending", "finance:recent", "finance"],
+    WAREHOUSE: ["warehouse", "warehouse:incoming", "warehouse:flow"],
+  };
+  return (sets[position.value] || jobs.value.slice(0, 3).map((job) => job.code))
+    .map((code) => ({
+      key: code,
+      title:
+        code === "finance"
+          ? t("应收欠款", "應收欠款", "Accounts receivable")
+          : labels.value[code] || labels.value[code.split(":")[0]],
+      codes: [code],
+    }));
+});
+const homeTab = ref("");
+watch(
+  workspaceTabs,
+  (tabs) => {
+    if (!tabs.some((tab) => tab.key === homeTab.value))
+      homeTab.value = tabs[0]?.key || "";
+  },
+  { immediate: true },
 );
 const values = computed<Record<string, string>>(() => ({
   NORMAL: t("普通", "普通", "Normal"),
@@ -209,6 +241,7 @@ function displayCell(key: string, value: unknown) {
   if (value == null) return "—";
   if (key === "createdAt" || key === "deadline")
     return String(value).replace("T", " ").slice(0, 16);
+  if (key === "amount") return "HK$ " + money(String(value));
   if (["priority", "category", "kind", "sourceType"].includes(key))
     return values.value[String(value)] || t("其他", "其他", "Other");
   return String(value);
@@ -398,6 +431,19 @@ type Row = {
   contractNo?: string;
   customerNameSnap?: string;
 };
+type TeamOrder = {
+  id: number;
+  contractNo?: string;
+  customerName?: string;
+};
+type HomeRecord = {
+  key: string;
+  code: string;
+  kind: string;
+  number: string;
+  summary: string;
+  row: Row;
+};
 const csCalls = ref<Row[]>([]),
   csCallsBusy = ref(false),
   csCallsError = ref(false),
@@ -443,6 +489,12 @@ async function loadCsCalls() {
       before = String(next);
     }
     csCalls.value = all;
+    if (csTab.value === "today-open") {
+      const todayOpen = csTabs.value.find((tab) => tab.key === "today-open");
+      const historyOpen = csTabs.value.find((tab) => tab.key === "history-open");
+      if (!todayOpen?.rows.length && historyOpen?.rows.length)
+        csTab.value = "history-open";
+    }
   } catch {
     csCallsError.value = true;
   } finally {
@@ -517,7 +569,57 @@ type QuickAction = {
   icon: Component;
   run: () => void;
 };
+type DirectTechnician = {
+  id: number;
+  displayName: string;
+  regionCode: string;
+  todayCount: number;
+  skills: string;
+  phone: string;
+  email: string;
+  onLeave: boolean;
+};
+const quickQuote = ref<InstanceType<typeof QuickQuote>>(),
+  quickTender = ref<InstanceType<typeof QuickTender>>(),
+  quickCmDirect = ref<InstanceType<typeof CmDirect>>(),
+  directTechnicians = ref<DirectTechnician[]>([]);
+async function openQuickCm() {
+  try {
+    if (!directTechnicians.value.length)
+      directTechnicians.value = await api<DirectTechnician[]>("technicians");
+    quickCmDirect.value?.open();
+  } catch {
+    ElMessage.error(t("无法读取师傅名单。", "無法讀取師傅名單。", "Could not load technicians."));
+  }
+}
 const quickActions = computed<QuickAction[]>(() => {
+  if (position.value === "ADMIN")
+    return [
+      {
+        key: "new-call",
+        title: t("新建 CALL", "新建 CALL", "New CALL"),
+        icon: props.icons.calls,
+        run: openNewCall,
+      },
+      {
+        key: "new-quote",
+        title: t("新增报价", "新增報價", "New quotation"),
+        icon: props.icons.quotes,
+        run: () => quickQuote.value?.open(),
+      },
+      {
+        key: "new-tender",
+        title: t("新增标书", "新增標書", "New tender"),
+        icon: props.icons.tenders,
+        run: () => quickTender.value?.open(),
+      },
+      {
+        key: "direct-cm",
+        title: t("CM 直派", "CM 直派", "Direct CM"),
+        icon: props.icons.dispatch,
+        run: () => void openQuickCm(),
+      },
+    ];
   const actions: QuickAction[] = [];
   const used = new Set<string>();
   const add = (key: string, title: string, iconKey: string, run: () => void) => {
@@ -941,16 +1043,47 @@ async function load() {
     }>("dashboard");
     counts.value = data.counts;
     activity.value = data.activity;
-    results.value = data.tasks;
+    const tasks: Record<string, Row[]> = { ...data.tasks };
+    if (
+      (position.value === "SUPERVISOR" || management.value) &&
+      tasks["dispatch:team"]?.length
+    ) {
+      try {
+        const orders = await api<TeamOrder[]>("work-orders");
+        const names = new Map(
+          orders.map((order) => [
+            order.id,
+            [order.contractNo, order.customerName].filter(Boolean).join(" · "),
+          ]),
+        );
+        tasks["dispatch:team"] = tasks["dispatch:team"].map((row) => ({
+          ...row,
+          name: names.get(Number(row.id)) || row.title || "—",
+        }));
+      } catch {
+        tasks["dispatch:team"] = tasks["dispatch:team"].map((row) => ({
+          ...row,
+          name: row.title || "—",
+        }));
+      }
+    }
+    results.value = tasks;
     due.value = data.outstanding == null ? "—" : money(data.outstanding);
   } catch {
     activity.value = [];
     counts.value = {};
     due.value = "—";
-    results.value = Object.fromEntries(jobs.value.map((j) => [j.code, null]));
+    const codes = new Set([
+      ...jobs.value.map((job) => job.code),
+      ...workspaceTabs.value.flatMap((tab) => tab.codes),
+    ]);
+    results.value = Object.fromEntries([...codes].map((code) => [code, null]));
   } finally {
     busy.value = false;
   }
+}
+function refreshDashboardAfterQuickAction() {
+  void load();
 }
 function reloadDashboard() {
   void load();
@@ -967,19 +1100,52 @@ const cards = computed(() =>
         : (counts.value[j.code] ?? results.value[j.code]?.length ?? "—"),
   })),
 );
-const todo = computed(() =>
-  jobs.value
-    .filter(
-      (j) =>
-        !sections.value.includes(j.code) &&
-        (!management.value ||
-          ["warehouse:low", "dispatch", "finance:pending"].includes(j.code)),
-    )
-    .filter((j) => j.code !== "tenders:won" && j.code !== "calls:recent")
-    .flatMap((j) =>
-      (results.value[j.code] || []).slice(0, 3).map((row) => ({ ...j, row })),
-    ),
+const activeWorkspaceTab = computed(
+  () => workspaceTabs.value.find((tab) => tab.key === homeTab.value),
 );
+function homeTabCount(tab: WorkspaceTab) {
+  return tab.codes.reduce(
+    (count, code) =>
+      count + (counts.value[code] ?? results.value[code]?.length ?? 0),
+    0,
+  );
+}
+const adminWorkspaceRows = computed<HomeRecord[]>(() => {
+  const codes = activeWorkspaceTab.value?.codes || [];
+  return codes
+    .flatMap((code) =>
+      (results.value[code] || []).slice(0, 3).map((row) => ({ code, row })),
+    )
+    .slice(0, 12)
+    .map(({ code, row }) => ({
+      key: code + ":" + String(row.id ?? row.number ?? row.createdAt ?? ""),
+      code,
+      kind: labels.value[code] || labels.value[code.split(":")[0]] || code,
+      number: String(reference(row) || "—"),
+      summary: String(
+        row.name ||
+          row.title ||
+          row.customerNameSnap ||
+          row.customerName ||
+          row.contractNo ||
+          row.description ||
+          "—",
+      ),
+      row,
+    }));
+});
+const workspaceRows = computed<Row[]>(() => {
+  const tab = activeWorkspaceTab.value;
+  if (!tab || management.value) return [];
+  return results.value[tab.codes[0]] || [];
+});
+const workspaceColumns = computed(() => {
+  const code = activeWorkspaceTab.value?.codes[0] || "";
+  const first = workspaceRows.value[0];
+  return (tables[code] || "number title status createdAt")
+    .split(" ")
+    .filter((key) => !first || first[key] !== undefined);
+});
 function reference(row: Row) {
   return (
     row.number ||
@@ -1036,34 +1202,64 @@ const role = computed(
     @update:model-value="openList($event)"
   />
   <div class="desk">
-    <section :class="{ 'cs-home-card': position === 'CS' }">
-      <template v-if="management"
-        ><h3>{{ t("全局经营概览", "全局經營概覽", "Business overview") }}</h3>
-        <div class="overview">
-          <el-button
-            v-for="k in [
-              'calls',
-              'dispatch',
-              'quotes',
-              'tenders',
-              'finance:pending',
-            ]"
-            text
-            @click="openList(k)"
-            >{{ labels[k] }} · {{ counts[k] ?? "—" }}</el-button
+    <section class="home-workspace">
+      <div v-if="management" class="role-home-workspace">
+        <h3>{{ t("全局经营工作台", "全局經營工作台", "Management workspace") }}</h3>
+        <el-tabs v-model="homeTab" type="card" class="role-home-tabs">
+          <el-tab-pane
+            v-for="tab in workspaceTabs"
+            :key="tab.key"
+            :name="tab.key"
           >
-        </div>
-        <div v-if="position === 'ADMIN'" class="work-tools">
-          <el-button
-            v-for="m in modules.filter((x) =>
-              ['settings', 'registry', 'reports'].includes(x.key),
-            )"
-            @click="openEntity(m.key)"
-            >{{ m.title }}</el-button
-          >
-        </div></template
-      >
-      <div v-if="position === 'CS'" class="cs-call-workspace">
+            <template #label>
+              <span class="cs-tab-label">
+                {{ tab.title }}
+                <el-tag size="small" round>{{ homeTabCount(tab) }}</el-tag>
+              </span>
+            </template>
+            <el-table
+              v-if="adminWorkspaceRows.length"
+              class="role-home-table"
+              :data="adminWorkspaceRows"
+              row-key="key"
+              @row-click="(record) => openDetail(record.code, record.row)"
+            >
+              <el-table-column
+                prop="kind"
+                :label="t('业务类型', '業務類型', 'Workstream')"
+                width="132"
+              />
+              <el-table-column
+                prop="number"
+                :label="t('编号', '編號', 'Reference')"
+                width="174"
+              />
+              <el-table-column
+                prop="summary"
+                :label="t('摘要', '摘要', 'Summary')"
+                min-width="180"
+                show-overflow-tooltip
+              />
+              <el-table-column
+                prop="status"
+                :label="t('状态', '狀態', 'Status')"
+                width="118"
+              >
+                <template #default="{ row }">
+                  <StatusTag v-if="row.row.status" :status="row.row.status" />
+                  <span v-else>—</span>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-empty
+              v-else-if="!busy"
+              :description="t('暂无记录', '暫無記錄', 'No records')"
+              :image-size="58"
+            />
+          </el-tab-pane>
+        </el-tabs>
+      </div>
+      <div v-else-if="position === 'CS'" class="cs-call-workspace">
         <div class="card-heading cs-call-heading">
           <h3>{{ t("CALL 工作台", "CALL 工作台", "CALL workspace") }}</h3>
         </div>
@@ -1142,57 +1338,55 @@ const role = computed(
           {{ t("CALL 列表读取失败，请重试。", "CALL 列表讀取失敗，請重試。", "Could not load CALLs. Try again.") }}
         </p>
       </div>
-      <template v-else>
-        <template v-for="k in sections" :key="k">
-          <h3>{{ labels[k] }}</h3>
-          <el-table
-            style="margin-bottom: 20px"
-            :data="results[k] || []"
-            @row-click="(r) => openDetail(k, r)"
-            ><el-table-column
-              v-for="c in tables[k].split(' ')"
-              :label="columns[c]"
-              show-overflow-tooltip
-              :min-width="c === 'number' ? 124 : 76"
-              ><template #default="{ row }">
-                <StatusTag
-                  v-if="isStatusField(c)"
-                  :status="row[c] == null ? null : String(row[c])"
-                />
-                <span v-else>{{ displayCell(c, row[c]) }}</span>
-              </template></el-table-column
-            ></el-table
+      <div v-else class="role-home-workspace">
+        <h3>{{ t("工作台", "工作台", "My workspace") }}</h3>
+        <el-tabs v-model="homeTab" type="card" class="role-home-tabs">
+          <el-tab-pane
+            v-for="tab in workspaceTabs"
+            :key="tab.key"
+            :name="tab.key"
           >
-        </template>
-        <h3>{{ management ? labels.dispatch : t("待办事项", "待辦事項") }}</h3>
-        <p
-          v-for="j in jobs.filter((x) => results[x.code] === null)"
-          :key="j.code"
-          role="alert"
-        >
-          {{ j.title }} · {{ t("读取失败，请刷新", "讀取失敗，請重新整理") }}
-        </p>
-        <el-empty
-          v-if="!todo.length && !busy"
-          :description="t('暂无待办', '暫無待辦')"
-        />
-        <el-button
-          text
-          class="task"
-          v-for="{ row, code, title } in todo"
-          :key="code + (row.number || row.id)"
-          @click="openDetail(code, row)"
-          ><em>{{ title }}</em>
-          <div class="reference">
-            <b>{{ reference(row) }}</b><span>{{
-              row.deadline && code === "tenders"
-                ? countdown(row.deadline) + " · " + row.title
-                : row.title || row.customerNameSnap || row.contractNo
-            }}</span>
-          </div>
-          <el-icon><ArrowRight /></el-icon
-        ></el-button>
-      </template>
+            <template #label>
+              <span class="cs-tab-label">
+                {{ tab.title }}
+                <el-tag size="small" round>{{ homeTabCount(tab) }}</el-tag>
+              </span>
+            </template>
+            <p v-if="results[tab.codes[0]] === null" class="role-home-error" role="alert">
+              {{ t("读取失败，请刷新首页后重试。", "讀取失敗，請重新整理首頁後重試。", "Could not load this list. Refresh and try again.") }}
+            </p>
+            <el-table
+              v-else-if="workspaceRows.length"
+              class="role-home-table"
+              :data="workspaceRows"
+              row-key="id"
+              @row-click="(row) => openDetail(tab.codes[0], row)"
+            >
+              <el-table-column
+                v-for="key in workspaceColumns"
+                :key="key"
+                :prop="key"
+                :label="columns[key]"
+                :min-width="key === 'number' ? 126 : key === 'createdAt' ? 160 : 82"
+                :show-overflow-tooltip="key !== 'createdAt'"
+              >
+                <template #default="{ row }">
+                  <StatusTag
+                    v-if="isStatusField(key)"
+                    :status="row[key] == null ? null : String(row[key])"
+                  />
+                  <span v-else>{{ displayCell(key, row[key]) }}</span>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-empty
+              v-else-if="!busy"
+              :description="t('暂无记录', '暫無記錄', 'No records')"
+              :image-size="58"
+            />
+          </el-tab-pane>
+        </el-tabs>
+      </div>
     </section>
     <aside class="dashboard-sidebar">
       <section class="side-card quick-card">
@@ -1547,6 +1741,15 @@ const role = computed(
       </div>
     </template>
   </el-dialog>
+  <QuickQuote ref="quickQuote" @created="refreshDashboardAfterQuickAction" />
+  <QuickTender ref="quickTender" @created="refreshDashboardAfterQuickAction" />
+  <CmDirect
+    v-if="position === 'ADMIN'"
+    ref="quickCmDirect"
+    :techs="directTechnicians"
+    :show-trigger="false"
+    @saved="refreshDashboardAfterQuickAction"
+  />
 </template>
 <style scoped>
 .overview {
@@ -1632,14 +1835,51 @@ const role = computed(
   color: var(--ec-danger);
   font-size: 13px;
 }
-.cs-home-card {
+.home-workspace {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  min-height: 440px;
   padding: 18px;
   border: 1px solid var(--ec-border);
   border-radius: 14px;
   background: var(--ec-surface);
   box-shadow: 0 3px 14px #1739530a;
+}
+.role-home-workspace {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.role-home-tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.role-home-tabs :deep(.el-tabs__content) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.role-home-tabs :deep(.el-tab-pane) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.role-home-table {
+  flex: 1;
+  width: 100%;
+  min-height: 220px;
+  cursor: pointer;
+}
+.role-home-error {
+  margin: 14px 0;
+  color: var(--ec-danger);
 }
 .cs-call-heading {
   margin-bottom: 12px;

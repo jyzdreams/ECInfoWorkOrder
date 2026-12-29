@@ -17,14 +17,15 @@ import {
 import { api } from "../../../shared/api";
 import { type Task, label, today } from "../../../shared/field";
 import { simple, t } from "../language";
-defineProps<{
+const props = withDefaults(defineProps<{
   techs: {
     id: number;
     displayName: string;
     regionCode: string;
     todayCount: number;
   }[];
-}>();
+  showTrigger?: boolean;
+}>(), { showTrigger: true });
 const emit = defineEmits<{ saved: [day: string] }>();
 type Clash = {
   orderNo: string;
@@ -167,7 +168,7 @@ async function dispatch() {
 }
 </script>
 <template>
-  <el-button type="primary" class="direct" @click="open()">{{
+  <el-button v-if="props.showTrigger" type="primary" class="direct" @click="open()">{{
     t("CM 紧急直派", "CM 緊急直派")
   }}</el-button>
   <el-dialog
