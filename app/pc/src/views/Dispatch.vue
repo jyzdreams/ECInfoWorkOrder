@@ -74,6 +74,39 @@ type Tech = {
   regionCode: string;
   todayCount: number;
 };
+type DispatchDocument = {
+  id: number;
+  contentJson: string;
+  missingReason: string | null;
+  submittedAt: string;
+  quoteItemsJson?: string;
+  paidOnSite?: boolean;
+  paymentMethod?: string;
+  paymentAmount?: number;
+  paymentNote?: string;
+};
+type DispatchOrderSummary = {
+  order: Order & { parentOrderId: number | null };
+  stages: { id: number; name: string; status: string }[];
+  materials: { name: string; model: string; qty: number }[];
+  serviceReports: DispatchDocument[];
+  completionPaper: DispatchDocument | null;
+  files: {
+    fileId: number;
+    entityType: string;
+    entityId: number;
+    originalName: string;
+    category: string;
+  }[];
+  travelExpenses: {
+    id: number;
+    prevId: number | null;
+    transportMode: string;
+    amount: number;
+    remark: string;
+  }[];
+  reworks: Order[];
+};
 const props = defineProps<{ write: boolean; completion: boolean }>();
 const cm = ref<InstanceType<typeof CmDirect>>();
 const sources = ref<Source[]>([]),
@@ -124,6 +157,131 @@ const currentDispatch = computed(
 );
 const overviewContract = ref<ContractOverview>();
 let overviewContractRequest = 0;
+const dispatchSummary = ref<DispatchOrderSummary>(),
+  dispatchSummaryOrderId = ref<number>(),
+  dispatchSummaryLoading = ref(false),
+  dispatchSummaryError = ref("");
+let dispatchSummaryRequest = 0;
+const dispatchDocuments = computed(() =>
+  dispatchSummary.value
+    ? [
+        ...dispatchSummary.value.serviceReports.map((doc) => ({
+          doc,
+          type: "service_reports",
+        })),
+        ...(dispatchSummary.value.completionPaper
+          ? [{
+              doc: dispatchSummary.value.completionPaper,
+              type: "completion_papers",
+            }]
+          : []),
+      ]
+    : [],
+);
+async function loadDispatchSummary(id: number, force = false) {
+  if (
+    !force &&
+    dispatchSummaryOrderId.value === id &&
+    dispatchSummary.value
+  )
+    return;
+  const request = ++dispatchSummaryRequest;
+  dispatchSummaryOrderId.value = id;
+  dispatchSummary.value = undefined;
+  dispatchSummaryError.value = "";
+  dispatchSummaryLoading.value = true;
+  try {
+    const result = await api<DispatchOrderSummary>(
+      "work-orders/" + id + "/summary",
+    );
+    if (request === dispatchSummaryRequest && active.value === id)
+      dispatchSummary.value = result;
+  } catch {
+    if (request === dispatchSummaryRequest && active.value === id)
+      dispatchSummaryError.value = t(
+        "讀取工單詳情失敗，請重試。",
+        "讀取工單詳情失敗，請重試。",
+        "Could not load work order details.",
+      );
+  } finally {
+    if (request === dispatchSummaryRequest) dispatchSummaryLoading.value = false;
+  }
+}
+function dispatchDocumentBody(contentJson: string) {
+  try {
+    const parsed: unknown = JSON.parse(contentJson);
+    if (typeof parsed === "string") return parsed;
+    if (parsed && typeof parsed === "object" && "work" in parsed) {
+      const details = parsed as Record<string, unknown>;
+      const text = (value: unknown) =>
+        Array.isArray(value)
+          ? value.map(String).join(" / ")
+          : typeof value === "string"
+            ? value
+            : "";
+      const fields: [string, unknown][] = [
+        [t("施工日期", "施工日期", "Work date"), details.day],
+        [t("紙單號", "紙單號", "Paper no."), details.paperNo],
+        ["系統", details.systemTypes],
+        [t("工作目的", "工作目的", "Purpose"), details.workPurposes],
+        [t("工作內容", "工作內容", "Work"), details.work],
+        [t("需跟進事項", "需跟進事項", "Follow-up"), details.followUpNote],
+        [t("材料使用備註", "材料使用備註", "Material notes"), details.materialUsedNote],
+        [t("簽署人", "簽署人", "Signed by"), details.signerName],
+        [t("滿意度", "滿意度", "Satisfaction"), details.satisfaction],
+        [
+          t("簽交方式", "簽交方式", "Sign-off method"),
+          details.paperMode === "PHYSICAL"
+            ? t("實體正本", "實體正本", "Physical original")
+            : details.paperMode
+              ? t("電子", "電子", "Electronic")
+              : "",
+        ],
+      ];
+      const lines = fields
+        .map(([name, value]) => [name, text(value)] as const)
+        .filter(([, value]) => value.trim())
+        .map(([name, value]) => name + " · " + value);
+      return lines.length ? lines.join("\n") : JSON.stringify(parsed);
+    }
+    return JSON.stringify(parsed);
+  } catch {
+    return contentJson;
+  }
+}
+function dispatchQuoteItems(contentJson?: string) {
+  if (!contentJson) return [];
+  try {
+    const parsed: unknown = JSON.parse(contentJson);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((item) => {
+        if (!item || typeof item !== "object") return "";
+        const detail = item as Record<string, unknown>;
+        return [detail.name, detail.model, detail.location]
+          .filter((value): value is string => typeof value === "string" && !!value.trim())
+          .join(" · ");
+      })
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+function dispatchTravelMode(value: string) {
+  return (
+    ({
+      FPS: t("轉數快 FPS", "轉數快 FPS", "FPS"),
+      CASH: t("現金", "現金", "Cash"),
+      TRANSFER: t("轉帳", "轉帳", "Transfer"),
+      CHEQUE: t("支票", "支票", "Cheque"),
+      MTR: t("地鐵", "地鐵", "MTR"),
+      TAXI: t("的士", "的士", "Taxi"),
+      VAN: t("客貨車", "客貨車", "Van"),
+      BUS: t("巴士", "巴士", "Bus"),
+      OTHER: t("其他", "其他", "Other"),
+    }) as Record<string, string>
+  )[value] || value;
+}
 async function loadOverviewContract(order: Order) {
   const request = ++overviewContractRequest;
   overviewContract.value = undefined;
@@ -266,6 +424,16 @@ function regionName(code?: string) {
     NT: "New Territories",
   };
   return t(item.nameCn, item.nameHk, english[item.itemCode] ?? item.itemCode);
+}
+function regionChineseName(code?: string) {
+  if (!code) return "—";
+  const item = regionOptions.value.find(
+    (option) =>
+      option.itemCode === code ||
+      option.nameHk === code ||
+      option.nameCn === code,
+  );
+  return item?.nameHk || item?.nameCn || code;
 }
 async function openDirectCustomerPicker() {
   directCustomerQuery.value = "";
@@ -648,6 +816,10 @@ async function refresh(action?: "create" | "schedule") {
     busy.value = false;
   }
 }
+async function refreshCompletionSummary() {
+  await refresh();
+  if (active.value) await loadDispatchSummary(active.value, true);
+}
 // [F14~F15/门禁5] 带入原派工信息，主管确认新时段后另建记录。
 function requeue(r: Task) {
   editing.value = undefined;
@@ -678,6 +850,10 @@ onMounted(async () => {
 });
 syncDrawer("dispatch", panel, () => active.value);
 const page = ref(1);
+watch([active, pane], ([id, tab]) => {
+  if (id && (tab === "materials" || tab === "summary"))
+    void loadDispatchSummary(id);
+});
 watch(mainRows, (rows) => {
   page.value = Math.min(page.value, Math.max(1, Math.ceil(rows.length / 10)));
 });
@@ -1248,230 +1424,335 @@ watch(mainRows, (rows) => {
         name="materials"
         :label="t('物料与阶段', '物料與階段', 'Materials & stages')"
         lazy
-        ><JobSummary
-          v-if="active"
-          :id="active"
-          section="materials"
-          :simple="simple"
-      /></el-tab-pane>
+      >
+        <section v-if="active" class="dispatch-detail-card dispatch-material-card">
+          <div class="dispatch-detail-heading">
+            <div>
+              <h3>{{ t("物料與階段", "物料與階段", "Materials & stages") }}</h3>
+              <p>{{ t("檢視施工階段及關聯物料需求。", "檢視施工階段及關聯物料需求。", "Review work stages and related material requirements.") }}</p>
+            </div>
+          </div>
+          <div v-if="dispatchSummaryLoading" class="dispatch-detail-loading">
+            {{ t("正在讀取工單資料…", "正在讀取工單資料…", "Loading work order details…") }}
+          </div>
+          <el-empty
+            v-else-if="dispatchSummaryError"
+            :description="dispatchSummaryError"
+          />
+          <template v-else-if="dispatchSummary">
+            <section class="dispatch-detail-subsection">
+              <h4>{{ t("施工階段", "施工階段", "Work stages") }}</h4>
+              <el-table v-if="dispatchSummary.stages.length" :data="dispatchSummary.stages">
+                <el-table-column prop="name" :label="t('階段名稱', '階段名稱', 'Stage')" min-width="180" />
+                <el-table-column :label="t('狀態', '狀態', 'Status')" width="150">
+                  <template #default="{ row }">
+                    <StatusTag :status="row.status">{{ label(row.status, simple) }}</StatusTag>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <el-empty
+                v-else
+                :image-size="52"
+                :description="t('此工單暫無施工階段', '此工單暫無施工階段', 'No work stages for this order')"
+              />
+            </section>
+            <section class="dispatch-detail-subsection">
+              <h4>{{ t("關聯物料需求", "關聯物料需求", "Related material requirements") }}</h4>
+              <el-table v-if="dispatchSummary.materials.length" :data="dispatchSummary.materials">
+                <el-table-column :label="t('物料', '物料', 'Material')" min-width="220">
+                  <template #default="{ row }">{{ [row.name, row.model].filter(Boolean).join(" · ") }}</template>
+                </el-table-column>
+                <el-table-column prop="qty" :label="t('數量', '數量', 'Quantity')" width="130" />
+              </el-table>
+              <el-empty
+                v-else
+                :image-size="52"
+                :description="t('此工單暫無關聯物料需求', '此工單暫無關聯物料需求', 'No material requirements are linked to this work order')"
+              />
+            </section>
+          </template>
+        </section>
+      </el-tab-pane>
       <el-tab-pane
         name="schedule"
         :label="t('排期与派工', '排期與派工', 'Scheduling')"
       >
-        <el-form
-          v-if="
-            editing ||
-            (write &&
-              !phases[0]?.planId &&
-              phases[0]?.orderType !== 'CM' &&
-              phases[0]?.status !== 'COMPLETED')
-          "
-          class="ec-card"
-          ref="editor"
-          @submit.prevent="refresh('schedule')"
-        >
-          <label
-            >{{ t("工单与阶段", "工單與階段")
-            }}<el-select
-              :placeholder="t('选择工单', '選擇工單')"
-              v-model="choice"
-              :disabled="!!editing"
-            >
-              <el-option
-                v-for="o in phases"
-                :key="key(o.id, o.stageId)"
-                :value="key(o.id, o.stageId)"
-                :disabled="
-                  o.orderType === 'CM' ||
-                  o.status === 'COMPLETED' ||
-                  o.stageStatus === 'DONE'
-                "
-                :label="
-                  [
-                    o.orderNo,
-                    o.contractNo,
-                    o.customerName,
-                    o.problem,
-                    o.stageName,
-                    label(o.stageStatus || o.orderType, simple),
-                  ].join(' · ')
-                "
-              /> </el-select
-          ></label>
-          <label
-            >{{ t("师傅", "師傅")
-            }}<el-input
-              v-model="techQ"
-              clearable
-              :placeholder="
-                t('师傅 / 技能', '師傅 / 技能', 'Technician / skill')
-              "
-            /><el-select
-              clearable
-              v-model="availability"
-              :placeholder="t('状态', '狀態', 'Status')"
-              ><el-option
-                v-for="(n, k) in availabilityLabels"
-                :value="k"
-                :label="n" /></el-select
-            ><el-table :data="options" max-height="255"
-              ><el-table-column :label="t('师傅', '師傅', 'Name')"
-                ><template #default="{ row }"
-                  ><el-button link @click="technician = row as Tech">{{
-                    row.displayName
-                  }}</el-button></template
-                ></el-table-column
-              ><el-table-column
-                prop="skills"
-                :label="t('技能')"
-              /><el-table-column
-                prop="regionCode"
-                :label="t('区域', '區域', 'Region')"
-              /><el-table-column
-                prop="todayCount"
-                :label="t('今日负载', '今日負載', 'Today')"
-              /><el-table-column :label="t('状态', '狀態', 'Status')"
-                ><template #default="{ row }">{{
-                  availabilityLabels[availabilityOf(row as Tech)]
-                }}</template></el-table-column
-              ><el-table-column :label="t('操作')"
-                ><template #default="{ row }"
-                  ><el-button
-                    link
-                    :disabled="availabilityOf(row as Tech) !== 'free'"
-                    @click="tech = row.id"
-                    >{{
-                      tech === row.id ? "✓" : t("选中", "選中", "Select")
-                    }}</el-button
-                  ></template
-                ></el-table-column
-              ></el-table
-            ></label
+        <div class="dispatch-schedule-page">
+          <p v-if="notice === 'schedule'" class="dispatch-schedule-notice" role="status">
+            {{ t("派工已保存", "派工已儲存") }}
+          </p>
+          <p v-if="phases[0]?.planId" class="dispatch-schedule-guidance">
+            {{ t("請到「保養與 M+P」按期次派工或回排。", "請到「保養與 M+P」按期次派工或回排。") }}
+          </p>
+          <el-form
+            v-if="editing || (write && !phases[0]?.planId && phases[0]?.orderType !== 'CM' && phases[0]?.status !== 'COMPLETED')"
+            class="dispatch-schedule-form"
+            ref="editor"
+            :disabled="busy"
+            @submit.prevent="refresh('schedule')"
           >
-          <label
-            >{{ t("开始", "開始")
-            }}<el-date-picker
-              type="datetime"
-              value-format="YYYY-MM-DDTHH:mm"
-              required
-              v-model="start"
-          /></label>
-          <label
-            >{{ t("结束", "結束")
-            }}<el-date-picker
-              type="datetime"
-              value-format="YYYY-MM-DDTHH:mm"
-              required
-              v-model="end"
-          /></label>
-          <el-button
-            type="primary"
-            native-type="submit"
-            :disabled="
-              busy ||
-              !selected ||
-              selected.stageStatus === 'DONE' ||
-              !tech ||
-              end <= start
-            "
-          >
-            {{
-              editing
-                ? t("保存改派", "儲存改派", "Save changes")
-                : t("确认派工", "確認派工")
-            }}
-          </el-button>
-          <el-button v-if="editing" @click="editing = undefined">{{
-            t("取消")
-          }}</el-button></el-form
-        >
-        <el-button
-          v-if="
-            write &&
-            phases[0]?.orderType === 'CM' &&
-            phases[0].status === 'BLOCKED_REQUEUE' &&
-            !visible.some((r) => r.status === 'BLOCKED_REQUEUE')
-          "
-          @click="
-            cm?.open({
-              orderId: phases[0].id,
-              orderNo: phases[0].orderNo,
-              problem: phases[0].problem,
-            })
-          "
-          >{{ t("发起回排", "發起回排", "Reschedule") }}</el-button
-        >
-        <el-empty
-          v-if="!visible.length"
-          :description="t('暂无派工记录', '暫無派工記錄')"
-        />
-        <article class="ec-card" v-for="r in visible" :key="r.id">
-          <div
-            v-if="
-              write && r.status === 'ASSIGNED' && r.orderStatus !== 'COMPLETED'
-            "
-          >
-            <el-button @click="edit(r)">{{
-              t("改派 / 改期", "改派 / 改期", "Reassign / reschedule")
-            }}</el-button><el-button type="danger" plain @click="cancel(r)">{{
-              t("取消派工", "取消派工", "Cancel assignment")
-            }}</el-button>
-          </div>
-          <div>
-            <strong
-              >{{ (r.startAt || "").slice(0, 16).replace("T", " ") }} –
-              {{ (r.endAt || "").slice(0, 16).replace("T", " ") }} ·
-              {{ r.technicianName }}</strong
-            >
-            <div>
-              <EntityLink
-                module="dispatch"
-                :id="r.orderId"
-                :number="r.orderNo"
-              />
-              · {{ r.contractNo }} · {{ r.customerName }}
+            <section class="dispatch-detail-card dispatch-schedule-settings">
+              <div class="dispatch-detail-heading">
+                <div>
+                  <h3>{{ t("排期設定", "排期設定", "Schedule settings") }}</h3>
+                  <p>{{ t("先選擇工單與階段，再設定派工時間。", "先選擇工單與階段，再設定派工時間。", "Choose an order and stage, then set the assignment time.") }}</p>
+                </div>
+              </div>
+              <div class="dispatch-schedule-settings-grid">
+                <el-form-item required :label="t('工單與階段', '工單與階段', 'Work order & stage')">
+                  <el-select
+                    v-model="choice"
+                    :placeholder="t('選擇工單與階段', '選擇工單與階段', 'Choose work order and stage')"
+                    :disabled="!!editing"
+                    style="width: 100%"
+                  >
+                    <el-option
+                      v-for="o in phases"
+                      :key="key(o.id, o.stageId)"
+                      :value="key(o.id, o.stageId)"
+                      :disabled="o.orderType === 'CM' || o.status === 'COMPLETED' || o.stageStatus === 'DONE'"
+                      :label="[o.orderNo, o.contractNo, o.customerName, o.stageName, label(o.stageStatus || o.orderType, simple)].filter(Boolean).join(' · ')"
+                    />
+                  </el-select>
+                </el-form-item>
+                <el-form-item required :label="t('開始時間', '開始時間', 'Start time')">
+                  <el-date-picker
+                    v-model="start"
+                    type="datetime"
+                    value-format="YYYY-MM-DDTHH:mm"
+                    required
+                    style="width: 100%"
+                  />
+                </el-form-item>
+                <el-form-item required :label="t('結束時間', '結束時間', 'End time')">
+                  <el-date-picker
+                    v-model="end"
+                    type="datetime"
+                    value-format="YYYY-MM-DDTHH:mm"
+                    required
+                    style="width: 100%"
+                  />
+                </el-form-item>
+              </div>
+            </section>
+            <section class="dispatch-detail-card dispatch-technician-card">
+              <div class="dispatch-detail-heading">
+                <div>
+                  <h3>{{ t("選擇師傅", "選擇師傅", "Choose a technician") }}</h3>
+                  <p>{{ t("按技能與可用狀態篩選，再選擇合適師傅。", "按技能與可用狀態篩選，再選擇合適師傅。", "Filter by skill and availability, then select a technician.") }}</p>
+                </div>
+              </div>
+              <div class="dispatch-technician-filters">
+                <el-input
+                  v-model="techQ"
+                  clearable
+                  :placeholder="t('師傅 / 技能', '師傅 / 技能', 'Technician / skill')"
+                />
+                <el-select
+                  v-model="availability"
+                  clearable
+                  :placeholder="t('狀態', '狀態', 'Status')"
+                >
+                  <el-option v-for="(name, code) in availabilityLabels" :key="code" :value="code" :label="name" />
+                </el-select>
+              </div>
+              <el-table
+                :data="options"
+                class="dispatch-technician-table"
+                :empty-text="t('暫無可用師傅', '暫無可用師傅', 'No technicians available')"
+              >
+                <el-table-column :label="t('師傅', '師傅', 'Technician')" min-width="140">
+                  <template #default="{ row }">
+                    <el-button link type="primary" @click="technician = row as Tech">{{ row.displayName }}</el-button>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="skills" :label="t('技能', '技能', 'Skills')" min-width="170" show-overflow-tooltip />
+                <el-table-column :label="t('區域', '區域', 'Region')" width="145">
+                  <template #default="{ row }">{{ regionChineseName(row.regionCode) }}</template>
+                </el-table-column>
+                <el-table-column prop="todayCount" :label="t('今日負載', '今日負載', 'Today')" width="115" />
+                <el-table-column :label="t('狀態', '狀態', 'Status')" width="130">
+                  <template #default="{ row }">{{ availabilityLabels[availabilityOf(row as Tech)] }}</template>
+                </el-table-column>
+                <el-table-column :label="t('操作', '操作', 'Action')" width="110" align="right" fixed="right">
+                  <template #default="{ row }">
+                    <el-button
+                      link
+                      type="primary"
+                      :disabled="availabilityOf(row as Tech) !== 'free'"
+                      @click="tech = row.id"
+                    >{{ tech === row.id ? t("已選中", "已選中", "Selected") : t("選中", "選中", "Select") }}</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <div class="dispatch-schedule-actions">
+                <el-button v-if="editing" @click="editing = undefined">{{ t("取消改派", "取消改派", "Cancel changes") }}</el-button>
+                <el-button
+                  type="primary"
+                  native-type="submit"
+                  :loading="busy"
+                  :disabled="busy || !selected || selected.stageStatus === 'DONE' || !tech || end <= start"
+                >{{ editing ? t("保存改派", "儲存改派", "Save changes") : t("確認派工", "確認派工", "Confirm assignment") }}</el-button>
+              </div>
+            </section>
+          </el-form>
+          <el-empty
+            v-else-if="!visible.length && !phases[0]?.planId && phases[0]?.orderType !== 'CM' && phases[0]?.status === 'COMPLETED'"
+            :description="t('此工單已完成，暫不可新增派工。', '此工單已完成，暫不可新增派工。', 'This order is complete and cannot be assigned again.')"
+          />
+          <section class="dispatch-detail-card dispatch-history-card">
+            <div class="dispatch-detail-heading dispatch-history-heading">
+              <div>
+                <h3>{{ t("歷史派工記錄", "歷史派工記錄", "Assignment history") }}</h3>
+                <p>{{ t("查看排期、執行狀態及可用操作。", "查看排期、執行狀態及可用操作。", "Review schedules, status, and available actions.") }}</p>
+              </div>
+              <el-button
+                v-if="write && phases[0]?.orderType === 'CM' && phases[0].status === 'BLOCKED_REQUEUE' && !visible.some((row) => row.status === 'BLOCKED_REQUEUE')"
+                type="primary"
+                @click="cm?.open({ orderId: phases[0].id, orderNo: phases[0].orderNo, problem: phases[0].problem })"
+              >{{ t("發起回排", "發起回排", "Reschedule") }}</el-button>
             </div>
-            <div>
-              <StatusTag v-if="r.priority === 'URGENT'" status="URGENT">{{
-                t("紧急", "緊急")
-              }}</StatusTag>
-              {{ r.problem }}
-              {{ r.stageName }}
-              <StatusTag :status="r.stageStatus">{{
-                label(r.stageStatus || r.orderType, simple)
-              }}</StatusTag>
-              ·
-              <StatusTag :status="r.status">{{
-                label(r.status, simple)
-              }}</StatusTag>
-              {{ r.blockedReason }}
-            </div>
-          </div>
-          <el-button
-            v-if="
-              write &&
-              !r.visitId &&
-              r.status === 'BLOCKED_REQUEUE' &&
-              phases[0]?.status === 'BLOCKED_REQUEUE'
-            "
-            @click="requeue(r)"
-          >
-            {{ t("发起回排", "發起回排") }}
-          </el-button>
-        </article>
+            <el-table v-if="visible.length" :data="visible" class="dispatch-history-table">
+              <el-table-column :label="t('排期時間', '排期時間', 'Schedule')" min-width="190">
+                <template #default="{ row }">{{ (row.startAt || "").slice(0, 16).replace("T", " ") }}<br />{{ (row.endAt || "").slice(0, 16).replace("T", " ") }}</template>
+              </el-table-column>
+              <el-table-column :label="t('工單與階段', '工單與階段', 'Order & stage')" min-width="180" show-overflow-tooltip>
+                <template #default="{ row }">{{ row.orderNo }}<span v-if="row.stageName"> · {{ row.stageName }}</span></template>
+              </el-table-column>
+              <el-table-column prop="technicianName" :label="t('師傅', '師傅', 'Technician')" min-width="120" />
+              <el-table-column :label="t('狀態', '狀態', 'Status')" width="120">
+                <template #default="{ row }"><StatusTag :status="row.status">{{ label(row.status, simple) }}</StatusTag></template>
+              </el-table-column>
+              <el-table-column :label="t('任務內容', '任務內容', 'Task')" min-width="190" show-overflow-tooltip>
+                <template #default="{ row }"><StatusTag v-if="row.priority === 'URGENT'" status="URGENT">{{ t("緊急", "緊急") }}</StatusTag> {{ row.problem || row.blockedReason || "—" }}</template>
+              </el-table-column>
+              <el-table-column v-if="write" :label="t('操作', '操作', 'Actions')" width="200" fixed="right">
+                <template #default="{ row }">
+                  <el-button v-if="row.status === 'ASSIGNED' && row.orderStatus !== 'COMPLETED'" link type="primary" @click="edit(row as Task)">{{ t("改派 / 改期", "改派 / 改期", "Reschedule") }}</el-button>
+                  <el-button v-if="row.status === 'ASSIGNED' && row.orderStatus !== 'COMPLETED'" link type="danger" @click="cancel(row as Task)">{{ t("取消", "取消", "Cancel") }}</el-button>
+                  <el-button v-if="!row.visitId && row.status === 'BLOCKED_REQUEUE' && phases[0]?.status === 'BLOCKED_REQUEUE'" link type="primary" @click="requeue(row as Task)">{{ t("發起回排", "發起回排", "Reschedule") }}</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-empty
+              v-else
+              :image-size="68"
+              :description="t('暫無歷史派工記錄', '暫無歷史派工記錄', 'No assignment history yet')"
+            />
+          </section>
+        </div>
       </el-tab-pane>
       <el-tab-pane
         name="summary"
         :label="t('完工单据与返修', '完工單據與返修', 'Documents & rework')"
         lazy
       >
-        <CompletionDetails
-          v-if="active && pane === 'summary'"
-          :key="active"
-          :order-id="active"
-          :write="write"
-          @refresh="refresh()"
-        />
+        <div v-if="active" class="dispatch-completion-page">
+          <div v-if="dispatchSummary && !dispatchSummaryLoading && !dispatchSummaryError" class="dispatch-completion-grid">
+            <section class="dispatch-detail-card dispatch-completion-card">
+              <div class="dispatch-detail-heading">
+                <div>
+                  <h3>{{ t("服務單與完工紙", "服務單與完工紙", "Service reports & completion paper") }}</h3>
+                  <p>{{ t("查看現場提交內容、簽交資料及附件。", "查看現場提交內容、簽交資料及附件。", "Review submitted work, sign-off details, and files.") }}</p>
+                </div>
+              </div>
+              <div v-if="dispatchDocuments.length" class="dispatch-completion-records">
+                <article v-for="record in dispatchDocuments" :key="record.type + record.doc.id" class="dispatch-completion-record">
+                  <div class="dispatch-completion-record-heading">
+                    <strong>{{ record.type === 'service_reports' ? t("服務單", "服務單", "Service report") : t("完工紙", "完工紙", "Completion paper") }} #{{ record.doc.id }}</strong>
+                    <span>{{ (record.doc.submittedAt || "").replace("T", " ").slice(0, 16) || "—" }}</span>
+                  </div>
+                  <p class="dispatch-completion-document-body">{{ dispatchDocumentBody(record.doc.contentJson) }}</p>
+                  <p v-if="record.doc.missingReason" class="dispatch-completion-note">
+                    {{ t("缺簽原因", "缺簽原因", "Missing signature reason") }} · {{ record.doc.missingReason }}
+                  </p>
+                  <p v-if="record.doc.paidOnSite" class="dispatch-completion-note">
+                    {{ t("已現場收款 · 免二次收款", "已現場收款 · 免二次收款", "Collected on site") }} · HK$ {{ Number(record.doc.paymentAmount || 0).toFixed(2) }} · {{ dispatchTravelMode(record.doc.paymentMethod || "") || "—" }}<span v-if="record.doc.paymentNote"> · {{ record.doc.paymentNote }}</span>
+                  </p>
+                  <div v-if="dispatchQuoteItems(record.doc.quoteItemsJson).length" class="dispatch-completion-quote">
+                    <strong>{{ t("現場報價", "現場報價", "On-site quote") }}</strong>
+                    <p v-for="(item, index) in dispatchQuoteItems(record.doc.quoteItemsJson)" :key="index">{{ item }}</p>
+                  </div>
+                  <div v-if="dispatchSummary.files.some((file) => file.entityType === record.type && file.entityId === record.doc.id)" class="dispatch-completion-files">
+                    <a
+                      v-for="file in dispatchSummary.files.filter((item) => item.entityType === record.type && item.entityId === record.doc.id)"
+                      :key="file.fileId"
+                      :href="'/api/v1/files/' + file.fileId"
+                    >{{ file.category === 'PAYMENT' ? t("收款憑證", "收款憑證", "Payment proof") : file.category === 'ORIGINAL' ? t("已簽署正本", "已簽署正本", "Signed original") : file.category === 'PHOTO' ? t("照片", "照片", "Photo") : t("簽字", "簽字", "Signature") }} · {{ file.originalName }}</a>
+                  </div>
+                </article>
+              </div>
+              <el-empty
+                v-else
+                :image-size="60"
+                :description="t('暫無服務單或完工紙記錄', '暫無服務單或完工紙記錄', 'No service reports or completion papers yet')"
+              />
+            </section>
+            <section class="dispatch-detail-card dispatch-completion-card">
+              <div class="dispatch-detail-heading">
+                <div>
+                  <h3>{{ t("車資與修訂", "車資與修訂", "Travel & revisions") }}</h3>
+                  <p>{{ t("查看車資項目及其修訂關係。", "查看車資項目及其修訂關係。", "Review travel expenses and their revision history.") }}</p>
+                </div>
+              </div>
+              <div v-if="dispatchSummary.travelExpenses.length" class="dispatch-completion-records">
+                <article v-for="expense in dispatchSummary.travelExpenses" :key="expense.id" class="dispatch-completion-record">
+                  <div class="dispatch-completion-record-heading">
+                    <strong><span v-if="expense.prevId">#{{ expense.prevId }} → </span>#{{ expense.id }}</strong>
+                    <strong>HK$ {{ Number(expense.amount || 0).toFixed(2) }}</strong>
+                  </div>
+                  <p>{{ dispatchTravelMode(expense.transportMode) }}<span v-if="expense.remark"> · {{ expense.remark }}</span></p>
+                  <div v-if="dispatchSummary.files.some((file) => file.entityType === 'travel_expenses' && file.entityId === expense.id)" class="dispatch-completion-files">
+                    <a
+                      v-for="file in dispatchSummary.files.filter((item) => item.entityType === 'travel_expenses' && item.entityId === expense.id)"
+                      :key="file.fileId"
+                      :href="'/api/v1/files/' + file.fileId"
+                    >{{ t("收據", "收據", "Receipt") }} · {{ file.originalName }}</a>
+                  </div>
+                </article>
+              </div>
+              <el-empty
+                v-else
+                :image-size="60"
+                :description="t('暫無車資或修訂記錄', '暫無車資或修訂記錄', 'No travel expenses or revisions yet')"
+              />
+            </section>
+            <section class="dispatch-detail-card dispatch-completion-card dispatch-reworks-card">
+              <div class="dispatch-detail-heading">
+                <div>
+                  <h3>{{ t("關聯返修", "關聯返修", "Related rework") }}</h3>
+                  <p>{{ t("查看由此工單建立的返修工單。", "查看由此工單建立的返修工單。", "Review rework orders created from this work order.") }}</p>
+                </div>
+              </div>
+              <div v-if="dispatchSummary.reworks.length" class="dispatch-completion-records">
+                <article v-for="child in dispatchSummary.reworks" :key="child.id" class="dispatch-completion-record dispatch-rework-record">
+                  <EntityLink module="dispatch" :id="child.id" :number="child.orderNo" />
+                  <StatusTag :status="child.status">{{ label(child.status, simple) }}</StatusTag>
+                </article>
+              </div>
+              <el-empty
+                v-else
+                :image-size="60"
+                :description="t('暫無關聯返修工單', '暫無關聯返修工單', 'No related rework orders')"
+              />
+              <div v-if="write && dispatchSummary.order.status === 'COMPLETED'" class="dispatch-rework-controller">
+                <CompletionDetails
+                  :key="active"
+                  :order-id="active"
+                  :write="write"
+                  @refresh="refreshCompletionSummary"
+                />
+              </div>
+            </section>
+          </div>
+          <div v-else-if="dispatchSummaryLoading" class="dispatch-detail-loading">
+            {{ t("正在讀取工單資料…", "正在讀取工單資料…", "Loading work order details…") }}
+          </div>
+          <el-empty
+            v-else
+            :description="dispatchSummaryError || t('暫無工單詳情', '暫無工單詳情', 'No work order details available')"
+          />
+        </div>
       </el-tab-pane>
       <el-tab-pane
         name="travel"
@@ -1646,6 +1927,194 @@ label {
   color: var(--ec-muted);
   text-align: center;
 }
+.dispatch-schedule-page,
+.dispatch-completion-page {
+  display: grid;
+  gap: 16px;
+}
+.dispatch-schedule-form {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+}
+.dispatch-detail-card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--ec-border);
+  border-radius: 12px;
+  background: var(--ec-surface);
+  box-shadow: 0 2px 8px rgb(15 23 42 / 4%);
+}
+.dispatch-detail-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.dispatch-detail-heading h3 {
+  margin: 0;
+  color: var(--ec-ink);
+  font-size: 15px;
+  font-weight: 650;
+}
+.dispatch-detail-heading p {
+  margin: 5px 0 0;
+  color: var(--ec-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.dispatch-schedule-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 16px;
+}
+.dispatch-schedule-settings-grid .el-form-item,
+.dispatch-schedule-settings-grid .el-select,
+.dispatch-schedule-settings-grid .el-date-editor {
+  min-width: 0;
+  width: 100%;
+}
+.dispatch-technician-filters {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(180px, 250px);
+  gap: 10px;
+  margin: 0 0 12px;
+}
+.dispatch-technician-filters .el-input,
+.dispatch-technician-filters .el-select,
+.dispatch-technician-table,
+.dispatch-history-table {
+  width: 100%;
+  min-width: 0;
+}
+.dispatch-schedule-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.dispatch-schedule-actions .el-button--primary {
+  min-width: 140px;
+}
+.dispatch-history-heading {
+  margin-bottom: 12px;
+}
+.dispatch-schedule-notice,
+.dispatch-schedule-guidance {
+  margin: 0;
+}
+.dispatch-schedule-guidance {
+  padding: 11px 14px;
+  border-radius: 8px;
+  color: var(--ec-muted);
+  background: var(--ec-canvas);
+}
+.dispatch-detail-subsection + .dispatch-detail-subsection {
+  margin-top: 20px;
+}
+.dispatch-detail-subsection h4 {
+  margin: 0 0 10px;
+  color: var(--ec-ink);
+  font-size: 13px;
+}
+.dispatch-detail-loading {
+  padding: 28px 12px;
+  color: var(--ec-muted);
+  text-align: center;
+}
+.dispatch-detail-card :deep(.el-empty) {
+  padding: 12px 0 4px;
+}
+.dispatch-completion-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.dispatch-completion-card:first-child {
+  grid-column: 1 / -1;
+}
+.dispatch-completion-records {
+  display: grid;
+  gap: 10px;
+}
+.dispatch-completion-record {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 13px 14px;
+  border: 1px solid var(--ec-border);
+  border-radius: 9px;
+  background: var(--ec-canvas);
+  overflow-wrap: anywhere;
+}
+.dispatch-completion-record-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--ec-ink);
+}
+.dispatch-completion-record-heading span {
+  color: var(--ec-muted);
+  font-size: 12px;
+}
+.dispatch-completion-record p {
+  margin: 8px 0 0;
+  line-height: 1.6;
+}
+.dispatch-completion-document-body {
+  white-space: pre-line;
+}
+.dispatch-completion-note {
+  color: var(--ec-muted);
+  font-size: 12px;
+}
+.dispatch-completion-quote {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ec-border);
+  font-size: 12px;
+}
+.dispatch-completion-quote p {
+  margin-top: 5px;
+}
+.dispatch-completion-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 9px;
+}
+.dispatch-completion-files a {
+  color: var(--ec-brand-text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.dispatch-rework-record {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.dispatch-rework-controller {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ec-border);
+}
+.dispatch-rework-controller :deep(.details > :not(form)) {
+  display: none;
+}
+.dispatch-rework-controller :deep(.details > form) {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.dispatch-rework-controller :deep(.details > form .el-button) {
+  justify-self: end;
+}
 .dispatch-overview {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1725,8 +2194,14 @@ label {
 @media (max-width: 680px) {
   .direct-assignment-grid,
   .dispatch-overview,
-  .dispatch-overview-fields {
+  .dispatch-overview-fields,
+  .dispatch-schedule-settings-grid,
+  .dispatch-technician-filters,
+  .dispatch-completion-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .dispatch-completion-card:first-child {
+    grid-column: auto;
   }
   .direct-assignment-wide,
   .dispatch-overview-full,
