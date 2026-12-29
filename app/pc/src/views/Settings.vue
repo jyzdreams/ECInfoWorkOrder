@@ -632,32 +632,41 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
     <el-drawer
       :model-value="!!user"
       @close="user = undefined"
-      :title="t('用户详情', '用戶詳情')"
+      :title="
+        user?.id ? t('用户详情', '用戶詳情') : t('新增用户', '新增用戶')
+      "
       size="460px"
       ><el-tabs v-if="user" v-model="userTab"
         ><el-tab-pane
           name="account"
           :label="t('基本信息', '基本信息', 'Account')"
           ><form
+            id="user-form"
             class="edit-settings"
             @submit.prevent="
               (!requiredRegion || user.regionCode) && save('users', user)
             "
           >
-            <label
-              >{{ t("账号", "帳號")
-              }}<el-input
+            <label>
+              {{ t("账号", "帳號") }}
+              <span v-if="!user.id" class="required-mark" aria-hidden="true">*</span>
+              <el-input
                 v-model.trim="user.login"
                 :disabled="!!user.id"
                 required
-                maxlength="80" /></label
-            ><label
-              >{{ t("真实姓名", "真實姓名")
-              }}<el-input
+                maxlength="80"
+              />
+            </label>
+            <label>
+              {{ t("真实姓名", "真實姓名") }}
+              <span v-if="!user.id" class="required-mark" aria-hidden="true">*</span>
+              <el-input
                 v-model.trim="user.displayName"
                 required
-                maxlength="80" /></label
-            ><label
+                maxlength="80"
+              />
+            </label>
+            <label
               >{{ t("工号", "工號", "Staff ID")
               }}<el-input
                 maxlength="40"
@@ -680,14 +689,20 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
                   )"
                   :value="u.id!"
                   :label="u.displayName" /></el-select></label
-            ><label
-              >{{ t("角色")
-              }}<el-select v-model="user.role" :disabled="user.id === actor"
+            ><label>
+              {{ t("角色") }}
+              <span v-if="!user.id" class="required-mark" aria-hidden="true">*</span>
+              <el-select
+                v-model="user.role"
+                :disabled="user.id === actor"
+                :required="!user.id"
                 ><el-option
                   v-for="r in data?.roles"
                   :value="r"
-                  :label="roles[r] || r" /></el-select></label
-            ><label
+                  :label="roles[r] || r" />
+              </el-select>
+            </label>
+            <label
               >{{ t("所属区域", "所屬區域")
               }}<strong
                 v-if="requiredRegion"
@@ -702,12 +717,14 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
                   v-for="r in regions"
                   :label="r.label"
                   :value="r.value" /></el-select></label
-            ><label
-              >{{
+            ><label>
+              {{
                 user.id
                   ? t("重置密码，留空不变", "重設密碼，留空不變")
                   : t("初始密码", "初始密碼")
-              }}<el-input
+              }}
+              <span v-if="!user.id" class="required-mark" aria-hidden="true">*</span>
+              <el-input
                 type="password"
                 autocomplete="new-password"
                 :required="!user.id"
@@ -718,8 +735,10 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
                     '至少 12 字符，最多 72 字节',
                     '至少 12 字元，最多 72 位元組',
                   )
-                " /></label
-            ><label
+                "
+              />
+            </label>
+            <label
               >{{ t("状态", "狀態")
               }}<el-select
                 v-model="user.employmentStatus"
@@ -729,9 +748,7 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
                   v-for="(n, k) in states"
                   :value="k"
                   :label="n" /></el-select></label
-            ><el-button :loading="busy" native-type="submit" type="primary">{{
-              t("保存用户", "儲存用戶")
-            }}</el-button>
+            >
           </form></el-tab-pane
         ><el-tab-pane
           name="permissions"
@@ -763,7 +780,19 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
             </p></template
           ></el-tab-pane
         ></el-tabs
-      ></el-drawer
+      ><template #footer>
+        <el-button @click="user = undefined">{{
+          user?.id ? t("关闭", "關閉") : t("取消", "取消")
+        }}</el-button>
+        <el-button
+          v-if="user && userTab === 'account'"
+          :loading="busy"
+          native-type="submit"
+          form="user-form"
+          type="primary"
+          >{{ user.id ? t("保存用户", "儲存用戶") : t("建立用户", "建立用戶") }}</el-button
+        >
+      </template></el-drawer
     >
   </section>
 </template>
@@ -786,6 +815,12 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
 }
 .edit-settings {
   line-height: 2;
+}
+.required-mark {
+  color: var(--el-color-danger);
+  font-size: 15px;
+  font-weight: 700;
+  margin-left: 3px;
 }
 .upload {
   padding: 30px;

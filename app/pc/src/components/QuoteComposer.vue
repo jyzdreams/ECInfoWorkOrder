@@ -491,20 +491,18 @@ defineExpose({ create });
 </template>
 <style scoped>
 .composer {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+  display: block;
   width: 100%;
 }
 .composer-scroll {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
+  overflow: visible;
   padding: 2px 4px 10px 2px;
+}
+.composer-scroll > * {
+  flex: 0 0 auto;
 }
 .fields {
   margin-top: 12px;

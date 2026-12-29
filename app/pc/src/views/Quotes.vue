@@ -1261,12 +1261,10 @@ a {
   overflow-wrap: anywhere;
 }
 :global(.quote-composer-dialog .el-dialog__body) {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  display: block;
+  overflow-y: auto;
 }
 :global(.quote-composer-dialog .composer) {
-  height: 100%;
-  min-height: 0;
+  height: auto;
 }
 </style>
