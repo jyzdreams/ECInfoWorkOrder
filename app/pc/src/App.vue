@@ -391,8 +391,26 @@ watch(
     <main :class="active ? ['workspace', { small, menu }] : 'welcome'">
       <aside v-if="active">
         <strong class="sidebar-brand">
-          <span class="sidebar-logo-window">
-            <img :src="ecLogo" alt="EC InfoTech Limited" />
+          <svg
+            class="sidebar-mark"
+            viewBox="0 0 38 38"
+            role="img"
+            aria-label="EC"
+          >
+            <rect width="38" height="38" rx="10" fill="#ffffff" />
+            <path
+              d="M8 10h10v3.5h-6v2h5v3.2h-5v3.8h6V26H8z"
+              fill="#0f1e26"
+            />
+            <path
+              class="sidebar-mark-c"
+              d="M30 13.6c-1.2-1.4-3-2.2-5-2.2a7.6 7.6 0 1 0 0 15.2c2 0 3.8-.8 5-2.2l-2.5-2.2c-.7.8-1.5 1.2-2.5 1.2a4.4 4.4 0 1 1 0-8.8c1 0 1.8.4 2.5 1.2z"
+            />
+            <rect x="29.5" y="6.5" width="3.5" height="3.5" rx="1" fill="#2990d0" />
+          </svg>
+          <span class="sidebar-wordmark">
+            <span class="sidebar-brand-name">EC InfoTech</span>
+            <small>{{ t("工单管理系统", "工單管理系統", "Work Orders") }}</small>
           </span>
         </strong>
         <nav>
@@ -642,7 +660,7 @@ watch(
       <Dashboard
         :roles="profile?.roles || ''"
         :latest="inbox?.latest || []"
-        @read="inbox?.read($event, true)"
+        @read="inbox?.read($event)"
         :key="routeKey"
         v-else-if="ready && page === 'dashboard' && access"
         :access="access"
@@ -866,27 +884,36 @@ aside strong {
 }
 .sidebar-brand {
   justify-content: flex-start;
-  gap: 0;
+  gap: 10px;
 }
-.sidebar-logo-window {
-  position: relative;
+.sidebar-mark {
   display: block;
-  flex: 0 0 auto;
-  width: 176px;
-  height: 44px;
-  overflow: hidden;
-  border-radius: 10px;
-  background: #fff;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
 }
-.sidebar-logo-window img {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  display: block;
-  width: 160px;
-  max-width: none;
-  height: auto;
-  transform: translateY(-50%);
+.sidebar-mark-c {
+  fill: var(--el-color-primary);
+}
+.sidebar-wordmark {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  line-height: 1;
+}
+.sidebar-brand-name {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.sidebar-wordmark small {
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 .restore-error {
   display: flex;
@@ -947,12 +974,13 @@ aside .el-button.is-text[aria-current]:focus {
 .small aside b {
   display: none;
 }
-.small .sidebar-logo-window {
-  width: 36px;
-  height: 36px;
+.small .sidebar-brand {
+  justify-content: center;
+  gap: 0;
+  padding: 0;
 }
-.small .sidebar-logo-window img {
-  width: 176px;
+.small .sidebar-wordmark {
+  display: none;
 }
 .workspace header {
   height: 68px;

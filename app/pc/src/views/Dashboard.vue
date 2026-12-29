@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import { auditNames } from "../auditNames";
-import { ElTable, ElTableColumn } from "element-plus";
+import { ElTable, ElTableColumn, ElDialog } from "element-plus";
 import { watch, computed, onMounted, ref, type Component } from "vue";
 import { ElInput, ElButton, ElIcon, ElEmpty } from "element-plus";
 import { ArrowRight, Refresh } from "@element-plus/icons-vue";
@@ -10,6 +10,8 @@ import Metrics from "../components/Metrics.vue";
 import { api } from "../../../shared/api";
 import { today } from "../../../shared/field";
 import type { Access } from "../types/quotation";
+import type { Ledger } from "../types/finance";
+import StatusTag from "../../../shared/StatusTag.vue";
 import { t } from "../language";
 const props = defineProps<{
   latest: InstanceType<
@@ -22,7 +24,7 @@ const props = defineProps<{
   modules: { key: string; title: string }[];
   icons: Record<string, Component>;
 }>();
-defineEmits<{
+const emit = defineEmits<{
   read: [item: (typeof props.latest)[number]];
   navigate: [key: string, id?: number];
   inbox: [];
@@ -83,17 +85,34 @@ const jobs = computed(() =>
     .map((code) => ({ code, title: labels.value[code] })),
 );
 const tables: Record<string, string> = {
-  "calls:open": "number title contact phone description priority createdAt",
-  "calls:recent": "number title phone createdAt",
+  "calls": "number title status priority createdAt",
+  "calls:open": "number title status priority createdAt",
+  "calls:today": "number title status createdAt",
+  "calls:urgent": "number title status priority createdAt",
+  "calls:ROUTED_DISPATCH": "number title status priority createdAt",
+  "calls:ROUTED_QUOTE": "number title status priority createdAt",
+  "calls:CLOSED_ON_SPOT": "number title status priority createdAt",
+  "calls:recent": "number title status phone createdAt",
+  "dispatch": "number title status",
+  "dispatch:pending": "number title status",
+  "dispatch:create": "number title status contact createdAt",
   "dispatch:team": "number title status",
-  "dispatch:create": "number title contact createdAt",
   quotes: "number category contractNo status createdAt",
   "quotes:following": "number category contractNo status createdAt",
+  "quotes:instant": "number createdAt",
   tenders: "number title deadline status",
+  "tenders:submitted": "number title deadline status",
+  "tenders:won": "number title deadline status",
   "warehouse:flow": "number location status qty createdAt",
+  "warehouse:in": "number qty",
+  "warehouse:out": "number qty",
   "warehouse:incoming": "number status",
+  warehouse: "number status",
+  "warehouse:low": "number title",
   "finance:pending": "number customerName remaining missingDocs",
   "finance:recent": "number title amount createdAt",
+  "finance:handover": "number title createdAt",
+  finance: "number title",
 };
 const columns = computed<Record<string, string>>(() => ({
   number: t("编号", "編號", "Reference"),
@@ -132,10 +151,17 @@ const sections = computed(
 const values = computed<Record<string, string>>(() => ({
   NORMAL: t("普通", "普通", "Normal"),
   URGENT: t("紧急", "緊急", "Urgent"),
+  VERY_URGENT: t("非常紧急", "非常緊急", "Very urgent"),
   OPEN_POOL: t("待认领", "待認領", "Unclaimed"),
   IN_PROGRESS: t("跟进中", "跟進中", "In progress"),
   CLIENT_ACCEPTED: t("客户已接受", "客戶已接受", "Accepted"),
   PENDING_BID: t("待投标", "待投標", "Pending"),
+  P_INSTANT: t("即时维修", "即時維修", "Instant repair"),
+  P_NORMAL: t("维修", "維修", "Repair"),
+  INSPECTION: t("检修", "檢修", "Inspection"),
+  MP: "M+P",
+  M: "M",
+  P: "P",
   RECEIVE: t("收货", "收貨", "Received"),
   ISSUE: t("领料", "領料", "Issued"),
   RETURN: t("退料", "退料", "Returned"),
@@ -150,9 +176,9 @@ function displayCell(key: string, value: unknown) {
   if (value == null) return "—";
   if (key === "createdAt" || key === "deadline")
     return String(value).replace("T", " ").slice(0, 16);
-  if (key === "priority" || key === "status")
-    return values.value[String(value)] || value;
-  return value;
+  if (["priority", "category", "kind", "sourceType"].includes(key))
+    return values.value[String(value)] || t("其他", "其他", "Other");
+  return String(value);
 }
 const quick = ref(""),
   contracts = ref<import("../../../shared/api").Contract[]>([]);
@@ -175,46 +201,8 @@ watch(quick, (q, _, cleanup) => {
     clearTimeout(timer);
   });
 });
-function go(code: string, row?: Row) {
-  if (["warehouse:in", "warehouse:out", "warehouse:flow"].includes(code))
-    return openEntity("warehouse", undefined, "flow");
-  if (code === "finance:recent")
-    return openEntity("finance", undefined, "payments");
-  if (code === "quotes:instant")
-    return openEntity("quotes", undefined, "instant");
-  if (code === "dispatch:create") return openEntity("dispatch");
-  const [module, k] = code.split(":");
-  if (k === "pending" && module === "finance" && row?.number)
-    return openEntity("finance", undefined, "issue:" + row.number);
-  if (k === "low" && row?.number)
-    return openEntity("warehouse", undefined, "low:" + row.number);
-  const filter: Record<string, string> = {
-    finance: "due",
-    maintenance: "EXPIRED_INCOMPLETE",
-    calls: "PENDING_ROUTE",
-    quotes: "OPEN_POOL",
-    tenders: "PENDING_BID",
-    warehouse: "PENDING_CHECK",
-    dispatch: "BLOCKED_REQUEUE",
-    submitted: "SUBMITTED",
-    won: "WON",
-    recent: "",
-    open: "",
-    today: "",
-    urgent: "PENDING_ROUTE",
-    team: "",
-  };
-  openEntity(
-    module,
-    row?.id,
-    row?.id
-      ? k === "handover"
-        ? "payments"
-        : undefined
-      : (filter[k || module] ?? k),
-  );
-}
 type Row = {
+  [key: string]: unknown;
   deadline?: string;
   mrId?: number;
   poNo?: string;
@@ -223,8 +211,8 @@ type Row = {
   safetyQty?: number;
   number?: string;
   createdAt?: string;
-  id: number;
-  status: string;
+  id?: number;
+  status?: string;
   invoiceNo?: string;
   planNo?: string;
   orderNo?: string;
@@ -242,7 +230,258 @@ type EventRow = Row & {
   code: string;
   label: string;
   action: string;
+  entity?: string;
 };
+type DetailBlock = {
+  key: string;
+  title: string;
+  entries?: [string, unknown][];
+  rows?: Row[];
+};
+const listCode = ref(""),
+  listVisible = ref(false),
+  detailCode = ref(""),
+  detailVisible = ref(false),
+  detailBusy = ref(false),
+  detailNote = ref(""),
+  detailRow = ref<Row>(),
+  detailData = ref<unknown>();
+const listRows = computed(() => results.value[listCode.value] || []);
+const listTitle = computed(
+  () => labels.value[listCode.value] || labels.value[listCode.value.split(":")[0]] || t("业务记录", "業務記錄", "Business records"),
+);
+const detailTitle = computed(
+  () => labels.value[detailCode.value] || labels.value[detailCode.value.split(":")[0]] || t("单据详情", "單據詳情", "Record detail"),
+);
+const listColumns = computed(() => {
+  const first = listRows.value[0];
+  const configured = tables[listCode.value] || "number title status createdAt";
+  return configured
+    .split(" ")
+    .filter((key) => !first || first[key] !== undefined);
+});
+function openList(code: string) {
+  listCode.value = code;
+  listVisible.value = true;
+}
+function fullPage(code: string, row?: Row) {
+  if (code === "dispatch:create") {
+    openEntity("calls", row?.id);
+    return;
+  }
+  if (["warehouse:in", "warehouse:out", "warehouse:flow"].includes(code)) {
+    openEntity("warehouse", undefined, "flow");
+    return;
+  }
+  if (["finance:recent", "finance:handover"].includes(code)) {
+    openEntity("finance", row?.id, "payments");
+    return;
+  }
+  if (code === "finance:pending") {
+    openEntity("finance", undefined, "pending");
+    return;
+  }
+  if (code === "quotes:instant") {
+    openEntity("quotes", row?.id, "instant");
+    return;
+  }
+  if (code === "warehouse:low") {
+    openEntity("warehouse", undefined, "low:" + String(row?.number || ""));
+    return;
+  }
+  if (code === "warehouse:incoming") {
+    openEntity("warehouse", row?.id, "po");
+    return;
+  }
+  const [module, kind] = code.split(":");
+  const tabs: Record<string, string> = {
+    finance: "due",
+    maintenance: "EXPIRED_INCOMPLETE",
+    calls: "PENDING_ROUTE",
+    "calls:urgent": "PENDING_ROUTE",
+    "calls:ROUTED_DISPATCH": "ROUTED_DISPATCH",
+    "calls:ROUTED_QUOTE": "ROUTED_QUOTE",
+    "calls:CLOSED_ON_SPOT": "CLOSED_ON_SPOT",
+    quotes: "OPEN_POOL",
+    tenders: "PENDING_BID",
+    "tenders:submitted": "SUBMITTED",
+    "tenders:won": "WON",
+    warehouse: "PENDING_CHECK",
+    dispatch: "BLOCKED_REQUEUE",
+  };
+  openEntity(module, row?.id, tabs[code] || tabs[module] || kind);
+}
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+function detailCodeForEntity(entity: string) {
+  const map: Record<string, string> = {
+    calls: "calls:open",
+    dispatch: "dispatch:team",
+    work_orders: "dispatch:team",
+    quotations: "quotes",
+    quotes: "quotes",
+    tenders: "tenders",
+    warehouse: "warehouse",
+    material_requests: "warehouse",
+    invoices: "finance",
+    finance: "finance",
+    payments: "finance:recent",
+    maintenance: "maintenance",
+  };
+  return map[entity] || "";
+}
+async function fetchDetail(code: string, row: Row): Promise<unknown | undefined> {
+  const id = Number(row.id);
+  if (code === "dispatch:create" || code.startsWith("calls:"))
+    return id > 0 ? api(`calls/${id}`) : undefined;
+  if (code.startsWith("dispatch:" ) || code === "dispatch")
+    return id > 0 ? api(`work-orders/${id}/summary`) : undefined;
+  if (code.startsWith("quotes:") && code !== "quotes:instant")
+    return id > 0 ? api(`quotations/${id}`) : undefined;
+  if (code === "quotes") return id > 0 ? api(`quotations/${id}`) : undefined;
+  if (code.startsWith("tenders"))
+    return id > 0 ? api(`tenders/${id}`) : undefined;
+  if (code === "maintenance")
+    return id > 0 ? api(`maintenance-plans/${id}`) : undefined;
+  if (code === "warehouse" || code === "warehouse:incoming")
+    return id > 0 ? api(`mrs/${id}`) : undefined;
+  if (code === "warehouse:low" && row.number) {
+    const stock = await api<Record<string, unknown>[]>("stock");
+    return stock.find(
+      (item) => String(item.skuCode ?? item.sku_code ?? "") === row.number,
+    );
+  }
+  if (code.startsWith("finance") && code !== "finance:pending") {
+    const ledger = await api<Ledger>("finance/ledger");
+    const entries =
+      code === "finance:recent" || code === "finance:handover"
+        ? ledger.payments
+        : ledger.invoices;
+    return entries.find((entry) => entry.original.id === id);
+  }
+  return undefined;
+}
+async function openDetail(code: string, row: Row) {
+  detailCode.value = code;
+  detailRow.value = row;
+  detailData.value = undefined;
+  detailNote.value = "";
+  detailVisible.value = true;
+  detailBusy.value = true;
+  try {
+    const found = await fetchDetail(code, row);
+    if (found === undefined) {
+      detailData.value = row;
+      detailNote.value = t(
+        "暂无单笔详情接口，显示首页已读取摘要。",
+        "暫無單筆詳情介面，顯示首頁已讀取摘要。",
+        "Showing the available dashboard summary.",
+      );
+    } else detailData.value = found;
+  } catch {
+    detailData.value = row;
+    detailNote.value = t(
+      "详情暂不可读取，显示首页已读取摘要。",
+      "詳情暫不可讀取，顯示首頁已讀取摘要。",
+      "Detail is unavailable; showing the dashboard summary.",
+    );
+  } finally {
+    detailBusy.value = false;
+  }
+}
+function notificationCode(row: Row) {
+  const module = String(row.targetModule || "");
+  return detailCodeForEntity(module) || detailCodeForEntity(module.toLowerCase());
+}
+function readNotification(item: Row) {
+  emit("read", item as (typeof props.latest)[number]);
+  const code = notificationCode(item);
+  openDetail(code || "calls:open", {
+    id: Number(item.targetId) || undefined,
+    number: String(item.body || ""),
+    title: String(item.title || ""),
+    status: "",
+  });
+}
+function fieldLabel(key: string) {
+  const known = columns.value[key];
+  if (known) return known;
+  const names: Record<string, string> = {
+    actor: t("操作人", "操作人", "Operator"),
+    action: t("操作", "操作", "Action"),
+    order: t("工单", "工單", "Work order"),
+    mr: t("材料申请", "材料申請", "Material request"),
+    original: t("原始记录", "原始記錄", "Record"),
+    totals: t("金额汇总", "金額匯總", "Totals"),
+    stages: t("阶段", "階段", "Stages"),
+    serviceReports: t("服务报告", "服務報告", "Service reports"),
+    completionPaper: t("完工纸", "完工紙", "Completion paper"),
+    travelExpenses: t("车资", "車資", "Travel expenses"),
+    files: t("附件", "附件", "Attachments"),
+    materials: t("材料", "材料", "Materials"),
+    reworks: t("返修记录", "返修記錄", "Rework"),
+    history: t("历史记录", "歷史記錄", "History"),
+    header: t("关联客户与合同", "關聯客戶與合同", "Linked client and contract"),
+    qty: t("数量", "數量", "Quantity"),
+    skuCode: t("物料编号", "物料編號", "SKU"),
+    expectedDate: t("预计到货", "預計到貨", "Expected arrival"),
+    supplierName: t("供应商", "供應商", "Supplier"),
+    sourceDate: t("来源日期", "來源日期", "Source date"),
+    dueDate: t("到期日", "到期日", "Due date"),
+    deadlineAt: t("截标时间", "截標時間", "Deadline"),
+    customerNameSnap: t("客户", "客戶", "Customer"),
+    contractId: t("合同 ID", "合同 ID", "Contract ID"),
+    regionCode: t("区域", "區域", "Region"),
+    remark: t("备注", "備註", "Remark"),
+  };
+  return names[key] || key.replace(/([A-Z])/g, " $1").replaceAll("_", " ");
+}
+function isStatusField(key: string) {
+  return key.toLowerCase().includes("status") || key === "state";
+}
+function formatDetailValue(key: string, value: unknown) {
+  if (value == null || value === "") return "—";
+  if (typeof value === "boolean")
+    return value ? t("是", "是", "Yes") : t("否", "否", "No");
+  if (typeof value !== "string" && typeof value !== "number") return "—";
+  const code = String(value);
+  if (["createdAt", "updatedAt", "receivedAt", "deadlineAt", "deadline", "dueDate", "expectedDate", "sourceDate"].includes(key))
+    return code.replace("T", " ").slice(0, 16);
+  if (["priority", "kind", "sourceType", "paymentMethod", "channel", "category", "tenderCategory", "frequency", "handoverStatus"].includes(key))
+    return values.value[code] || t("其他", "其他", "Other");
+  return code;
+}
+function detailEntries(record: Record<string, unknown>) {
+  return Object.entries(record).filter(
+    ([, value]) => value == null || ["string", "number", "boolean"].includes(typeof value),
+  ) as [string, unknown][];
+}
+const detailBlocks = computed<DetailBlock[]>(() => {
+  const root = detailData.value;
+  if (!isRecord(root)) return [];
+  const blocks: DetailBlock[] = [];
+  const top = detailEntries(root);
+  if (top.length) blocks.push({ key: "basic", title: t("基本资料", "基本資料", "Details"), entries: top });
+  for (const [key, value] of Object.entries(root)) {
+    if (isRecord(value)) {
+      const entries = detailEntries(value);
+      if (entries.length) blocks.push({ key, title: fieldLabel(key), entries });
+    } else if (Array.isArray(value) && value.length) {
+      const rows = value.map((item) =>
+        isRecord(item) ? (item as Row) : ({ value: item } as Row),
+      );
+      blocks.push({ key, title: fieldLabel(key), rows });
+    }
+  }
+  return blocks;
+});
+function detailListColumns(rows: Row[]) {
+  const first = rows[0];
+  return first
+    ? Object.keys(first).filter((key) => key !== "id").slice(0, 5)
+    : [];
+}
 const activity = ref<EventRow[]>([]),
   counts = ref<Record<string, number>>({});
 const due = ref("—");
@@ -349,7 +588,7 @@ const role = computed(
   <Metrics
     :class="{ 'admin-metrics': management }"
     :items="cards"
-    @update:model-value="go($event)"
+    @update:model-value="openList($event)"
   />
   <div class="desk">
     <section>
@@ -365,7 +604,7 @@ const role = computed(
               'finance:pending',
             ]"
             text
-            @click="go(k)"
+            @click="openList(k)"
             >{{ labels[k] }} · {{ counts[k] ?? "—" }}</el-button
           >
         </div>
@@ -384,15 +623,19 @@ const role = computed(
         <el-table
           style="margin-bottom: 20px"
           :data="results[k] || []"
-          @row-click="(r) => go(k, r)"
+          @row-click="(r) => openDetail(k, r)"
           ><el-table-column
             v-for="c in tables[k].split(' ')"
             :label="columns[c]"
             show-overflow-tooltip
             :min-width="c === 'number' ? 124 : 76"
-            ><template #default="{ row }">{{
-              displayCell(c, row[c])
-            }}</template></el-table-column
+            ><template #default="{ row }">
+              <StatusTag
+                v-if="isStatusField(c)"
+                :status="row[c] == null ? null : String(row[c])"
+              />
+              <span v-else>{{ displayCell(c, row[c]) }}</span>
+            </template></el-table-column
           ></el-table
         ></template
       >
@@ -413,7 +656,7 @@ const role = computed(
         class="task"
         v-for="{ row, code, title } in todo"
         :key="code + (row.number || row.id)"
-        @click="go(code, row)"
+        @click="openDetail(code, row)"
         ><em>{{ title }}</em>
         <div class="reference">
           <b>{{ reference(row) }}</b><span>{{
@@ -500,7 +743,14 @@ const role = computed(
             <el-button
               link
               @click="
-                openEntity('registry', undefined, 'search:' + c.contract_no)
+                openDetail('registry', {
+                  id: c.id,
+                  number: c.contract_no,
+                  title: c.name,
+                  region: c.region,
+                  contact: c.contact,
+                  phone: c.phone,
+                })
               "
               >{{ c.contract_no }} · {{ c.name }}</el-button
             >
@@ -518,7 +768,7 @@ const role = computed(
           {{ t("暂无未读通知", "暫無未讀通知", "No unread notifications") }}
         </p>
         <div class="notice-row" v-for="n in latest.slice(0, 3)" :key="n.id">
-          <el-button class="news" text @click="$emit('read', n)"
+          <el-button class="news" text @click="readNotification(n)"
             >{{ n.title }} · {{ n.body }}</el-button
           >
         </div>
@@ -545,7 +795,10 @@ const role = computed(
           <li v-for="e in activity.slice(0, 5)" :key="e.eventId">
             <i></i>
             <div>
-              <el-button link class="event-link" @click="go(e.code, e)"
+              <el-button
+                link
+                class="event-link"
+                @click="openDetail(detailCodeForEntity(e.entity || '') || e.code, e)"
                 >{{ e.number }} ·
                 {{
                   auditNames[e.action] ||
@@ -568,6 +821,138 @@ const role = computed(
       </section>
     </aside>
   </div>
+  <el-dialog
+    v-model="listVisible"
+    class="dashboard-list-dialog"
+    width="min(980px, calc(100vw - 32px))"
+    append-to-body
+  >
+    <template #header>
+      <div class="dashboard-dialog-header">
+        <div>
+          <h3>{{ listTitle }}</h3>
+          <small>{{
+            t(
+              "点击记录行查看详情；列表最多显示首页接口返回的 10 条近期记录。",
+              "點擊記錄列查看詳情；列表最多顯示首頁介面回傳的 10 筆近期記錄。",
+              "Select a row for details. The dashboard endpoint returns up to 10 recent records.",
+            )
+          }}</small>
+        </div>
+        <el-button text @click="fullPage(listCode)">
+          {{ t("前往完整页面 →", "前往完整頁面 →", "Open full page →") }}
+        </el-button>
+      </div>
+    </template>
+    <el-table
+      v-if="listRows.length"
+      :data="listRows"
+      max-height="62vh"
+      row-key="id"
+      @row-click="(row) => openDetail(listCode, row)"
+    >
+      <el-table-column
+        v-for="key in listColumns"
+        :key="key"
+        :prop="key"
+        :label="columns[key] || fieldLabel(key)"
+        show-overflow-tooltip
+        :min-width="key === 'number' ? 140 : 100"
+      >
+        <template #default="{ row }">
+          <StatusTag
+            v-if="isStatusField(key)"
+            :status="row[key] == null ? null : String(row[key])"
+          />
+          <span v-else>{{ displayCell(key, row[key]) }}</span>
+        </template>
+      </el-table-column>
+    </el-table>
+    <p v-else-if="results[listCode] === null" class="dashboard-dialog-error" role="alert">
+      {{ t("列表读取失败，请刷新首页后重试。", "列表讀取失敗，請重新整理首頁後重試。", "Could not load this list. Refresh the dashboard and try again.") }}
+    </p>
+    <el-empty
+      v-else-if="!busy"
+      :description="t('暂无符合条件的记录', '暫無符合條件的記錄', 'No matching records')"
+    />
+    <p v-else class="dashboard-dialog-loading" role="status">
+      {{ t("正在读取记录…", "正在讀取記錄…", "Loading records…") }}
+    </p>
+  </el-dialog>
+  <el-dialog
+    v-model="detailVisible"
+    class="dashboard-detail-dialog"
+    width="min(820px, calc(100vw - 32px))"
+    append-to-body
+  >
+    <template #header>
+      <div class="dashboard-dialog-header">
+        <div>
+          <h3>{{ reference(detailRow || {}) || detailRow?.title || listTitle }}</h3>
+          <small>{{ detailTitle }}</small>
+        </div>
+        <el-button text @click="fullPage(detailCode, detailRow)">
+          {{ t("前往完整页面 →", "前往完整頁面 →", "Open full page →") }}
+        </el-button>
+      </div>
+    </template>
+    <p v-if="detailNote" class="dashboard-dialog-note" role="status">
+      {{ detailNote }}
+    </p>
+    <p v-if="detailBusy" class="dashboard-dialog-loading" role="status">
+      {{ t("正在读取详情…", "正在讀取詳情…", "Loading details…") }}
+    </p>
+    <template v-else-if="detailBlocks.length">
+      <section
+        v-for="block in detailBlocks"
+        :key="block.key"
+        class="dashboard-detail-block"
+      >
+        <h4>{{ block.title }}</h4>
+        <div v-if="block.entries" class="dashboard-detail-grid">
+          <div
+            v-for="entry in block.entries"
+            :key="entry[0]"
+            class="dashboard-detail-item"
+          >
+            <span>{{ fieldLabel(entry[0]) }}</span>
+            <StatusTag
+              v-if="isStatusField(entry[0])"
+              :status="entry[1] == null ? null : String(entry[1])"
+            />
+            <strong v-else>{{ formatDetailValue(entry[0], entry[1]) }}</strong>
+          </div>
+        </div>
+        <el-table
+          v-else-if="block.rows"
+          :data="block.rows.slice(0, 8)"
+          max-height="34vh"
+          size="small"
+        >
+          <el-table-column
+            v-for="key in detailListColumns(block.rows)"
+            :key="key"
+            :prop="key"
+            :label="columns[key] || fieldLabel(key)"
+            show-overflow-tooltip
+            min-width="100"
+          >
+            <template #default="{ row }">
+              <StatusTag
+                v-if="isStatusField(key)"
+                :status="row[key] == null ? null : String(row[key])"
+              />
+              <span v-else>{{ formatDetailValue(key, row[key]) }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </section>
+    </template>
+    <el-empty
+      v-else
+      :description="t('暂无可显示的详情', '暫無可顯示的詳情', 'No detail fields available')"
+    />
+  </el-dialog>
 </template>
 <style scoped>
 .overview {
@@ -577,6 +962,74 @@ const role = computed(
 }
 .overview .el-button {
   margin: 0;
+}
+.dashboard-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-right: 12px;
+}
+.dashboard-dialog-header h3 {
+  margin: 0;
+}
+.dashboard-dialog-header small {
+  display: block;
+  margin-top: 5px;
+  color: var(--ec-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.dashboard-dialog-header .el-button {
+  flex: none;
+  margin: 0;
+}
+.dashboard-dialog-error,
+.dashboard-dialog-loading,
+.dashboard-dialog-note {
+  margin: 12px 0;
+  color: var(--ec-muted);
+  line-height: 1.5;
+}
+.dashboard-dialog-error {
+  color: var(--ec-danger);
+}
+.dashboard-detail-block + .dashboard-detail-block {
+  margin-top: 18px;
+}
+.dashboard-detail-block h4 {
+  margin: 0 0 10px;
+  color: var(--ec-brand-text);
+  font-size: 14px;
+}
+.dashboard-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--ec-border);
+  border-radius: 8px;
+  background: var(--ec-border);
+}
+.dashboard-detail-item {
+  display: grid;
+  grid-template-columns: minmax(90px, 0.8fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--ec-surface);
+}
+.dashboard-detail-item > span {
+  color: var(--ec-muted);
+  font-size: 12px;
+}
+.dashboard-detail-item > strong {
+  min-width: 0;
+  color: var(--ec-ink);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .desk .el-button.task + .task,
 .desk .el-button.news + .news {
@@ -815,6 +1268,15 @@ em {
 }
 @media (max-width: 950px) {
   .desk {
+    grid-template-columns: 1fr;
+  }
+  .dashboard-dialog-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+    padding-right: 18px;
+  }
+  .dashboard-detail-grid {
     grid-template-columns: 1fr;
   }
   .task b {
