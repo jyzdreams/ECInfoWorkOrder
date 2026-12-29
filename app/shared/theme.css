@@ -134,6 +134,18 @@ section,
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+.el-dialog > .el-dialog__body::-webkit-scrollbar {
+  width: 5px;
+}
+.el-dialog > .el-dialog__body::-webkit-scrollbar-track {
+  background: transparent;
+}
+.el-dialog > .el-dialog__body::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 99px;
 }
 @media (max-width: 900px) {
   .columns {

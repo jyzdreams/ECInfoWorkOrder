@@ -19,6 +19,9 @@ import {
   ElSelect,
   ElOption,
   ElMessage,
+  ElUpload,
+  ElRadioGroup,
+  ElRadio,
 } from "element-plus";
 import { watch, computed, onMounted, ref, type Component } from "vue";
 import { ElInput, ElButton, ElIcon, ElEmpty } from "element-plus";
@@ -29,7 +32,10 @@ import CmDirect from "../components/CmDirect.vue";
 import QuickQuote from "../components/QuickQuote.vue";
 import QuickTender from "../components/QuickTender.vue";
 import { api, type Contract } from "../../../shared/api";
-import { register } from "../api/calls";
+import { directory, register } from "../api/calls";
+import type { Supervisor } from "../types";
+import { upload } from "../api/quotation";
+import type { Attachment } from "../types/quotation";
 import { today } from "../../../shared/field";
 import type { Access } from "../types/quotation";
 import type { Ledger } from "../types/finance";
@@ -261,6 +267,8 @@ type NewCallDraft = {
   jNumber: string;
   description: string;
   priority: string;
+  routeType: string;
+  closeResult: string;
 };
 const blankNewCall = (): NewCallDraft => ({
   contactSnap: "",
@@ -272,6 +280,8 @@ const blankNewCall = (): NewCallDraft => ({
   jNumber: "",
   description: "",
   priority: "NORMAL",
+  routeType: "DISPATCH",
+  closeResult: "",
 });
 const newCallVisible = ref(false),
   newCallSaving = ref(false),
@@ -280,7 +290,16 @@ const newCallVisible = ref(false),
   newCallDraft = ref<NewCallDraft>(blankNewCall()),
   newCallContracts = ref<Contract[]>([]),
   newCallContract = ref<Contract>(),
+  newCallSupervisors = ref<Supervisor[]>([]),
+  newCallSupervisorId = ref<number>(),
+  newCallAttachments = ref<(Attachment & { size: number })[]>([]),
+  newCallUploading = ref(0),
   newCallDictionaries = ref<Record<string, CallDictionaryOption[]>>({});
+const newCallPhonePrefix = ref("+852");
+const newCallPhone = computed({
+  get: () => newCallDraft.value.phoneSnap.replace(/^\+\d{1,3}\s+/, ""),
+  set: (value: string) => (newCallDraft.value.phoneSnap = value),
+});
 const fallbackNewCallChannels: CallDictionaryOption[] = [
   { itemCode: "PHONE", nameCn: "电话", nameHk: "電話" },
   { itemCode: "WHATSAPP", nameCn: "WhatsApp", nameHk: "WhatsApp" },
@@ -314,6 +333,7 @@ function newCallTypeLabel(option: CallDictionaryOption) {
   return t(option.nameCn, option.nameHk, option.itemCode);
 }
 let newCallSearchSequence = 0;
+let newCallSupervisorSequence = 0;
 async function findNewCallContracts(query: string) {
   const sequence = ++newCallSearchSequence;
   newCallSearchBusy.value = true;
@@ -334,6 +354,52 @@ async function findNewCallContracts(query: string) {
     if (sequence === newCallSearchSequence) newCallSearchBusy.value = false;
   }
 }
+function splitNewCallPhone(raw: string) {
+  const codes = [
+    "+852",
+    "+86",
+    "+853",
+    "+886",
+    "+65",
+    "+60",
+    "+44",
+    "+1",
+    "+81",
+    "+82",
+    "+66",
+    "+61",
+  ];
+  const code = codes.find((candidate) => raw.startsWith(candidate));
+  newCallPhonePrefix.value = code || "+852";
+  return code ? raw.slice(code.length).trim() : raw;
+}
+async function findNewCallSupervisors(query: string) {
+  const sequence = ++newCallSupervisorSequence;
+  try {
+    const rows = await directory(query);
+    if (sequence === newCallSupervisorSequence)
+      newCallSupervisors.value = rows;
+  } catch {
+    if (sequence === newCallSupervisorSequence)
+      newCallSupervisors.value = [];
+  }
+}
+async function addNewCallAttachment(file: { raw?: File }) {
+  if (!file.raw) return;
+  newCallUploading.value++;
+  try {
+    const attachment = await upload(file.raw);
+    newCallAttachments.value.push({ ...attachment, size: file.raw.size });
+  } catch {
+    newCallError.value = t(
+      "附件上传失败，请重试。",
+      "附件上傳失敗，請重試。",
+      "Could not upload the attachment. Try again.",
+    );
+  } finally {
+    newCallUploading.value--;
+  }
+}
 async function loadNewCallDictionaries() {
   if (Object.keys(newCallDictionaries.value).length) return;
   try {
@@ -346,11 +412,16 @@ async function loadNewCallDictionaries() {
 }
 function openNewCall() {
   newCallDraft.value = blankNewCall();
+  newCallPhonePrefix.value = "+852";
   newCallContracts.value = [];
   newCallContract.value = undefined;
+  newCallSupervisors.value = [];
+  newCallSupervisorId.value = undefined;
+  newCallAttachments.value = [];
   newCallError.value = "";
   newCallVisible.value = true;
   void findNewCallContracts("");
+  void findNewCallSupervisors("");
   void loadNewCallDictionaries();
 }
 function selectNewCallContract(value: number | string | undefined) {
@@ -359,11 +430,12 @@ function selectNewCallContract(value: number | string | undefined) {
     ? newCallContracts.value.find((item) => item.id === id)
     : undefined;
   newCallContract.value = contract;
+  const phoneSnap = splitNewCallPhone(contract?.phone || "");
   newCallDraft.value = {
     ...newCallDraft.value,
     contractId: contract?.id,
     contactSnap: contract?.contact || "",
-    phoneSnap: contract?.phone || "",
+    phoneSnap,
     addressSnap: contract?.address || "",
     callCode: "",
     jNumber: contract?.j_number || "",
@@ -380,6 +452,12 @@ async function submitNewCall() {
     return (newCallError.value = t("请填写问题描述。", "請填寫問題描述。", "Enter a description."));
   if (newCallRequiresCode.value && !draft.callCode)
     return (newCallError.value = t("政府客户需要选择 Call 代码。", "政府客戶需要選擇 Call 代碼。", "Choose a call code for this government customer."));
+  if (draft.routeType === "DISPATCH" && !newCallSupervisorId.value)
+    return (newCallError.value = t("请选择指定主管。", "請選擇指定主管。", "Choose a supervisor for dispatch."));
+  if (draft.routeType === "CLOSED_ON_SPOT" && !draft.closeResult.trim())
+    return (newCallError.value = t("请填写处理结果。", "請填寫處理結果。", "Enter the resolution."));
+  if (newCallUploading.value)
+    return (newCallError.value = t("请等待附件上传完成。", "請等待附件上傳完成。", "Wait for attachments to finish uploading."));
   newCallError.value = "";
   newCallSaving.value = true;
   try {
@@ -387,7 +465,9 @@ async function submitNewCall() {
       {
         contractId: draft.contractId,
         contactSnap: draft.contactSnap.trim(),
-        phoneSnap: draft.phoneSnap.trim(),
+        phoneSnap: newCallPhone.value.trim()
+          ? newCallPhonePrefix.value + " " + newCallPhone.value.trim()
+          : "",
         addressSnap: draft.addressSnap.trim(),
         channel: draft.channel,
         callType: draft.callType,
@@ -395,7 +475,18 @@ async function submitNewCall() {
         jNumber: draft.jNumber.trim() || undefined,
         description: draft.description.trim(),
         priority: draft.priority,
-        fileIds: [],
+        fileIds: newCallAttachments.value.map((attachment) => attachment.id),
+        route: {
+          routeType: draft.routeType,
+          closeResult:
+            draft.routeType === "CLOSED_ON_SPOT"
+              ? draft.closeResult.trim()
+              : undefined,
+          supervisorId:
+            draft.routeType === "DISPATCH"
+              ? newCallSupervisorId.value
+              : undefined,
+        },
       },
       crypto.randomUUID(),
     );
@@ -1500,7 +1591,6 @@ const role = computed(
     <el-table
       v-if="listRows.length"
       :data="listRows"
-      max-height="62vh"
       row-key="id"
       @row-click="(row) => openDetail(listCode, row)"
     >
@@ -1590,7 +1680,6 @@ const role = computed(
           <el-table
             v-else-if="block.rows"
             :data="block.rows.slice(0, 8)"
-            max-height="34vh"
             size="small"
           >
             <el-table-column
@@ -1666,10 +1755,66 @@ const role = computed(
           <el-input v-model="newCallDraft.contactSnap" maxlength="100" />
         </el-form-item>
         <el-form-item :label="t('电话', '電話', 'Phone')">
-          <el-input v-model="newCallDraft.phoneSnap" maxlength="34" />
+          <el-input v-model="newCallPhone" maxlength="34">
+            <template #prepend>
+              <el-select v-model="newCallPhonePrefix" style="width: 92px">
+                <el-option
+                  v-for="prefix in ['+852', '+86', '+853', '+886', '+65', '+60', '+44', '+1', '+81', '+82', '+66', '+61']"
+                  :key="prefix"
+                  :value="prefix"
+                  :label="prefix"
+                />
+              </el-select>
+            </template>
+          </el-input>
         </el-form-item>
         <el-form-item class="new-call-full" :label="t('地址', '地址', 'Address')">
           <el-input v-model="newCallDraft.addressSnap" maxlength="500" />
+        </el-form-item>
+        <el-form-item
+          class="new-call-full"
+          required
+          :label="t('处理方式', '處理方式', 'Process')"
+        >
+          <el-radio-group v-model="newCallDraft.routeType" class="new-call-route">
+            <el-radio value="DISPATCH">{{ t("转派工", "轉派工", "Dispatch") }}</el-radio>
+            <el-radio value="QUOTE_POOL">{{ t("转报价", "轉報價", "Quote") }}</el-radio>
+            <el-radio value="CLOSED_ON_SPOT">{{ t("即时解决", "即時解決", "Resolve now") }}</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item
+          v-if="newCallDraft.routeType === 'DISPATCH'"
+          required
+          :label="t('指定主管', '指定主管', 'Supervisor')"
+        >
+          <el-select
+            v-model="newCallSupervisorId"
+            filterable
+            remote
+            style="width: 100%"
+            :remote-method="findNewCallSupervisors"
+            :placeholder="t('搜索主管姓名或区域', '搜尋主管姓名或區域', 'Search supervisors')"
+          >
+            <el-option
+              v-for="person in newCallSupervisors"
+              :key="person.id"
+              :value="person.id"
+              :label="person.displayName + '（' + person.regionCode + '）'"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item
+          v-if="newCallDraft.routeType === 'CLOSED_ON_SPOT'"
+          class="new-call-full"
+          required
+          :label="t('处理结果', '處理結果', 'Resolution')"
+        >
+          <el-input
+            v-model="newCallDraft.closeResult"
+            type="textarea"
+            :rows="3"
+            maxlength="16000"
+          />
         </el-form-item>
         <el-form-item :label="t('优先级', '優先級', 'Priority')">
           <el-select v-model="newCallDraft.priority" style="width: 100%">
@@ -1726,6 +1871,27 @@ const role = computed(
             :rows="5"
             maxlength="16000"
           />
+        </el-form-item>
+        <el-form-item class="new-call-full" :label="t('附件', '附件', 'Attachments')">
+          <el-upload
+            :auto-upload="false"
+            :show-file-list="false"
+            multiple
+            accept=".png,.jpg,.jpeg,.pdf"
+            :on-change="addNewCallAttachment"
+          >
+            <el-button :loading="!!newCallUploading">{{
+              t("上传附件", "上傳附件", "Upload files")
+            }}</el-button>
+          </el-upload>
+          <el-tag
+            v-for="(attachment, index) in newCallAttachments"
+            :key="attachment.id"
+            closable
+            @close="newCallAttachments.splice(index, 1)"
+          >
+            {{ attachment.originalName }} · {{ Math.ceil(attachment.size / 1024) }} KB
+          </el-tag>
         </el-form-item>
       </div>
       <p v-if="newCallError" class="new-call-error" role="alert">{{ newCallError }}</p>
@@ -1824,6 +1990,11 @@ const role = computed(
 }
 .new-call-full {
   grid-column: 1 / -1;
+}
+.new-call-route {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
 }
 .new-call-footer {
   display: flex;

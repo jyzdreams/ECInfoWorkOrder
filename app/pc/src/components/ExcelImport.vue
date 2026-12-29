@@ -178,7 +178,7 @@ async function confirm() {
           >{{ t("确认导入", "確認匯入", "Import") }}</el-button
         >
       </div>
-      <el-table v-if="batch && checks.length" :data="checks" max-height="300"
+      <el-table v-if="batch && checks.length" :data="checks"
         ><el-table-column label="#" prop="line" width="52" /><el-table-column
           :label="t('校验', '校驗', 'Validation')"
           ><template #default="{ row }"

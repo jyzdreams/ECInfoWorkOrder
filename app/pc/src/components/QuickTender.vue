@@ -102,67 +102,69 @@ defineExpose({ open });
   <el-dialog
     v-model="visible"
     append-to-body
-    width="min(680px,94vw)"
+    class="ec-dialog-md"
     :title="t('新建标书', '新增標書', 'New tender')"
     :close-on-click-modal="!busy"
     :close-on-press-escape="!busy"
   >
-    <el-form label-position="top" :disabled="busy" @submit.prevent="submit">
-      <el-form-item required :label="t('客户', '客戶', 'Customer')">
-        <el-select
-          :model-value="customerId"
-          remote
-          filterable
-          :remote-method="(query: string) => search(query)"
-          :placeholder="t('搜索客户', '搜尋客戶', 'Search customers')"
-          style="width: 100%"
-          @change="selectCustomer"
-        >
-          <el-option
-            v-for="row in customers"
-            :key="row.id"
-            :value="row.id"
-            :label="row.name"
+    <el-form class="quick-tender-form" label-position="top" :disabled="busy" @submit.prevent="submit">
+      <div class="quick-tender-grid">
+        <el-form-item required :label="t('客户', '客戶', 'Customer')">
+          <el-select
+            :model-value="customerId"
+            remote
+            filterable
+            :remote-method="(query: string) => search(query)"
+            :placeholder="t('搜索客户', '搜尋客戶', 'Search customers')"
+            style="width: 100%"
+            @change="selectCustomer"
+          >
+            <el-option
+              v-for="row in customers"
+              :key="row.id"
+              :value="row.id"
+              :label="row.name"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="t('合同（可后补）', '合同（可後補）', 'Contract (optional)')">
+          <el-select
+            v-model="contractId"
+            :disabled="!customerId"
+            clearable
+            remote
+            filterable
+            :remote-method="(query: string) => search(query, true)"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="row in contracts"
+              :key="row.id"
+              :value="row.id"
+              :label="row.name"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item required :label="t('标题', '標題', 'Title')">
+          <el-input v-model="title" maxlength="200" />
+        </el-form-item>
+        <el-form-item :label="t('类别', '類別', 'Category')">
+          <el-select v-model="category" style="width: 100%">
+            <el-option value="P" label="P" />
+            <el-option value="M" label="M" />
+            <el-option value="MP" label="M+P" />
+          </el-select>
+        </el-form-item>
+        <el-form-item class="quick-tender-full" required :label="t('截标时间（香港）', '截標時間（香港）', 'Deadline (Hong Kong)')">
+          <el-date-picker
+            v-model="deadlineAt"
+            type="datetime"
+            value-format="YYYY-MM-DDTHH:mm:ss"
+            :default-time="new Date(2000, 0, 1, 17)"
+            style="width: 100%"
           />
-        </el-select>
-      </el-form-item>
-      <el-form-item :label="t('合同（可后补）', '合同（可後補）', 'Contract (optional)')">
-        <el-select
-          v-model="contractId"
-          :disabled="!customerId"
-          clearable
-          remote
-          filterable
-          :remote-method="(query: string) => search(query, true)"
-          style="width: 100%"
-        >
-          <el-option
-            v-for="row in contracts"
-            :key="row.id"
-            :value="row.id"
-            :label="row.name"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item required :label="t('标题', '標題', 'Title')">
-        <el-input v-model="title" maxlength="200" />
-      </el-form-item>
-      <el-form-item required :label="t('截标时间（香港）', '截標時間（香港）', 'Deadline (Hong Kong)')">
-        <el-date-picker
-          v-model="deadlineAt"
-          type="datetime"
-          value-format="YYYY-MM-DDTHH:mm:ss"
-          :default-time="new Date(2000, 0, 1, 17)"
-          style="width: 100%"
-        />
-      </el-form-item>
-      <el-form-item :label="t('类别', '類別', 'Category')">
-        <el-select v-model="category" style="width: 100%">
-          <el-option value="P" label="P" />
-          <el-option value="M" label="M" />
-          <el-option value="MP" label="M+P" />
-        </el-select>
-      </el-form-item>
+        </el-form-item>
+      </div>
       <p v-if="error" class="quick-tender-error" role="alert">{{ error }}</p>
     </el-form>
     <template #footer>
@@ -176,5 +178,24 @@ defineExpose({ open });
 .quick-tender-error {
   margin: 0;
   color: var(--ec-danger);
+}
+.quick-tender-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 18px;
+}
+.quick-tender-grid .el-form-item {
+  min-width: 0;
+}
+.quick-tender-full {
+  grid-column: 1 / -1;
+}
+@media (max-width: 620px) {
+  .quick-tender-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .quick-tender-full {
+    grid-column: auto;
+  }
 }
 </style>

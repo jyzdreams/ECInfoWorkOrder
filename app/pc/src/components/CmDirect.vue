@@ -174,7 +174,7 @@ async function dispatch() {
   <el-dialog
     append-to-body
     v-model="dialog"
-    width="550px"
+    class="ec-dialog-md"
     :title="
       original
         ? 'CM · ' + original.orderNo
@@ -184,61 +184,71 @@ async function dispatch() {
     :show-close="!busy"
     :close-on-press-escape="!busy"
   >
-    <el-form label-position="top" :disabled="busy" @submit.prevent>
-      <template v-if="!original">
-        <el-form-item :label="t('合同')" required
-          ><el-select
-            filterable
-            remote
-            :remote-method="find"
-            v-model="contractId"
-            :placeholder="t('搜索合同或客户', '搜尋合同或客戶')"
-            ><el-option
-              v-for="c in customerContracts"
-              :key="c.id"
-              :label="c.contractNo + ' · ' + c.name"
-              :value="c.id" /></el-select
-        ></el-form-item>
-        <el-form-item :label="t('问题描述', '問題描述')" required
-          ><el-input
-            type="textarea"
-            v-model="problem"
-            maxlength="1000"
-            :rows="3"
-        /></el-form-item>
-        <el-checkbox v-model="urgent">{{ t("紧急", "緊急") }}</el-checkbox>
-      </template>
-      <el-form-item :label="t('师傅', '師傅')" required
-        ><el-select v-model="technicianId" filterable
-          ><el-option
-            v-for="u in techs"
-            :key="u.id"
-            :label="
-              u.displayName +
-              ' · ' +
-              (u.regionCode || '—') +
-              ' · ' +
-              t('今日', '今日', 'Today') +
-              ' ' +
-              u.todayCount +
-              t(' 单', ' 單', ' jobs')
-            "
-            :value="u.id" /></el-select
-      ></el-form-item>
-      <el-form-item :label="t('香港时间', '香港時間')" required
-        ><el-date-picker
-          v-model="time"
-          type="datetimerange"
-          value-format="YYYY-MM-DDTHH:mm"
-          format="YYYY-MM-DD HH:mm"
-      /></el-form-item>
-      <el-alert
-        v-if="warning"
-        style="white-space: pre-line"
-        type="warning"
-        :title="warning"
-        :closable="false"
-      />
+    <el-form class="cm-direct-form" label-position="top" :disabled="busy" @submit.prevent>
+      <div class="cm-direct-grid">
+        <template v-if="!original">
+          <el-form-item class="cm-direct-wide" :label="t('合同')" required>
+            <el-select
+              filterable
+              remote
+              :remote-method="find"
+              v-model="contractId"
+              :placeholder="t('搜索合同或客户', '搜尋合同或客戶')"
+              style="width: 100%"
+              ><el-option
+                v-for="c in customerContracts"
+                :key="c.id"
+                :label="c.contractNo + ' · ' + c.name"
+                :value="c.id" /></el-select>
+          </el-form-item>
+          <el-form-item class="cm-direct-wide" :label="t('问题描述', '問題描述')" required>
+            <el-input
+              type="textarea"
+              v-model="problem"
+              maxlength="1000"
+              :rows="3"
+            />
+          </el-form-item>
+          <div class="cm-direct-wide cm-direct-urgent">
+            <el-checkbox v-model="urgent">{{ t("紧急", "緊急") }}</el-checkbox>
+          </div>
+        </template>
+        <el-form-item :label="t('师傅', '師傅')" required>
+          <el-select v-model="technicianId" filterable style="width: 100%">
+            <el-option
+              v-for="u in techs"
+              :key="u.id"
+              :label="
+                u.displayName +
+                ' · ' +
+                (u.regionCode || '—') +
+                ' · ' +
+                t('今日', '今日', 'Today') +
+                ' ' +
+                u.todayCount +
+                t(' 单', ' 單', ' jobs')
+              "
+              :value="u.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item class="cm-direct-wide" :label="t('香港时间', '香港時間')" required>
+          <el-date-picker
+            v-model="time"
+            type="datetimerange"
+            value-format="YYYY-MM-DDTHH:mm"
+            format="YYYY-MM-DD HH:mm"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-alert
+          v-if="warning"
+          class="cm-direct-wide"
+          style="white-space: pre-line"
+          type="warning"
+          :title="warning"
+          :closable="false"
+        />
+      </div>
     </el-form>
     <template #footer
       ><el-button :disabled="busy" @click="dialog = false">{{
@@ -264,5 +274,27 @@ async function dispatch() {
 }
 .el-button {
   min-height: 44px;
+}
+.cm-direct-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 18px;
+}
+.cm-direct-grid .el-form-item {
+  min-width: 0;
+}
+.cm-direct-wide {
+  grid-column: 1 / -1;
+}
+.cm-direct-urgent {
+  margin: -4px 0 14px;
+}
+@media (max-width: 620px) {
+  .cm-direct-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cm-direct-wide {
+    grid-column: auto;
+  }
 }
 </style>

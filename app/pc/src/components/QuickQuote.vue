@@ -16,9 +16,11 @@ type ContractOption = {
 
 const emit = defineEmits<{ created: [id: number] }>();
 const visible = ref(false),
+  busy = ref(false),
   contractId = ref<number>(),
   contracts = ref<ContractOption[]>([]),
   references = ref<Quote[]>([]);
+const composer = ref<InstanceType<typeof QuoteComposer>>();
 let lookup = 0;
 const region = computed(
   () => contracts.value.find((row) => row.id === contractId.value)?.region,
@@ -54,8 +56,13 @@ async function open() {
 
 function created(id: number) {
   visible.value = false;
+  busy.value = false;
   ElMessage.success(t("报价已建立", "報價已建立", "Quotation created"));
   emit("created", id);
+}
+
+function submit() {
+  composer.value?.create(false);
 }
 
 defineExpose({ open });
@@ -64,18 +71,23 @@ defineExpose({ open });
 <template>
   <el-dialog
     v-model="visible"
+    class="ec-dialog-lg"
     append-to-body
-    top="3vh"
-    width="min(1190px,96vw)"
     destroy-on-close
     :title="t('新建报价', '新增報價', 'New quotation')"
+    :close-on-click-modal="!busy"
+    :close-on-press-escape="!busy"
+    :show-close="!busy"
   >
     <QuoteComposer
+      ref="composer"
       v-if="visible"
       :region="region"
       :contract-id="contractId"
       :references="references"
+      :show-actions="false"
       @created="created"
+      @busy="busy = $event"
     >
       <el-select
         v-model="contractId"
@@ -93,5 +105,9 @@ defineExpose({ open });
         />
       </el-select>
     </QuoteComposer>
+    <template #footer>
+      <el-button :disabled="busy" @click="visible = false">{{ t("取消", "取消", "Cancel") }}</el-button>
+      <el-button type="primary" :loading="busy" @click="submit">{{ t("提交", "提交", "Submit") }}</el-button>
+    </template>
   </el-dialog>
 </template>

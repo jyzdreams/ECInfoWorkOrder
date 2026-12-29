@@ -889,8 +889,6 @@ const page = ref(1);
 }
 .dates {
   grid-template-columns: 1fr 1fr;
-  max-height: 32vh;
-  overflow: auto;
 }
 .tracks {
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));

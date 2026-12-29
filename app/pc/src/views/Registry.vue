@@ -68,11 +68,13 @@ const c = computed(() => clients.value.find((x) => x.id === selected.value));
 const linked = computed(() =>
   contracts.value.filter((x) => x.customer_id === selected.value),
 );
+const relatedStatusFilter = ref("");
 const related = ref<
   (Related & { createdAt?: string; contractNo: string; summary: string })[]
 >([]);
 const blank = () => ({ contract_no: "", eca_code: "", legacy_no: "" });
 const extra = ref(blank());
+let generatedContractNo = "";
 const number = t.bind(null, "EC 合约编号", "EC 合約編號", "EC Contract No");
 const typeName = (x?: string) => (x === "GOVERNMENT" ? t("政府") : t("私人"));
 const date = (s?: string) => s?.slice(0, 16).replace("T", " ") || "—";
@@ -83,6 +85,9 @@ type ListRow = Customer & {
   clientId: number;
   contract_no?: string;
   typeName?: string;
+  regionText?: string;
+  categoryText?: string;
+  statusText?: string;
   eca_code?: string;
   legacy_no?: string;
 };
@@ -107,7 +112,20 @@ const filtered = computed<ListRow[]>(() => {
       ),
   );
   if (mode.value === "contracts")
-    return rows.map((x) => ({ ...x, clientId: x.customer_id }));
+    return rows.map((x) => {
+      const customer = ids.value.get(x.customer_id);
+      return {
+        ...x,
+        clientId: x.customer_id,
+        customer_type: customer?.customer_type,
+        typeName: typeName(customer?.customer_type),
+        regionText: regionName(customer?.region || "—"),
+        categoryText: customer?.business_category || "—",
+        statusText: customer?.enabled
+          ? t("启用", "啟用", "Enabled")
+          : t("停用", "停用", "Disabled"),
+      };
+    });
   const hits = new Set(rows.map((x) => x.customer_id));
   return clients.value
     .filter(
@@ -121,8 +139,28 @@ const filtered = computed<ListRow[]>(() => {
       clientId: x.id,
       contract_no: x.primary_contract_no,
       typeName: typeName(x.customer_type),
+      regionText: regionName(x.region || "—"),
+      categoryText: x.business_category || "—",
+      statusText: x.enabled
+        ? t("启用", "啟用", "Enabled")
+        : t("停用", "停用", "Disabled"),
     }));
 });
+const csvRows = computed(() =>
+  filtered.value.map((row) => {
+    const customer = ids.value.get(row.clientId);
+    const enabled = customer?.enabled ?? row.enabled;
+    return {
+      ...row,
+      typeName: typeName(customer?.customer_type ?? row.customer_type),
+      regionText: regionName(customer?.region ?? row.region ?? "—"),
+      categoryText: customer?.business_category ?? row.business_category ?? "—",
+      statusText: enabled
+        ? t("启用", "啟用", "Enabled")
+        : t("停用", "停用", "Disabled"),
+    };
+  }),
+);
 watch([mode, query, kind, zone, category, size], () => (page.value = 1));
 watch(
   filtered,
@@ -136,6 +174,49 @@ function reset() {
   category.value = query.value = kind.value = zone.value = "";
   page.value = 1;
 }
+function suggestedContractNo() {
+  const customer = c.value;
+  if (!customer) return "";
+  const rawRegion = customer.contract_area_code?.replace(/\s/g, "").toUpperCase();
+  const region = customer.region || "";
+  const prefix = rawRegion || (/^[1-8][區区]$/.test(region)
+    ? region[0]
+    : /^(港島|港岛)$/.test(region)
+      ? "HK"
+      : /^(九龍|九龙)$/.test(region)
+        ? "KLN"
+        : region === "新界"
+          ? "NT"
+          : region.replace(/\s/g, "").toUpperCase());
+  if (!prefix) return "";
+  const year = new Intl.DateTimeFormat("en", {
+    timeZone: "Asia/Hong_Kong",
+    year: "numeric",
+  }).format(new Date());
+  const prefixYear = `${prefix}-${year}-`;
+  const last = contracts.value.reduce((max, row) => {
+    const contractNo = row.contract_no.toUpperCase();
+    if (!contractNo.startsWith(prefixYear.toUpperCase())) return max;
+    const sequence = contractNo.slice(prefixYear.length);
+    return /^\d+$/.test(sequence) ? Math.max(max, Number(sequence)) : max;
+  }, 0);
+  return `${prefix}-${year}-${String(last + 1).padStart(3, "0")}`;
+}
+function syncSuggestedContractNo() {
+  const suggestion = suggestedContractNo();
+  if (
+    suggestion &&
+    (!extra.value.contract_no || extra.value.contract_no === generatedContractNo)
+  )
+    extra.value.contract_no = suggestion;
+  generatedContractNo = suggestion;
+}
+watch([selected, contracts], syncSuggestedContractNo);
+watch(selected, () => {
+  extra.value.contract_no = "";
+  generatedContractNo = "";
+  syncSuggestedContractNo();
+});
 async function loadContracts() {
   const all: Contract[] = [];
   for (;;) {
@@ -175,6 +256,7 @@ function inspect(id: number) {
   detailTab.value = "info";
   editingContract.value = undefined;
   selected.value = id;
+  relatedStatusFilter.value = "";
   related.value = [];
   extra.value = blank();
   panel.value = true;
@@ -222,6 +304,8 @@ async function change(action: () => Promise<unknown>) {
     if (panel.value && selected.value) loadRelated(selected.value);
     await reload();
     extra.value = blank();
+    generatedContractNo = "";
+    syncSuggestedContractNo();
     ElMessage.success(t("已保存", "已儲存"));
   } catch (e) {
     if ((e as { code?: string }).code === "DUPLICATE_CONTRACT_NO")
@@ -292,6 +376,7 @@ const info = computed(() => {
   ];
 });
 const states = computed<Record<string, string>>(() => ({
+  CANCELLED: t("已取消", "已取消", "Cancelled"),
   PENDING_ROUTE: t("待分流"),
   CLOSED_ON_SPOT: t("即场关闭", "即場關閉"),
   ROUTED_QUOTE: t("已转报价", "已轉報價"),
@@ -309,11 +394,20 @@ const links = computed(() =>
       module === "calls"
         ? t("关联 CALL", "關聯 CALL", "Calls")
         : t("关联报价", "關聯報價", "Quotes"),
-    rows: related.value.filter((x) => x.module === module),
+    rows: related.value.filter(
+      (x) =>
+        x.module === module &&
+        (!relatedStatusFilter.value || x.status === relatedStatusFilter.value),
+    ),
   })),
 );
+const relatedStatusOptions = computed(() =>
+  Array.from(new Set(["CANCELLED", ...related.value.map((row) => row.status)])),
+);
+watch(relatedStatusFilter, () => (linkPage.value = 1));
 watch(detailTab, () => {
   linkPage.value = 1;
+  relatedStatusFilter.value = "";
   editingContract.value = undefined;
 });
 const addressNames = computed<Record<string, string>>(() => ({
@@ -383,11 +477,11 @@ function updateContract() {
         }}</el-button>
         <CsvExport
           :name="t('客户', '客戶')"
-          :rows="filtered"
+          :rows="csvRows"
           :columns="
             mode === 'clients'
-              ? 'EC=contract_no 客戶=name English=name_en 類型=typeName 區域=region 聯絡人=contact 電話=phone 類別=business_category 等級=grade 狀態=enabled Peachtree=peachtree_id 會計部聯絡人=accounting_contact 政府前綴=gov_prefix 政府號=gov_contract_no JNumber=j_number'
-              : 'EC=contract_no 客戶=name 政府號=eca_code 紙單=legacy_no'
+              ? 'EC=contract_no 客戶=name English=name_en 類型=typeName 區域=regionText 聯絡人=contact 電話=phone 類別=categoryText 等級=grade 狀態=statusText Peachtree=peachtree_id 會計部聯絡人=accounting_contact 政府前綴=gov_prefix 政府號=gov_contract_no JNumber=j_number'
+              : 'EC=contract_no 客戶=name 類別=categoryText 區域=regionText 客戶類型=typeName 狀態=statusText 政府號=eca_code 紙單=legacy_no'
           "
         />
         <el-button v-if="write" type="primary" @click="edit()"
@@ -447,6 +541,18 @@ function updateContract() {
       >
       <template v-else
         ><el-table-column
+          :label="t('类别', '類別', 'Category')"
+          prop="categoryText"
+          width="85"
+        /><el-table-column
+          :label="t('区域', '區域')"
+          prop="regionText"
+          min-width="88"
+        /><el-table-column
+          :label="t('客户类型', '客戶類型')"
+          prop="typeName"
+          width="100"
+        /><el-table-column
           :label="t('政府号', '政府號')"
           prop="eca_code" /><el-table-column
           :label="t('历史纸单号', '歷史紙單號')"
@@ -618,7 +724,7 @@ function updateContract() {
                 <el-button
                   link
                   type="primary"
-                  v-if="canQuote || canCall"
+                  v-if="canQuote"
                   :disabled="!c.enabled"
                   @click="shortcut(true, row.contract_no)"
                   >+ {{ t("新建报价", "新建報價") }}</el-button
@@ -673,7 +779,7 @@ function updateContract() {
           {{ group.label
           }}<el-button
             type="primary"
-            v-if="canCall || (group.module === 'quotes' && canQuote)"
+            v-if="group.module === 'calls' ? canCall : canQuote"
             :disabled="!c.enabled || !c.primary_contract_no"
             @click="shortcut(group.module === 'quotes')"
             >+
@@ -682,7 +788,18 @@ function updateContract() {
                 ? t("新建 CALL")
                 : t("新建报价", "新建報價")
             }}</el-button
-          >
+          ><el-select
+            v-if="group.module === detailTab"
+            v-model="relatedStatusFilter"
+            clearable
+            class="related-status-filter"
+            :placeholder="t('全部状态', '全部狀態', 'All statuses')"
+          ><el-option
+              v-for="status in relatedStatusOptions"
+              :key="status"
+              :value="status"
+              :label="states[status] || status"
+          /></el-select>
         </h3>
         <el-table :data="group.rows.slice((linkPage - 1) * 10, linkPage * 10)">
           <el-table-column
@@ -773,6 +890,10 @@ h3 {
 .line,
 h3 {
   justify-content: space-between;
+}
+.related-status-filter {
+  width: min(180px, 28vw);
+  margin-inline-start: auto;
 }
 .pager {
   margin-top: 18px;

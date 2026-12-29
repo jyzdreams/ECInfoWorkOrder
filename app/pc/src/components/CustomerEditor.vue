@@ -615,8 +615,6 @@ async function submit() {
 </template>
 <style scoped>
 form {
-  max-height: calc(92vh - 148px);
-  overflow: auto;
   background: var(--ec-canvas);
   padding: 14px;
   display: grid;
