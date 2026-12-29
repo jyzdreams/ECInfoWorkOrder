@@ -20,6 +20,15 @@ const desk = ref<any>({}),
   drafts = ref<Task[]>([]),
   editing = ref<any>(),
   work = ref("");
+const urgentOrders = computed(() =>
+  (desk.value.orders || []).filter(
+    (x: any) =>
+      !x.planId &&
+      x.orderType !== "CM" &&
+      x.status !== "COMPLETED" &&
+      x.stageStatus !== "DONE",
+  ),
+);
 const allTasks = ref<Task[]>([]),
   review = ref<any>(),
   start = ref(""),
@@ -212,8 +221,10 @@ async function run(id?: number, action?: "confirm" | "arrive" | "block") {
     }
 
     await refreshDesk();
-    if (current.value && action === "arrive")
-      current.value = allTasks.value.find((x) => x.id === id);
+    if (current.value && (action === "confirm" || action === "arrive")) {
+      const latest = allTasks.value.find((x) => x.id === id);
+      if (latest) current.value = latest;
+    }
     rows.value = await api<Task[]>(
       "dispatches?dateFrom=" + date.value + "&dateTo=" + date.value,
     );
@@ -235,9 +246,21 @@ function transport(mode: string) {
         TAXI: t("出租车", "的士", "Taxi"),
         BUS: t("公共交通", "公共交通", "Transit"),
         VAN: t("公司车", "公司車", "Company van"),
-        MTR: "MTR",
+        MTR: t("地铁", "地鐵", "Metro"),
       } as Record<string, string>
     )[mode] || t("其他", "其他", "Other")
+  );
+}
+function regionName(code?: string) {
+  if (!code) return "—";
+  return (
+    (
+      {
+        HK: t("香港", "香港", "Hong Kong"),
+        KLN: t("九龙", "九龍", "Kowloon"),
+        NT: t("新界", "新界", "New Territories"),
+      } as Record<string, string>
+    )[code] || t("其他区域", "其他區域", "Other region")
   );
 }
 type Snapshot = {
@@ -310,9 +333,12 @@ function step(r: Task) {
   return timeOf(r.id)?.confirmedAt ? 1 : 0;
 }
 function category(r: Task) {
-  if (r.orderType === "M") return t("PM 保养", "PM 保養", "PM");
-  if (r.orderType === "CM" || r.orderType === "P_INSTANT")
-    return t("CM 紧急", "CM 緊急", "CM");
+  if (r.parentOrderId) return t("返修", "返修", "Follow-up repair");
+  if (r.orderType === "M") return t("保养", "保養", "Maintenance");
+  if (r.orderType === "CM")
+    return t("紧急维修", "緊急維修", "Emergency repair");
+  if (r.orderType === "P_INSTANT")
+    return t("即时维修", "即時維修", "Instant repair");
   return /安裝|安装|install/i.test(r.stageName || "")
     ? t("安装", "安裝", "Installation")
     : t("维修", "維修", "Repair");
@@ -564,7 +590,7 @@ watch(
     </template>
     <template v-else>
       <section v-if="desk.role === 'TL' && screen === 0">
-        <h2>TL · {{ t("主管工作台", "主管工作台", "Supervisor") }}</h2>
+        <h2>{{ t("主管工作台", "主管工作台", "Supervisor workspace") }}</h2>
         <h3>
           {{ t("待分派", "待分派", "Pending") }} · {{ desk.sources.length }}
         </h3>
@@ -576,21 +602,21 @@ watch(
             >{{ t("处理", "處理", "Process") }}</van-button
           >
         </p>
+        <p v-if="!desk.sources?.length" class="empty-copy">
+          {{
+            t("暂无待分派工单", "暫無待分派工單", "No work orders to assign")
+          }}
+        </p>
         <details>
           <summary>{{ t("紧急派工", "緊急派工", "Urgent dispatch") }}</summary>
-          <p
-            v-for="o in desk.orders.filter(
-              (x: any) =>
-                !x.planId &&
-                x.orderType !== 'CM' &&
-                x.status !== 'COMPLETED' &&
-                x.stageStatus !== 'DONE',
-            )"
-          >
+          <p v-for="o in urgentOrders">
             {{ o.orderNo }} · {{ o.stageName || o.customerName }}
             <van-button size="small" @click="prepare(o)">{{
               t("分派", "分派", "Assign")
             }}</van-button>
+          </p>
+          <p v-if="!urgentOrders.length" class="empty-copy">
+            {{ t("暂无待派工单", "暫無待派工單", "No urgent work orders") }}
           </p>
         </details>
         <h3>
@@ -603,6 +629,9 @@ watch(
             t("审批", "審批", "Review")
           }}</van-button>
         </p>
+        <p v-if="!desk.claims?.length" class="empty-copy">
+          {{ t("暂无待审批申领", "暫無待審批申領", "No claims to review") }}
+        </p>
         <van-popup
           round
           position="bottom"
@@ -614,21 +643,32 @@ watch(
             <p v-if="review.photoWarning" role="alert">
               {{ t("不可拍照") }} · {{ review.photoWarning }}
             </p>
-            <select v-if="review.orderType" v-model="worker">
-              <option
-                v-for="u in desk.techs"
-                :disabled="u.onLeave || u.regionCode !== desk.profile.region"
-                :value="u.id"
-              >
-                {{ u.displayName }} · {{ u.regionCode }} · {{ u.todayCount }}
-              </option></select
-            ><van-field
+            <label v-if="review.orderType" class="required-select">
+              {{ t("施工师傅", "施工師傅", "Technician") }}
+              <span class="required-mark" aria-hidden="true">*</span>
+              <select v-model="worker">
+                <option disabled :value="undefined">
+                  {{ t("请选择", "請選擇", "Choose") }}
+                </option>
+                <option
+                  v-for="u in desk.techs"
+                  :disabled="u.onLeave || u.regionCode !== desk.profile.region"
+                  :value="u.id"
+                >
+                  {{ u.displayName }} · {{ regionName(u.regionCode) }} ·
+                  {{ u.todayCount }}
+                </option>
+              </select>
+            </label>
+            <van-field
               type="datetime-local"
               v-model="start"
+              required
               :label="t('开始', '開始', 'Start')"
             /><van-field
               type="datetime-local"
               v-model="end"
+              required
               :label="t('结束', '結束', 'End')"
             /><van-button
               type="primary"
@@ -644,6 +684,7 @@ watch(
             ><template v-if="!review.orderType"
               ><van-field
                 v-model="why"
+                required
                 :label="t('拒绝原因', '拒絕原因', 'Reason')"
               /><van-button
                 block
@@ -656,7 +697,11 @@ watch(
         >
         <h3>{{ t("师傅负载", "師傅負載", "Technician load") }}</h3>
         <p v-for="u in desk.techs">
-          {{ u.displayName }} · {{ u.regionCode }} · {{ u.todayCount }}
+          {{ u.displayName }} · {{ regionName(u.regionCode) }} ·
+          {{ u.todayCount }}
+        </p>
+        <p v-if="!desk.techs?.length" class="empty-copy">
+          {{ t("暂无师傅数据", "暫無師傅資料", "No technician data") }}
         </p>
         <details>
           <summary>
@@ -667,10 +712,13 @@ watch(
             {{ o.orderNo }} · {{ o.customerName }} ·
             {{ label(o.status, simple) }}
           </p>
+          <p v-if="!desk.orders?.length" class="empty-copy">
+            {{ t("暂无工单进度", "暫無工單進度", "No work order progress") }}
+          </p>
         </details>
       </section>
       <section v-if="desk.role === 'CR'">
-        <h2>CR · {{ t("客户关系", "客戶關係", "Customer relations") }}</h2>
+        <h2>{{ t("客户关系工作台", "客戶關係工作台", "Customer relations") }}</h2>
         <van-button @click="emit('contracts')">{{
           t("客户及合同速查", "客戶及合同速查", "Customer & contract")
         }}</van-button><van-button @click="emit('screen', 4)"
@@ -682,6 +730,11 @@ watch(
           {{ x.callNo }} · {{ x.customer }}
           <p>{{ x.description }}</p>
         </article>
+        <p v-if="!desk.calls?.length" class="empty-copy">
+          {{
+            t("暂无待跟进来电", "暫無待跟進來電", "No calls to follow up")
+          }}
+        </p>
       </section>
       <template v-if="canRead">
         <div class="hero" v-if="screen === 0">
@@ -690,7 +743,7 @@ watch(
               ><van-icon name="user-circle-o" />
               {{ desk.profile?.name || account }}</strong
             ><van-button size="small" @click="calendar = !calendar"
-              >{{ date }} · {{ desk.profile?.region || t("香港") }}
+              >{{ date }} · {{ regionName(desk.profile?.region) }}
               <van-icon name="arrow-down"
             /></van-button>
           </div>
@@ -808,10 +861,7 @@ watch(
               t("紧急", "緊急")
             }}</StatusTag
             ><StatusTag v-else :status="r.stageStatus || r.status">{{
-              label(
-                r.stageStatus || (r.parentOrderId ? "INSPECTION" : r.orderType),
-                simple,
-              )
+              r.stageStatus ? label(r.stageStatus, simple) : category(r)
             }}</StatusTag>
           </div>
           <h3>{{ r.customerName }}</h3>
@@ -822,7 +872,15 @@ watch(
             {{ timeOf(r.id).arrivedAt?.slice(0, 16).replace("T", " ") || "—" }}
           </p>
           <section v-if="branches(r).length">
-            <h4>M + P · {{ t("关联任务", "關聯任務", "Related jobs") }}</h4>
+            <h4>
+              {{
+                t(
+                  "保养 + 维修 · 关联任务",
+                  "保養 + 維修 · 關聯任務",
+                  "Maintenance + repair · Related jobs",
+                )
+              }}
+            </h4>
             <van-button
               block
               v-for="x in branches(r)"
@@ -830,7 +888,7 @@ watch(
                 current = x;
                 pane = 0;
               "
-              >{{ x.orderType === "M" ? "M" : "P" }} · {{ x.orderNo }} ·
+              >{{ category(x) }} · {{ x.orderNo }} ·
               {{ label(x.status, simple) }}</van-button
             >
           </section>
@@ -870,16 +928,7 @@ watch(
             >
           </div>
           <p>
-            {{
-              r.stageName ||
-              (r.parentOrderId
-                ? t("返修", "返修")
-                : r.orderType === "CM"
-                  ? "CM"
-                  : r.orderType === "M"
-                    ? "M"
-                    : "P")
-            }}
+            {{ r.stageName || category(r) }}
             ·
             <StatusTag :status="r.status">{{
               label(r.status, simple)
@@ -1050,7 +1099,15 @@ watch(
           </p>
           <p class="danger" v-if="r.blockedReason">{{ r.blockedReason }}</p>
           <section v-if="branches(r).length">
-            <h4>M + P · {{ t("关联任务", "關聯任務", "Related jobs") }}</h4>
+            <h4>
+              {{
+                t(
+                  "保养 + 维修 · 关联任务",
+                  "保養 + 維修 · 關聯任務",
+                  "Maintenance + repair · Related jobs",
+                )
+              }}
+            </h4>
             <van-button
               block
               v-for="x in branches(r)"
@@ -1058,7 +1115,7 @@ watch(
                 current = x;
                 pane = 0;
               "
-              >{{ x.orderType === "M" ? "M" : "P" }} · {{ x.orderNo }} ·
+              >{{ category(x) }} · {{ x.orderNo }} ·
               {{ label(x.status, simple) }}</van-button
             >
           </section>
@@ -1236,9 +1293,13 @@ watch(
   >
     <van-form @submit="run(selected, 'block')">
       <label
-        >{{ t("受阻原因")
-        }}<van-field
+        >{{ t("受阻原因", "受阻原因", "Block reason") }}<span
+          class="required-mark"
+          aria-hidden="true"
+          >*</span
+        ><van-field
           type="textarea"
+          required
           :rules="[{ required: true }]"
           maxlength="4000"
           rows="4"
@@ -1280,6 +1341,13 @@ watch(
 .desk {
   padding: 14px;
   font-size: 14px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.desk * {
+  min-width: 0;
+  box-sizing: border-box;
 }
 .hero {
   background: linear-gradient(120deg, var(--ec-sidebar-bg), var(--ec-brand));
@@ -1366,7 +1434,7 @@ section.alert {
 .line:first-child > label {
   display: flex;
   align-items: center;
-  white-space: nowrap;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .line {
@@ -1399,6 +1467,42 @@ a {
 .report footer {
   display: flex;
   gap: 8px;
+}
+.filters {
+  flex-wrap: wrap;
+}
+.filters button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.empty-copy {
+  color: var(--ec-muted);
+}
+.required-mark {
+  color: var(--ec-danger);
+  font-weight: 700;
+  margin-left: 3px;
+}
+:global(html.dark) .required-mark {
+  color: #ff8585;
+}
+.required-select {
+  display: block;
+  margin: 8px 0;
+  color: var(--ec-ink);
+}
+.required-select select {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--ec-border);
+  border-radius: 8px;
+  color: var(--ec-ink);
+  background: var(--ec-surface);
+  font: inherit;
 }
 .shortcuts {
   margin: 18px 0;

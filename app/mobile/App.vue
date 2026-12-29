@@ -55,6 +55,18 @@ function role(key: string) {
     )[key] || t("查看人员", "查閱人員", "Viewer")
   );
 }
+function regionName(code?: string) {
+  if (!code) return "—";
+  return (
+    (
+      {
+        HK: t("香港", "香港", "Hong Kong"),
+        KLN: t("九龙", "九龍", "Kowloon"),
+        NT: t("新界", "新界", "New Territories"),
+      } as Record<string, string>
+    )[code] || t("其他区域", "其他區域", "Other region")
+  );
+}
 </script>
 <template>
   <main class="mobile">
@@ -119,7 +131,7 @@ function role(key: string) {
               <strong>{{ desk.profile?.name || account }}</strong>
               <div>
                 {{ account }} · {{ role(desk.role) }} ·
-                {{ desk.profile?.region || "—" }}
+                {{ regionName(desk.profile?.region) }}
               </div>
               <small>{{
                 t(
@@ -248,6 +260,9 @@ function role(key: string) {
 main.mobile {
   padding: 0;
   overflow-wrap: anywhere;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 .mobile .van-nav-bar__left {
   font-size: 14px;
@@ -351,6 +366,10 @@ main.mobile,
 }
 .identity strong {
   font-size: 21px;
+}
+.identity > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .identity b {
   display: grid;

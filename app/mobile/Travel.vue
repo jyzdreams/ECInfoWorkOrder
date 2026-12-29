@@ -21,7 +21,7 @@ const tab = ref(0),
   tasks = ref<Task[]>([]),
   account = ref<{ total: number; history: Fare[] }>({ total: 0, history: [] });
 const names = computed<Record<string, string>>(() => ({
-  MTR: t("地铁", "地鐵"),
+  MTR: t("地铁", "地鐵", "Metro"),
   BUS: t("公共交通", "公共交通", "Public transport"),
   TAXI: t("出租车", "的士"),
   VAN: t("公司车", "公司車", "Company car"),
@@ -94,7 +94,8 @@ const entries = computed(() =>
       <b>{{ task.customerName }}</b>
       <p>{{ task.orderNo }} · {{ task.startAt?.slice(0, 10) }}</p>
       <p v-for="e in history" :key="e.id" :class="{ old: !last.includes(e) }">
-        {{ e.createdAt.slice(0, 10) }} · {{ names[e.transportMode] }} · HK$
+        {{ e.createdAt.slice(0, 10) }} ·
+        {{ names[e.transportMode] || t("其他交通方式", "其他交通方式", "Other transport") }} · HK$
         {{ e.amount.toFixed(2) }}
         {{ !last.includes(e) ? t("已修订", "已修訂") : "" }} {{ e.remark }}
       </p>
@@ -118,7 +119,8 @@ article {
   border-radius: 16px;
   padding: 18px;
   margin: 12px 0;
-  background: white;
+  background: var(--ec-surface);
+  color: var(--ec-ink);
   box-shadow: 0 2px 10px #163c3210;
 }
 header {
@@ -133,6 +135,12 @@ strong {
 p {
   font-size: 14px;
   color: var(--ec-muted);
+  overflow-wrap: anywhere;
+}
+.travel,
+article {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .old {
   text-decoration: line-through;
