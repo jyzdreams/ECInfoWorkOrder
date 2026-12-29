@@ -89,6 +89,13 @@ const blank = () => ({ contract_no: "", eca_code: "", legacy_no: "" });
 const extra = ref(blank());
 const addingContract = ref(false);
 let generatedContractNo = "";
+const createContractDialog = ref(false),
+  globalContractCustomerId = ref<number>(),
+  globalContractDraft = ref(blank());
+let generatedGlobalContractNo = "";
+const globalContractCustomer = computed(() =>
+  clients.value.find((x) => x.id === globalContractCustomerId.value),
+);
 const number = t.bind(null, "EC 合约编号", "EC 合約編號", "EC Contract No");
 const typeName = (x?: string) => (x === "GOVERNMENT" ? t("政府") : t("私人"));
 const date = (s?: string) => s?.slice(0, 16).replace("T", " ") || "—";
@@ -188,8 +195,7 @@ function reset() {
   category.value = query.value = kind.value = zone.value = "";
   page.value = 1;
 }
-function suggestedContractNo() {
-  const customer = c.value;
+function suggestedContractNoFor(customer?: Customer) {
   if (!customer) return "";
   const rawRegion = customer.contract_area_code?.replace(/\s/g, "").toUpperCase();
   const region = customer.region || "";
@@ -209,6 +215,9 @@ function suggestedContractNo() {
   }, 0);
   return `${prefixYear}${String(last + 1).padStart(5, "0")}`;
 }
+function suggestedContractNo() {
+  return suggestedContractNoFor(c.value);
+}
 function syncSuggestedContractNo() {
   const suggestion = suggestedContractNo();
   if (
@@ -218,11 +227,27 @@ function syncSuggestedContractNo() {
     extra.value.contract_no = suggestion;
   generatedContractNo = suggestion;
 }
+function syncGlobalSuggestedContractNo() {
+  const suggestion = suggestedContractNoFor(globalContractCustomer.value);
+  if (
+    suggestion &&
+    (!globalContractDraft.value.contract_no ||
+      globalContractDraft.value.contract_no === generatedGlobalContractNo)
+  )
+    globalContractDraft.value.contract_no = suggestion;
+  generatedGlobalContractNo = suggestion;
+}
 watch([selected, contracts], syncSuggestedContractNo);
+watch([globalContractCustomerId, contracts], syncGlobalSuggestedContractNo);
 watch(selected, () => {
   extra.value.contract_no = "";
   generatedContractNo = "";
   syncSuggestedContractNo();
+});
+watch(globalContractCustomerId, () => {
+  globalContractDraft.value = blank();
+  generatedGlobalContractNo = "";
+  syncGlobalSuggestedContractNo();
 });
 async function loadContracts() {
   const all: Contract[] = [];
@@ -339,8 +364,8 @@ async function imported() {
     failure();
   }
 }
-async function change(action: () => Promise<unknown>) {
-  if (busy.value) return;
+async function change(action: () => Promise<unknown>): Promise<boolean> {
+  if (busy.value) return false;
   busy.value = true;
   try {
     await action();
@@ -350,6 +375,7 @@ async function change(action: () => Promise<unknown>) {
     generatedContractNo = "";
     syncSuggestedContractNo();
     ElMessage.success(t("已保存", "已儲存"));
+    return true;
   } catch (e) {
     if ((e as { code?: string }).code === "DUPLICATE_CONTRACT_NO")
       ElMessage.error(
@@ -358,6 +384,7 @@ async function change(action: () => Promise<unknown>) {
     else if (e instanceof Error && e.message === "409")
       ElMessage.error(t("已有关联业务，不能删除", "已有關聯業務，不能刪除"));
     else failure();
+    return false;
   } finally {
     busy.value = false;
   }
@@ -367,6 +394,18 @@ function openAddContract() {
   generatedContractNo = "";
   addingContract.value = true;
   syncSuggestedContractNo();
+}
+function openCreateContractDialog() {
+  globalContractCustomerId.value = undefined;
+  globalContractDraft.value = blank();
+  generatedGlobalContractNo = "";
+  createContractDialog.value = true;
+}
+function closeCreateContractDialog() {
+  createContractDialog.value = false;
+  globalContractCustomerId.value = undefined;
+  globalContractDraft.value = blank();
+  generatedGlobalContractNo = "";
 }
 function cancelAddContract() {
   addingContract.value = false;
@@ -379,6 +418,13 @@ async function submitContract() {
     await addContract(selected.value!, extra.value);
     addingContract.value = false;
   });
+}
+async function submitGlobalContract() {
+  const customerId = globalContractCustomerId.value;
+  const draft = { ...globalContractDraft.value };
+  if (!customerId || !draft.contract_no.trim()) return;
+  if (await change(() => addContract(customerId, draft)))
+    closeCreateContractDialog();
 }
 async function remove(table: "customers" | "contracts", id: number) {
   try {
@@ -492,6 +538,80 @@ function updateContract() {
 <template>
   <section class="work-list">
     <el-dialog
+      v-model="createContractDialog"
+      class="ec-dialog-md"
+      append-to-body
+      destroy-on-close
+      width="min(720px,92vw)"
+      :title="t('新增合约', '新增合約', 'Add contract')"
+      :close-on-click-modal="!busy"
+      :close-on-press-escape="!busy"
+      :show-close="!busy"
+    >
+      <el-form
+        class="contract-create-form"
+        label-position="top"
+        @submit.prevent="submitGlobalContract"
+      >
+        <el-form-item
+          class="contract-customer-field"
+          required
+          :label="t('所属客户', '所屬客戶', 'Customer')"
+        >
+          <el-select
+            v-model="globalContractCustomerId"
+            filterable
+            :disabled="busy"
+            :placeholder="t('选择客户', '選擇客戶', 'Select a customer')"
+          >
+            <el-option
+              v-for="client in clients"
+              :key="client.id"
+              :value="client.id"
+              :label="
+                [client.name, client.region ? regionName(client.region) : '', client.business_category]
+                  .filter(Boolean)
+                  .join(' · ')
+              "
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item required :label="number()">
+          <el-input
+            v-model.trim="globalContractDraft.contract_no"
+            required
+            maxlength="128"
+            :disabled="busy || !globalContractCustomerId"
+          />
+        </el-form-item>
+        <el-form-item :label="t('政府 ECA / ECB')">
+          <el-input
+            v-model="globalContractDraft.eca_code"
+            maxlength="128"
+            :disabled="busy || !globalContractCustomerId"
+          />
+        </el-form-item>
+        <el-form-item :label="t('历史纸单编号', '歷史紙單編號')">
+          <el-input
+            v-model="globalContractDraft.legacy_no"
+            maxlength="128"
+            :disabled="busy || !globalContractCustomerId"
+          />
+        </el-form-item>
+        <div class="contract-create-actions">
+          <el-button :disabled="busy" @click="closeCreateContractDialog">{{
+            t("取消", "取消", "Cancel")
+          }}</el-button>
+          <el-button
+            type="primary"
+            native-type="submit"
+            :loading="busy"
+            :disabled="!globalContractCustomerId"
+          >{{ t("建立合约", "建立合約", "Create contract") }}</el-button>
+        </div>
+      </el-form>
+    </el-dialog>
+    <el-dialog
       v-model="importing"
       destroy-on-close
       width="min(1140px,95vw)"
@@ -503,7 +623,7 @@ function updateContract() {
         name="clients"
         :label="t('客户列表', '客戶列表', 'Clients')" /><el-tab-pane
         name="contracts"
-        :label="t('合同视角', '合同視角', 'Contracts')"
+        :label="t('合约列表', '合約列表', 'Contracts')"
     /></el-tabs>
     <div class="work-tools">
       <el-input
@@ -546,8 +666,16 @@ function updateContract() {
               : 'EC=contract_no 客戶=name 類別=categoryText 區域=regionText 客戶類型=typeName 狀態=statusText 政府號=eca_code 紙單=legacy_no'
           "
         />
-        <el-button v-if="write" type="primary" @click="edit()"
-          >+ {{ t("新增客户", "新增客戶", "New client") }}</el-button
+        <el-button
+          v-if="write"
+          type="primary"
+          @click="mode === 'contracts' ? openCreateContractDialog() : edit()"
+          >+
+          {{
+            mode === "contracts"
+              ? t("新增合约", "新增合約", "Add contract")
+              : t("新增客户", "新增客戶", "New client")
+          }}</el-button
         >
       </div>
     </div>
@@ -1084,9 +1212,32 @@ h3 {
   gap: 8px;
   padding-bottom: 1px;
 }
+.contract-create-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.contract-create-form :deep(.el-form-item) {
+  min-width: 0;
+  margin-bottom: 0;
+}
+.contract-customer-field,
+.contract-create-actions {
+  grid-column: 1 / -1;
+}
+.contract-create-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
 @media (max-width: 760px) {
-  .contract-add-form {
+  .contract-add-form,
+  .contract-create-form {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .contract-customer-field,
+  .contract-create-actions {
+    grid-column: auto;
   }
   .contract-add-actions {
     justify-content: flex-end;
