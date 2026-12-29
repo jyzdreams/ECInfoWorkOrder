@@ -13,6 +13,9 @@ import {
   ElCard,
 } from "element-plus";
 import StatusTag from "../../../shared/StatusTag.vue";
+import { Search } from "@element-plus/icons-vue";
+import CallImportModal from "../components/CallImportModal.vue";
+import CustomerPickerModal from "../components/CustomerPickerModal.vue";
 import { ref, computed, onMounted, reactive } from "vue";
 import {
   ElTabs,
@@ -115,7 +118,9 @@ async function follow(file?: { raw?: File }) {
       await api("calls/" + row.id + "/attachments", "POST", {
         fileIds: [a.id],
       });
-      files.value = await api("calls/" + row.id + "/attachments");
+      files.value = await api<CallAttachment[]>(
+        "calls/" + row.id + "/attachments",
+      );
     } else if (note.value.trim()) {
       await api("calls/" + row.id + "/notes", "POST", { note: note.value });
       note.value = "";
@@ -175,7 +180,16 @@ const ordered = computed(() =>
       );
     }),
 );
+const csvRows = computed(() =>
+  ordered.value.map((row) => ({
+    ...row,
+    callTypeText: callTypeName(row.callType),
+    regionText: region(row.regionCode || row.customerRegion),
+  })),
+);
 const dialog = ref(false),
+  customerPickerVisible = ref(false),
+  callImportVisible = ref(false),
   target = ref<CallRow>(),
   description = ref(""),
   priority = ref("NORMAL"),
@@ -185,6 +199,7 @@ const route = ref("CLOSED_ON_SPOT"),
   supervisor = ref<number>(),
   people = ref<Supervisor[]>([]);
 const search = props.writable ? useSearch() : null;
+const selectedContract = ref<Contract>();
 const blank = () => ({
   addressSnap: "",
   contactSnap: "",
@@ -200,22 +215,44 @@ import { upload } from "../api/quotation";
 import type { Attachment } from "../types/quotation";
 import { watch } from "vue";
 type Dict = { itemCode: string; nameCn: string; nameHk: string };
+type CallAttachment = Attachment & {
+  mimeType?: string;
+  uploader?: string;
+  createdAt?: string;
+};
 const dict = ref<Record<string, Dict[]>>({});
+function dictionaryLabel(item: Dict, group: string) {
+  const englishLabel =
+    group === "REGION" && /^AREA\d+$/.test(item.itemCode)
+      ? `Area ${item.itemCode.slice(4)}`
+      : item.itemCode;
+  return t(item.nameCn, item.nameHk, englishLabel);
+}
 function options(group: string): Record<string, string> {
   return Object.fromEntries(
     (dict.value[group] || []).map((x) => [
       group === "REGION" ? x.nameHk : x.itemCode,
-      t(x.nameCn, x.nameHk, x.itemCode),
+      dictionaryLabel(x, group),
     ]),
   );
 }
 const channels = computed(() => options("CHANNEL")),
   kinds = computed(() => options("CALL_TYPE"));
+const callTypeFilters = computed(() => ({
+  ...kinds.value,
+  REPAIR: t("维修", "維修", "Repair"),
+}));
+const callTypeOptions = computed(() => ({
+  ...kinds.value,
+  ...(target.value?.callType === "REPAIR"
+    ? { REPAIR: t("维修", "維修", "Repair") }
+    : {}),
+}));
 const pageNo = ref(1),
   editing = ref(false),
   tab = ref("base"),
   contactIndex = ref<number>(),
-  files = ref<Attachment[]>([]),
+  files = ref<CallAttachment[]>([]),
   added = ref<(Attachment & { size: number })[]>([]),
   uploading = ref(0);
 
@@ -240,12 +277,13 @@ function edit(row: CallRow) {
   description.value = row.description;
   priority.value = row.priority;
   profile.value = profiles.value.find((c) => c.id === row.customerId);
+  const government = row.customerType === "GOVERNMENT";
   snapshot.value = {
     contactSnap: row.contactSnap || "",
     addressSnap: row.addressSnap || "",
     phoneSnap: splitNumber(row.phoneSnap || ""),
-    callCode: row.callCode || "",
-    jNumber: row.jNumber || "",
+    callCode: government ? row.callCode || "" : "",
+    jNumber: government ? row.jNumber || profile.value?.j_number || "" : "",
     channel: row.channel,
     callType: row.callType,
   };
@@ -290,28 +328,138 @@ const warning = computed(() =>
       [a.address, a.addressEn].includes(snapshot.value.addressSnap.trim()),
   ),
 );
-function autofill(id: number) {
-  const c = contractRows.value.find((x) => x.id === id);
-  profile.value = profiles.value.find((x) => x.id === c?.customer_id);
-  contactIndex.value = undefined;
+const contractRows = computed(() => {
+  const rows = search?.rows.value ?? [];
+  const selected = selectedContract.value;
+  return selected && !rows.some((row) => row.id === selected.id)
+    ? [selected, ...rows]
+    : rows;
+});
+function autofill(id?: number, known?: Contract) {
+  const row = known || (id ? contractRows.value.find((item) => item.id === id) : undefined);
+  selectedContract.value = row;
+  contract.value = row?.id;
+  profile.value = profiles.value.find((customer) => customer.id === row?.customer_id);
+  const customer = profile.value;
+  const optionsForCustomer = customer
+    ? [
+        { id: undefined, name: customer.contact, phone: customer.phone },
+        ...(customer.contacts_json || []).filter((contact) => !contact.primary),
+      ].filter((contact) => contact.name || contact.phone)
+    : [];
+  const selectedContactIndex = row?.contact_id
+    ? optionsForCustomer.findIndex((contact) => contact.id === row.contact_id)
+    : optionsForCustomer.findIndex(
+        (contact) =>
+          contact.name === row?.contact && contact.phone === row?.phone,
+      );
+  contactIndex.value = selectedContactIndex >= 0 ? selectedContactIndex : undefined;
   Object.assign(snapshot.value, {
-    jNumber: profile.value?.j_number || "",
+    jNumber: customer?.customer_type === "GOVERNMENT" ? customer.j_number || "" : "",
     callCode: "",
-    addressSnap: c?.address ?? "",
-    contactSnap: c?.contact ?? "",
-    phoneSnap: splitNumber(c?.phone || ""),
-    callType: profile.value?.business_category || c?.business_category || "M",
+    addressSnap: row?.address ?? "",
+    contactSnap: row?.contact ?? customer?.contact ?? "",
+    phoneSnap: splitNumber(row?.phone || customer?.phone || ""),
+    callType: customer?.business_category || row?.business_category || "M",
   });
 }
-const contractRows = computed(() => search?.rows.value ?? []);
-const region = (code: string) =>
-  code === "HK"
-    ? t("港岛区", "港島區")
-    : code === "KLN"
-      ? t("九龙区", "九龍區")
-      : code === "NT"
-        ? t("新界", "新界", "New Territories")
-        : code;
+const pickerAreas = computed(() =>
+  Array.from(
+    new Set([
+      ...profiles.value.map((customer) => customer.region).filter((area): area is string => !!area),
+      ...(dict.value.REGION || []).map((item) => item.nameHk),
+    ]),
+  ),
+);
+async function chooseCustomer(customer: Customer) {
+  const query = customer.primary_contract_no || customer.name;
+  try {
+    const matches = await api<Contract[]>(
+      "contracts/search?q=" + encodeURIComponent(query),
+    );
+    const selected =
+      matches.find(
+        (row) =>
+          row.customer_id === customer.id &&
+          row.contract_no === customer.primary_contract_no,
+      ) || matches.find((row) => row.customer_id === customer.id);
+    if (!selected) {
+      contract.value = undefined;
+      selectedContract.value = undefined;
+      profile.value = customer;
+      contactIndex.value = undefined;
+      Object.assign(snapshot.value, {
+        jNumber:
+          customer.customer_type === "GOVERNMENT" ? customer.j_number || "" : "",
+        callCode: "",
+        addressSnap: customer.address || "",
+        contactSnap: customer.contact || "",
+        phoneSnap: splitNumber(customer.phone || ""),
+        callType: customer.business_category || "M",
+      });
+      ElMessage.warning(contractRequired.value);
+      return;
+    }
+    profile.value = customer;
+    autofill(selected.id, selected);
+  } catch (e) {
+    report(e);
+  }
+}
+function callTypeName(code?: string) {
+  if (code === "REPAIR") return t("维修", "維修", "Repair");
+  return code ? kinds.value[code] || code : "—";
+}
+function region(code?: string) {
+  if (!code) return "—";
+  const legacy: Record<string, string> = {
+    HK: "AREA1",
+    KLN: "AREA2",
+    NT: "AREA3",
+    "港岛": "AREA1",
+    "港岛区": "AREA1",
+    "港島": "AREA1",
+    "港島區": "AREA1",
+    "九龙": "AREA2",
+    "九龙区": "AREA2",
+    "九龍": "AREA2",
+    "九龍區": "AREA2",
+    "香港": "AREA1",
+    "新界": "AREA3",
+  };
+  const lookupCode = legacy[code.toUpperCase()] || code;
+  const item = (dict.value.REGION || []).find(
+    (entry) =>
+      entry.itemCode === lookupCode ||
+      entry.nameHk === code ||
+      entry.nameCn === code,
+  );
+  return item ? dictionaryLabel(item, "REGION") : code;
+}
+function formatDateTime(value?: string) {
+  return value ? value.replace("T", " ").slice(0, 16) : "—";
+}
+const detailFields = computed<Record<string, unknown>>(() => {
+  const row = target.value;
+  if (!row) return {};
+  return {
+    [t("建立时间", "建立時間")]: formatDateTime(row.createdAt),
+    [t("操作人")]: row.history?.[0]?.actor,
+    [t("联系人", "聯絡人")]: row.contactSnap,
+    [t("电话", "電話")]: row.phoneSnap,
+    [t("地址")]: row.addressSnap,
+    [t("区域", "區域")]: region(row.regionCode || row.customerRegion),
+    [t("来源", "來源", "Channel")]: channels.value[row.channel],
+    [t("类型", "類型")]: callTypeName(row.callType),
+    [t("优先级", "優先級", "Priority")]: priorities.value[row.priority],
+    [t("主管")]: row.supervisorName,
+    ...(row.customerType === "GOVERNMENT"
+      ? { "Call Code": row.callCode, "J Number": row.jNumber }
+      : {}),
+    [t("问题描述", "問題描述")]: row.description,
+    [t("处理结果", "處理結果", "Result")]: row.closeResult,
+  };
+});
 let seq = 0,
   lookup = 0,
   key = "",
@@ -375,7 +523,7 @@ async function load(append = false) {
     if (n === seq) loading.value = false;
   }
 }
-import { api, type Customer } from "../../../shared/api";
+import { api, type Contract, type Customer } from "../../../shared/api";
 onPageRefresh(async () => {
   if (view.value === "clients")
     profiles.value = await api<Customer[]>("customers");
@@ -396,7 +544,11 @@ onMounted(async () => {
       profile.value = x.find(
         (p) => p.id === (target.value?.customerId ?? c?.customer_id),
       );
-      if (!target.value && !snapshot.value.jNumber)
+      if (
+        !target.value &&
+        profile.value?.customer_type === "GOVERNMENT" &&
+        !snapshot.value.jNumber
+      )
         snapshot.value.jNumber = profile.value?.j_number || "";
     })
     .catch(report);
@@ -459,8 +611,9 @@ function open(row?: CallRow) {
   files.value = [];
   added.value = [];
   contactIndex.value = undefined;
+  customerPickerVisible.value = false;
   if (row)
-    api<Attachment[]>("calls/" + row.id + "/attachments")
+    api<CallAttachment[]>("calls/" + row.id + "/attachments")
       .then((x) => {
         if (n === generation) files.value = x;
       })
@@ -472,6 +625,7 @@ function open(row?: CallRow) {
       })
       .catch(report);
   contract.value = supervisor.value = undefined;
+  selectedContract.value = undefined;
   description.value = result.value = "";
   priority.value = "NORMAL";
   prefix.value = "+852";
@@ -649,7 +803,7 @@ watch([manager, size], () => (pageNo.value = 1));
         clearable
         :placeholder="t('类型', '類型', 'Type')"
         @change="load()"
-        ><el-option v-for="(label, key) in kinds" :label="label" :value="key"
+        ><el-option v-for="(label, key) in callTypeFilters" :label="label" :value="key"
       /></el-select>
       <el-select
         v-model="filters.regionCode"
@@ -676,10 +830,13 @@ watch([manager, size], () => (pageNo.value = 1));
         >{{ t("重置", "重置", "Reset") }}</el-button
       >
       <div class="work-actions">
+        <el-button v-if="writable" @click="callImportVisible = true">{{
+          t("导入 CALL", "匯入 CALL", "Import CALLs")
+        }}</el-button>
         <CsvExport
           name="CALL"
-          :rows="ordered"
-          columns="单号=callNo 合同=contractNo 建立时间=createdAt 主管=supervisorName 区域=regionCode 类型=callType 客户=customerNameSnap 联系人=contactSnap 电话=phoneSnap 地址=addressSnap 问题描述=description 优先级=priority 状态=status 结果=closeResult"
+          :rows="csvRows"
+          columns="单号=callNo 合同=contractNo 建立时间=createdAt 主管=supervisorName 区域=regionText 类型=callTypeText 客户=customerNameSnap 联系人=contactSnap 电话=phoneSnap 地址=addressSnap 问题描述=description 优先级=priority 状态=status 结果=closeResult"
         />
         <el-button v-if="writable" type="primary" @click="open()">{{
           t("新建 CALL")
@@ -712,7 +869,7 @@ watch([manager, size], () => (pageNo.value = 1));
         :label="t('建立时间', '建立時間', 'Created')"
         width="143"
         ><template #default="{ row }">{{
-          row.createdAt?.replace("T", " ").slice(0, 16)
+          formatDateTime(row.createdAt)
         }}</template></el-table-column
       >
       <el-table-column
@@ -731,7 +888,7 @@ watch([manager, size], () => (pageNo.value = 1));
         :label="t('类型', '類型', 'Type')"
         min-width="93"
         ><template #default="{ row }">{{
-          kinds[row.callType] || row.callType
+          callTypeName(row.callType)
         }}</template></el-table-column
       >
       <el-table-column
@@ -740,7 +897,7 @@ watch([manager, size], () => (pageNo.value = 1));
         :label="t('区域', '區域', 'Region')"
         width="86"
         ><template #default="{ row }">{{
-          region(row.regionCode || row.customerRegion || "—")
+          region(row.regionCode || row.customerRegion)
         }}</template></el-table-column
       >
       <el-table-column
@@ -806,41 +963,52 @@ watch([manager, size], () => (pageNo.value = 1));
           >
           <el-form-item
             v-if="!target"
-            :label="t('合同')"
+            class="contract-selection-field"
+            :label="t('合同 / 客户', '合約 / 客戶', 'Contract / customer')"
             required
             :error="attempted && !contract ? contractRequired : ''"
           >
-            <el-select
-              v-model="contract"
-              @change="autofill"
-              filterable
-              remote
-              clearable
-              :remote-method="findContracts"
-              :loading="search?.loading.value"
-              :placeholder="
-                t(
-                  '合同号 / 客户名 / 政府号 / 历史纸单号',
-                  '合同號 / 客戶名 / 政府號 / 歷史紙單號',
-                )
-              "
-            >
-              <el-option
-                v-for="c in contractRows"
-                :key="c.id"
-                :value="c.id"
-                :label="
-                  [c.contract_no, c.name, c.contact, c.phone]
-                    .filter(Boolean)
-                    .join(' · ')
+            <div class="contract-select-line">
+              <el-select
+                v-model="contract"
+                @change="autofill"
+                filterable
+                remote
+                clearable
+                :remote-method="findContracts"
+                :loading="search?.loading.value"
+                :placeholder="
+                  t(
+                    '合同号 / 客户名 / 政府号 / 历史纸单号',
+                    '合同號 / 客戶名 / 政府號 / 歷史紙單號',
+                  )
                 "
-              />
-              <template #footer v-if="search?.more.value"
-                ><el-button link @click="search.search(true)">{{
-                  t("加载更多", "載入更多")
-                }}</el-button></template
               >
-            </el-select>
+                <el-option
+                  v-for="c in contractRows"
+                  :key="c.id"
+                  :value="c.id"
+                  :label="
+                    [c.contract_no, c.name, c.contact, c.phone]
+                      .filter(Boolean)
+                      .join(' · ')
+                  "
+                />
+                <template #footer v-if="search?.more.value"
+                  ><el-button link @click="search.search(true)">{{
+                    t("加载更多", "載入更多")
+                  }}</el-button></template
+                >
+              </el-select>
+              <el-button
+                type="primary"
+                plain
+                :icon="Search"
+                :aria-label="t('选择已有客户', '選擇現有客戶', 'Choose existing customer')"
+                :title="t('选择已有客户', '選擇現有客戶', 'Choose existing customer')"
+                @click="customerPickerVisible = true"
+              >{{ t("选择客户", "選擇客戶", "Choose customer") }}</el-button>
+            </div>
             <span v-if="search?.error.value" role="alert">{{
               t("查询失败，请重试", "查詢失敗，請重試")
             }}</span>
@@ -929,7 +1097,7 @@ watch([manager, size], () => (pageNo.value = 1));
                   priority = snapshot.callType === 'CM' ? 'URGENT' : 'NORMAL'
                 "
                 ><el-option
-                  v-for="(label, key) in kinds"
+                  v-for="(label, key) in callTypeOptions"
                   :value="key"
                   :label="label" /></el-select
             ></el-form-item>
@@ -1011,27 +1179,7 @@ watch([manager, size], () => (pageNo.value = 1));
             :label="t('基础资料', '基礎資料', 'Details')"
             ><el-descriptions border :column="2"
               ><el-descriptions-item
-                v-for="(val, k) in {
-                  [t('建立时间', '建立時間')]: target.createdAt
-                    ?.replace('T', ' ')
-                    .slice(0, 16),
-                  [t('操作人')]: target.history?.[0]?.actor,
-                  [t('联系人', '聯絡人')]: target.contactSnap,
-                  [t('电话', '電話')]: target.phoneSnap,
-                  [t('地址')]: target.addressSnap,
-                  [t('区域', '區域')]: region(
-                    target.regionCode || target.customerRegion,
-                  ),
-                  [t('来源', '來源', 'Channel')]: channels[target.channel],
-                  [t('类型', '類型')]: kinds[target.callType],
-                  [t('优先级', '優先級', 'Priority')]:
-                    priorities[target.priority],
-                  [t('主管')]: target.supervisorName,
-                  'Call Code': target.callCode,
-                  'J Number': target.jNumber,
-                  [t('问题描述', '問題描述')]: target.description,
-                  [t('处理结果', '處理結果', 'Result')]: target.closeResult,
-                }"
+                v-for="(val, k) in detailFields"
                 :label="k"
                 >{{ val || "—" }}</el-descriptions-item
               ></el-descriptions
@@ -1061,6 +1209,7 @@ watch([manager, size], () => (pageNo.value = 1));
               /><el-table-column
                 prop="createdAt"
                 :label="t('时间', '時間', 'Time')"
+                :formatter="(row) => formatDateTime(row.createdAt)"
               /><el-table-column :label="t('操作')"
                 ><template #default="{ row }"
                   ><a :href="'/api/v1/files/' + row.id" download>{{
@@ -1087,7 +1236,8 @@ watch([manager, size], () => (pageNo.value = 1));
             ><el-table :data="target.history"
               ><el-table-column
                 prop="createdAt"
-                :label="t('时间', '時間', 'Time')" /><el-table-column
+                :label="t('时间', '時間', 'Time')"
+                :formatter="(row) => formatDateTime(row.createdAt)" /><el-table-column
                 prop="actor"
                 :label="t('操作人')" /><el-table-column
                 :formatter="(r) => actions[r.action] || r.action"
@@ -1207,6 +1357,19 @@ watch([manager, size], () => (pageNo.value = 1));
       ></template
     >
   </component>
+  <CustomerPickerModal
+    v-if="dialog && !target"
+    v-model="customerPickerVisible"
+    :customers="profiles"
+    :areas="pickerAreas"
+    @select="chooseCustomer"
+  />
+  <CallImportModal
+    v-model="callImportVisible"
+    :call-types="Object.keys(kinds)"
+    :call-codes="(dict.CALL_CODE || []).map((item) => item.itemCode)"
+    @imported="load()"
+  />
 </template>
 <style scoped>
 .el-card {
@@ -1217,6 +1380,19 @@ watch([manager, size], () => (pageNo.value = 1));
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   margin: 12px 0;
+}
+.contract-select-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+.contract-select-line .el-select {
+  min-width: 0;
+  flex: 1;
+}
+.contract-select-line > .el-button {
+  height: 32px;
 }
 .history {
   border-left: 2px solid var(--ec-brand);
