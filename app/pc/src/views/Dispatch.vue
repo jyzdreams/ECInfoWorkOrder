@@ -341,7 +341,7 @@ const maintenanceBranch = computed(() => {
         : nextVisit?.dispatchStatus === "ASSIGNED"
           ? t("已安排", "已安排", "Scheduled")
           : completedVisits > 0
-            ? t("進行中", "進行中", "In progress") + ` · ${completedVisits}/${total}`
+            ? t("进行中", "進行中", "In progress") + ` · ${completedVisits}/${total}`
             : t("待安排", "待安排", "Pending schedule");
   return {
     status,
@@ -1592,38 +1592,38 @@ watch(mainRows, (rows) => {
             v-if="combinedPlan"
             class="dispatch-overview-card dispatch-overview-full dispatch-branch-progress"
           >
-            <h3>{{ t("組合單支線進度", "組合單支線進度", "Combined order progress") }}</h3>
+            <h3>{{ t("组合单支线进度", "組合單支線進度", "Combined order progress") }}</h3>
             <div class="dispatch-branch-grid">
               <article class="dispatch-branch-card">
-                <h4>M 保養支線 (SR)</h4>
+                <h4>{{ t("M 保养支线 (SR)", "M 保養支線 (SR)", "M Maintenance (SR)") }}</h4>
                 <dl class="dispatch-branch-fields">
                   <div>
-                    <dt>{{ t("支線狀態", "支線狀態", "Branch status") }}</dt>
-                    <dd>{{ maintenanceBranch?.status || t("讀取中", "讀取中", "Loading") }}</dd>
+                    <dt>{{ t("支线状态", "支線狀態", "Branch status") }}</dt>
+                    <dd>{{ maintenanceBranch?.status || t("读取中", "讀取中", "Loading") }}</dd>
                   </div>
                   <div>
                     <dt>SR</dt>
                     <dd>{{ maintenanceBranch?.reportNo || "—" }}</dd>
                   </div>
                   <div>
-                    <dt>{{ t("完工時間", "完工時間", "Completed at") }}</dt>
+                    <dt>{{ t("完工时间", "完工時間", "Completed at") }}</dt>
                     <dd>{{ displayDateTime(maintenanceBranch?.completedAt) }}</dd>
                   </div>
                   <div>
-                    <dt>{{ t("施工師傅", "施工師傅", "Technician") }}</dt>
+                    <dt>{{ t("施工师傅", "施工師傅", "Technician") }}</dt>
                     <dd>{{ maintenanceBranch?.technician || "—" }}</dd>
                   </div>
                   <div class="dispatch-branch-wide">
-                    <dt>{{ t("預約時間", "預約時間", "Appointment") }}</dt>
+                    <dt>{{ t("预约时间", "預約時間", "Appointment") }}</dt>
                     <dd>{{ displayDateTime(maintenanceBranch?.appointment) }}</dd>
                   </div>
                 </dl>
               </article>
               <article class="dispatch-branch-card">
-                <h4>P 工程支線 (CP)</h4>
+                <h4>{{ t("P 工程支线 (CP)", "P 工程支線 (CP)", "P Project (CP)") }}</h4>
                 <dl class="dispatch-branch-fields">
                   <div>
-                    <dt>{{ t("支線狀態", "支線狀態", "Branch status") }}</dt>
+                    <dt>{{ t("支线状态", "支線狀態", "Branch status") }}</dt>
                     <dd>{{ label(combinedPlan.repair?.orderStatus || phases[0].status, simple) }}</dd>
                   </div>
                   <div>
@@ -1631,15 +1631,15 @@ watch(mainRows, (rows) => {
                     <dd>{{ paperNumber(combinedRepairSummaryOrderId === combinedPlan.repair?.orderId ? combinedRepairSummary?.completionPaper : undefined, "CP-") }}</dd>
                   </div>
                   <div>
-                    <dt>{{ t("完工時間", "完工時間", "Completed at") }}</dt>
+                    <dt>{{ t("完工时间", "完工時間", "Completed at") }}</dt>
                     <dd>{{ displayDateTime(combinedRepairSummaryOrderId === combinedPlan.repair?.orderId ? combinedRepairSummary?.completionPaper?.submittedAt : undefined) }}</dd>
                   </div>
                   <div>
-                    <dt>{{ t("施工師傅", "施工師傅", "Technician") }}</dt>
+                    <dt>{{ t("施工师傅", "施工師傅", "Technician") }}</dt>
                     <dd>{{ engineeringDispatch?.technicianName || "—" }}</dd>
                   </div>
                   <div class="dispatch-branch-wide">
-                    <dt>{{ t("預約時間", "預約時間", "Appointment") }}</dt>
+                    <dt>{{ t("预约时间", "預約時間", "Appointment") }}</dt>
                     <dd v-if="engineeringDispatch?.startAt">
                       {{ displayDateTime(engineeringDispatch.startAt) }}
                       <span v-if="engineeringDispatch.endAt">– {{ displayDateTime(engineeringDispatch.endAt) }}</span>
@@ -2335,9 +2335,9 @@ label {
 .dispatch-overview-card {
   min-width: 0;
   padding: 18px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--ec-border);
   border-radius: 12px;
-  background: #fff;
+  background: var(--ec-surface);
   box-shadow: 0 2px 8px rgb(15 23 42 / 3%);
 }
 .dispatch-overview-card h3 {
@@ -2394,9 +2394,9 @@ label {
 .dispatch-branch-card {
   min-width: 0;
   padding: 14px;
-  border: 1px solid #dbe5ee;
+  border: 1px solid var(--ec-border);
   border-radius: 10px;
-  background: #f8fafc;
+  background: var(--ec-surface-2, var(--ec-surface));
 }
 .dispatch-branch-card h4 {
   margin: 0 0 12px;

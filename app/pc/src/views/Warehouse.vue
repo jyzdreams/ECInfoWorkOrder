@@ -36,7 +36,8 @@ import {
   ElMessage,
 } from "element-plus";
 import { api } from "../../../shared/api";
-import { t } from "../language";
+import { simple, t } from "../language";
+import { label as orderStatusLabel } from "../../../shared/field";
 import type {
   Notice,
   Issue,
@@ -2551,7 +2552,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
           :label="t('关联工单与派工', '關聯工單與派工', 'Work orders')"
           ><p v-for="o in mr.workOrders" :key="o.id">
             <EntityLink module="dispatch" :id="o.id" :number="o.orderNo" /> ·
-            {{ o.status }} · {{ o.technicians || "—" }}
+            {{ orderStatusLabel(o.status, simple) }} · {{ o.technicians || "—" }}
           </p></el-tab-pane
         >
         <el-tab-pane
@@ -2922,9 +2923,9 @@ section,
   gap: 0 18px;
   padding: 14px 14px 0;
   margin-bottom: 12px;
-  border: 1px solid var(--ec-line, #e2e8f0);
+  border: 1px solid var(--ec-border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--ec-surface);
 }
 .warehouse-mr-item-action {
   padding-top: 25px;
