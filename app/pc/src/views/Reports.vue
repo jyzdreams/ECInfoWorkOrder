@@ -327,10 +327,10 @@ const auditFields = computed<Record<string, string>>(() => ({
   workOrderId: t("工单编号", "工單編號"),
 }));
 function actionName(code: string) {
-  return auditDisplayNames.value[code] || t("其他操作", "其他操作");
+  return auditDisplayNames.value[code] || auditLabel(code, "action");
 }
 function entityName(code: string) {
-  return auditDisplayNames.value[code] || t("其他记录", "其他記錄");
+  return auditDisplayNames.value[code] || auditLabel(code, "entity");
 }
 function auditFieldName(code: string) {
   return (
@@ -386,6 +386,112 @@ function resetFilters() {
   changePage.value = 1;
   auditPage.value = 1;
 }
+const auditFieldNames = computed<Record<string, string>>(() => ({
+  id: t("编号", "編號", "ID"),
+  status: t("状态", "狀態", "Status"),
+  name: t("名称", "名稱", "Name"),
+  contact: t("联系人", "聯絡人", "Contact"),
+  phone: t("电话", "電話", "Phone"),
+  address: t("地址", "地址", "Address"),
+  region: t("区域", "區域", "Region"),
+  enabled: t("启用状态", "啟用狀態", "Enabled"),
+  contract_id: t("合同编号", "合約編號", "Contract ID"),
+  contractId: t("合同编号", "合約編號", "Contract ID"),
+  customer_id: t("客户", "客戶", "Customer"),
+  customerId: t("客户", "客戶", "Customer"),
+  customer_name: t("客户名称", "客戶名稱", "Customer name"),
+  customerName: t("客户名称", "客戶名稱", "Customer name"),
+  call_no: t("CALL 编号", "CALL 編號", "CALL number"),
+  callNo: t("CALL 编号", "CALL 編號", "CALL number"),
+  call_type: t("CALL 类型", "CALL 類型", "CALL type"),
+  callType: t("CALL 类型", "CALL 類型", "CALL type"),
+  priority: t("优先级", "優先級", "Priority"),
+  description: t("问题描述", "問題描述", "Description"),
+  reject_reason: t("拒绝原因", "拒絕原因", "Rejection reason"),
+  rejectReason: t("拒绝原因", "拒絕原因", "Rejection reason"),
+  amount: t("金额", "金額", "Amount"),
+  total_amount: t("总金额", "總金額", "Total amount"),
+  totalAmount: t("总金额", "總金額", "Total amount"),
+  quantity: t("数量", "數量", "Quantity"),
+  qty: t("数量", "數量", "Quantity"),
+  sku_code: t("物料编号", "物料編號", "SKU"),
+  skuCode: t("物料编号", "物料編號", "SKU"),
+  item_name: t("物料名称", "物料名稱", "Item name"),
+  itemName: t("物料名称", "物料名稱", "Item name"),
+  on_hand_qty: t("实存量", "實存量", "On hand"),
+  onHandQty: t("实存量", "實存量", "On hand"),
+  reserved_qty: t("预留量", "預留量", "Reserved"),
+  reservedQty: t("预留量", "預留量", "Reserved"),
+  ordered_qty: t("订购量", "訂購量", "Ordered quantity"),
+  orderedQty: t("订购量", "訂購量", "Ordered quantity"),
+  received_qty: t("收货量", "收貨量", "Received quantity"),
+  receivedQty: t("收货量", "收貨量", "Received quantity"),
+  issued_qty: t("领料量", "領料量", "Issued quantity"),
+  issuedQty: t("领料量", "領料量", "Issued quantity"),
+  returned_qty: t("退仓量", "退倉量", "Returned quantity"),
+  returnedQty: t("退仓量", "退倉量", "Returned quantity"),
+  unit_price: t("单价", "單價", "Unit price"),
+  unitPrice: t("单价", "單價", "Unit price"),
+  supplier_name: t("供应商", "供應商", "Supplier"),
+  supplierName: t("供应商", "供應商", "Supplier"),
+  remark: t("备注", "備註", "Remark"),
+  note: t("备注", "備註", "Note"),
+  reason: t("原因", "原因", "Reason"),
+  files: t("附件", "附件", "Files"),
+  display_name: t("显示名称", "顯示名稱", "Display name"),
+  displayName: t("显示名称", "顯示名稱", "Display name"),
+  login: t("登录账号", "登入帳號", "Login"),
+  region_code: t("区域编号", "區域編號", "Region code"),
+  regionCode: t("区域编号", "區域編號", "Region code"),
+  contract_no: t("合同编号", "合約編號", "Contract number"),
+  contractNo: t("合同编号", "合約編號", "Contract number"),
+  order_no: t("工单编号", "工單編號", "Work order number"),
+  orderNo: t("工单编号", "工單編號", "Work order number"),
+  order_type: t("工单类型", "工單類型", "Order type"),
+  orderType: t("工单类型", "工單類型", "Order type"),
+  mr_no: t("MR 编号", "MR 編號", "MR number"),
+  mrNo: t("MR 编号", "MR 編號", "MR number"),
+  po_no: t("采购单编号", "採購單編號", "PO number"),
+  poNo: t("采购单编号", "採購單編號", "PO number"),
+  quote_no: t("报价单编号", "報價單編號", "Quote number"),
+  quoteNo: t("报价单编号", "報價單編號", "Quote number"),
+  invoice_no: t("发票编号", "發票編號", "Invoice number"),
+  invoiceNo: t("发票编号", "發票編號", "Invoice number"),
+  source_type: t("来源类型", "來源類型", "Source type"),
+  sourceType: t("来源类型", "來源類型", "Source type"),
+  source_id: t("来源编号", "來源編號", "Source ID"),
+  sourceId: t("来源编号", "來源編號", "Source ID"),
+  release_id: t("放行批次", "放行批次", "Release batch"),
+  releaseId: t("放行批次", "放行批次", "Release batch"),
+  batch_no: t("批次编号", "批次編號", "Batch number"),
+  batchNo: t("批次编号", "批次編號", "Batch number"),
+  issued_to: t("领料人", "領料人", "Issued to"),
+  issuedTo: t("领料人", "領料人", "Issued to"),
+  issued_by: t("发料人", "發料人", "Issued by"),
+  issuedBy: t("发料人", "發料人", "Issued by"),
+  blocked_reason: t("阻塞原因", "阻塞原因", "Blocked reason"),
+  blockedReason: t("阻塞原因", "阻塞原因", "Blocked reason"),
+  group_id: t("组合编号", "組合編號", "Group ID"),
+  groupId: t("组合编号", "組合編號", "Group ID"),
+  visit_no: t("期次", "期次", "Visit number"),
+  visitNo: t("期次", "期次", "Visit number"),
+  start_date: t("开始日期", "開始日期", "Start date"),
+  startDate: t("开始日期", "開始日期", "Start date"),
+  end_date: t("结束日期", "結束日期", "End date"),
+  endDate: t("结束日期", "結束日期", "End date"),
+  j_number: t("政府编号", "政府編號", "J number"),
+  jNumber: t("政府编号", "政府編號", "J number"),
+  customer_type: t("客户类型", "客戶類型", "Customer type"),
+  customerType: t("客户类型", "客戶類型", "Customer type"),
+}));
+function auditLabel(code: string, kind: "action" | "entity") {
+  const mapped = auditNames.value[code];
+  return `${mapped || (kind === "action" ? t("动作", "動作", "Action") : t("对象", "對象", "Entity"))}（${code}）`;
+}
+function auditFieldLabel(code: string) {
+  const normalized = code.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+  return `${auditFieldNames.value[code] || auditFieldNames.value[normalized] || t("字段", "欄位", "Field")}（${code}）`;
+}
 const showZero = ref(false),
   conversionPage = ref(1),
   changePage = ref(1),
@@ -431,7 +537,7 @@ function auditSummary(log: Audit) {
         .slice(0, 5)
         .map(
           (k) =>
-            auditFieldName(k) +
+            auditFieldLabel(k) +
             " · " +
             show(k, a[k]).slice(0, 80) +
             " → " +

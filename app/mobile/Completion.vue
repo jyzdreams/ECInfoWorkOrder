@@ -40,6 +40,28 @@ const canRepair = computed(
     !props.task.parentOrderId &&
     ["INSPECTION", "P_INSTANT"].includes(props.task.orderType),
 );
+const quickPhrases = computed(() => [
+  t(
+    "已更換配件並測試正常",
+    "已更换配件并测试正常",
+    "Replaced parts and tested; operating normally",
+  ),
+  t("已清潔保養及復位", "已清洁保养及复位", "Cleaned, serviced, and reset"),
+  t(
+    "現場檢查系統運行正常",
+    "现场检查系统运行正常",
+    "On-site system check passed",
+  ),
+  t(
+    "已臨時修復待進一步報價",
+    "已临时修复待进一步报价",
+    "Temporarily repaired; quotation follow-up needed",
+  ),
+]);
+function appendQuickPhrase(phrase: string) {
+  const existing = content.value.trimEnd();
+  content.value = existing ? `${existing}\n${phrase}` : phrase;
+}
 const item = () => ({ name: "", model: "", location: "" });
 const items = ref([item()]);
 type Expense = {
@@ -346,8 +368,13 @@ async function open(action: string) {
       for (const [k, v] of Object.entries(fields))
         if (k in data) v.value = data[k];
       const saved = attachments.get(draftKey(action));
-      if (saved)
+      if (saved) {
         [before.value, files.value, original.value, proof.value] = saved;
+        if (props.task.photoWarning) {
+          before.value = [];
+          files.value = [];
+        }
+      }
       const previous: Record<string, string> = {
         保養: "保养",
         維修: "维修",
@@ -471,6 +498,7 @@ async function submit() {
     if (
       step.value === 1 &&
       mode.value === "completion-paper" &&
+      !props.task.photoWarning &&
       (!before.value.some((x) => x.file) || !files.value.some((x) => x.file))
     )
       return void showToast(
@@ -557,8 +585,13 @@ async function submit() {
       const photoFileIds: number[] = [];
       // 日期保存在正文，照片按施工前后命名，沿用文件接口。
       for (const [prefix, photos] of [
-        ["Before", before.value.flatMap((x) => (x.file ? [x.file] : []))],
-        ["After", selected],
+        [
+          "Before",
+          props.task.photoWarning
+            ? []
+            : before.value.flatMap((x) => (x.file ? [x.file] : [])),
+        ],
+        ["After", props.task.photoWarning ? [] : selected],
       ] as const) {
         for (const file of photos)
           photoFileIds.push(await upload(file, prefix + "-"));
@@ -764,8 +797,13 @@ async function submit() {
             </van-radio-group></label
           >
           <label
-            >{{ t("金额", "金額")
-            }}<van-field
+            >{{ t("金额", "金額") }}<span
+              class="required-mark"
+              aria-hidden="true"
+              >*</span
+            >
+            <van-field
+              required
               type="number"
               :rules="[
                 {
@@ -785,7 +823,12 @@ async function submit() {
           /></label>
           <label
             >{{ t("收据", "收據")
-            }}<van-uploader
+            }}<span
+              v-if="transport === 'TAXI'"
+              class="required-mark"
+              aria-hidden="true"
+              >*</span
+            ><van-uploader
               v-model="files"
               :max-count="1"
               accept="image/jpeg,image/png,application/pdf"
@@ -829,8 +872,13 @@ async function submit() {
               :label="t('施工日期', '施工日期')"
             />
             <label ref="workField"
-              >{{ t("工作内容", "工作內容")
-              }}<van-field
+              >{{ t("工作内容", "工作內容") }}<span
+                class="required-mark"
+                aria-hidden="true"
+                >*</span
+              >
+              <van-field
+                required
                 type="textarea"
                 :error-message="
                   error === 'WORK_REQUIRED' && !content.trim()
@@ -841,10 +889,44 @@ async function submit() {
                 v-model.trim="content"
               />
             </label>
+            <div class="quick-phrases">
+              <p>
+                {{
+                  t(
+                    "常用故障 / 处理快捷词",
+                    "常用故障 / 處理快捷詞",
+                    "Quick service phrases",
+                  )
+                }}
+              </p>
+              <div
+                role="group"
+                :aria-label="
+                  t(
+                    '常用故障 / 处理快捷词',
+                    '常用故障 / 處理快捷詞',
+                    'Quick service phrases',
+                  )
+                "
+              >
+                <button
+                  v-for="phrase in quickPhrases"
+                  :key="phrase"
+                  type="button"
+                  class="quick-phrase"
+                  @click="appendQuickPhrase(phrase)"
+                >
+                  {{ phrase }}
+                </button>
+              </div>
+            </div>
             <van-button native-type="button" size="small" @click="speak()"
               >🎤 {{ t("语音输入", "語音輸入", "Dictate") }}</van-button
             >
-            <h4>{{ t("系统", "系統", "Systems") }} *</h4>
+            <h4>
+              {{ t("系统", "系統", "Systems") }}
+              <span class="required-mark" aria-hidden="true">*</span>
+            </h4>
             <div class="chips">
               <button
                 type="button"
@@ -861,7 +943,10 @@ async function submit() {
               v-model="form.otherSystem"
               :label="t('其他系统', '其他系統', 'Other system')"
             />
-            <h4>{{ t("工作目的", "工作目的", "Objective") }} *</h4>
+            <h4>
+              {{ t("工作目的", "工作目的", "Objective") }}
+              <span class="required-mark" aria-hidden="true">*</span>
+            </h4>
             <div class="chips">
               <button
                 type="button"
@@ -884,6 +969,7 @@ async function submit() {
             <van-field
               type="textarea"
               rows="2"
+              required
               :label="t('需跟进事项', '需跟進事項')"
               v-model="form.followUpNote"
             /><van-field
@@ -906,22 +992,43 @@ async function submit() {
                 }}</van-radio></van-radio-group
               >
               <label v-if="physical"
-                >{{ t("已签署正本照片（必填）", "已簽署正本照片（必填）")
-                }}<van-uploader
+                >{{ t("已签署正本", "已簽署正本", "Signed original") }}<span
+                  class="required-mark"
+                  aria-hidden="true"
+                  >*</span
+                ><van-uploader
                   v-model="original"
                   accept="image/*,.pdf"
                   :max-count="1" /></label
             ></template>
-            <div class="photos">
+            <p v-if="task.photoWarning" class="photo-gate" role="status">
+              {{
+                t(
+                  "此地址禁止拍照，已跳过施工前后照片。",
+                  "此地址禁止拍照，已跳過施工前後照片。",
+                  "Photography is not allowed at this site. Before and after photos are skipped.",
+                )
+              }}
+            </p>
+            <div v-else class="photos">
               <label
-                >{{ t("施工前 · Before")
-                }}<van-uploader
+                >{{ t("施工前 · Before") }}<span
+                  v-if="mode === 'completion-paper'"
+                  class="required-mark"
+                  aria-hidden="true"
+                  >*</span
+                ><van-uploader
                   v-model="before"
                   multiple
                   accept="image/png,image/jpeg"
               /></label>
               <label
-                >{{ t("施工后", "施工後") }} · After<van-uploader
+                >{{ t("施工后", "施工後") }} · After<span
+                  v-if="mode === 'completion-paper'"
+                  class="required-mark"
+                  aria-hidden="true"
+                  >*</span
+                ><van-uploader
                   v-model="files"
                   multiple
                   accept="image/png,image/jpeg"
@@ -955,6 +1062,7 @@ async function submit() {
                 <template v-if="paid">
                   <van-field
                     v-model="amount"
+                    required
                     type="number"
                     :label="t('收款金额', '收款金額')"
                     placeholder="HKD"
@@ -1004,7 +1112,11 @@ async function submit() {
                 </template></template
               >
               <label v-else
-                >{{ t("是否需要报价", "是否需要報價", "Quote required") }} *
+                >{{ t("是否需要报价", "是否需要報價", "Quote required") }}<span
+                  class="required-mark"
+                  aria-hidden="true"
+                  >*</span
+                >
                 <select
                   v-model="form.decision"
                   @change="quote = form.decision === 'yes'"
@@ -1019,15 +1131,26 @@ async function submit() {
               <template v-if="quote"
                 ><div v-for="(row, i) in items" :key="i">
                   <van-field
+                    required
                     :rules="[{ required: true }]"
                     v-model.trim="row.name"
+                    :label="t('货品名', '貨品名', 'Item')"
                     :placeholder="t('货品名', '貨品名')"
                   />
                   <van-field
+                    required
+                    :rules="[{ required: true }]"
                     v-model="row.model"
+                    :label="t('型号', '型號', 'Model')"
                     :placeholder="t('型号', '型號')"
                   />
-                  <van-field v-model="row.location" :placeholder="t('位置')" />
+                  <van-field
+                    required
+                    :rules="[{ required: true }]"
+                    v-model="row.location"
+                    :label="t('位置', '位置', 'Location')"
+                    :placeholder="t('位置')"
+                  />
                   <van-button
                     type="danger"
                     plain
@@ -1048,7 +1171,8 @@ async function submit() {
               >
             </template>
             <van-field
-              :label="t('客户签署人', '客戶簽署人')"
+              :required="physical || !missing"
+              :label="t('客户签署人', '客戶簽署人', 'Customer signer')"
               maxlength="80"
               v-model="form.signerName"
             />
@@ -1071,17 +1195,24 @@ async function submit() {
                 t("缺客户签字", "缺客戶簽字")
               }}</van-checkbox>
               <label v-if="missing"
-                >{{ t("缺签原因", "缺簽原因")
-                }}<van-field
+                >{{ t("缺签原因", "缺簽原因") }}<span
+                  class="required-mark"
+                  aria-hidden="true"
+                  >*</span
+                ><van-field
                   type="textarea"
                   rows="2"
                   v-model="reason"
+                  required
                   :rules="[{ required: true }]"
                   maxlength="500"
               /></label>
               <div v-show="!missing">
-                {{ t("客户签字", "客戶簽字")
-                }}<canvas
+                {{ t("客户签字", "客戶簽字", "Customer signature") }}<span
+                  class="required-mark"
+                  aria-hidden="true"
+                  >*</span
+                ><canvas
                   ref="canvas"
                   width="640"
                   height="300"
@@ -1133,10 +1264,52 @@ async function submit() {
   </van-popup>
 </template>
 <style scoped>
+.required-mark {
+  color: var(--ec-danger);
+  font-weight: 700;
+  margin-left: 3px;
+}
+:global(html.dark) .required-mark {
+  color: #ff8585;
+}
+.quick-phrases {
+  margin: 8px 0 12px;
+}
+.quick-phrases p {
+  margin: 0 0 6px;
+  color: var(--ec-muted);
+  font-size: 12px;
+}
+.quick-phrases [role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.quick-phrase {
+  min-height: 42px;
+  max-width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--ec-border);
+  border-radius: 999px;
+  color: var(--ec-brand-text);
+  background: var(--ec-brand-soft);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.photo-gate {
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: var(--ec-ink);
+  background: var(--ec-brand-soft);
+  overflow-wrap: anywhere;
+}
 .chips button,
 select {
   padding: 8px 10px;
-  border: 1px solid #8996a455;
+  border: 1px solid var(--ec-border);
   border-radius: 8px;
   color: inherit;
   background: transparent;

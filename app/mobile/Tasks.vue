@@ -20,6 +20,26 @@ const desk = ref<any>({}),
   drafts = ref<Task[]>([]),
   editing = ref<any>(),
   work = ref("");
+const callRows = ref<any[]>([]),
+  callWritable = ref(false),
+  callsLoading = ref(false),
+  callsFailed = ref(false),
+  callDetail = ref<any>(),
+  callDetailLoading = ref(false),
+  callActionBusy = ref(false),
+  callNote = ref(""),
+  callError = ref(""),
+  routeKeyForCall = ref<number>(),
+  routeRequestKey = ref("");
+const urgentOrders = computed(() =>
+  (desk.value.orders || []).filter(
+    (x: any) =>
+      !x.planId &&
+      x.orderType !== "CM" &&
+      x.status !== "COMPLETED" &&
+      x.stageStatus !== "DONE",
+  ),
+);
 const allTasks = ref<Task[]>([]),
   review = ref<any>(),
   start = ref(""),
@@ -101,6 +121,7 @@ async function refreshDesk() {
   const data = await api<any>("mobile/desk");
   desk.value = data;
   if (data.role !== "TECH") emit("desk", data);
+  if (data.role === "CR" || data.role === "TL") void loadCalls();
   if (data.role === "TECH") {
     const [all, fares] = await Promise.all([
       api<Task[]>("dispatches"),
@@ -148,7 +169,6 @@ async function refreshDesk() {
         .reduce((n, x) => n + Number(x.amount), 0)
         .toFixed(2),
     });
-    if (props.screen === 4) void signatures(desk.value, all);
     drafts.value = all.filter((r) =>
       ["sr", "completion-paper"].some((k) =>
         localStorage.getItem(
@@ -158,9 +178,96 @@ async function refreshDesk() {
     );
   }
 }
+async function loadCalls() {
+  callsLoading.value = true;
+  callsFailed.value = false;
+  const [rowsResult, writeResult] = await Promise.allSettled([
+    api<any[]>("calls"),
+    api<boolean>("calls/can-write"),
+  ]);
+  if (rowsResult.status === "fulfilled") callRows.value = rowsResult.value;
+  else callsFailed.value = true;
+  callWritable.value =
+    writeResult.status === "fulfilled" && writeResult.value === true;
+  callsLoading.value = false;
+}
+async function openCall(row: any) {
+  callDetail.value = row;
+  callNote.value = "";
+  callError.value = "";
+  callDetailLoading.value = true;
+  try {
+    callDetail.value = await api<any>("calls/" + row.id);
+  } catch (e) {
+    callError.value = (e as { code?: string }).code || "ERROR";
+  } finally {
+    callDetailLoading.value = false;
+  }
+}
+async function saveCallNote() {
+  const row = callDetail.value;
+  if (!row || !callWritable.value || !callNote.value.trim() || callActionBusy.value)
+    return;
+  callActionBusy.value = true;
+  callError.value = "";
+  if (routeKeyForCall.value !== row.id) {
+    routeKeyForCall.value = row.id;
+    routeRequestKey.value = crypto.randomUUID();
+  }
+  try {
+    await api("calls/" + row.id + "/notes", "POST", {
+      note: callNote.value.trim(),
+    });
+    callNote.value = "";
+    callDetail.value = await api<any>("calls/" + row.id);
+    await loadCalls();
+    showToast(t("跟进已保存", "跟進已儲存", "Follow-up saved"));
+  } catch (e) {
+    callError.value = (e as { code?: string }).code || "ERROR";
+  } finally {
+    callActionBusy.value = false;
+  }
+}
+async function routeCallToQuote() {
+  const row = callDetail.value;
+  if (
+    !row ||
+    row.status !== "PENDING_ROUTE" ||
+    !callWritable.value ||
+    callActionBusy.value
+  )
+    return;
+  callActionBusy.value = true;
+  callError.value = "";
+  try {
+    await api(
+      "calls/" + row.id + "/route",
+      "POST",
+      { routeType: "QUOTE_POOL" },
+      routeRequestKey.value,
+    );
+    routeRequestKey.value = "";
+    routeKeyForCall.value = undefined;
+    callDetail.value = await api<any>("calls/" + row.id);
+    await loadCalls();
+    showToast(t("已转入报价公共池", "已轉入報價公共池", "Sent to quote pool"));
+  } catch (e) {
+    callError.value = (e as { code?: string }).code || "ERROR";
+  } finally {
+    callActionBusy.value = false;
+  }
+}
 watch(
   () => props.screen,
-  () => refreshDesk().catch(() => (error.value = "ERROR")),
+  async (screen) => {
+    try {
+      await refreshDesk();
+      if (screen === 4) await loadDocuments();
+      if (screen === 6) await loadMaterials();
+    } catch {
+      error.value = "ERROR";
+    }
+  },
 );
 const timeOf = (id: number) =>
   desk.value.times?.find((x: { id: number }) => x.id === id);
@@ -212,8 +319,10 @@ async function run(id?: number, action?: "confirm" | "arrive" | "block") {
     }
 
     await refreshDesk();
-    if (current.value && action === "arrive")
-      current.value = allTasks.value.find((x) => x.id === id);
+    if (current.value && (action === "confirm" || action === "arrive")) {
+      const latest = allTasks.value.find((x) => x.id === id);
+      if (latest) current.value = latest;
+    }
     rows.value = await api<Task[]>(
       "dispatches?dateFrom=" + date.value + "&dateTo=" + date.value,
     );
@@ -235,9 +344,47 @@ function transport(mode: string) {
         TAXI: t("出租车", "的士", "Taxi"),
         BUS: t("公共交通", "公共交通", "Transit"),
         VAN: t("公司车", "公司車", "Company van"),
-        MTR: "MTR",
+        MTR: t("地铁", "地鐵", "Metro"),
       } as Record<string, string>
     )[mode] || t("其他", "其他", "Other")
+  );
+}
+type RegionOption = { itemCode: string; nameCn: string; nameHk: string };
+const regionOptions = ref<RegionOption[]>([]);
+async function loadRegions() {
+  try {
+    const dictionaries = await api<Record<string, RegionOption[]>>("dicts/active");
+    regionOptions.value = dictionaries.REGION || [];
+  } catch {
+    regionOptions.value = [];
+  }
+}
+function regionName(code?: string) {
+  if (!code) return "—";
+  const raw = String(code).trim();
+  const number = raw.match(/^(?:AREA)?0*(\d+)(?:區|区)?$/i)?.[1];
+  const item = regionOptions.value.find(
+    (region) =>
+      region.itemCode === raw ||
+      region.nameCn === raw ||
+      region.nameHk === raw ||
+      (!!number && region.itemCode.toUpperCase() === `AREA${Number(number)}`),
+  );
+  if (item)
+    return t(
+      item.nameCn,
+      item.nameHk,
+      number ? `${number} district` : item.nameCn,
+    );
+  if (number) return t(`${number}区`, `${number}區`, `${number} district`);
+  return (
+    (
+      {
+        HK: t("香港", "香港", "Hong Kong"),
+        KLN: t("九龙", "九龍", "Kowloon"),
+        NT: t("新界", "新界", "New Territories"),
+      } as Record<string, string>
+    )[raw] || raw
   );
 }
 type Snapshot = {
@@ -310,9 +457,12 @@ function step(r: Task) {
   return timeOf(r.id)?.confirmedAt ? 1 : 0;
 }
 function category(r: Task) {
-  if (r.orderType === "M") return t("PM 保养", "PM 保養", "PM");
-  if (r.orderType === "CM" || r.orderType === "P_INSTANT")
-    return t("CM 紧急", "CM 緊急", "CM");
+  if (r.parentOrderId) return t("返修", "返修", "Follow-up repair");
+  if (r.orderType === "M") return t("保养", "保養", "Maintenance");
+  if (r.orderType === "CM")
+    return t("紧急维修", "緊急維修", "Emergency repair");
+  if (r.orderType === "P_INSTANT")
+    return t("即时维修", "即時維修", "Instant repair");
   return /安裝|安装|install/i.test(r.stageName || "")
     ? t("安装", "安裝", "Installation")
     : t("维修", "維修", "Repair");
@@ -342,6 +492,7 @@ function dismiss(e: TouchEvent) {
 }
 
 onMounted(async () => {
+  void loadRegions();
   try {
     const access = await api<{ read: boolean; execute: boolean }>(
       "dispatches/access",
@@ -395,17 +546,50 @@ const captions = computed(() => [
   t("进行中", "進行中", "Active"),
   t("已完成", "已完成", "Done"),
 ]);
-const draftMode = ref(false),
+const docFilter = ref<"ALL" | "DRAFT" | "SUBMITTED" | "SUPPLEMENT">("ALL"),
   kind = ref(0),
-  viewing = ref<any>();
+  viewing = ref<any>(),
+  reportDocuments = ref<any[]>([]),
+  reportsLoaded = ref(false),
+  reportsLoading = ref(false),
+  reportsFailed = ref(false),
+  documentUploadBusy = ref(false);
 const isSR = (d: any) => d.entity === "service_reports";
 const docName = (d: any) =>
   isSR(d)
     ? t("服务单 SR", "服務單 SR", "Service report")
     : t("完工纸", "完工紙", "Completion paper");
-const docs = computed<any[]>(() => desk.value.documents || []);
+const docs = computed<any[]>(() =>
+  reportsLoaded.value ? reportDocuments.value : desk.value.documents || [],
+);
+const missingSignature = (d: any) => d.missing ?? d.missingSignature;
+function attachmentsOf(d: any) {
+  let files = d.attachments ?? [];
+  if (typeof files === "string") {
+    try {
+      files = JSON.parse(files);
+    } catch {
+      files = [];
+    }
+  }
+  return Array.isArray(files)
+    ? files.map((f: any) => ({
+        id: f.fileId ?? f.id,
+        name: f.originalName ?? f.name ?? "附件",
+        category: f.category,
+      }))
+    : [];
+}
 const visibleDocs = computed(() =>
-  docs.value.filter((d) => !kind.value || kind.value === (isSR(d) ? 1 : 2)),
+  docs.value.filter((d) => {
+    const kindMatches = !kind.value || kind.value === (isSR(d) ? 1 : 2);
+    const missing = missingSignature(d);
+    const statusMatches =
+      docFilter.value === "ALL" ||
+      (docFilter.value === "SUBMITTED" && missing !== true) ||
+      (docFilter.value === "SUPPLEMENT" && missing === true);
+    return kindMatches && statusMatches && docFilter.value !== "DRAFT";
+  }),
 );
 const draftKind = (r: Task) =>
   localStorage.getItem(
@@ -414,62 +598,347 @@ const draftKind = (r: Task) =>
     ? 1
     : 2;
 const visibleDrafts = computed(() =>
-  drafts.value.filter((r) => !kind.value || kind.value === draftKind(r)),
+  drafts.value.filter(
+    (r) =>
+      (docFilter.value === "ALL" || docFilter.value === "DRAFT") &&
+      (!kind.value || kind.value === draftKind(r)),
+  ),
 );
+const docFilters = computed(() => [
+  {
+    value: "ALL" as const,
+    name: t("全部", "全部", "All"),
+    count: docs.value.length + drafts.value.length,
+  },
+  {
+    value: "DRAFT" as const,
+    name: t("草稿", "草稿", "Drafts"),
+    count: drafts.value.length,
+  },
+  {
+    value: "SUBMITTED" as const,
+    name: t("已提交", "已提交", "Submitted"),
+    count: docs.value.filter((d) => missingSignature(d) !== true).length,
+  },
+  {
+    value: "SUPPLEMENT" as const,
+    name: t("待补件", "待補件", "Needs supplement"),
+    count: docs.value.filter((d) => missingSignature(d) === true).length,
+  },
+]);
 const customer = (d: any) =>
   d.name ||
   allTasks.value.find((x) => x.orderNo === d.orderNo)?.customerName ||
   d.orderNo;
-async function signatures(data: any, all: Task[]) {
-  const orders = new Map(all.map((x) => [x.orderNo, x.orderId]));
-  const ids = [
-    ...new Set<number>(
-      data.documents.map((d: any) => orders.get(d.orderNo)).filter(Boolean),
-    ),
-  ];
-  async function worker() {
-    while (ids.length && desk.value === data && props.screen === 4) {
-      const id = ids.shift();
-      try {
-        const summary = await api<any>("work-orders/" + id + "/summary");
-        if (desk.value !== data) return;
-        for (const d of docs.value.filter(
-          (d) => orders.get(d.orderNo) === id,
-        )) {
-          const item = isSR(d)
-            ? summary.serviceReports.find((x: any) => x.id === d.id)
-            : summary.completionPaper;
-          if (item?.id === d.id) d.missing = item.missingSignature;
+function reportWork(d: any) {
+  if (d.work) return d.work;
+  const content = d.content ?? d.contentJson;
+  if (!content) return "";
+  try {
+    const parsed = typeof content === "string" ? JSON.parse(content) : content;
+    return parsed?.work || (typeof parsed === "string" ? parsed : "");
+  } catch {
+    return content;
+  }
+}
+async function loadDocuments() {
+  reportsLoading.value = true;
+  reportsFailed.value = false;
+  reportsLoaded.value = false;
+  try {
+    const list =
+      desk.value.role === "TECH"
+        ? (desk.value.documents || [])
+        : await api<any[]>("field-reports");
+    if (desk.value.role !== "TECH") {
+      reportDocuments.value = list.map((d: any) => ({ ...d, work: reportWork(d) }));
+    } else {
+      const orderByNumber = new Map(
+        allTasks.value.map((task) => [task.orderNo, task.orderId]),
+      );
+      const ids = [
+        ...new Set<number>(
+          list.map((d: any) => orderByNumber.get(d.orderNo)).filter(Boolean),
+        ),
+      ];
+      const summaries = new Map<number, any>();
+      async function worker() {
+        while (ids.length) {
+          const id = ids.shift()!;
+          try {
+            summaries.set(id, await api<any>("work-orders/" + id + "/summary"));
+          } catch {
+            // Keep the submitted record visible if its optional detail is unavailable.
+          }
         }
+      }
+      await Promise.all([worker(), worker(), worker()]);
+      reportDocuments.value = list.map((d: any) => {
+        const orderId = orderByNumber.get(d.orderNo);
+        const summary = orderId ? summaries.get(orderId) : undefined;
+        const item = isSR(d)
+          ? summary?.serviceReports?.find((x: any) => x.id === d.id)
+          : summary?.completionPaper;
+        const files = (summary?.files || []).filter(
+          (f: any) => f.entityId === d.id && f.entityType === d.entity,
+        );
+        return {
+          ...d,
+          orderId,
+          work: reportWork(d),
+          missing: item?.missingSignature,
+          reason: item?.missingReason,
+          attachments: files,
+        };
+      });
+    }
+    reportsLoaded.value = true;
+  } catch {
+    reportsFailed.value = true;
+    reportDocuments.value = desk.value.documents || [];
+    reportsLoaded.value = true;
+  } finally {
+    reportsLoading.value = false;
+  }
+}
+async function supplementDocument(upload: any) {
+  const row = viewing.value;
+  const file: File | undefined = upload?.file || upload?.raw;
+  if (!row || !file || documentUploadBusy.value || missingSignature(row) !== true)
+    return;
+  documentUploadBusy.value = true;
+  try {
+    const form = new FormData();
+    form.append("file", file);
+    const uploaded = await api<{ id: number }>("files/upload", "POST", form);
+    const kind = isSR(row) ? "SR" : "CP";
+    await api(
+      "field-reports/" + kind + "/" + row.id + "/supplement",
+      "POST",
+      { fileId: uploaded.id },
+    );
+    await loadDocuments();
+    viewing.value =
+      reportDocuments.value.find(
+        (d) => d.id === row.id && d.entity === row.entity,
+      ) || { ...row, missing: false, attachments: [...attachmentsOf(row), { id: uploaded.id, name: file.name, category: "ORIGINAL" }] };
+    showToast(t("已补传，单据已同步", "已補傳，單據已同步", "Supplement uploaded"));
+  } catch (e) {
+    showToast(
+      t(
+        "补传失败，请检查权限与附件后重试",
+        "補傳失敗，請檢查權限與附件後重試",
+        "Upload failed. Check access and retry.",
+      ) + ((e as { code?: string }).code ? " · " + (e as { code: string }).code : ""),
+    );
+  } finally {
+    documentUploadBusy.value = false;
+  }
+}
+type MaterialRow = {
+  id: string;
+  orderId: number;
+  orderNo: string;
+  customerName: string;
+  orderType: string;
+  status: string;
+  stageName: string;
+  name: string;
+  model: string;
+  qty: number;
+};
+const materialRows = ref<MaterialRow[]>([]),
+  materialsLoading = ref(false),
+  materialsFailed = ref(false),
+  materialQuery = ref(""),
+  materialType = ref(""),
+  materialStatus = ref(""),
+  materialFilterOpen = ref(false);
+const materialFilterCount = computed(
+  () =>
+    Number(!!materialQuery.value.trim()) +
+    Number(!!materialType.value) +
+    Number(!!materialStatus.value),
+);
+const materialTypes = computed(() => [
+  { value: "", name: t("全部类型", "全部類型", "All types") },
+  { value: "P_NORMAL", name: t("普通维修", "普通維修", "Repair") },
+  { value: "P_INSTANT", name: t("即时维修", "即時維修", "Instant repair") },
+  { value: "CM", name: t("紧急维修", "緊急維修", "Emergency repair") },
+  { value: "M", name: t("保养", "保養", "Maintenance") },
+  { value: "INSPECTION", name: t("检修", "檢修", "Inspection") },
+]);
+const materialStatuses = computed(() => [
+  { value: "", name: t("全部进度", "全部進度", "All progress") },
+  { value: "PENDING", name: t("待处理", "待處理", "Pending") },
+  { value: "STARTED", name: t("施工中", "施工中", "In progress") },
+  { value: "DONE", name: t("已完成", "已完成", "Done") },
+]);
+const visibleMaterials = computed(() => {
+  const term = materialQuery.value.trim().toLowerCase();
+  return materialRows.value.filter((item) => {
+    const status =
+      ["STARTED", "IN_PROGRESS"].includes(item.status)
+        ? "STARTED"
+        : ["SUBMITTED", "COMPLETED", "DONE"].includes(item.status)
+          ? "DONE"
+          : "PENDING";
+    return (
+      (!term ||
+        [item.name, item.model, item.orderNo, item.customerName, item.stageName]
+          .join(" ")
+          .toLowerCase()
+          .includes(term)) &&
+      (!materialType.value || item.orderType === materialType.value) &&
+      (!materialStatus.value || materialStatus.value === status)
+    );
+  });
+});
+function clearMaterialFilters() {
+  materialQuery.value = "";
+  materialType.value = "";
+  materialStatus.value = "";
+}
+async function loadMaterials() {
+  materialsLoading.value = true;
+  materialsFailed.value = false;
+  const source =
+    desk.value.role === "TECH"
+      ? allTasks.value
+      : (desk.value.orders || []).map((order: any) => ({
+          ...order,
+          orderId: order.id,
+        }));
+  const byOrder = new Map<number, any>();
+  for (const task of source) {
+    const id = task.orderId ?? task.id;
+    if (id && !byOrder.has(id)) byOrder.set(id, task);
+  }
+  const queue = [...byOrder.entries()];
+  const results: MaterialRow[] = [];
+  let failed = false;
+  async function worker() {
+    while (queue.length) {
+      const [orderId, task] = queue.shift()!;
+      try {
+        const summary = await api<any>("work-orders/" + orderId + "/summary");
+        (summary.materials || []).forEach((item: any, index: number) => {
+          results.push({
+            id: orderId + ":" + index,
+            orderId,
+            orderNo: task.orderNo || "—",
+            customerName: task.customerName || task.name || "—",
+            orderType: task.orderType || "",
+            status: task.status || "",
+            stageName: task.stageName || "",
+            name: item.name || "",
+            model: item.model || "",
+            qty: Number(item.qty || 0),
+          });
+        });
       } catch {
-        /* unavailable summaries keep an explicit unknown status */
+        failed = true;
       }
     }
   }
   await Promise.all([worker(), worker(), worker()]);
+  materialRows.value = results.sort((a, b) =>
+    a.orderNo.localeCompare(b.orderNo, "zh-Hant"),
+  );
+  materialsFailed.value = failed;
+  materialsLoading.value = false;
 }
 watch(
   () => props.screen,
   (n) => {
     if (n !== 4) {
-      draftMode.value = false;
+      docFilter.value = "ALL";
       kind.value = 0;
       viewing.value = undefined;
     }
+    if (n !== 6) materialFilterOpen.value = false;
   },
 );
 </script>
 <template>
   <div class="desk">
-    <template v-if="screen === 4"
-      ><div class="segments">
-        <button :aria-pressed="!draftMode" @click="draftMode = false">
-          {{ t("已提交单据", "已提交單據", "Submitted") }} ({{
-            docs.length
-          }})</button
-        ><button :aria-pressed="draftMode" @click="draftMode = true">
-          {{ t("草稿箱", "草稿箱", "Drafts") }} ({{ drafts.length }})
+    <template v-if="screen === 6">
+      <div class="line material-heading">
+        <h2>{{ t("跨任务材料", "跨任務物料", "Materials across tasks") }}</h2>
+        <van-button size="small" @click="emit('screen', 3)">{{
+          t("返回任务", "返回任務", "Back to tasks")
+        }}</van-button>
+      </div>
+      <van-search
+        v-model="materialQuery"
+        shape="round"
+        background="transparent"
+        :placeholder="t('搜索物料、型号、客户或工单', '搜尋物料、型號、客戶或工單', 'Search materials or jobs')"
+      />
+      <div class="line material-tools">
+        <small>{{ t("共", "共", "Total") }} {{ visibleMaterials.length }} {{ t("项", "項", "items") }}</small>
+        <button class="material-filter" @click="materialFilterOpen = true">
+          <van-icon name="filter-o" /> {{ t("筛选", "篩選", "Filter") }}
+          <b v-if="materialFilterCount">{{ materialFilterCount }}</b>
         </button>
+      </div>
+      <p v-if="materialsLoading" class="empty-copy">{{ t("正在读取材料", "正在讀取物料", "Loading materials") }}</p>
+      <div v-else-if="materialsFailed && !materialRows.length" class="empty-copy">
+        <p>{{ t("读取失败，请重试", "讀取失敗，請重試", "Could not load materials") }}</p>
+        <van-button size="small" @click="loadMaterials">{{ t("重试", "重試", "Retry") }}</van-button>
+      </div>
+      <van-empty
+        v-else-if="!visibleMaterials.length"
+        :description="t('没有符合条件的材料记录', '沒有符合條件的物料記錄', 'No matching materials')"
+      >
+        <van-button v-if="materialFilterCount || materialQuery" round @click="clearMaterialFilters">{{ t("清除筛选", "清除篩選", "Clear filters") }}</van-button>
+      </van-empty>
+      <article v-for="item in visibleMaterials" :key="item.id" class="material-card">
+        <div class="line"><strong>{{ item.name || t("未命名物料", "未命名物料", "Unnamed material") }}</strong><b>× {{ item.qty }}</b></div>
+        <p>{{ item.model || "—" }}</p>
+        <div class="line material-meta"><span>{{ item.customerName }}</span><span>{{ item.orderNo }}</span></div>
+        <small>{{ item.stageName || category(item as any) }} · {{ label(item.status, simple) }}</small>
+      </article>
+      <van-popup
+        v-model:show="materialFilterOpen"
+        position="right"
+        :style="{ height: '100%', width: 'min(90vw, 360px)', padding: '18px' }"
+      >
+        <h3>{{ t("筛选材料", "篩選物料", "Filter materials") }}</h3>
+        <van-cell-group :title="t('工单类型', '工單類型', 'Job type')">
+          <van-cell
+            v-for="option in materialTypes"
+            :key="option.value"
+            :title="option.name"
+            :is-link="materialType !== option.value"
+            :value="materialType === option.value ? '✓' : ''"
+            @click="materialType = option.value"
+          />
+        </van-cell-group>
+        <van-cell-group :title="t('工单进度', '工單進度', 'Job progress')">
+          <van-cell
+            v-for="option in materialStatuses"
+            :key="option.value"
+            :title="option.name"
+            :is-link="materialStatus !== option.value"
+            :value="materialStatus === option.value ? '✓' : ''"
+            @click="materialStatus = option.value"
+          />
+        </van-cell-group>
+        <div class="material-filter-actions">
+          <van-button @click="clearMaterialFilters">{{ t("清除", "清除", "Clear") }}</van-button>
+          <van-button type="primary" @click="materialFilterOpen = false">{{ t("完成", "完成", "Done") }}</van-button>
+        </div>
+      </van-popup>
+    </template>
+    <template v-else-if="screen === 4">
+      <div class="segments document-filters">
+        <button
+          v-for="option in docFilters"
+          :key="option.value"
+          :aria-pressed="docFilter === option.value"
+          @click="docFilter = option.value"
+        >{{ option.name }} <small>{{ option.count }}</small></button>
       </div>
       <div class="filters">
         <button
@@ -484,10 +953,15 @@ watch(
           {{ name }}
         </button>
       </div>
+      <p v-if="reportsLoading" class="empty-copy">{{ t("正在读取单据", "正在讀取單據", "Loading reports") }}</p>
+      <p v-else-if="reportsFailed" class="empty-copy">
+        {{ t("读取失败，当前显示缓存记录", "讀取失敗，現顯示快取記錄", "Could not refresh reports") }}
+        <van-button size="small" @click="loadDocuments">{{ t("重试", "重試", "Retry") }}</van-button>
+      </p>
       <van-empty
-        v-if="!(draftMode ? visibleDrafts : visibleDocs).length"
+        v-if="!reportsLoading && !visibleDrafts.length && !visibleDocs.length"
         :description="
-          draftMode
+          docFilter === 'DRAFT'
             ? t(
                 '暂无草稿，未完成的单据会保存在这里',
                 '暫無草稿，未完成的單據會保存在這裡',
@@ -499,7 +973,7 @@ watch(
           t("前往任务页", "前往任務頁", "Go to tasks")
         }}</van-button></van-empty
       >
-      <template v-if="draftMode"
+      <template v-if="docFilter === 'ALL' || docFilter === 'DRAFT'"
         ><article v-for="r in visibleDrafts" :key="r.id">
           <strong>{{ r.customerName }}</strong>
           <p>
@@ -518,7 +992,7 @@ watch(
             @discard="refreshDesk()"
           /></article
       ></template>
-      <template v-else
+      <template v-if="docFilter !== 'DRAFT'"
         ><article
           class="report"
           v-for="r in visibleDocs"
@@ -531,10 +1005,10 @@ watch(
                 r.number ||
                 (isSR(r) ? "SR-" : "WG-") + String(r.id).padStart(6, "0")
               }}</b
-            ><small :class="{ warn: r.missing }">{{
-              r.missing === true
+            ><small :class="{ warn: missingSignature(r) === true }">{{
+              missingSignature(r) === true
                 ? t("待补签", "待補簽", "Unsigned")
-                : r.missing === false
+                : missingSignature(r) === false
                   ? t("已签署", "已簽署", "Signed")
                   : t("签署待核实", "簽署待核實", "Unverified")
             }}</small>
@@ -564,7 +1038,7 @@ watch(
     </template>
     <template v-else>
       <section v-if="desk.role === 'TL' && screen === 0">
-        <h2>TL · {{ t("主管工作台", "主管工作台", "Supervisor") }}</h2>
+        <h2>{{ t("主管工作台", "主管工作台", "Supervisor workspace") }}</h2>
         <h3>
           {{ t("待分派", "待分派", "Pending") }} · {{ desk.sources.length }}
         </h3>
@@ -576,21 +1050,21 @@ watch(
             >{{ t("处理", "處理", "Process") }}</van-button
           >
         </p>
+        <p v-if="!desk.sources?.length" class="empty-copy">
+          {{
+            t("暂无待分派工单", "暫無待分派工單", "No work orders to assign")
+          }}
+        </p>
         <details>
           <summary>{{ t("紧急派工", "緊急派工", "Urgent dispatch") }}</summary>
-          <p
-            v-for="o in desk.orders.filter(
-              (x: any) =>
-                !x.planId &&
-                x.orderType !== 'CM' &&
-                x.status !== 'COMPLETED' &&
-                x.stageStatus !== 'DONE',
-            )"
-          >
+          <p v-for="o in urgentOrders">
             {{ o.orderNo }} · {{ o.stageName || o.customerName }}
             <van-button size="small" @click="prepare(o)">{{
               t("分派", "分派", "Assign")
             }}</van-button>
+          </p>
+          <p v-if="!urgentOrders.length" class="empty-copy">
+            {{ t("暂无待派工单", "暫無待派工單", "No urgent work orders") }}
           </p>
         </details>
         <h3>
@@ -603,6 +1077,9 @@ watch(
             t("审批", "審批", "Review")
           }}</van-button>
         </p>
+        <p v-if="!desk.claims?.length" class="empty-copy">
+          {{ t("暂无待审批申领", "暫無待審批申領", "No claims to review") }}
+        </p>
         <van-popup
           round
           position="bottom"
@@ -614,21 +1091,32 @@ watch(
             <p v-if="review.photoWarning" role="alert">
               {{ t("不可拍照") }} · {{ review.photoWarning }}
             </p>
-            <select v-if="review.orderType" v-model="worker">
-              <option
-                v-for="u in desk.techs"
-                :disabled="u.onLeave || u.regionCode !== desk.profile.region"
-                :value="u.id"
-              >
-                {{ u.displayName }} · {{ u.regionCode }} · {{ u.todayCount }}
-              </option></select
-            ><van-field
+            <label v-if="review.orderType" class="required-select">
+              {{ t("施工师傅", "施工師傅", "Technician") }}
+              <span class="required-mark" aria-hidden="true">*</span>
+              <select v-model="worker">
+                <option disabled :value="undefined">
+                  {{ t("请选择", "請選擇", "Choose") }}
+                </option>
+                <option
+                  v-for="u in desk.techs"
+                  :disabled="u.onLeave || u.regionCode !== desk.profile.region"
+                  :value="u.id"
+                >
+                  {{ u.displayName }} · {{ regionName(u.regionCode) }} ·
+                  {{ u.todayCount }}
+                </option>
+              </select>
+            </label>
+            <van-field
               type="datetime-local"
               v-model="start"
+              required
               :label="t('开始', '開始', 'Start')"
             /><van-field
               type="datetime-local"
               v-model="end"
+              required
               :label="t('结束', '結束', 'End')"
             /><van-button
               type="primary"
@@ -644,6 +1132,7 @@ watch(
             ><template v-if="!review.orderType"
               ><van-field
                 v-model="why"
+                required
                 :label="t('拒绝原因', '拒絕原因', 'Reason')"
               /><van-button
                 block
@@ -656,7 +1145,11 @@ watch(
         >
         <h3>{{ t("师傅负载", "師傅負載", "Technician load") }}</h3>
         <p v-for="u in desk.techs">
-          {{ u.displayName }} · {{ u.regionCode }} · {{ u.todayCount }}
+          {{ u.displayName }} · {{ regionName(u.regionCode) }} ·
+          {{ u.todayCount }}
+        </p>
+        <p v-if="!desk.techs?.length" class="empty-copy">
+          {{ t("暂无师傅数据", "暫無師傅資料", "No technician data") }}
         </p>
         <details>
           <summary>
@@ -667,21 +1160,40 @@ watch(
             {{ o.orderNo }} · {{ o.customerName }} ·
             {{ label(o.status, simple) }}
           </p>
+          <p v-if="!desk.orders?.length" class="empty-copy">
+            {{ t("暂无工单进度", "暫無工單進度", "No work order progress") }}
+          </p>
         </details>
       </section>
       <section v-if="desk.role === 'CR'">
-        <h2>CR · {{ t("客户关系", "客戶關係", "Customer relations") }}</h2>
+        <h2>{{ t("客户关系工作台", "客戶關係工作台", "Customer relations") }}</h2>
         <van-button @click="emit('contracts')">{{
           t("客户及合同速查", "客戶及合同速查", "Customer & contract")
         }}</van-button><van-button @click="emit('screen', 4)"
           >{{ t("报告进度", "報告進度", "Reports") }} ·
           {{ desk.documents.length }}</van-button
         >
-        <h3>CALL · {{ desk.calls.length }}</h3>
-        <article v-for="x in desk.calls">
-          {{ x.callNo }} · {{ x.customer }}
-          <p>{{ x.description }}</p>
+      </section>
+      <section
+        v-if="screen === 0 && ['CR', 'TL'].includes(desk.role)"
+        class="call-followups"
+      >
+        <div class="line">
+          <h3>{{ t("CALL 跟进", "CALL 跟進", "CALL follow-up") }}</h3>
+          <van-button size="small" :loading="callsLoading" @click="loadCalls">{{ t("刷新", "重新整理", "Refresh") }}</van-button>
+        </div>
+        <p v-if="callsFailed" class="empty-copy">
+          {{ t("CALL 读取失败", "CALL 讀取失敗", "Could not load CALLs") }}
+          <van-button size="small" @click="loadCalls">{{ t("重试", "重試", "Retry") }}</van-button>
+        </p>
+        <article v-for="call in callRows.slice(0, 12)" :key="call.id" class="call-card">
+          <div class="line"><strong>{{ call.callNo }}</strong><StatusTag :status="call.status">{{ label(call.status, simple) }}</StatusTag></div>
+          <b>{{ call.customerNameSnap }}</b>
+          <p>{{ call.contractNo || "—" }}</p>
+          <p class="call-description">{{ call.description }}</p>
+          <van-button block size="small" @click="openCall(call)">{{ t("查看 CALL 详情 / 跟进", "查看 CALL 詳情 / 跟進", "CALL details & follow-up") }}</van-button>
         </article>
+        <van-empty v-if="!callsLoading && !callsFailed && !callRows.length" :description="t('暂无 CALL', '暫無 CALL', 'No CALLs')" />
       </section>
       <template v-if="canRead">
         <div class="hero" v-if="screen === 0">
@@ -690,7 +1202,7 @@ watch(
               ><van-icon name="user-circle-o" />
               {{ desk.profile?.name || account }}</strong
             ><van-button size="small" @click="calendar = !calendar"
-              >{{ date }} · {{ desk.profile?.region || t("香港") }}
+              >{{ date }} · {{ regionName(desk.profile?.region) }}
               <van-icon name="arrow-down"
             /></van-button>
           </div>
@@ -729,7 +1241,8 @@ watch(
           </button>
           <button
             @click="
-              draftMode = true;
+              docFilter = 'DRAFT';
+              reportsLoaded = false;
               emit('screen', 4);
             "
           >
@@ -738,11 +1251,7 @@ watch(
             }}
           </button>
           <button
-            @click="
-              rows.length
-                ? ((current = rows[0]), (pane = 1))
-                : emit('screen', 3)
-            "
+            @click="emit('screen', 6)"
           >
             <van-icon name="goods-collect-o" />{{
               t("材料记录", "材料記錄", "Materials")
@@ -808,10 +1317,7 @@ watch(
               t("紧急", "緊急")
             }}</StatusTag
             ><StatusTag v-else :status="r.stageStatus || r.status">{{
-              label(
-                r.stageStatus || (r.parentOrderId ? "INSPECTION" : r.orderType),
-                simple,
-              )
+              r.stageStatus ? label(r.stageStatus, simple) : category(r)
             }}</StatusTag>
           </div>
           <h3>{{ r.customerName }}</h3>
@@ -822,7 +1328,15 @@ watch(
             {{ timeOf(r.id).arrivedAt?.slice(0, 16).replace("T", " ") || "—" }}
           </p>
           <section v-if="branches(r).length">
-            <h4>M + P · {{ t("关联任务", "關聯任務", "Related jobs") }}</h4>
+            <h4>
+              {{
+                t(
+                  "保养 + 维修 · 关联任务",
+                  "保養 + 維修 · 關聯任務",
+                  "Maintenance + repair · Related jobs",
+                )
+              }}
+            </h4>
             <van-button
               block
               v-for="x in branches(r)"
@@ -830,7 +1344,7 @@ watch(
                 current = x;
                 pane = 0;
               "
-              >{{ x.orderType === "M" ? "M" : "P" }} · {{ x.orderNo }} ·
+              >{{ category(x) }} · {{ x.orderNo }} ·
               {{ label(x.status, simple) }}</van-button
             >
           </section>
@@ -870,16 +1384,7 @@ watch(
             >
           </div>
           <p>
-            {{
-              r.stageName ||
-              (r.parentOrderId
-                ? t("返修", "返修")
-                : r.orderType === "CM"
-                  ? "CM"
-                  : r.orderType === "M"
-                    ? "M"
-                    : "P")
-            }}
+            {{ r.stageName || category(r) }}
             ·
             <StatusTag :status="r.status">{{
               label(r.status, simple)
@@ -952,13 +1457,111 @@ watch(
     @close="viewing = undefined"
     ><template v-if="viewing"
       ><h3>{{ docName(viewing) }} · {{ customer(viewing) }}</h3>
-      {{ viewing.orderNo }}
-      <p>{{ viewing.work }}</p>
+      <p>{{ viewing.orderNo }}</p>
+      <p>
+        <b>{{ t("签署状态", "簽署狀態", "Signature") }}：</b>
+        <span :class="{ 'signature-waiting': missingSignature(viewing) === true }">
+          {{
+            missingSignature(viewing) === true
+              ? t("待补签", "待補簽", "Needs supplement")
+              : missingSignature(viewing) === false
+                ? t("已签署", "已簽署", "Signed")
+                : t("待核实", "待核實", "Unverified")
+          }}
+        </span>
+      </p>
+      <p v-if="viewing.reason">{{ t("缺签原因", "缺簽原因", "Reason") }}：{{ viewing.reason }}</p>
+      <p class="document-work">{{ reportWork(viewing) }}</p>
       <p>
         {{ viewing.submittedAt?.slice(0, 16).replace("T", " ") }}
-      </p></template
+      </p>
+      <h4>{{ t("附件", "附件", "Attachments") }}</h4>
+      <div v-if="attachmentsOf(viewing).length" class="document-files">
+        <a
+          v-for="file in attachmentsOf(viewing)"
+          :key="file.id"
+          :href="'/api/v1/files/' + file.id"
+          target="_blank"
+          rel="noopener"
+        >
+          <img
+            v-if="/\.(png|jpe?g|gif|webp|heic)$/i.test(file.name)"
+            :src="'/api/v1/files/' + file.id"
+            :alt="file.name"
+          />
+          <span>{{ file.name }} · {{ file.category }}</span>
+        </a>
+      </div>
+      <p v-else class="empty-copy">{{ t("暂无附件", "暫無附件", "No attachments") }}</p>
+      <div v-if="missingSignature(viewing) === true" class="supplement-upload">
+        <p>{{ t("上传已签署正本或签名照片", "上傳已簽署正本或簽名照片", "Upload signed original or signature photo") }}</p>
+        <van-uploader
+          accept="image/*,.pdf"
+          :max-count="1"
+          :max-size="10485760"
+          :disabled="documentUploadBusy"
+          :after-read="supplementDocument"
+          @oversize="showToast(t('附件不能超过 10 MB', '附件不能超過 10 MB', 'File must be 10 MB or smaller'))"
+        >
+          <van-button type="primary" :loading="documentUploadBusy">{{ t("补传附件", "補傳附件", "Upload supplement") }}</van-button>
+        </van-uploader>
+      </div>
+      </template
     ></van-popup
   >
+  <van-popup
+    position="bottom"
+    round
+    closeable
+    :show="!!callDetail"
+    @close="callDetail = undefined"
+  >
+    <template v-if="callDetail">
+      <h3>{{ callDetail.callNo }} · {{ t("CALL 详情", "CALL 詳情", "CALL details") }}</h3>
+      <p v-if="callDetailLoading" class="empty-copy">{{ t("正在读取", "正在讀取", "Loading") }}</p>
+      <template v-else>
+        <dl class="call-detail">
+          <dt>{{ t("客户", "客戶", "Customer") }}</dt><dd>{{ callDetail.customerNameSnap || "—" }}</dd>
+          <dt>{{ t("合同", "合約", "Contract") }}</dt><dd>{{ callDetail.contractNo || "—" }}</dd>
+          <dt>{{ t("状态", "狀態", "Status") }}</dt><dd><StatusTag :status="callDetail.status">{{ label(callDetail.status, simple) }}</StatusTag></dd>
+          <dt>{{ t("联系人", "聯絡人", "Contact") }}</dt><dd>{{ callDetail.contactSnap || "—" }} {{ callDetail.phoneSnap || "" }}</dd>
+          <dt>{{ t("地址", "地址", "Address") }}</dt><dd>{{ callDetail.addressSnap || "—" }}</dd>
+        </dl>
+        <h4>{{ t("问题描述", "問題描述", "Description") }}</h4>
+        <p class="call-description">{{ callDetail.description }}</p>
+        <h4>{{ t("跟进记录", "跟進記錄", "Follow-up history") }}</h4>
+        <article v-for="(event, index) in callDetail.history || []" :key="index" class="call-event">
+          <b>{{ event.actor || t("系统", "系統", "System") }}</b>
+          <small>{{ event.createdAt?.replace("T", " ").slice(0, 16) }}</small>
+          <p>{{ event.note || event.action }}</p>
+        </article>
+        <p v-if="!callDetail.history?.length" class="empty-copy">{{ t("暂无跟进记录", "暫無跟進記錄", "No follow-up history") }}</p>
+        <p v-if="callError" role="alert">{{ t("操作失败，请检查权限后重试", "操作失敗，請檢查權限後重試", "Action failed. Check access and retry.") }} · {{ callError }}</p>
+        <p v-if="!callWritable" class="empty-copy">{{ t("当前账号可查看 CALL，但没有跟进或转报价权限", "目前帳號可查看 CALL，但沒有跟進或轉報價權限", "This account can read CALLs but cannot add follow-ups or route quotes") }}</p>
+        <template v-if="callWritable">
+          <van-field
+            v-model="callNote"
+            type="textarea"
+            rows="3"
+            maxlength="2000"
+            show-word-limit
+            :disabled="callActionBusy"
+            :label="t('新增跟进', '新增跟進', 'Add follow-up')"
+            :placeholder="t('记录联系结果或下一步', '記錄聯絡結果或下一步', 'Record the contact or next step')"
+          />
+          <van-button block :disabled="!callNote.trim() || callActionBusy" :loading="callActionBusy" @click="saveCallNote">{{ t("保存跟进", "儲存跟進", "Save follow-up") }}</van-button>
+          <van-button
+            v-if="callDetail.status === 'PENDING_ROUTE'"
+            block
+            type="primary"
+            :disabled="callActionBusy"
+            :loading="callActionBusy"
+            @click="routeCallToQuote"
+          >{{ t("转报价", "轉報價", "Convert to quote") }}</van-button>
+        </template>
+      </template>
+    </template>
+  </van-popup>
   <van-popup
     position="bottom"
     round
@@ -1050,7 +1653,15 @@ watch(
           </p>
           <p class="danger" v-if="r.blockedReason">{{ r.blockedReason }}</p>
           <section v-if="branches(r).length">
-            <h4>M + P · {{ t("关联任务", "關聯任務", "Related jobs") }}</h4>
+            <h4>
+              {{
+                t(
+                  "保养 + 维修 · 关联任务",
+                  "保養 + 維修 · 關聯任務",
+                  "Maintenance + repair · Related jobs",
+                )
+              }}
+            </h4>
             <van-button
               block
               v-for="x in branches(r)"
@@ -1058,7 +1669,7 @@ watch(
                 current = x;
                 pane = 0;
               "
-              >{{ x.orderType === "M" ? "M" : "P" }} · {{ x.orderNo }} ·
+              >{{ category(x) }} · {{ x.orderNo }} ·
               {{ label(x.status, simple) }}</van-button
             >
           </section>
@@ -1236,9 +1847,13 @@ watch(
   >
     <van-form @submit="run(selected, 'block')">
       <label
-        >{{ t("受阻原因")
-        }}<van-field
+        >{{ t("受阻原因", "受阻原因", "Block reason") }}<span
+          class="required-mark"
+          aria-hidden="true"
+          >*</span
+        ><van-field
           type="textarea"
+          required
           :rules="[{ required: true }]"
           maxlength="4000"
           rows="4"
@@ -1280,6 +1895,13 @@ watch(
 .desk {
   padding: 14px;
   font-size: 14px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.desk * {
+  min-width: 0;
+  box-sizing: border-box;
 }
 .hero {
   background: linear-gradient(120deg, var(--ec-sidebar-bg), var(--ec-brand));
@@ -1366,7 +1988,7 @@ section.alert {
 .line:first-child > label {
   display: flex;
   align-items: center;
-  white-space: nowrap;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .line {
@@ -1399,6 +2021,42 @@ a {
 .report footer {
   display: flex;
   gap: 8px;
+}
+.filters {
+  flex-wrap: wrap;
+}
+.filters button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.empty-copy {
+  color: var(--ec-muted);
+}
+.required-mark {
+  color: var(--ec-danger);
+  font-weight: 700;
+  margin-left: 3px;
+}
+:global(html.dark) .required-mark {
+  color: #ff8585;
+}
+.required-select {
+  display: block;
+  margin: 8px 0;
+  color: var(--ec-ink);
+}
+.required-select select {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--ec-border);
+  border-radius: 8px;
+  color: var(--ec-ink);
+  background: var(--ec-surface);
+  font: inherit;
 }
 .shortcuts {
   margin: 18px 0;
@@ -1723,5 +2381,160 @@ a {
   font-size: 14px;
   padding: 10px 0 10px 12px;
   cursor: pointer;
+}
+.material-heading h2 {
+  margin: 4px 0;
+  font-size: 19px;
+}
+.material-tools {
+  margin: 4px 2px 12px;
+  color: var(--ec-muted);
+}
+.material-filter {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--ec-border);
+  border-radius: 10px;
+  background: var(--ec-surface);
+  color: var(--ec-brand-text);
+}
+.material-filter b {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 10px;
+  background: var(--ec-brand);
+  color: white;
+  font-size: 11px;
+}
+.material-card {
+  border: 1px solid var(--ec-border);
+  border-radius: 13px;
+  background: var(--ec-surface);
+}
+.material-card > .line:first-child {
+  color: var(--ec-ink);
+}
+.material-card > .line:first-child b {
+  color: var(--ec-brand-text);
+  font-variant-numeric: tabular-nums;
+}
+.material-meta {
+  font-size: 13px;
+  color: var(--ec-muted);
+}
+.material-card > small {
+  color: var(--ec-muted);
+}
+.material-filter-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 10px;
+  padding: 16px 0 calc(10px + env(safe-area-inset-bottom));
+  background: var(--ec-surface);
+}
+.material-filter-actions .van-button {
+  flex: 1;
+}
+.document-filters {
+  gap: 2px;
+}
+.document-filters button {
+  font-size: 12px;
+  padding: 0 5px;
+}
+.document-filters small {
+  opacity: 0.72;
+}
+.document-work {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--ec-canvas);
+  color: var(--ec-ink) !important;
+}
+.document-files {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.document-files a {
+  min-width: 0;
+  color: var(--ec-brand-text);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.document-files img {
+  display: block;
+  width: 100%;
+  height: 110px;
+  object-fit: cover;
+  border: 1px solid var(--ec-border);
+  border-radius: 8px;
+  background: var(--ec-canvas);
+}
+.signature-waiting {
+  color: #a55310;
+  font-weight: 700;
+}
+.supplement-upload {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ec-border);
+}
+.call-followups {
+  margin-top: 14px;
+}
+.call-card {
+  padding: 13px;
+  border: 1px solid var(--ec-border);
+  border-radius: 12px;
+  background: var(--ec-surface);
+}
+.call-card > b {
+  display: block;
+  margin-top: 8px;
+}
+.call-description {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.call-detail {
+  display: grid;
+  grid-template-columns: minmax(70px, auto) minmax(0, 1fr);
+  gap: 10px;
+  margin: 14px 0;
+}
+.call-detail dt {
+  color: var(--ec-muted);
+}
+.call-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.call-event {
+  padding: 10px 12px;
+  border-left: 2px solid var(--ec-brand);
+  border-radius: 0 8px 8px 0;
+  background: var(--ec-canvas);
+}
+.call-event small {
+  float: right;
+  color: var(--ec-muted);
+}
+.call-event p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 </style>

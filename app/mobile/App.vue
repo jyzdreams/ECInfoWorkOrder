@@ -8,34 +8,93 @@ import { api } from "../shared/api";
 import { theme, palettes } from "../shared/preferences";
 const inbox = ref(false),
   messages = ref<
-    { id: number; title: string; body: string; isRead: boolean }[]
+    {
+      id: number;
+      eventType: string;
+      title: string;
+      body: string;
+      targetModule: string;
+      targetId: number;
+      isRead: boolean;
+      createdAt: string;
+    }[]
   >([]),
-  desk = ref<any>({});
-async function bell() {
-  messages.value = [];
-  inbox.value = true;
+  desk = ref<any>({}),
+  unreadCount = ref(0),
+  inboxLoading = ref(false),
+  inboxFailed = ref(false),
+  selectedMessage = ref<(typeof messages.value)[number]>(),
+  readBusy = ref(false),
+  readFailed = ref(false);
+async function loadNotifications() {
+  inboxLoading.value = true;
+  inboxFailed.value = false;
   try {
-    messages.value = (
-      await api<{ items: typeof messages.value }>("notifications")
-    ).items;
+    const result = await api<{
+      items: typeof messages.value;
+      unreadCount: number;
+    }>("notifications");
+    messages.value = result.items;
+    unreadCount.value = result.unreadCount;
   } catch {
-    inbox.value = false;
+    inboxFailed.value = true;
+  } finally {
+    inboxLoading.value = false;
   }
 }
+async function bell() {
+  inbox.value = true;
+  selectedMessage.value = undefined;
+  readFailed.value = false;
+  await loadNotifications();
+}
 async function mark(item: (typeof messages.value)[number]) {
+  if (item.isRead || readBusy.value) return;
+  readBusy.value = true;
+  readFailed.value = false;
   try {
     await api("notifications/" + item.id + "/read", "POST");
     item.isRead = true;
+    unreadCount.value = Math.max(0, unreadCount.value - 1);
   } catch {
-    showToast(t("操作失败", "操作失敗", "Action failed"));
+    readFailed.value = true;
+  } finally {
+    readBusy.value = false;
+  }
+}
+async function openMessage(item: (typeof messages.value)[number]) {
+  selectedMessage.value = item;
+  readFailed.value = false;
+  await mark(item);
+}
+const regionOptions = ref<
+  { itemCode: string; nameCn: string; nameHk: string }[]
+>([]);
+async function loadRegions() {
+  try {
+    const dictionaries = await api<
+      Record<string, { itemCode: string; nameCn: string; nameHk: string }[]>
+    >("dicts/active");
+    regionOptions.value = dictionaries.REGION || [];
+  } catch {
+    regionOptions.value = [];
   }
 }
 const tasks = ref(0),
   technician = ref(false);
+watch(
+  () => desk.value.profile?.id,
+  (id) => {
+    if (id) {
+      void loadNotifications();
+      void loadRegions();
+    }
+  },
+);
 watch(tasks, () => window.scrollTo(0, 0), { flush: "post" });
 import { simple, t, language } from "../shared/preferences";
 import Languages from "../shared/Languages.vue";
-import { showToast, Locale } from "vant";
+import { Locale } from "vant";
 import hk from "vant/es/locale/lang/zh-HK";
 import cn from "vant/es/locale/lang/zh-CN";
 import en from "vant/es/locale/lang/en-US";
@@ -55,6 +114,34 @@ function role(key: string) {
     )[key] || t("查看人员", "查閱人員", "Viewer")
   );
 }
+function regionName(code?: string) {
+  if (!code) return "—";
+  const raw = String(code).trim();
+  const number = raw.match(/^(?:AREA)?0*(\d+)(?:區|区)?$/i)?.[1];
+  const item = regionOptions.value.find(
+    (region) =>
+      region.itemCode === raw ||
+      region.nameCn === raw ||
+      region.nameHk === raw ||
+      (!!number && region.itemCode.toUpperCase() === `AREA${Number(number)}`),
+  );
+  if (item)
+    return t(
+      item.nameCn,
+      item.nameHk,
+      number ? `${number} district` : item.nameCn,
+    );
+  if (number) return t(`${number}区`, `${number}區`, `${number} district`);
+  return (
+    (
+      {
+        HK: t("香港", "香港", "Hong Kong"),
+        KLN: t("九龙", "九龍", "Kowloon"),
+        NT: t("新界", "新界", "New Territories"),
+      } as Record<string, string>
+    )[raw] || raw
+  );
+}
 </script>
 <template>
   <main class="mobile">
@@ -64,18 +151,23 @@ function role(key: string) {
         tasks = 0;
         inbox = false;
         messages = [];
+        unreadCount = 0;
+        selectedMessage = undefined;
         desk = {};
         technician = false;
       "
     >
       <template #language="{ active }"
-        ><van-button
-          v-if="active"
-          icon="bell"
-          class="inbox-button"
-          size="small"
-          :aria-label="t('通知')"
-          @click="bell" /><Languages
+        ><span v-if="active" class="inbox-control">
+          <van-button
+            icon="bell"
+            class="inbox-button"
+            size="small"
+            :aria-label="t('通知') + (unreadCount ? ' ' + unreadCount : '')"
+            @click="bell"
+          />
+          <i v-if="unreadCount" class="inbox-badge">{{ unreadCount > 99 ? '99+' : unreadCount }}</i>
+        </span><Languages
       /></template>
       <template #default="{ account, logout }">
         <van-popup
@@ -83,15 +175,34 @@ function role(key: string) {
           position="bottom"
           round
           style="padding: 20px; max-height: 75vh"
-          ><h3>{{ t("通知") }}</h3>
-          <p v-if="!messages.length">
-            {{ t("暂无通知", "暫無通知", "No messages") }}
-          </p>
-          <article v-for="x in messages" @click="mark(x)">
-            {{ x.isRead ? "" : "● " }}{{ x.title }} · {{ x.body }}
-          </article></van-popup
         >
-        <div v-show="[0, 3, 4].includes(tasks)">
+          <template v-if="selectedMessage">
+            <van-button size="small" @click="selectedMessage = undefined">{{ t("返回通知列表", "返回通知列表", "Back to inbox") }}</van-button>
+            <h3>{{ selectedMessage.title }}</h3>
+            <p class="notice-body">{{ selectedMessage.body }}</p>
+            <p class="notice-meta">{{ selectedMessage.eventType }} · {{ selectedMessage.createdAt?.replace("T", " ").slice(0, 16) }}</p>
+            <p class="notice-meta">{{ selectedMessage.targetModule }} · #{{ selectedMessage.targetId }}</p>
+            <p v-if="readFailed" role="alert">{{ t("标记已读失败", "標記已讀失敗", "Could not mark as read") }}</p>
+            <van-button v-if="readFailed" size="small" :loading="readBusy" @click="mark(selectedMessage)">{{ t("重试", "重試", "Retry") }}</van-button>
+          </template>
+          <template v-else>
+            <div class="notice-heading"><h3>{{ t("通知") }}</h3><small>{{ t("未读", "未讀", "Unread") }} {{ unreadCount }}</small></div>
+            <p v-if="inboxLoading" class="notice-meta">{{ t("正在读取通知", "正在讀取通知", "Loading notifications") }}</p>
+            <div v-else-if="inboxFailed" class="notice-retry">
+              <p role="alert">{{ t("通知读取失败", "通知讀取失敗", "Could not load notifications") }}</p>
+              <van-button size="small" :loading="inboxLoading" @click="loadNotifications">{{ t("重试", "重試", "Retry") }}</van-button>
+            </div>
+            <p v-else-if="!messages.length" class="notice-meta">{{ t("暂无通知", "暫無通知", "No messages") }}</p>
+            <article v-for="x in messages" :key="x.id" class="notice-item" @click="openMessage(x)">
+              <b v-if="!x.isRead" class="notice-unread-dot" aria-label="unread">●</b>
+              <strong>{{ x.title }}</strong>
+              <p>{{ x.body }}</p>
+              <small>{{ x.createdAt?.replace("T", " ").slice(0, 16) }}</small>
+            </article>
+          </template>
+        </van-popup
+        >
+        <div v-show="[0, 3, 4, 6].includes(tasks)">
           <Tasks
             :account="account"
             :screen="tasks"
@@ -119,7 +230,7 @@ function role(key: string) {
               <strong>{{ desk.profile?.name || account }}</strong>
               <div>
                 {{ account }} · {{ role(desk.role) }} ·
-                {{ desk.profile?.region || "—" }}
+                {{ regionName(desk.profile?.region) }}
               </div>
               <small>{{
                 t(
@@ -248,6 +359,9 @@ function role(key: string) {
 main.mobile {
   padding: 0;
   overflow-wrap: anywhere;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 .mobile .van-nav-bar__left {
   font-size: 14px;
@@ -332,6 +446,67 @@ main.mobile,
   border: 0;
   background: none;
 }
+.inbox-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-right: 2px;
+}
+.inbox-badge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: #dc2626;
+  color: white;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+.notice-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.notice-heading small,
+.notice-meta,
+.notice-item small {
+  color: var(--ec-muted);
+}
+.notice-item {
+  position: relative;
+  padding: 14px 14px 14px 20px;
+  margin: 10px 0;
+  border: 1px solid var(--ec-border);
+  border-radius: 12px;
+  background: var(--ec-surface);
+}
+.notice-item p,
+.notice-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.notice-item small {
+  font-size: 12px;
+}
+.notice-unread-dot {
+  position: absolute;
+  left: 7px;
+  top: 14px;
+  color: var(--ec-brand);
+  font-size: 10px;
+}
+.notice-retry {
+  text-align: center;
+  padding: 18px;
+}
 .mobile .van-popup--bottom {
   margin: auto;
   right: 0;
@@ -351,6 +526,10 @@ main.mobile,
 }
 .identity strong {
   font-size: 21px;
+}
+.identity > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .identity b {
   display: grid;

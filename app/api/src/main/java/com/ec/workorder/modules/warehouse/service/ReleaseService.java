@@ -42,8 +42,8 @@ public class ReleaseService {
   }
 
   // [F13] 仅返回领料人编号和显示名。
-  public List<Recipient> recipients(Long mrId) {
-    return batches.recipients(mrId);
+  public List<Recipient> recipients(Long mrId, Long stageId) {
+    return batches.recipients(mrId, stageId);
   }
 
   // [F12~F13] 按批次汇总，退仓流水不冲减历史领用。
@@ -158,7 +158,8 @@ public class ReleaseService {
     long stage = require(batches.stage(batch));
     var mr = require(demands.lockMr(require(batches.parent(stage))));
     require(batches.lockStage(stage));
-    if (batches.recipient(form.issuedTo()) == 0)
+    if (batches.recipient(form.issuedTo()) == 0
+        || batches.lockActiveRecipient(mr.id(), stage, form.issuedTo()) == null)
       throw new BizException(BAD_REQUEST, "INVALID_RECIPIENT");
     var ids = new ArrayList<Long>();
     var deductions = new TreeMap<Long, BigDecimal>();

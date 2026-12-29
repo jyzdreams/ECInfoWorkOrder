@@ -215,6 +215,13 @@ class RegistryTest {
                 "legacy_no",
                 "001234"));
     create("/contracts", Map.of("customer_id", a, "contract_no", "HK-502"));
+    mvc.perform(get(API + "/customers/picker?q=HK-50").session(session))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(2));
+    mvc.perform(get(API + "/customers/picker?q=HK-502").session(session))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].contract_no").value("HK-502"));
     for (String term : new String[] {"501", "龍中", "B-82", "%", "_", "!"}) {
       mvc.perform(get(API + "/contracts/search").param("q", term).session(session))
           .andExpect(status().isOk())

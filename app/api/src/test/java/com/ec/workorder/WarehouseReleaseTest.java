@@ -89,10 +89,40 @@ class WarehouseReleaseTest {
         .andExpect(jsonPath("$.code").value(code));
   }
 
+  void invalid(String path, Object input, String code) throws Exception {
+    mvc.perform(write(path, input))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value(code));
+  }
+
+  long assign(long mr, long stage, long technician, long supervisor) {
+    long contract = db.queryForObject("SELECT id FROM contracts ORDER BY id LIMIT 1", Long.class);
+    String orderNo = "WO-" + java.util.UUID.randomUUID();
+    db.update(
+        "INSERT INTO work_orders(order_no,contract_id,mr_id,order_type,created_by,status)"
+            + " VALUES(?,?,?,'M',?,'SCHEDULED')",
+        orderNo,
+        contract,
+        mr,
+        supervisor);
+    long order = db.queryForObject("SELECT id FROM work_orders WHERE order_no=?", Long.class, orderNo);
+    db.update(
+        "INSERT INTO dispatches(order_id,stage_id,technician_id,supervisor_id,start_at,end_at,status)"
+            + " VALUES(?,?,?,?,?,'2027-01-01 10:00:00','ASSIGNED')",
+        order,
+        stage,
+        technician,
+        supervisor,
+        "2027-01-01 09:00:00");
+    return order;
+  }
+
   @Test
   void independentStages() throws Exception {
     login("warehouse1");
     long user = db.queryForObject("SELECT id FROM users WHERE login='sup_hk'", Long.class);
+    long tech1 = db.queryForObject("SELECT id FROM users WHERE login='tech1'", Long.class);
+    long tech2 = db.queryForObject("SELECT id FROM users WHERE login='tech2'", Long.class);
     String no = "MR-" + java.util.UUID.randomUUID();
     db.update("INSERT INTO material_requests(mr_no,created_by) VALUES(?,?)", no, user);
     long id = db.queryForObject("SELECT id FROM material_requests WHERE mr_no=?", Long.class, no);
@@ -115,7 +145,18 @@ class WarehouseReleaseTest {
                   java.util.List.of(Map.of("mrLineId", lines[k], "orderedQty", 5))));
       rows[k] = lookup("SELECT id FROM po_lines WHERE po_id=?", pos[k]);
       receive(pos[k], rows[k], k == 0 ? 3 : 5);
+      assign(id, stages[k], k == 0 ? tech1 : tech2, user);
     }
+    var stageRecipients =
+        data(
+            get(API + "/warehouse/recipients?mrId=" + id + "&stageId=" + stages[1])
+                .session(session));
+    assertEquals(
+        1,
+        java.util.stream.StreamSupport.stream(stageRecipients.spliterator(), false)
+            .filter(row -> row.path("assigned").asBoolean())
+            .count());
+    assertEquals(tech2, stageRecipients.get(0).path("id").asLong());
     String first = "/stages/" + stages[0] + "/releases",
         second = "/stages/" + stages[1] + "/releases";
     conflict(first, release(lines[0], pos[0], 3), "PO_INCOMPLETE");
@@ -141,9 +182,23 @@ class WarehouseReleaseTest {
     assertEquals("PARTIAL_RELEASED", detail.path("status").asText());
     long line = detail.path("releases").get(0).path("lines").get(0).path("id").asLong();
     String pick = "/releases/" + batch + "/issues";
+    invalid(
+        pick,
+        Map.of("issuedTo", tech1, "items", java.util.List.of(Map.of("releaseLineId", line, "qty", 1))),
+        "INVALID_RECIPIENT");
+    db.update(
+        "UPDATE dispatches SET status='BLOCKED_REQUEUE' WHERE stage_id=? AND technician_id=?"
+            + " AND status='ASSIGNED'",
+        stages[1],
+        tech2);
+    assign(id, stages[1], tech1, user);
+    invalid(
+        pick,
+        Map.of("issuedTo", tech2, "items", java.util.List.of(Map.of("releaseLineId", line, "qty", 1))),
+        "INVALID_RECIPIENT");
     var request =
         Map.of(
-            "issuedTo", user, "items", java.util.List.of(Map.of("releaseLineId", line, "qty", 4)));
+            "issuedTo", tech1, "items", java.util.List.of(Map.of("releaseLineId", line, "qty", 4)));
     var gate = new java.util.concurrent.CyclicBarrier(2);
     try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
       java.util.concurrent.Callable<String> attempt =
@@ -198,13 +253,14 @@ class WarehouseReleaseTest {
   @Test
   void stockBatchesAndReplay() throws Exception {
     login("warehouse1");
-    long user =
-        data(get(API + "/releases/recipients").session(session)).get(0).required("id").asLong();
+    long user = db.queryForObject("SELECT id FROM users WHERE login='sup_hk'", Long.class);
+    long tech = db.queryForObject("SELECT id FROM users WHERE login='tech1'", Long.class);
     String no = "MR-" + java.util.UUID.randomUUID();
     db.update("INSERT INTO material_requests(mr_no,created_by) VALUES(?,?)", no, user);
     long id = db.queryForObject("SELECT id FROM material_requests WHERE mr_no=?", Long.class, no);
     db.update("INSERT INTO work_stages(mr_id,seq,name) VALUES(?,1,'维修')", id);
     long stage = lookup("SELECT id FROM work_stages WHERE mr_id=?", id);
+    assign(id, stage, tech, user);
     String path = "/mrs/" + id;
     long balance =
         create(
@@ -245,7 +301,7 @@ class WarehouseReleaseTest {
       var body =
           Map.of(
               "issuedTo",
-              user,
+              tech,
               "items",
               java.util.List.of(Map.of("releaseLineId", line, "qty", 1)));
       var result = data(write(pick, body).header("X-Idempotency-Key", no + k));

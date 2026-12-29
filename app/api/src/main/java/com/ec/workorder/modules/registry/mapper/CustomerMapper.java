@@ -28,6 +28,16 @@ public interface CustomerMapper extends BaseMapper<CustomerEntity> {
   java.util.List<CustomerEntity> directory();
 
   @Select(
+      "select c.id,c.name,c.contact,c.phone,c.address,c.region,ct.id contract_id,ct.contract_no"
+          + " from customers c join contracts ct on ct.customer_id=c.id where c.enabled=1 and"
+          + " (#{term}='' or c.name like concat('%',#{term},'%') or c.name_en like"
+          + " concat('%',#{term},'%') or c.contact like concat('%',#{term},'%') or c.phone like"
+          + " concat('%',#{term},'%') or ct.contract_no like concat('%',#{term},'%'))"
+          + " order by c.id desc,ct.id desc")
+  java.util.List<com.ec.workorder.modules.registry.dto.CustomerPickerVO> picker(
+      @Param("term") String term);
+
+  @Select(
       "select distinct coalesce(u.display_name,u.login) from users u join user_roles ur on"
           + " ur.user_id=u.id join roles r on r.id=ur.role_id where r.code='FINANCE' and"
           + " u.enabled=1 order by 1")
