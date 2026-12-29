@@ -226,6 +226,7 @@ defineExpose({ create });
 </script>
 <template>
   <div class="composer">
+    <div class="composer-scroll">
     <el-card
       shadow="never"
       :header="t('1. 关联信息', '1. 關聯資訊', '1. Links')"
@@ -475,6 +476,7 @@ defineExpose({ create });
             t('每期待开票预览', '每期待開票預覽', 'Proposed billing dates')
           " /><el-table-column prop="amount" label="HKD" /></el-table
     ></el-card>
+    </div>
     <div v-if="showActions" class="actions">
       <el-button :loading="busy" @click="create(true)">{{
         t("新建报价并生成标书", "新建報價並生成標書", "Create quote and tender")
@@ -489,9 +491,20 @@ defineExpose({ create });
 </template>
 <style scoped>
 .composer {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+}
+.composer-scroll {
   display: grid;
-  gap: 12px;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px 4px 10px 2px;
 }
 .fields {
   margin-top: 12px;
@@ -514,6 +527,10 @@ defineExpose({ create });
 }
 .actions {
   justify-content: flex-end;
+  flex: none;
+  padding-top: 12px;
+  border-top: 1px solid var(--ec-border);
+  background: var(--ec-surface);
 }
 .line-grid :deep(.el-input-number) {
   width: 100%;

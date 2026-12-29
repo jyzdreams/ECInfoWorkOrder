@@ -7,6 +7,8 @@ const pageNo = ref(1),
   area = ref("");
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
+import CustomerPickerModal from "../components/CustomerPickerModal.vue";
+import { Search } from "@element-plus/icons-vue";
 import {
   route,
   openEntity,
@@ -19,7 +21,7 @@ import QuoteDocuments from "../components/QuoteDocuments.vue";
 import { today } from "../../../shared/field";
 import InstantArchive from "../components/InstantArchive.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
-import { computed, ref, onMounted } from "vue";
+import { computed, ref, onMounted, onUnmounted } from "vue";
 import {
   ElButton,
   ElDrawer,
@@ -48,6 +50,8 @@ import type { Access, Quote, Detail, Item } from "../types/quotation";
 import CustomerEditor from "../components/CustomerEditor.vue";
 import QuoteTerms from "../components/QuoteTerms.vue";
 import { api, type Customer } from "../../../shared/api";
+const customerPickerVisible = ref(false),
+  pickerCustomers = ref<Customer[]>([]);
 const inline = ref(false),
   regions = ref<string[]>([]),
   terms = ref<Partial<Quote>>({}),
@@ -356,10 +360,38 @@ async function search(q: string) {
   const n = ++queryId;
   try {
     const result = await options(q);
-    if (n === queryId) contracts.value = result;
+    if (n === queryId) {
+      const selected = contracts.value.find((c) => c.id === contractId.value);
+      contracts.value =
+        selected && !result.some((c) => c.id === selected.id)
+          ? [selected, ...result]
+          : result;
+    }
   } catch (e) {
     message(e);
   }
+}
+async function showCustomerPicker() {
+  if (!pickerCustomers.value.length) {
+    try {
+      pickerCustomers.value = await api<Customer[]>("customers");
+    } catch (e) {
+      message(e);
+      return;
+    }
+  }
+  customerPickerVisible.value = true;
+}
+async function chooseQuoteCustomer(customer: Customer) {
+  contractId.value = undefined;
+  await search(customer.primary_contract_no || customer.name);
+  const exact = contracts.value.find(
+    (contract) => contract.contractNo === customer.primary_contract_no,
+  );
+  const named = contracts.value.filter(
+    (contract) => contract.name === customer.name,
+  );
+  contractId.value = exact?.id ?? (named.length === 1 ? named[0].id : undefined);
 }
 onMounted(() => {
   if (props.access.write)
@@ -419,11 +451,41 @@ async function created(id: number) {
 const mrNames = computed<Record<string, string>>(() => ({
   PENDING_CHECK: t("待核库", "待核庫", "Checking"),
   PREPARING: t("备料中", "備料中", "Preparing"),
+  RESERVED: t("已预留", "已預留", "Reserved"),
+  PARTIAL_RELEASED: t("部分放行", "部分放行", "Partially released"),
+  ALL_RELEASED: t("已放行", "已放行", "Released"),
+  RELEASED: t("已放行", "已放行", "Released"),
   FULLY_ISSUED: t("已领完", "已領完", "Issued"),
   READY: t("已备齐", "已備齊", "Ready"),
+  NOT_REQUIRED: t("无需备货", "無需備貨", "Not required"),
+  NOT_NEEDED: t("无需备货", "無需備貨", "Not required"),
 }));
 
+function formatAmount(value?: number) {
+  if (value == null) return "—";
+  return (
+    "HK$ " +
+    new Intl.NumberFormat("en-HK", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value)
+  );
+}
+
 watch([size, kind, area, q, status], () => (pageNo.value = 1));
+let queryTimer: ReturnType<typeof setTimeout> | undefined;
+watch(q, () => {
+  pageNo.value = 1;
+  clearTimeout(queryTimer);
+  queryTimer = setTimeout(() => refresh(), 250);
+}, { flush: "sync" });
+function resetFilters() {
+  status.value = kind.value = area.value = q.value = "";
+  scope.value = "all";
+  clearTimeout(queryTimer);
+  refresh();
+}
+onUnmounted(() => clearTimeout(queryTimer));
 const matching = computed(() =>
   rows.value.filter(
     (r) =>
@@ -448,7 +510,7 @@ const filtered = computed(() =>
   <section class="work-list">
     <el-dialog
       v-model="creating"
-      width="min(1190px,96vw)"
+      class="ec-dialog-lg quote-composer-dialog"
       top="3vh"
       destroy-on-close
       :title="t('新建报价', '新建報價')"
@@ -460,21 +522,30 @@ const filtered = computed(() =>
         :references="rows"
         @created="created"
       >
-        <el-select
-          v-model="contractId"
-          remote
-          filterable
-          :remote-method="search"
-          :placeholder="t('搜索合同或客户', '搜尋合同或客戶')"
-          style="width: 300px"
-        >
-          <el-option
-            v-for="c in contracts"
-            :key="c.id"
-            :value="c.id"
-            :label="c.contractNo + ' · ' + c.name"
+        <div class="quote-contract-picker">
+          <el-select
+            v-model="contractId"
+            remote
+            filterable
+            :remote-method="search"
+            :placeholder="t('搜索合同或客户', '搜尋合同或客戶')"
+          >
+            <el-option
+              v-for="c in contracts"
+              :key="c.id"
+              :value="c.id"
+              :label="c.contractNo + ' · ' + c.name"
+            />
+          </el-select>
+          <el-button
+            type="primary"
+            plain
+            :icon="Search"
+            :aria-label="t('选择客户', '選擇客戶', 'Choose customer')"
+            :title="t('选择客户', '選擇客戶', 'Choose customer')"
+            @click="showCustomerPicker()"
           />
-        </el-select>
+        </div>
         <el-button link type="primary" @click="inline = true"
           >+ {{ t("新增客户", "新增客戶", "New customer") }}</el-button
         ></QuoteComposer
@@ -496,6 +567,13 @@ const filtered = computed(() =>
         >
       </template>
     </el-dialog>
+    <CustomerPickerModal
+      v-if="access.write"
+      v-model="customerPickerVisible"
+      :customers="pickerCustomers"
+      :areas="regions"
+      @select="chooseQuoteCustomer"
+    />
     <el-tabs v-model="status"
       ><el-tab-pane
         v-for="(label, k) in tabs"
@@ -524,8 +602,6 @@ const filtered = computed(() =>
           clearable
           style="width: 200px"
           :placeholder="t('报价号或合同号', '報價號或合同號')"
-          @keyup.enter="refresh()"
-          @clear="refresh()"
         />
         <el-select
           clearable
@@ -542,13 +618,8 @@ const filtered = computed(() =>
               ...new Set(rows.map((r) => r.region).filter(Boolean)),
             ]"
             :value="name!" /></el-select
-        ><el-button @click="refresh()">{{ t("查询", "查詢") }}</el-button>
-        <el-button
-          @click="
-            status = kind = area = q = '';
-            scope = 'all';
-            refresh();
-          "
+        ><el-button
+          @click="resetFilters"
           >{{ t("重置", "重設", "Reset") }}</el-button>
         <div class="work-actions">
           <CsvExport
@@ -595,8 +666,9 @@ const filtered = computed(() =>
         /><el-table-column
           prop="latestAmount"
           :label="t('金额', '金額', 'Amount')"
-        />
-        <el-table-column label="CALL"
+          min-width="130"
+          ><template #default="{ row }">{{ formatAmount(row.latestAmount) }}</template></el-table-column
+        ><el-table-column label="CALL" width="190"
           ><template #default="{ row }"
             ><el-button
               link
@@ -608,14 +680,20 @@ const filtered = computed(() =>
         ><el-table-column
           :label="t('报价日期', '報價日期', 'Quote date')"
           :formatter="(r) => r.quoteDate || r.createdAt?.slice(0, 10)"
-        /><el-table-column :label="t('备货状态', '備貨狀態', 'Stock status')"
-          ><template #default="{ row }"
-            >{{ mrNames[row.mrStatus] || row.mrStatus || "—"
-            }}<EntityLink
-              v-if="row.mrId"
-              module="warehouse"
-              :id="row.mrId"
-              :number="row.mrNo" /></template></el-table-column
+        /><el-table-column
+          :label="t('备货状态', '備貨狀態', 'Stock status')"
+          min-width="164"
+          ><template #default="{ row }">
+            <div class="quote-stock-cell">
+              <span>{{ mrNames[row.mrStatus] || row.mrStatus || "—" }}</span>
+              <EntityLink
+                v-if="row.mrId"
+                module="warehouse"
+                :id="row.mrId"
+                :number="row.mrNo"
+              />
+            </div>
+          </template></el-table-column
         ><el-table-column prop="ownerName" :label="t('接手人', '接手人')" />
         <el-table-column :label="t('状态', '狀態')" width="102"
           ><template #default="{ row }"
@@ -684,14 +762,45 @@ const filtered = computed(() =>
         ><el-tab-pane
           name="base"
           :label="t('基本信息与条款', '基本資訊與條款', 'Terms')"
-          ><div class="doc-summary">
-            <b>{{ current.customerName }}</b> · {{ current.contractNo }} ·
-            {{ current.ownerName || t("未认领", "未認領") }} ·
-            {{ current.createdAt?.replace("T", " ").slice(0, 16) }}
+          ><div class="quote-detail-summary">
+            <div>
+              <small>{{ t("报价号", "報價號", "Quote no.") }}</small>
+              <strong>{{ current.quoteNo }}</strong>
+            </div>
+            <div>
+              <small>{{ t("状态", "狀態", "Status") }}</small>
+              <StatusTag :status="current.status">{{ states[current.status] }}</StatusTag>
+            </div>
+            <div>
+              <small>{{ t("金额", "金額", "Amount") }}</small>
+              <strong>{{ formatAmount(current.versions.at(-1)?.totalAmount ?? current.latestAmount) }}</strong>
+            </div>
+            <div>
+              <small>{{ t("接手人", "接手人", "Owner") }}</small>
+              <span>{{ current.ownerName || t("未认领", "未認領") }}</span>
+            </div>
+            <div>
+              <small>{{ t("客户 / 合同", "客戶 / 合約", "Customer / contract") }}</small>
+              <span>{{ current.customerName }} · {{ current.contractNo }}</span>
+            </div>
+            <div>
+              <small>{{ t("来源", "來源", "Source") }}</small>
+              <span>{{ sources[current.sourceType] || current.sourceType }}</span>
+              <EntityLink
+                v-if="current.sourceCallId"
+                module="calls"
+                :id="current.sourceCallId"
+                :number="current.callNo"
+              />
+            </div>
+          </div>
+          <div class="doc-summary">
             <p>
-              {{ t("来源", "來源") }} · {{ sources[current.sourceType] }}
+              {{ t("建立时间", "建立時間", "Created") }} ·
+              {{ current.createdAt?.replace("T", " ").slice(0, 16) }}
+            </p>
+            <p v-if="current.sourceSrId">
               <el-button
-                v-if="current.sourceSrId"
                 link
                 type="primary"
                 @click="sourceVisible = true"
@@ -710,9 +819,7 @@ const filtered = computed(() =>
                 <p>{{ current.customerName }} · {{ current.contractNo }}</p>
                 <p>
                   {{ t("提交时间", "提交時間") }} ·
-                  {{
-                    current.sourceSubmittedAt?.replace("T", " ").slice(0, 16)
-                  }}
+                  {{ current.sourceSubmittedAt?.replace("T", " ").slice(0, 16) }}
                 </p>
                 <EntityLink
                   v-if="access.dispatch"
@@ -722,15 +829,9 @@ const filtered = computed(() =>
                   :number="current.sourceOrderNo"
                 /><span v-else>{{ current.sourceOrderNo }}</span></el-dialog
               >
-              <EntityLink
-                v-if="current.sourceCallId"
-                module="calls"
-                :id="current.sourceCallId"
-              /><EntityLink
-                v-if="current.sourceTenderId"
-                module="tenders"
-                :id="current.sourceTenderId"
-              />
+            </p>
+            <p v-if="current.sourceTenderId">
+              <EntityLink module="tenders" :id="current.sourceTenderId" />
             </p>
             <p v-if="current.serviceEveryMonths">
               {{ current.contractStart }} — {{ current.contractEnd }} · 每
@@ -743,13 +844,7 @@ const filtered = computed(() =>
               {{ current.acceptanceNote }}
             </p>
           </div>
-          <strong
-            >{{ current.category }} ·
-            <StatusTag :status="current.status">{{
-              states[current.status]
-            }}</StatusTag>
-            {{ current.rejectReason }}</strong
-          >
+          <strong>{{ current.category }} · {{ current.rejectReason }}</strong>
           <el-button
             v-if="access.write && current.status === 'OPEN_POOL'"
             :disabled="busy"
@@ -1115,5 +1210,60 @@ a {
 a {
   display: block;
   color: var(--ec-brand);
+}
+.quote-contract-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(420px, 100%);
+}
+.quote-contract-picker .el-select {
+  min-width: 0;
+  flex: 1;
+}
+.quote-contract-picker > .el-button {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 8px;
+}
+.quote-stock-cell {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  white-space: nowrap;
+}
+.quote-detail-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.quote-detail-summary > div {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ec-border);
+  border-radius: 8px;
+  background: var(--ec-surface);
+}
+.quote-detail-summary small {
+  color: var(--ec-muted);
+  font-size: 12px;
+}
+.quote-detail-summary strong,
+.quote-detail-summary span {
+  overflow-wrap: anywhere;
+}
+:global(.quote-composer-dialog .el-dialog__body) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+:global(.quote-composer-dialog .composer) {
+  height: 100%;
+  min-height: 0;
 }
 </style>
