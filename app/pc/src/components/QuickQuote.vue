@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ElDialog, ElMessage, ElOption, ElSelect } from "element-plus";
+import { ElButton, ElDialog, ElMessage, ElOption, ElSelect } from "element-plus";
 import QuoteComposer from "./QuoteComposer.vue";
 import { list, options } from "../api/quotation";
 import type { Quote } from "../types/quotation";
