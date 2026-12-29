@@ -55,16 +55,24 @@ ELSE (SELECT COALESCE(SUM(released_qty),0) FROM release_lines WHERE mr_line_id=m
   @Select("SELECT COALESCE(SUM(returned_qty),0) FROM material_returns WHERE issue_id=#{id}")
   java.math.BigDecimal returned(long id);
 
-  @Select("SELECT COUNT(*) FROM users WHERE enabled AND id=#{id}")
+  @Select(
+      "SELECT COUNT(*) FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON"
+          + " r.id=ur.role_id WHERE u.enabled AND u.id=#{id} AND r.code='TECHNICIAN'")
   int recipient(long id);
+
+  @Select(
+      "SELECT d.id FROM dispatches d JOIN work_orders o ON o.id=d.order_id WHERE"
+          + " d.stage_id=#{stageId} AND o.mr_id=#{mrId} AND d.technician_id=#{technicianId} AND"
+          + " d.status IN ('ASSIGNED','STARTED') ORDER BY d.id DESC LIMIT 1 FOR UPDATE")
+  Long lockActiveRecipient(long mrId, long stageId, long technicianId);
 
   @Select(
       "select u.id,coalesce(u.display_name,u.login) name,exists(select 1 from work_orders o join"
           + " dispatches d on d.order_id=o.id where o.mr_id=#{mrId} and d.technician_id=u.id and"
-          + " d.status in ('ASSIGNED','STARTED')) assigned from users u join user_roles ur on"
-          + " u.id=ur.user_id join roles r on r.id=ur.role_id where u.enabled and"
-          + " r.code='TECHNICIAN' order by assigned desc,u.id")
-  java.util.List<Recipient> recipients(Long mrId);
+          + " (#{stageId} is null or d.stage_id=#{stageId}) and d.status in ('ASSIGNED','STARTED'))"
+          + " assigned from users u join user_roles ur on u.id=ur.user_id join roles r on"
+          + " r.id=ur.role_id where u.enabled and r.code='TECHNICIAN' order by assigned desc,u.id")
+  java.util.List<Recipient> recipients(@Param("mrId") Long mrId, @Param("stageId") Long stageId);
 
   @Select(
       """

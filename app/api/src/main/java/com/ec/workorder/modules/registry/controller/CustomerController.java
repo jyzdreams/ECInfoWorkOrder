@@ -28,6 +28,13 @@ public class CustomerController {
     return Result.ok(service.list());
   }
 
+  @GetMapping("/picker")
+  @Permission("contracts.search")
+  public Result<List<CustomerPickerVO>> picker(
+      @RequestParam(defaultValue = "") String q) {
+    return Result.ok(service.picker(q));
+  }
+
   // [F01] 按编号修改客户。
   @PutMapping("/{id}")
   @Permission("contracts.write")

@@ -194,9 +194,14 @@ const customer = ref(""),
   period = ref<string[]>([]),
   material = ref<import("../types/warehouse").Detail>();
 const batchOpen = ref(false),
-  batch = ref<{ visit: Period; tech?: number; range: string[]; key: string }[]>(
-    [],
-  );
+  batch = ref<{
+    visit: Period;
+    tech?: number;
+    range: string[];
+    key: string;
+    error?: string;
+  }[]>([]),
+  batchSuccesses = ref<number[]>([]);
 function outside(range: string[]) {
   const p = detail.value?.plan;
   return (
@@ -209,6 +214,7 @@ function outside(range: string[]) {
 async function batchStart() {
   try {
     techs.value = await api("technicians");
+    batchSuccesses.value = [];
     batch.value = detail
       .value!.visits.filter(
         (v) => v.status === "PLANNED" || v.dispatchStatus === "BLOCKED_REQUEUE",
@@ -243,24 +249,62 @@ async function batchSave() {
       ),
     );
   busy.value = true;
+  const completed: number[] = [];
+  const failed: { visitNo: number; reason: string }[] = [];
   try {
     for (const r of chosen) {
-      await saveSchedule(
-        root + "/" + plan.id + "/visits/" + r.visit.id + "/dispatch",
-        "POST",
-        { technicianId: r.tech, startAt: r.range[0], endAt: r.range[1] },
-        r.key,
-      );
-      batch.value = batch.value.filter((x) => x !== r);
+      try {
+        await saveSchedule(
+          root + "/" + plan.id + "/visits/" + r.visit.id + "/dispatch",
+          "POST",
+          { technicianId: r.tech, startAt: r.range[0], endAt: r.range[1] },
+          r.key,
+        );
+        completed.push(r.visit.visitNo);
+        batchSuccesses.value.push(r.visit.visitNo);
+        batch.value = batch.value.filter((x) => x !== r);
+      } catch (e) {
+        const reason = batchFailureReason(e);
+        r.error = reason;
+        failed.push({ visitNo: r.visit.visitNo, reason });
+      }
     }
-    batchOpen.value = false;
-    ElMessage.success(t("已分派"));
-  } catch (e) {
-    failure(e);
+    if (!failed.length && !batch.value.length) {
+      batchOpen.value = false;
+      ElMessage.success(
+        t(
+          `已成功排期 ${completed.length} 期：${completed.join("、")}`,
+          `已成功排期 ${completed.length} 期：${completed.join("、")}`,
+          `Scheduled visits ${completed.join(", ")}`,
+        ),
+      );
+    } else if (failed.length) {
+      ElMessage.warning(
+        t(
+          `成功 ${completed.length} 期，失败 ${failed.length} 期；失败期次保留在列表，可修正后重试。`,
+          `成功 ${completed.length} 期，失敗 ${failed.length} 期；失敗期次保留在清單，可修正後重試。`,
+          `${completed.length} scheduled; ${failed.length} failed. Failed visits remain for correction and retry.`,
+        ),
+      );
+    }
   } finally {
     busy.value = false;
     await Promise.all([load(), show(plan)]);
   }
+}
+function batchFailureReason(error: unknown) {
+  if (error === "cancel" || error === "close")
+    return t("已取消冲突确认", "已取消衝突確認", "Conflict confirmation cancelled");
+  const code = (error as { code?: string })?.code;
+  const known: Record<string, string> = {
+    SCHEDULE_CONFLICT: t("师傅时段冲突", "師傅時段衝突", "Technician time conflict"),
+    CONTRACT_PERIOD: t("排期超出合约服务期间", "排期超出合約服務期間", "Outside contract service period"),
+    INVALID_STAGE: t("期次状态已变化，不能派工", "期次狀態已變化，不能派工", "Visit status changed"),
+  };
+  if (code) return `${known[code] || t("服务器拒绝排期", "伺服器拒絕排期", "Server rejected schedule")}（${code}）`;
+  return error instanceof Error && error.message
+    ? error.message
+    : t("网络错误", "網絡錯誤", "Network error");
 }
 const filtered = computed(() =>
   rows.value.filter(
@@ -979,6 +1023,10 @@ const page = ref(1);
     <p v-if="!batch.length">
       {{ t("没有待排期次", "沒有待排期次", "No pending visits") }}
     </p>
+    <p v-if="batchSuccesses.length" class="maintenance-batch-success" role="status">
+      {{ t("已成功期次：", "已成功期次：", "Scheduled visits: ") }}
+      {{ batchSuccesses.join("、") }}
+    </p>
     <el-form class="maintenance-batch-form" label-position="top" :disabled="busy">
       <section v-for="r in batch" :key="r.key" class="maintenance-batch-item">
         <h3>{{ t("第", "第") }}{{ r.visit.visitNo }}{{ t("期", "期") }}</h3>
@@ -990,6 +1038,7 @@ const page = ref(1);
             <el-select
               v-model="r.tech"
               clearable
+              @change="r.error = undefined"
               :placeholder="t('選擇師傅', '選擇師傅', 'Select technician')"
               style="width: 100%"
             >
@@ -1009,12 +1058,16 @@ const page = ref(1);
               v-model="r.range"
               type="datetimerange"
               value-format="YYYY-MM-DDTHH:mm:ss"
+              @change="r.error = undefined"
               style="width: 100%"
             />
           </el-form-item>
         </div>
         <strong role="alert" v-if="outside(r.range)">
           {{ t("超出合约期间", "超出合約期間", "Outside contract period") }}
+        </strong>
+        <strong role="alert" v-if="r.error" class="maintenance-batch-error">
+          {{ t("排期失败：", "排期失敗：", "Schedule failed: ") }}{{ r.error }}
         </strong>
       </section>
     </el-form>
@@ -1164,6 +1217,12 @@ const page = ref(1);
   margin: 0 0 10px;
   color: var(--ec-ink);
   font-size: 14px;
+}
+.maintenance-batch-success {
+  color: var(--el-color-success);
+}
+.maintenance-batch-error {
+  color: var(--el-color-danger);
 }
 .maintenance-batch-fields {
   display: grid;

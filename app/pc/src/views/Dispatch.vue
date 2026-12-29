@@ -33,11 +33,14 @@ import {
   ElInput,
 } from "element-plus";
 import { ref, computed, onMounted, watch } from "vue";
-import { api, type Contract, type Customer } from "../../../shared/api";
+import { api, type Customer } from "../../../shared/api";
 import { type Task, type Order, today, label } from "../../../shared/field";
 import { simple, t } from "../language";
 import type { CallRow } from "../types";
 import CompletionDetails from "../components/CompletionDetails.vue";
+import CustomerPickerModal, {
+  type CustomerPickerChoice,
+} from "../components/CustomerPickerModal.vue";
 import { Search } from "@element-plus/icons-vue";
 type Source = {
   callId: number | null;
@@ -544,13 +547,7 @@ const direct = ref({
 });
 const directContactSelection = ref(""),
   directCustomerRows = ref<Customer[]>([]),
-  directCustomerPicker = ref(false),
-  directCustomerQuery = ref(""),
-  directCustomerLoading = ref(false),
-  directContractLoading = ref(false),
-  directCustomerError = ref(""),
-  directContractError = ref("");
-let directCustomerRequest = 0;
+  directCustomerPicker = ref(false);
 const selectedDirectCustomer = computed(() =>
   directCustomerRows.value.find((row) => row.id === direct.value.customerId),
 );
@@ -561,31 +558,6 @@ const directContacts = computed<DirectContact[]>(() => {
     { name: customer.contact, phone: customer.phone, whatsapp: customer.whatsapp },
     ...(customer.contacts_json ?? []).filter((contact) => !contact.primary),
   ].filter((contact) => contact.name || contact.phone || contact.whatsapp);
-});
-const directCustomerMatches = computed(() => {
-  const query = directCustomerQuery.value.trim().toLowerCase();
-  return directCustomerRows.value
-    .filter((customer) => customer.enabled !== false)
-    .filter(
-      (customer) =>
-        !query ||
-        [
-          customer.name,
-          customer.name_en,
-          customer.primary_contract_no,
-          customer.contact,
-          customer.phone,
-          customer.region,
-          ...(customer.contacts_json ?? []).flatMap((contact) => [
-            contact.name,
-            contact.phone,
-            contact.whatsapp,
-          ]),
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(query),
-    );
 });
 const legacyRegions: RegionOption[] = [
   { itemCode: "HK", nameCn: "港岛", nameHk: "港島" },
@@ -635,21 +607,12 @@ function regionChineseName(code?: string) {
   return item?.nameHk || item?.nameCn || code;
 }
 async function openDirectCustomerPicker() {
-  directCustomerQuery.value = "";
-  directCustomerError.value = "";
   directCustomerPicker.value = true;
-  if (directCustomerRows.value.length || directCustomerLoading.value) return;
-  directCustomerLoading.value = true;
+  if (directCustomerRows.value.length) return;
   try {
     directCustomerRows.value = await api<Customer[]>("customers");
   } catch {
-    directCustomerError.value = t(
-      "读取客户资料失败，请重试。",
-      "讀取客戶資料失敗，請重試。",
-      "Could not load customers.",
-    );
-  } finally {
-    directCustomerLoading.value = false;
+    directCustomerRows.value = [];
   }
 }
 function chooseDirectContact(selection: string) {
@@ -662,59 +625,25 @@ function chooseDirectContact(selection: string) {
   direct.value.contactName = contact?.name || "";
   direct.value.phone = contact?.phone || contact?.whatsapp || "";
 }
-async function selectDirectCustomer(customer: Customer) {
-  const request = ++directCustomerRequest;
+function selectDirectCustomer(choice: CustomerPickerChoice) {
   directCustomerPicker.value = false;
-  directContractError.value = "";
-  directContractLoading.value = true;
-  direct.value.customerId = customer.id;
-  direct.value.customerName = customer.name;
-  direct.value.contractId = undefined;
-  direct.value.contractNo = customer.primary_contract_no || "";
-  direct.value.region = customer.region || "HK";
+  const customer = directCustomerRows.value.find((row) => row.id === choice.id);
+  direct.value.customerId = choice.id;
+  direct.value.customerName = customer?.name || choice.name;
+  direct.value.contractId = choice.contract_id;
+  direct.value.contractNo = choice.contract_no;
+  direct.value.region = customer?.region || choice.region || "HK";
   const address =
-    customer.addresses_json?.find((row) => row.region === customer.region) ||
-    customer.addresses_json?.[0];
+    customer?.addresses_json?.find((row) => row.region === customer.region) ||
+    customer?.addresses_json?.[0];
   direct.value.address =
-    address?.address || address?.addressEn || customer.address || customer.building_address || "";
+    address?.address || address?.addressEn || customer?.address || customer?.building_address || choice.address || "";
   directContactSelection.value = directContacts.value.length ? "0" : "__manual__";
   const firstContact = directContacts.value[0];
-  direct.value.contactName = firstContact?.name || "";
-  direct.value.phone = firstContact?.phone || firstContact?.whatsapp || "";
-  try {
-    const query = customer.primary_contract_no || customer.name;
-    const matches = await api<Contract[]>(
-      "contracts/search?q=" + encodeURIComponent(query),
-    );
-    if (request !== directCustomerRequest) return;
-    const owned = matches.filter((contract) => contract.customer_id === customer.id);
-    const contract =
-      owned.find((item) => item.contract_no === customer.primary_contract_no) ||
-      owned[0];
-    if (contract) {
-      direct.value.contractId = contract.id;
-      direct.value.contractNo = contract.contract_no;
-    } else {
-      directContractError.value = t(
-        "此客户没有可用于建单的 EC 合约。",
-        "此客戶沒有可用於建單的 EC 合約。",
-        "No usable EC contract was found for this customer.",
-      );
-    }
-  } catch {
-    if (request === directCustomerRequest)
-      directContractError.value = t(
-        "读取客户合约失败，请重试。",
-        "讀取客戶合約失敗，請重試。",
-        "Could not load the customer contract.",
-      );
-  } finally {
-    if (request === directCustomerRequest) directContractLoading.value = false;
-  }
+  direct.value.contactName = firstContact?.name || choice.contact || "";
+  direct.value.phone = firstContact?.phone || firstContact?.whatsapp || choice.phone || "";
 }
 function openDirectAssignment() {
-  directCustomerRequest += 1;
-  directContractLoading.value = false;
   source.value = undefined;
   direct.value = {
     contractId: undefined,
@@ -729,8 +658,6 @@ function openDirectAssignment() {
     priority: "NORMAL",
   };
   directContactSelection.value = "";
-  directCustomerError.value = "";
-  directContractError.value = "";
   creating.value = true;
 }
 function availabilityOf(u: Tech) {
@@ -742,7 +669,7 @@ function availabilityOf(u: Tech) {
           (r) =>
             r.technicianId === u.id &&
             r.id !== editing.value &&
-            ["ASSIGNED", "IN_PROGRESS"].includes(r.status) &&
+            ["ASSIGNED", "STARTED", "IN_PROGRESS"].includes(r.status) &&
             r.startAt.slice(0, 16) < end.value &&
             r.endAt.slice(0, 16) > start.value,
         )
@@ -1379,9 +1306,8 @@ watch(mainRows, (rows) => {
             <el-input
               :model-value="direct.contractNo"
               readonly
-              :placeholder="directContractLoading ? t('正在讀取合約…', '正在讀取合約…', 'Loading contract…') : t('選擇客戶後自動帶出', '選擇客戶後自動帶出', 'Filled after choosing a customer')"
+              :placeholder="t('从客户名下合约中选择', '從客戶名下合約中選擇', 'Choose one of the customer contracts')"
             />
-            <small v-if="directContractError" class="direct-assignment-error" role="alert">{{ directContractError }}</small>
           </el-form-item>
           <el-form-item :label="t('聯絡人', '聯絡人', 'Contact')">
             <el-select
@@ -1462,58 +1388,15 @@ watch(mainRows, (rows) => {
         :native-type="source ? 'button' : 'submit'"
         :form="source ? undefined : 'dispatch-create-form'"
         :loading="busy"
-        :disabled="!source && (!direct.customerId || !direct.contractId || !direct.address.trim() || !direct.problem.trim() || directContractLoading)"
+        :disabled="!source && (!direct.customerId || !direct.contractId || !direct.address.trim() || !direct.problem.trim())"
         @click="source && refresh('create')"
       >{{ t("建立工單", "建立工單", "Create order") }}</el-button>
     </template>
   </el-dialog>
-  <el-dialog
+  <CustomerPickerModal
     v-model="directCustomerPicker"
-    class="ec-dialog-md"
-    append-to-body
-    destroy-on-close
-    :title="t('選擇客戶', '選擇客戶', 'Choose a customer')"
-    :close-on-click-modal="!directCustomerLoading"
-    :close-on-press-escape="!directCustomerLoading"
-  >
-    <div class="direct-customer-picker">
-      <el-input
-        v-model.trim="directCustomerQuery"
-        clearable
-        :prefix-icon="Search"
-        :placeholder="t('搜尋客戶名稱、合約或聯絡人', '搜尋客戶名稱、合約或聯絡人', 'Search customer, contract, or contact')"
-      />
-      <p v-if="directCustomerError" class="direct-assignment-error" role="alert">{{ directCustomerError }}</p>
-      <el-table
-        v-if="directCustomerMatches.length"
-        :data="directCustomerMatches"
-        height="360"
-        :empty-text="t('沒有符合的客戶', '沒有符合的客戶', 'No matching customers')"
-      >
-        <el-table-column prop="name" :label="t('客戶名稱', '客戶名稱', 'Customer')" min-width="180" />
-        <el-table-column prop="primary_contract_no" :label="t('EC 合約編號', 'EC 合約編號', 'EC contract')" min-width="145" />
-        <el-table-column :label="t('區域', '區域', 'Region')" width="110">
-          <template #default="{ row }">{{ regionName(row.region) }}</template>
-        </el-table-column>
-        <el-table-column :label="t('聯絡資料', '聯絡資料', 'Contact')" min-width="150">
-          <template #default="{ row }">{{ [row.contact, row.phone].filter(Boolean).join(' · ') || '—' }}</template>
-        </el-table-column>
-        <el-table-column :label="t('操作', '操作', 'Action')" width="100" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="selectDirectCustomer(row as Customer)">{{ t("選擇", "選擇", "Select") }}</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <el-empty
-        v-else-if="!directCustomerLoading"
-        :description="t('沒有符合的客戶', '沒有符合的客戶', 'No matching customers')"
-      />
-      <div v-else class="direct-customer-loading">{{ t("正在讀取客戶資料…", "正在讀取客戶資料…", "Loading customers…") }}</div>
-    </div>
-    <template #footer>
-      <el-button @click="directCustomerPicker = false">{{ t("取消", "取消", "Cancel") }}</el-button>
-    </template>
-  </el-dialog>
+    @select="selectDirectCustomer"
+  />
   <el-dialog
     v-model="processing"
     class="ec-dialog-lg"

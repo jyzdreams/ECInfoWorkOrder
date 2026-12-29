@@ -159,6 +159,10 @@ public class CustomerService {
         .toList();
   }
 
+  public List<CustomerPickerVO> picker(String query) {
+    return mapper.picker(query == null ? "" : query.strip());
+  }
+
   // [F01] 全量更新，允许将可选信息清空。
   public void update(long actor, long id, CustomerRequest input) {
     var before = lock(id);

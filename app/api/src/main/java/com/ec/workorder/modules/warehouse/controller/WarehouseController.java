@@ -175,8 +175,10 @@ public class WarehouseController {
   // [F13] 仓管登记领料人。
   @GetMapping({"/releases/recipients", "/warehouse/recipients"})
   @Permission("warehouse.issue")
-  public Result<List<Recipient>> recipients(@RequestParam(required = false) Long mrId) {
-    return Result.ok(releases.recipients(mrId));
+  public Result<List<Recipient>> recipients(
+      @RequestParam(required = false) Long mrId,
+      @RequestParam(required = false) Long stageId) {
+    return Result.ok(releases.recipients(mrId, stageId));
   }
 
   // [F12/门禁5] 显式按阶段放行。

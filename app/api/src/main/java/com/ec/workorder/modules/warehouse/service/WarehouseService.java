@@ -115,7 +115,7 @@ where (?='' or p.status=?) and (?='' or p.supplier_name=?) and instr(concat_ws('
   public List<Map<String, Object>> kitting() {
     return db.queryForList(
         """
-select m.id mrId,m.mr_no mrNo,b.batch_no batchNo,s.name stageName,b.released_at releasedAt,sum(l.released_qty) releasedQty,sum(coalesce(i.issued,0)) issuedQty,sum(coalesce(i.returned,0)) returnedQty
+select m.id mrId,m.mr_no mrNo,s.id stageId,b.batch_no batchNo,s.name stageName,b.released_at releasedAt,sum(l.released_qty) releasedQty,sum(coalesce(i.issued,0)) issuedQty,sum(coalesce(i.returned,0)) returnedQty
 from material_releases b join work_stages s on s.id=b.stage_id join material_requests m on m.id=s.mr_id join release_lines l on l.release_id=b.id left join (select release_line_id,sum(issued_qty) issued,sum((select coalesce(sum(returned_qty),0) from material_returns r where r.issue_id=x.id)) returned from material_issues x group by release_line_id)i on i.release_line_id=l.id group by b.id,m.id,s.id order by b.id desc
 """);
   }

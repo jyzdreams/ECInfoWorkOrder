@@ -328,7 +328,7 @@ const newCallCodes = computed(() => newCallDictionaries.value.CALL_CODE || []);
 function newCallTypeLabel(option: CallDictionaryOption) {
   if (option.itemCode === "M") return t("维修", "維修", "Repair");
   if (option.itemCode === "P") return t("保养", "保養", "Maintenance");
-  if (option.itemCode === "M+P")
+  if (option.itemCode === "MP")
     return t("保养及维修", "保養及維修", "Repair & maintenance");
   return t(option.nameCn, option.nameHk, option.itemCode);
 }
@@ -1750,6 +1750,15 @@ const role = computed(
               :label="contract.contract_no + ' · ' + contract.name"
             />
           </el-select>
+        </el-form-item>
+        <el-form-item :label="t('CALL 编号（自动生成）', 'CALL 編號（自動生成）', 'CALL number (auto generated)')">
+          <el-input
+            :model-value="t('提交后自动生成', '提交後自動產生', 'Generated on submit')"
+            readonly
+          />
+        </el-form-item>
+        <el-form-item :label="t('建立人', '建立人', 'Created by')">
+          <el-input :model-value="props.login || '—'" readonly />
         </el-form-item>
         <el-form-item required :label="t('联系人', '聯絡人', 'Contact')">
           <el-input v-model="newCallDraft.contactSnap" maxlength="100" />

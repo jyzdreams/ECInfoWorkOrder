@@ -747,9 +747,12 @@ const filtered = computed(() =>
             >{{ current.category }} ·
             <StatusTag :status="current.status">{{
               states[current.status]
-            }}</StatusTag>
-            {{ current.rejectReason }}</strong
+            }}</StatusTag></strong
           >
+          <p v-if="current.rejectReason" class="quote-reject-reason">
+            <b>{{ t("拒绝原因", "拒絕原因", "Rejection reason") }}：</b>
+            {{ current.rejectReason }}
+          </p>
           <el-button
             v-if="access.write && current.status === 'OPEN_POOL'"
             :disabled="busy"
@@ -792,7 +795,7 @@ const filtered = computed(() =>
               >{{ t("保存条款", "儲存條款", "Save terms") }}</el-button
             ></el-form
           ></el-tab-pane
-        ><el-tab-pane name="versions" :label="t('版本与附件', '版本與附件')"
+        ><el-tab-pane name="versions" :label="t('版本历史 / 附件', '版本歷史 / 附件', 'Version history / attachments')"
           ><el-empty
             v-if="!current.versions.length"
             :description="t('暂无报价版本', '暫無報價版本')"
@@ -1023,7 +1026,7 @@ const filtered = computed(() =>
             :path="'quotations/' + current.id" /></el-tab-pane
         ><el-tab-pane
           name="history"
-          :label="t('操作日志', '操作日誌', 'History')"
+          :label="t('操作日志', '操作日誌', 'Operation log')"
           ><BusinessLinks
             :record="current"
             kind="history"
@@ -1076,6 +1079,12 @@ const filtered = computed(() =>
   >
 </template>
 <style scoped>
+.quote-reject-reason {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--el-color-danger);
+  background: var(--el-color-danger-light-9);
+}
 .period,
 .item {
   display: grid;

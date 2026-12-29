@@ -57,6 +57,7 @@ type MrListRow = Mr & {
 type MrMetadata = { type: string; source: string; site: string };
 type KitRow = {
   mrId: number;
+  stageId: number;
   mrNo: string;
   batchNo: string;
   stageName: string;
@@ -65,6 +66,7 @@ type KitRow = {
   issuedQty: number;
   returnedQty: number;
 };
+type Recipient = { id: number; name: string; assigned: boolean };
 const props = defineProps<{ write: boolean; manual: boolean }>();
 const skuFilter = ref("");
 const stock = ref<Balance[]>([]),
@@ -277,8 +279,27 @@ async function open(id: number) {
   selected.value = [];
   quantities.value = {};
   recipient.value = undefined;
-  if (props.write)
-    recipients.value = await api("warehouse/recipients?mrId=" + id);
+  recipients.value = [];
+  recipientsByStage.value = {};
+  recipientByStage.value = {};
+  if (props.write) {
+    const stageIds = [...new Set(detail.releases.map((batch) => batch.stageId))];
+    const rows = await Promise.all(
+      stageIds.map(async (stageId) => [
+        stageId,
+        await api<Recipient[]>(
+          "warehouse/recipients?mrId=" + id + "&stageId=" + stageId,
+        ),
+      ] as const),
+    );
+    recipientsByStage.value = Object.fromEntries(rows);
+    recipientByStage.value = Object.fromEntries(
+      rows.map(([stageId, people]) => [
+        stageId,
+        people.find((person) => person.assigned)?.id,
+      ]),
+    );
+  }
   mr.value = detail;
   stock.value = items;
 }
@@ -474,7 +495,15 @@ function save() {
   });
 }
 const notices = ref<Notice[]>([]),
-  recipients = ref<{ id: number; name: string; assigned: boolean }[]>([]);
+  recipients = ref<Recipient[]>([]);
+const recipientsByStage = ref<Record<number, Recipient[]>>({}),
+  recipientByStage = ref<Record<number, number | undefined>>({});
+function stageRecipients(stageId: number) {
+  return recipientsByStage.value[stageId] || [];
+}
+function activeStageRecipients(stageId: number) {
+  return stageRecipients(stageId).filter((person) => person.assigned);
+}
 const selected = ref<string[]>([]),
   quantities = ref<Record<string, number>>({}),
   recipient = ref<number>();
@@ -706,7 +735,7 @@ type PurchaseMrOption = Mr & {
 };
 const pos = ref<PO[]>([]),
   kit = ref<KitRow[]>([]),
-  kitAssignedByMr = ref<Record<number, boolean | null>>({}),
+  kitAssignedByStage = ref<Record<number, boolean | null>>({}),
   keyword = ref(""),
   facet = ref(""),
   date = ref(""),
@@ -722,11 +751,12 @@ const arrival = ref<Detail["pos"][number]>(),
   memo = ref("");
 const kitAction = ref<"issue" | "return" | "">(""),
   kitActionMrId = ref<number>(),
+  kitActionStageId = ref<number>(),
   kitActionBatchNo = ref(""),
   kitIssueLineId = ref<number>(),
   kitReturnIssueId = ref<number>();
 const kitIssueLines = computed(() =>
-  (mr.value?.releases || []).filter((batch) => batch.batchNo === kitActionBatchNo.value).flatMap((batch) =>
+  (mr.value?.releases || []).filter((batch) => batch.stageId === kitActionStageId.value && batch.batchNo === kitActionBatchNo.value).flatMap((batch) =>
     batch.lines
       .filter((line) => line.remainingQty > 0)
       .map((line) => ({
@@ -739,7 +769,7 @@ const kitIssueLines = computed(() =>
   ),
 );
 const kitReturnIssues = computed(() =>
-  (mr.value?.releases || []).filter((batch) => batch.batchNo === kitActionBatchNo.value).flatMap((batch) =>
+  (mr.value?.releases || []).filter((batch) => batch.stageId === kitActionStageId.value && batch.batchNo === kitActionBatchNo.value).flatMap((batch) =>
     batch.lines.flatMap((line) =>
       line.issues
         .map((issue) => ({
@@ -859,16 +889,18 @@ function receiveBatch() {
     ElMessage.success(t("已保存", "已儲存"));
   });
 }
-function openKitAction(action: "issue" | "return", row: { mrId: number; batchNo: string }) {
+function openKitAction(action: "issue" | "return", row: KitRow) {
   run(async () => {
     await open(row.mrId);
     kitAction.value = action;
     kitActionMrId.value = row.mrId;
+    kitActionStageId.value = row.stageId;
     kitActionBatchNo.value = row.batchNo;
     quantities.value = {};
     if (action === "issue") {
       kitIssueLineId.value = kitIssueLines.value[0]?.lineId;
-      recipient.value = recipients.value.find((r) => r.assigned)?.id;
+      recipients.value = activeStageRecipients(row.stageId);
+      recipient.value = recipients.value[0]?.id;
     } else {
       kitReturnIssueId.value = kitReturnIssues.value[0]?.issue.id;
     }
@@ -936,32 +968,36 @@ const paged = <T,>(xs: T[]) =>
 const mrPageRows = computed(() => paged(visible.value));
 const kitPageRows = computed(() => paged(kitRows.value));
 const pendingKitAssignments = new Set<number>();
-function kitIssueReady(mrId: number) {
-  return kitAssignedByMr.value[mrId] === true;
+function kitIssueReady(stageId: number) {
+  return kitAssignedByStage.value[stageId] === true;
 }
 async function loadKitAssignments(rows: KitRow[]) {
   if (!props.write) return;
-  const ids = [
-    ...new Set(rows.map((row) => row.mrId)),
-  ].filter(
-    (id) => !(id in kitAssignedByMr.value) && !pendingKitAssignments.has(id),
+  const stages = [...new Map(rows.map((row) => [row.stageId, row.mrId]))];
+  const ids = stages.filter(
+    ([stageId]) =>
+      !(stageId in kitAssignedByStage.value) &&
+      !pendingKitAssignments.has(stageId),
   );
   await Promise.all(
-    ids.map(async (id) => {
-      pendingKitAssignments.add(id);
-      kitAssignedByMr.value = { ...kitAssignedByMr.value, [id]: null };
+    ids.map(async ([stageId, mrId]) => {
+      pendingKitAssignments.add(stageId);
+      kitAssignedByStage.value = { ...kitAssignedByStage.value, [stageId]: null };
       try {
-        const people = await api<{ assigned: boolean }[]>(
-          "warehouse/recipients?mrId=" + id,
+        const people = await api<Recipient[]>(
+          "warehouse/recipients?mrId=" + mrId + "&stageId=" + stageId,
         );
-        kitAssignedByMr.value = {
-          ...kitAssignedByMr.value,
-          [id]: people.some((person) => person.assigned),
+        kitAssignedByStage.value = {
+          ...kitAssignedByStage.value,
+          [stageId]: people.some((person) => person.assigned),
         };
       } catch {
-        kitAssignedByMr.value = { ...kitAssignedByMr.value, [id]: false };
+        kitAssignedByStage.value = {
+          ...kitAssignedByStage.value,
+          [stageId]: false,
+        };
       } finally {
-        pendingKitAssignments.delete(id);
+        pendingKitAssignments.delete(stageId);
       }
     }),
   );
@@ -1046,7 +1082,7 @@ async function extras() {
   if (page.value === "po") pos.value = await api("warehouse/pos");
   if (page.value === "kit") {
     kit.value = await api("warehouse/kitting");
-    kitAssignedByMr.value = {};
+    kitAssignedByStage.value = {};
   }
   if (props.write) prices.value = await api("stock/prices");
   if (page.value === "flow") flow.value = await api("stock/movements");
@@ -1504,14 +1540,14 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         <template #default="{ row }">
           <div class="warehouse-kit-actions">
             <div>
-              <el-button link type="primary" :disabled="!kitIssueReady(row.mrId) || row.issuedQty >= row.releasedQty" @click.stop="openKitAction('issue', row as KitRow)">{{
+              <el-button link type="primary" :disabled="!kitIssueReady(row.stageId) || row.issuedQty >= row.releasedQty" @click.stop="openKitAction('issue', row as KitRow)">{{
                 t("領料", "領料", "Issue")
               }}</el-button>
               <el-button link type="primary" :disabled="row.issuedQty <= row.returnedQty" @click.stop="openKitAction('return', row as KitRow)">{{
                 t("退倉", "退倉", "Return")
               }}</el-button>
             </div>
-            <small v-if="kitAssignedByMr[row.mrId] === false" class="warehouse-kit-dispatch-hint">
+            <small v-if="kitAssignedByStage[row.stageId] === false" class="warehouse-kit-dispatch-hint">
               工單尚未分派師傅，待主管派工後方可領料出庫
             </small>
           </div>
@@ -1583,7 +1619,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
               v-for="person in recipients"
               :key="person.id"
               :value="person.id"
-              :label="person.name + (person.assigned ? ' · ' + t('已派工師傅', '已派工師傅') : '')"
+              :label="person.name + ' · ' + t('当前派工师傅', '目前派工師傅', 'Current assignee')"
             />
           </el-select>
         </el-form-item>
@@ -2413,36 +2449,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
             :description="t('暂无放行批次', '暫無放行批次')"
           />
           <section v-if="mr.releases.length">
-            <p v-if="write && !recipients.some((r) => r.assigned)">
-              {{
-                t(
-                  "工单尚未分派师傅",
-                  "工單尚未分派師傅",
-                  "No technician assigned",
-                )
-              }}
-            </p>
             <h3>{{ t("放行与领退明细", "放行與領退明細") }}</h3>
-            <el-select
-              v-if="write"
-              v-model="recipient"
-              filterable
-              :placeholder="t('选择领料人', '選擇領料人')"
-              style="width: 240px"
-            >
-              <el-option
-                v-for="r in recipients"
-                :key="r.id"
-                :value="r.id"
-                :label="
-                  r.name +
-                  ' · ' +
-                  (r.assigned
-                    ? t('已派工师傅', '已派工師傅', 'Assigned')
-                    : t('其他师傅', '其他師傅', 'Other'))
-                "
-              />
-            </el-select>
             <section v-for="b in mr.releases" :key="b.id">
               <strong
                 >{{ phase(b.stageId) }} · {{ t("放行批次", "放行批次") }} #{{
@@ -2450,6 +2457,23 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
                 }}</strong
               >
               · {{ b.releasedAt.replace("T", " ").slice(0, 16) }}
+              <p v-if="write && !activeStageRecipients(b.stageId).length" class="warehouse-kit-dispatch-hint">
+                {{ t("此阶段尚未分派有效师傅，暂不可领料。", "此階段尚未分派有效師傅，暫不可領料。", "No active technician is assigned to this stage.") }}
+              </p>
+              <el-select
+                v-if="write && activeStageRecipients(b.stageId).length"
+                v-model="recipientByStage[b.stageId]"
+                filterable
+                :placeholder="t('选择此阶段领料人', '選擇此階段領料人', 'Choose this stage recipient')"
+                style="width: 240px"
+              >
+                <el-option
+                  v-for="r in activeStageRecipients(b.stageId)"
+                  :key="r.id"
+                  :value="r.id"
+                  :label="r.name"
+                />
+              </el-select>
               <div v-for="l in b.lines" :key="l.id">
                 <article>
                   {{ material(l.mrLineId) }} · {{ t("已放行", "已放行") }}
@@ -2464,10 +2488,10 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
                     />
                     <el-button
                       :loading="busy"
-                      :disabled="!recipient || !quantities['i' + l.id]"
+                      :disabled="!recipientByStage[b.stageId] || !quantities['i' + l.id]"
                       @click="
                         postLedger('releases/' + b.id + '/issues', {
-                          issuedTo: recipient,
+                          issuedTo: recipientByStage[b.stageId],
                           items: [
                             {
                               releaseLineId: l.id,
@@ -2484,7 +2508,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
                   <article>
                     {{ i.issuedAt.replace("T", " ").slice(0, 16) }} ·
                     {{ t("领料人", "領料人") }}
-                    {{ recipients.find((r) => r.id === i.issuedTo)?.name }} #{{
+                    {{ stageRecipients(b.stageId).find((r) => r.id === i.issuedTo)?.name || t("历史师傅", "歷史師傅", "Previous technician") }} #{{
                       i.issuedTo
                     }}
                     × {{ i.issuedQty }} · 可退 {{ refundable(i) }}

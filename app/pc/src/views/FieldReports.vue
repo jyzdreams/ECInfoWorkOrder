@@ -608,9 +608,8 @@ const page = ref(1);
                   {{ item.location }}
                 </p>
               </div>
-              <template v-if="preview"
-                ><footer>1 / 2</footer>
-                <div style="break-before: page">
+              <template v-if="preview && active.files.length">
+                <section class="report-attachments">
                   <h3>
                     {{ active.number }} ·
                     {{
@@ -622,9 +621,8 @@ const page = ref(1);
                     }}
                   </h3>
                   <ReportFiles :files="active.files" />
-                  <footer>2 / 2</footer>
-                </div></template
-              >
+                </section>
+              </template>
             </div></template
           ></el-tab-pane
         >
@@ -800,6 +798,10 @@ const page = ref(1);
   white-space: pre-line;
 }
 @media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
   body:has(.report-sheet.printing) * {
     visibility: hidden;
   }
@@ -824,12 +826,23 @@ const page = ref(1);
     display: none;
   }
   .report-sheet.printing {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
     margin: 0;
+    padding: 0;
+    overflow: visible !important;
     box-shadow: none;
+    break-inside: auto;
+  }
+  .report-sheet.printing :deep(.evidence a),
+  .report-sheet.printing h2,
+  .report-sheet.printing h3 {
+    break-inside: avoid;
+  }
+  .report-sheet.printing .report-attachments {
+    margin-top: 18px;
+    break-before: auto;
   }
 }
 @media (max-width: 680px) {
