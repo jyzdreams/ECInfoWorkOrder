@@ -33,11 +33,12 @@ import {
   ElInput,
 } from "element-plus";
 import { ref, computed, onMounted, watch } from "vue";
-import { api } from "../../../shared/api";
+import { api, type Contract, type Customer } from "../../../shared/api";
 import { type Task, type Order, today, label } from "../../../shared/field";
 import { simple, t } from "../language";
 import type { CallRow } from "../types";
 import CompletionDetails from "../components/CompletionDetails.vue";
+import { Search } from "@element-plus/icons-vue";
 type Source = {
   callId: number | null;
   mrId: number | null;
@@ -54,6 +55,11 @@ type RegionOption = {
   itemCode: string;
   nameCn: string;
   nameHk: string;
+};
+type DirectContact = {
+  name?: string;
+  phone?: string;
+  whatsapp?: string;
 };
 type DispatchMainRow =
   | { kind: "order"; key: string; order: Order }
@@ -169,9 +175,60 @@ const technician = ref<Tech>(),
   operator = ref("");
 const direct = ref({
   contractId: undefined as number | undefined,
+  customerId: undefined as number | undefined,
+  customerName: "",
+  contractNo: "",
+  contactName: "",
+  phone: "",
+  address: "",
   region: "HK",
   problem: "",
   priority: "NORMAL",
+});
+const directContactSelection = ref(""),
+  directCustomerRows = ref<Customer[]>([]),
+  directCustomerPicker = ref(false),
+  directCustomerQuery = ref(""),
+  directCustomerLoading = ref(false),
+  directContractLoading = ref(false),
+  directCustomerError = ref(""),
+  directContractError = ref("");
+let directCustomerRequest = 0;
+const selectedDirectCustomer = computed(() =>
+  directCustomerRows.value.find((row) => row.id === direct.value.customerId),
+);
+const directContacts = computed<DirectContact[]>(() => {
+  const customer = selectedDirectCustomer.value;
+  if (!customer) return [];
+  return [
+    { name: customer.contact, phone: customer.phone, whatsapp: customer.whatsapp },
+    ...(customer.contacts_json ?? []).filter((contact) => !contact.primary),
+  ].filter((contact) => contact.name || contact.phone || contact.whatsapp);
+});
+const directCustomerMatches = computed(() => {
+  const query = directCustomerQuery.value.trim().toLowerCase();
+  return directCustomerRows.value
+    .filter((customer) => customer.enabled !== false)
+    .filter(
+      (customer) =>
+        !query ||
+        [
+          customer.name,
+          customer.name_en,
+          customer.primary_contract_no,
+          customer.contact,
+          customer.phone,
+          customer.region,
+          ...(customer.contacts_json ?? []).flatMap((contact) => [
+            contact.name,
+            contact.phone,
+            contact.whatsapp,
+          ]),
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(query),
+    );
 });
 const legacyRegions: RegionOption[] = [
   { itemCode: "HK", nameCn: "港岛", nameHk: "港島" },
@@ -210,15 +267,104 @@ function regionName(code?: string) {
   };
   return t(item.nameCn, item.nameHk, english[item.itemCode] ?? item.itemCode);
 }
-const contracts = ref<{ id: number; contractNo: string; name: string }[]>([]);
-async function lookup(q: string) {
+async function openDirectCustomerPicker() {
+  directCustomerQuery.value = "";
+  directCustomerError.value = "";
+  directCustomerPicker.value = true;
+  if (directCustomerRows.value.length || directCustomerLoading.value) return;
+  directCustomerLoading.value = true;
   try {
-    contracts.value = await api(
-      "work-orders/cm/contracts?q=" + encodeURIComponent(q),
-    );
+    directCustomerRows.value = await api<Customer[]>("customers");
   } catch {
-    error.value = "FORBIDDEN";
+    directCustomerError.value = t(
+      "读取客户资料失败，请重试。",
+      "讀取客戶資料失敗，請重試。",
+      "Could not load customers.",
+    );
+  } finally {
+    directCustomerLoading.value = false;
   }
+}
+function chooseDirectContact(selection: string) {
+  if (selection === "__manual__") {
+    direct.value.contactName = "";
+    direct.value.phone = "";
+    return;
+  }
+  const contact = directContacts.value[Number(selection)];
+  direct.value.contactName = contact?.name || "";
+  direct.value.phone = contact?.phone || contact?.whatsapp || "";
+}
+async function selectDirectCustomer(customer: Customer) {
+  const request = ++directCustomerRequest;
+  directCustomerPicker.value = false;
+  directContractError.value = "";
+  directContractLoading.value = true;
+  direct.value.customerId = customer.id;
+  direct.value.customerName = customer.name;
+  direct.value.contractId = undefined;
+  direct.value.contractNo = customer.primary_contract_no || "";
+  direct.value.region = customer.region || "HK";
+  const address =
+    customer.addresses_json?.find((row) => row.region === customer.region) ||
+    customer.addresses_json?.[0];
+  direct.value.address =
+    address?.address || address?.addressEn || customer.address || customer.building_address || "";
+  directContactSelection.value = directContacts.value.length ? "0" : "__manual__";
+  const firstContact = directContacts.value[0];
+  direct.value.contactName = firstContact?.name || "";
+  direct.value.phone = firstContact?.phone || firstContact?.whatsapp || "";
+  try {
+    const query = customer.primary_contract_no || customer.name;
+    const matches = await api<Contract[]>(
+      "contracts/search?q=" + encodeURIComponent(query),
+    );
+    if (request !== directCustomerRequest) return;
+    const owned = matches.filter((contract) => contract.customer_id === customer.id);
+    const contract =
+      owned.find((item) => item.contract_no === customer.primary_contract_no) ||
+      owned[0];
+    if (contract) {
+      direct.value.contractId = contract.id;
+      direct.value.contractNo = contract.contract_no;
+    } else {
+      directContractError.value = t(
+        "此客户没有可用于建单的 EC 合约。",
+        "此客戶沒有可用於建單的 EC 合約。",
+        "No usable EC contract was found for this customer.",
+      );
+    }
+  } catch {
+    if (request === directCustomerRequest)
+      directContractError.value = t(
+        "读取客户合约失败，请重试。",
+        "讀取客戶合約失敗，請重試。",
+        "Could not load the customer contract.",
+      );
+  } finally {
+    if (request === directCustomerRequest) directContractLoading.value = false;
+  }
+}
+function openDirectAssignment() {
+  directCustomerRequest += 1;
+  directContractLoading.value = false;
+  source.value = undefined;
+  direct.value = {
+    contractId: undefined,
+    customerId: undefined,
+    customerName: "",
+    contractNo: "",
+    contactName: "",
+    phone: "",
+    address: "",
+    region: "HK",
+    problem: "",
+    priority: "NORMAL",
+  };
+  directContactSelection.value = "";
+  directCustomerError.value = "";
+  directContractError.value = "";
+  creating.value = true;
 }
 function availabilityOf(u: Tech) {
   return u.onLeave
@@ -427,11 +573,21 @@ async function refresh(action?: "create" | "schedule") {
   try {
     let created = 0;
     if (action === "create" && !source.value) {
-      if (!direct.value.contractId || !direct.value.problem.trim()) return;
+      if (
+        !direct.value.contractId ||
+        !direct.value.address.trim() ||
+        !direct.value.problem.trim()
+      )
+        return;
       created = await api<number>(
         "work-orders/direct",
         "POST",
-        direct.value,
+        {
+          contractId: direct.value.contractId,
+          region: direct.value.region,
+          problem: direct.value.problem.trim(),
+          priority: direct.value.priority,
+        },
         crypto.randomUUID(),
       );
       direct.value.problem = "";
@@ -649,11 +805,7 @@ watch(mainRows, (rows) => {
         <el-button
           v-if="write"
           type="primary"
-          @click="
-            source = undefined;
-            creating = true;
-            lookup('');
-          "
+          @click="openDirectAssignment"
           >{{ t("新增分派", "新增分派", "New assignment") }}</el-button
         >
       </div>
@@ -797,7 +949,7 @@ watch(mainRows, (rows) => {
   </section>
   <el-dialog
     v-model="creating"
-    class="ec-dialog-md"
+    class="ec-dialog-lg"
     append-to-body
     destroy-on-close
     :title="source ? t('按來源建工單', '按來源建工單', 'Create from source') : t('新增分派', '新增分派', 'New assignment')"
@@ -812,70 +964,109 @@ watch(mainRows, (rows) => {
     <el-form
       v-else
       id="dispatch-create-form"
-      class="dispatch-create-form"
+      class="dispatch-create-form direct-assignment-form"
       label-position="top"
       :disabled="busy"
       @submit.prevent="refresh('create')"
     >
-      <div class="dispatch-create-grid">
-        <el-form-item
-          class="dispatch-create-wide"
-          required
-          :label="t('客戶 / 合約', '客戶 / 合約', 'Customer / contract')"
-        >
-          <el-select
-            filterable
-            remote
-            :remote-method="lookup"
-            v-model="direct.contractId"
-            style="width: 100%"
-          >
-            <el-option
-              v-for="c in contracts"
-              :key="c.id"
-              :value="c.id"
-              :label="c.name + ' · ' + c.contractNo"
+      <section class="direct-assignment-section">
+        <div class="direct-assignment-heading">
+          <h3>{{ t("客戶與服務地址", "客戶與服務地址", "Customer & service address") }}</h3>
+          <span>{{ t("選擇既有客戶並確認服務地點", "選擇既有客戶並確認服務地點", "Select a customer and confirm the service location") }}</span>
+        </div>
+        <div class="direct-assignment-grid">
+          <el-form-item required :label="t('客戶名稱', '客戶名稱', 'Customer name')">
+            <el-input
+              :model-value="direct.customerName"
+              readonly
+              :placeholder="t('請選擇客戶', '請選擇客戶', 'Choose a customer')"
+            >
+              <template #append>
+                <el-button :icon="Search" :disabled="busy" @click="openDirectCustomerPicker">
+                  {{ t("選擇客戶", "選擇客戶", "Choose") }}
+                </el-button>
+              </template>
+            </el-input>
+          </el-form-item>
+          <el-form-item :label="t('EC 合約編號', 'EC 合約編號', 'EC contract no.')">
+            <el-input
+              :model-value="direct.contractNo"
+              readonly
+              :placeholder="directContractLoading ? t('正在讀取合約…', '正在讀取合約…', 'Loading contract…') : t('選擇客戶後自動帶出', '選擇客戶後自動帶出', 'Filled after choosing a customer')"
             />
-          </el-select>
-        </el-form-item>
-        <el-form-item required :label="t('區域', '區域', 'Region')">
-          <el-select v-model="direct.region" filterable style="width: 100%">
-            <el-option
-              v-for="item in regionOptions"
-              :key="item.itemCode"
-              :value="item.itemCode"
-              :label="regionName(item.itemCode)"
+            <small v-if="directContractError" class="direct-assignment-error" role="alert">{{ directContractError }}</small>
+          </el-form-item>
+          <el-form-item :label="t('聯絡人', '聯絡人', 'Contact')">
+            <el-select
+              v-model="directContactSelection"
+              :disabled="!direct.customerId"
+              :placeholder="direct.customerId ? t('選擇聯絡人', '選擇聯絡人', 'Choose a contact') : t('請先選擇客戶', '請先選擇客戶', 'Choose a customer first')"
+              style="width: 100%"
+              @change="chooseDirectContact"
+            >
+              <el-option
+                v-for="(contact, index) in directContacts"
+                :key="'direct-contact-' + index"
+                :value="String(index)"
+                :label="[contact.name, contact.phone || contact.whatsapp].filter(Boolean).join(' · ')"
+              />
+              <el-option :value="'__manual__'" :label="t('自行填寫', '自行填寫', 'Enter manually')" />
+            </el-select>
+            <el-input
+              v-if="directContactSelection === '__manual__'"
+              v-model.trim="direct.contactName"
+              class="direct-assignment-contact-manual"
+              :placeholder="t('輸入聯絡人姓名', '輸入聯絡人姓名', 'Enter contact name')"
             />
-          </el-select>
-        </el-form-item>
-        <el-form-item :label="t('優先級', '優先級', 'Priority')">
-          <el-select v-model="direct.priority" style="width: 100%">
-            <el-option
-              v-for="(name, k) in {
-                NORMAL: t('普通'),
-                HIGH: t('优先', '優先', 'High'),
-                URGENT: t('紧急', '緊急', 'Urgent'),
-              }"
-              :key="k"
-              :value="k"
-              :label="name"
+          </el-form-item>
+          <el-form-item :label="t('聯絡電話', '聯絡電話', 'Phone')">
+            <el-input
+              v-model.trim="direct.phone"
+              type="tel"
+              :placeholder="t('選擇聯絡人後自動帶出，可修改', '選擇聯絡人後自動帶出，可修改', 'Filled from contact; editable')"
             />
-          </el-select>
-        </el-form-item>
-        <el-form-item
-          class="dispatch-create-wide"
-          required
-          :label="t('問題及派工備註', '問題及派工備註', 'Problem and notes')"
-        >
-          <el-input
-            type="textarea"
-            v-model.trim="direct.problem"
-            :rows="4"
-            maxlength="1000"
-            show-word-limit
-          />
-        </el-form-item>
-      </div>
+          </el-form-item>
+          <el-form-item :label="t('區域', '區域', 'Region')">
+            <el-input
+              :model-value="direct.customerId ? regionName(direct.region) : ''"
+              readonly
+              :placeholder="t('選擇客戶後自動帶出', '選擇客戶後自動帶出', 'Filled after choosing a customer')"
+            />
+          </el-form-item>
+          <el-form-item required :label="t('服務地址', '服務地址', 'Service address')">
+            <el-input
+              v-model.trim="direct.address"
+              :placeholder="t('選擇客戶後自動帶出，可修改', '選擇客戶後自動帶出，可修改', 'Filled from customer; editable')"
+            />
+          </el-form-item>
+        </div>
+      </section>
+      <section class="direct-assignment-section">
+        <div class="direct-assignment-heading">
+          <h3>{{ t("任務與派工安排", "任務與派工安排", "Task & assignment") }}</h3>
+        </div>
+        <div class="direct-assignment-grid">
+          <el-form-item :label="t('分派來源', '分派來源', 'Assignment source')">
+            <el-input :model-value="t('自主分派', '自主分派', 'Direct assignment')" readonly />
+          </el-form-item>
+          <el-form-item :label="t('優先級', '優先級', 'Priority')">
+            <el-select v-model="direct.priority" style="width: 100%">
+              <el-option value="NORMAL" :label="t('普通', '普通', 'Normal')" />
+              <el-option value="URGENT" :label="t('緊急', '緊急', 'Urgent')" />
+            </el-select>
+          </el-form-item>
+          <el-form-item class="direct-assignment-wide" required :label="t('任務內容', '任務內容', 'Task details')">
+            <el-input
+              v-model.trim="direct.problem"
+              type="textarea"
+              :rows="5"
+              maxlength="1000"
+              show-word-limit
+              :placeholder="t('請描述需要安排的工作內容', '請描述需要安排的工作內容', 'Describe the work to be assigned')"
+            />
+          </el-form-item>
+        </div>
+      </section>
     </el-form>
     <template #footer>
       <el-button :disabled="busy" @click="creating = false">{{ t("取消", "取消", "Cancel") }}</el-button>
@@ -884,9 +1075,56 @@ watch(mainRows, (rows) => {
         :native-type="source ? 'button' : 'submit'"
         :form="source ? undefined : 'dispatch-create-form'"
         :loading="busy"
-        :disabled="!source && (!direct.contractId || !direct.problem.trim() || !direct.region.trim())"
+        :disabled="!source && (!direct.customerId || !direct.contractId || !direct.address.trim() || !direct.problem.trim() || directContractLoading)"
         @click="source && refresh('create')"
       >{{ t("建立工單", "建立工單", "Create order") }}</el-button>
+    </template>
+  </el-dialog>
+  <el-dialog
+    v-model="directCustomerPicker"
+    class="ec-dialog-md"
+    append-to-body
+    destroy-on-close
+    :title="t('選擇客戶', '選擇客戶', 'Choose a customer')"
+    :close-on-click-modal="!directCustomerLoading"
+    :close-on-press-escape="!directCustomerLoading"
+  >
+    <div class="direct-customer-picker">
+      <el-input
+        v-model.trim="directCustomerQuery"
+        clearable
+        :prefix-icon="Search"
+        :placeholder="t('搜尋客戶名稱、合約或聯絡人', '搜尋客戶名稱、合約或聯絡人', 'Search customer, contract, or contact')"
+      />
+      <p v-if="directCustomerError" class="direct-assignment-error" role="alert">{{ directCustomerError }}</p>
+      <el-table
+        v-if="directCustomerMatches.length"
+        :data="directCustomerMatches"
+        height="360"
+        :empty-text="t('沒有符合的客戶', '沒有符合的客戶', 'No matching customers')"
+      >
+        <el-table-column prop="name" :label="t('客戶名稱', '客戶名稱', 'Customer')" min-width="180" />
+        <el-table-column prop="primary_contract_no" :label="t('EC 合約編號', 'EC 合約編號', 'EC contract')" min-width="145" />
+        <el-table-column :label="t('區域', '區域', 'Region')" width="110">
+          <template #default="{ row }">{{ regionName(row.region) }}</template>
+        </el-table-column>
+        <el-table-column :label="t('聯絡資料', '聯絡資料', 'Contact')" min-width="150">
+          <template #default="{ row }">{{ [row.contact, row.phone].filter(Boolean).join(' · ') || '—' }}</template>
+        </el-table-column>
+        <el-table-column :label="t('操作', '操作', 'Action')" width="100" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="selectDirectCustomer(row as Customer)">{{ t("選擇", "選擇", "Select") }}</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-empty
+        v-else-if="!directCustomerLoading"
+        :description="t('沒有符合的客戶', '沒有符合的客戶', 'No matching customers')"
+      />
+      <div v-else class="direct-customer-loading">{{ t("正在讀取客戶資料…", "正在讀取客戶資料…", "Loading customers…") }}</div>
+    </div>
+    <template #footer>
+      <el-button @click="directCustomerPicker = false">{{ t("取消", "取消", "Cancel") }}</el-button>
     </template>
   </el-dialog>
   <el-drawer
@@ -1345,20 +1583,68 @@ label {
 .dispatch-create-form {
   display: block;
 }
-.dispatch-create-grid {
+.direct-assignment-form {
+  display: grid;
+  gap: 16px;
+}
+.direct-assignment-section {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--ec-border);
+  border-radius: 12px;
+  background: var(--ec-surface);
+}
+.direct-assignment-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  margin-bottom: 14px;
+}
+.direct-assignment-heading h3 {
+  margin: 0;
+  color: var(--ec-ink);
+  font-size: 15px;
+}
+.direct-assignment-heading span {
+  color: var(--ec-muted);
+  font-size: 12px;
+}
+.direct-assignment-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 18px;
 }
-.dispatch-create-grid .el-form-item {
+.direct-assignment-grid .el-form-item,
+.direct-assignment-grid .el-input,
+.direct-assignment-grid .el-select {
   min-width: 0;
+  width: 100%;
 }
-.dispatch-create-wide {
+.direct-assignment-wide {
   grid-column: 1 / -1;
 }
-.dispatch-create-grid .el-select,
-.dispatch-create-grid .el-input {
+.direct-assignment-contact-manual {
+  margin-top: 8px;
+}
+.direct-assignment-error {
+  display: block;
+  margin-top: 5px;
+  color: var(--el-color-danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.direct-customer-picker {
+  display: grid;
+  gap: 12px;
+}
+.direct-customer-picker .el-table {
   width: 100%;
+}
+.direct-customer-loading {
+  padding: 28px 12px;
+  color: var(--ec-muted);
+  text-align: center;
 }
 .dispatch-overview {
   display: grid;
@@ -1437,12 +1723,12 @@ label {
   color: var(--ec-muted);
 }
 @media (max-width: 680px) {
-  .dispatch-create-grid,
+  .direct-assignment-grid,
   .dispatch-overview,
   .dispatch-overview-fields {
     grid-template-columns: minmax(0, 1fr);
   }
-  .dispatch-create-wide,
+  .direct-assignment-wide,
   .dispatch-overview-full,
   .dispatch-overview-description,
   .dispatch-schedule-notice,
