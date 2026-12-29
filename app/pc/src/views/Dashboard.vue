@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import { auditNames } from "../auditNames";
-import { ElTable, ElTableColumn, ElDialog } from "element-plus";
+import {
+  ElTable,
+  ElTableColumn,
+  ElDialog,
+  ElTabs,
+  ElTabPane,
+  ElTag,
+} from "element-plus";
 import { watch, computed, onMounted, ref, type Component } from "vue";
 import { ElInput, ElButton, ElIcon, ElEmpty } from "element-plus";
 import { ArrowRight, Refresh } from "@element-plus/icons-vue";
@@ -128,7 +135,7 @@ const columns = computed<Record<string, string>>(() => ({
   status: t("状态", "狀態", "Status"),
   location: t("库位", "庫位", "Location"),
   qty: t("数量", "數量", "Qty"),
-  customerName: t("客户", "客戶", "Customer"),
+  customerName: t("客戶名稱", "客戶名稱", "Customer"),
   remaining: t("余额", "餘額", "Balance"),
   missingDocs: t("欠件提示", "欠件提示", "Missing documents"),
   amount: t("金额", "金額", "Amount"),
@@ -167,6 +174,20 @@ const values = computed<Record<string, string>>(() => ({
   RETURN: t("退料", "退料", "Returned"),
   SCHEDULED: t("已排期", "已排期", "Scheduled"),
   BLOCKED_REQUEUE: t("受阻待回排", "受阻待回排", "Blocked"),
+  PRIVATE: t("私人", "私人", "Private"),
+  GOVERNMENT: t("政府", "政府", "Government"),
+  COMMERCIAL: t("商業", "商業", "Commercial"),
+  CORPORATE: t("企業", "企業", "Corporate"),
+  REPAIR: t("維修", "維修", "Repair"),
+  MAINTENANCE: t("保養", "保養", "Maintenance"),
+  ENGINEERING: t("工程", "工程", "Engineering"),
+  PROJECT: t("工程", "工程", "Project"),
+  PHONE: t("電話", "電話", "Phone"),
+  WHATSAPP: "WhatsApp",
+  EMAIL: t("電郵", "電郵", "Email"),
+  ONLINE: t("網上", "網上", "Online"),
+  WALK_IN: t("親臨", "親臨", "Walk-in"),
+  OTHER: t("其他", "其他", "Other"),
 }));
 function displayCell(key: string, value: unknown) {
   if (key === "missingDocs")
@@ -182,6 +203,16 @@ function displayCell(key: string, value: unknown) {
 }
 const quick = ref(""),
   contracts = ref<import("../../../shared/api").Contract[]>([]);
+const contractVisible = ref(false),
+  contractSummary = ref<import("../../../shared/api").Contract>(),
+  contractSearchBusy = ref(false),
+  contractSearchError = ref(false);
+const hasContractLookup = computed(() => ["CS", "CR"].includes(position.value));
+const quickCardTitle = computed(() =>
+  hasContractLookup.value
+    ? t("快捷操作与合同快查", "快捷操作與合同快查", "Quick actions & contract lookup")
+    : t("快捷操作", "快捷操作", "Quick actions"),
+);
 watch(quick, (q, _, cleanup) => {
   contracts.value = [];
   if (!q.trim()) return;
@@ -201,6 +232,41 @@ watch(quick, (q, _, cleanup) => {
     clearTimeout(timer);
   });
 });
+async function searchContract() {
+  const query = quick.value.trim();
+  if (!query) {
+    contractSummary.value = undefined;
+    contractSearchError.value = false;
+    contractVisible.value = true;
+    return;
+  }
+  contractSearchBusy.value = true;
+  contractSearchError.value = false;
+  try {
+    const rows = await api<typeof contracts.value>(
+      "contracts/search?q=" + encodeURIComponent(query),
+    );
+    contracts.value = rows.slice(0, 5);
+    contractSummary.value = rows[0];
+  } catch {
+    contracts.value = [];
+    contractSummary.value = undefined;
+    contractSearchError.value = true;
+  } finally {
+    contractSearchBusy.value = false;
+    contractVisible.value = true;
+  }
+}
+function showContract(contract: import("../../../shared/api").Contract) {
+  contractSummary.value = contract;
+  contractSearchError.value = false;
+  contractVisible.value = true;
+}
+function createCallForContract() {
+  const contractNo = contractSummary.value?.contract_no;
+  contractVisible.value = false;
+  openEntity("calls", undefined, contractNo ? "new:" + contractNo : "new");
+}
 type Row = {
   [key: string]: unknown;
   deadline?: string;
@@ -224,6 +290,82 @@ type Row = {
   contractNo?: string;
   customerNameSnap?: string;
 };
+const csCalls = ref<Row[]>([]),
+  csCallsBusy = ref(false),
+  csCallsError = ref(false),
+  csTab = ref("today-open");
+function hkDate(value: unknown) {
+  if (!value) return "";
+  const date = new Date(String(value));
+  if (Number.isNaN(date.valueOf())) return String(value).slice(0, 10);
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Hong_Kong" }).format(
+    date,
+  );
+}
+function isOpenCall(row: Row) {
+  return !["CLOSED_ON_SPOT", "CANCELLED"].includes(
+    String(row.status || "").toUpperCase(),
+  );
+}
+function callPriority(row: Row) {
+  const priority = String(row.priority || "").toUpperCase();
+  return priority === "VERY_URGENT" ? 2 : priority === "URGENT" ? 1 : 0;
+}
+function sortCalls(rows: Row[]) {
+  return [...rows].sort(
+    (a, b) =>
+      callPriority(b) - callPriority(a) ||
+      String(b.createdAt || "").localeCompare(String(a.createdAt || "")),
+  );
+}
+async function loadCsCalls() {
+  if (position.value !== "CS") return;
+  csCallsBusy.value = true;
+  csCallsError.value = false;
+  const all: Row[] = [];
+  let before = "";
+  try {
+    for (let page = 0; page < 100; page += 1) {
+      const query = before ? "?before=" + encodeURIComponent(before) : "?";
+      const rows = await api<Row[]>("calls" + query);
+      all.push(...rows);
+      if (rows.length < 50) break;
+      const next = rows.at(-1)?.id;
+      if (next == null || String(next) === before) break;
+      before = String(next);
+    }
+    csCalls.value = all;
+  } catch {
+    csCallsError.value = true;
+  } finally {
+    csCallsBusy.value = false;
+  }
+}
+const csTabs = computed(() => {
+  const now = today();
+  const rows = csCalls.value;
+  const todayOpen = sortCalls(
+    rows.filter((row) => {
+      const day = hkDate(row.createdAt);
+      return isOpenCall(row) && day && day === now;
+    }),
+  );
+  const historyOpen = sortCalls(
+    rows.filter((row) => {
+      const day = hkDate(row.createdAt);
+      return isOpenCall(row) && day && day < now;
+    }),
+  );
+  const createdToday = sortCalls(rows.filter((row) => hkDate(row.createdAt) === now));
+  return [
+    { key: "today-open", title: t("今日未处理完", "今日未處理完", "Open today"), rows: todayOpen },
+    { key: "history-open", title: t("历史未处理完", "歷史未處理完", "Open from earlier"), rows: historyOpen },
+    { key: "today-created", title: t("今日新创建", "今日新創建", "Created today"), rows: createdToday },
+  ];
+});
+const activeCsRows = computed(
+  () => csTabs.value.find((tab) => tab.key === csTab.value)?.rows || [],
+);
 type EventRow = Row & {
   eventId: number;
   actor: string;
@@ -259,6 +401,78 @@ const listColumns = computed(() => {
   return configured
     .split(" ")
     .filter((key) => !first || first[key] !== undefined);
+});
+
+type QuickAction = {
+  key: string;
+  title: string;
+  icon: Component;
+  run: () => void;
+};
+const quickActions = computed<QuickAction[]>(() => {
+  const actions: QuickAction[] = [];
+  const used = new Set<string>();
+  const add = (key: string, title: string, iconKey: string, run: () => void) => {
+    if (used.has(key)) return;
+    const icon = props.icons[iconKey];
+    if (!icon) return;
+    used.add(key);
+    actions.push({ key, title, icon, run });
+  };
+  if (props.access.callWrite)
+    add("new-call", t("新建 CALL", "新建 CALL", "New CALL"), "calls", () =>
+      openEntity("calls", undefined, "new"),
+    );
+  if (props.access.write)
+    add("new-quote", t("新建报价", "新增報價", "New quotation"), "quotes", () =>
+      openEntity("quotes", undefined, "new"),
+    );
+  if (props.access.tenderWrite)
+    add("new-tender", t("新建标书", "新增標書", "New tender"), "tenders", () =>
+      openEntity("tenders", undefined, "new"),
+    );
+  if (props.access.dispatchWrite)
+    add("direct-cm", t("CM 直派", "CM 直派", "Direct CM"), "dispatch", () =>
+      openEntity("dispatch", undefined, "cm"),
+    );
+  if (props.access.warehouseWrite)
+    add("materials", t("核对备料", "核對備料", "Check materials"), "warehouse", () =>
+      openEntity("warehouse"),
+    );
+  if (props.access.financeWrite)
+    add("reconcile", t("核对收款", "核對收款", "Reconcile payment"), "finance", () =>
+      openEntity("finance", undefined, "payments"),
+    );
+  if (position.value === "PUR") {
+    add("incoming-po", t("待收货 PO", "待收貨 PO", "Incoming PO"), "warehouse", () =>
+      openList("warehouse:incoming"),
+    );
+    add("low-stock", t("低库存预警", "低庫存預警", "Low stock"), "warehouse", () =>
+      openList("warehouse:low"),
+    );
+  }
+  if (position.value === "CR") {
+    add("customers", t("客户档案", "客戶檔案", "Customer records"), "registry", () =>
+      openEntity("registry"),
+    );
+    add("quotes", t("报价跟进", "報價跟進", "Quotation follow-up"), "quotes", () =>
+      openEntity("quotes", undefined, "OPEN_POOL"),
+    );
+  }
+  if (management.value) {
+    add("reports", t("经营看板", "經營看板", "Business reports"), "reports", () =>
+      openEntity("reports"),
+    );
+    add("open-calls", t("待处理 CALL", "待處理 CALL", "Open calls"), "calls", () =>
+      openList("calls:open"),
+    );
+  }
+  if (!actions.length) {
+    const module = props.modules.find((item) => item.key !== "dashboard");
+    if (module)
+      add("my-work", module.title, module.key, () => openEntity(module.key));
+  }
+  return actions;
 });
 function openList(code: string) {
   listCode.value = code;
@@ -366,6 +580,7 @@ async function openDetail(code: string, row: Row) {
   detailCode.value = code;
   detailRow.value = row;
   detailData.value = undefined;
+  detailTab.value = "basic";
   detailNote.value = "";
   detailVisible.value = true;
   detailBusy.value = true;
@@ -404,38 +619,105 @@ function readNotification(item: Row) {
     status: "",
   });
 }
-function fieldLabel(key: string) {
-  const known = columns.value[key];
-  if (known) return known;
+function detailFieldLabel(key: string): string | undefined {
   const names: Record<string, string> = {
+    number: t("單據編號", "單據編號", "Reference"),
+    callNo: t("CALL 編號", "CALL 編號", "CALL number"),
+    callCode: t("CALL 編號", "CALL 編號", "CALL number"),
+    quoteNo: t("報價編號", "報價編號", "Quotation number"),
+    tenderNo: t("標書編號", "標書編號", "Tender number"),
+    orderNo: t("工單編號", "工單編號", "Work order number"),
+    mrNo: t("MR 編號", "MR 編號", "MR number"),
+    poNo: t("PO 編號", "PO 編號", "PO number"),
+    invoiceNo: t("發票編號", "發票編號", "Invoice number"),
+    paymentNo: t("收款編號", "收款編號", "Payment number"),
+    receiptNo: t("收款編號", "收款編號", "Receipt number"),
+    title: t("摘要", "摘要", "Summary"),
+    description: t("問題描述", "問題描述", "Problem description"),
+    problem: t("問題描述", "問題描述", "Problem description"),
+    customerNameSnap: t("客戶名稱", "客戶名稱", "Customer"),
+    customerName: t("客戶名稱", "客戶名稱", "Customer"),
+    customer_name: t("客戶名稱", "客戶名稱", "Customer"),
+    name: t("名稱", "名稱", "Name"),
+    contractNo: t("合同號", "合同號", "Contract number"),
+    callType: t("類型", "類型", "Type"),
+    customerType: t("客戶類型", "客戶類型", "Customer type"),
+    regionCode: t("區域", "區域", "Region"),
+    customerRegion: t("區域", "區域", "Region"),
+    region: t("區域", "區域", "Region"),
+    contactSnap: t("聯絡人", "聯絡人", "Contact"),
+    contact: t("聯絡人", "聯絡人", "Contact"),
+    contactName: t("聯絡人", "聯絡人", "Contact"),
+    phoneSnap: t("電話", "電話", "Phone"),
+    phone: t("電話", "電話", "Phone"),
+    addressSnap: t("地址", "地址", "Address"),
+    address: t("地址", "地址", "Address"),
+    priority: t("優先級", "優先級", "Priority"),
+    status: t("狀態", "狀態", "Status"),
+    state: t("狀態", "狀態", "Status"),
+    channel: t("來源方式", "來源方式", "Channel"),
+    category: t("類別", "類別", "Category"),
+    tenderCategory: t("標書類別", "標書類別", "Tender category"),
+    sourceType: t("來源類型", "來源類型", "Source type"),
+    kind: t("類型", "類型", "Type"),
+    createdAt: t("建立時間", "建立時間", "Created"),
+    updatedAt: t("更新時間", "更新時間", "Updated"),
+    receivedAt: t("收貨時間", "收貨時間", "Received"),
+    deadline: t("截止時間", "截止時間", "Deadline"),
+    deadlineAt: t("截止時間", "截止時間", "Deadline"),
+    dueDate: t("到期日", "到期日", "Due date"),
+    expectedDate: t("預計到貨", "預計到貨", "Expected arrival"),
+    sourceDate: t("來源日期", "來源日期", "Source date"),
+    createdByName: t("建立人", "建立人", "Created by"),
+    ownerName: t("負責人", "負責人", "Owner"),
+    supervisorName: t("直屬主管", "直屬主管", "Supervisor"),
     actor: t("操作人", "操作人", "Operator"),
     action: t("操作", "操作", "Action"),
-    order: t("工单", "工單", "Work order"),
-    mr: t("材料申请", "材料申請", "Material request"),
-    original: t("原始记录", "原始記錄", "Record"),
-    totals: t("金额汇总", "金額匯總", "Totals"),
-    stages: t("阶段", "階段", "Stages"),
-    serviceReports: t("服务报告", "服務報告", "Service reports"),
-    completionPaper: t("完工纸", "完工紙", "Completion paper"),
-    travelExpenses: t("车资", "車資", "Travel expenses"),
+    order: t("工單", "工單", "Work order"),
+    mr: t("材料申請", "材料申請", "Material request"),
+    original: t("原始資料", "原始資料", "Source record"),
+    totals: t("金額匯總", "金額匯總", "Totals"),
+    stages: t("階段", "階段", "Stages"),
+    serviceReports: t("服務報告", "服務報告", "Service reports"),
+    completionPaper: t("完工紙", "完工紙", "Completion paper"),
+    travelExpenses: t("車資", "車資", "Travel expenses"),
     files: t("附件", "附件", "Attachments"),
     materials: t("材料", "材料", "Materials"),
-    reworks: t("返修记录", "返修記錄", "Rework"),
-    history: t("历史记录", "歷史記錄", "History"),
-    header: t("关联客户与合同", "關聯客戶與合同", "Linked client and contract"),
-    qty: t("数量", "數量", "Quantity"),
-    skuCode: t("物料编号", "物料編號", "SKU"),
-    expectedDate: t("预计到货", "預計到貨", "Expected arrival"),
-    supplierName: t("供应商", "供應商", "Supplier"),
-    sourceDate: t("来源日期", "來源日期", "Source date"),
-    dueDate: t("到期日", "到期日", "Due date"),
-    deadlineAt: t("截标时间", "截標時間", "Deadline"),
-    customerNameSnap: t("客户", "客戶", "Customer"),
-    contractId: t("合同 ID", "合同 ID", "Contract ID"),
-    regionCode: t("区域", "區域", "Region"),
-    remark: t("备注", "備註", "Remark"),
+    reworks: t("返修記錄", "返修記錄", "Rework"),
+    history: t("歷史記錄", "歷史記錄", "History"),
+    header: t("關聯客戶與合同", "關聯客戶與合同", "Client and contract"),
+    workOrders: t("相關工單", "相關工單", "Related work orders"),
+    qty: t("數量", "數量", "Quantity"),
+    quantity: t("數量", "數量", "Quantity"),
+    skuCode: t("物料編號", "物料編號", "SKU"),
+    location: t("庫位", "庫位", "Location"),
+    supplierName: t("供應商", "供應商", "Supplier"),
+    remark: t("備註", "備註", "Remark"),
+    note: t("備註", "備註", "Note"),
+    budget: t("預算", "預算", "Budget"),
+    actualCost: t("實際成本", "實際成本", "Actual cost"),
+    seq: t("序號", "序號", "Sequence"),
+    stageName: t("階段名稱", "階段名稱", "Stage"),
+    stageStatus: t("階段狀態", "階段狀態", "Stage status"),
+    technicians: t("技術人員", "技術人員", "Technicians"),
+    paymentMethod: t("付款方式", "付款方式", "Payment method"),
+    amount: t("金額", "金額", "Amount"),
+    remaining: t("餘額", "餘額", "Balance"),
+    contract_no: t("合同號", "合同號", "Contract number"),
   };
-  return names[key] || key.replace(/([A-Z])/g, " $1").replaceAll("_", " ");
+  return names[key];
+}
+function isInternalIdField(key: string) {
+  const normalized = key.replace(/[^a-z0-9]/gi, "").toLowerCase();
+  return (
+    normalized === "id" ||
+    normalized.endsWith("id") ||
+    normalized.endsWith("ids") ||
+    ["createdby", "updatedby", "assignedto", "owner"].includes(normalized)
+  );
+}
+function fieldLabel(key: string) {
+  return detailFieldLabel(key) || columns.value[key] || t("其他資料", "其他資料", "Other details");
 }
 function isStatusField(key: string) {
   return key.toLowerCase().includes("status") || key === "state";
@@ -446,15 +728,22 @@ function formatDetailValue(key: string, value: unknown) {
     return value ? t("是", "是", "Yes") : t("否", "否", "No");
   if (typeof value !== "string" && typeof value !== "number") return "—";
   const code = String(value);
+  if (key === "action")
+    return auditNames.value[code] || t("业务更新", "業務更新", "Business update");
   if (["createdAt", "updatedAt", "receivedAt", "deadlineAt", "deadline", "dueDate", "expectedDate", "sourceDate"].includes(key))
     return code.replace("T", " ").slice(0, 16);
-  if (["priority", "kind", "sourceType", "paymentMethod", "channel", "category", "tenderCategory", "frequency", "handoverStatus"].includes(key))
+  if (["priority", "kind", "callType", "customerType", "sourceType", "paymentMethod", "channel", "category", "tenderCategory", "frequency", "handoverStatus"].includes(key))
     return values.value[code] || t("其他", "其他", "Other");
   return code;
 }
 function detailEntries(record: Record<string, unknown>) {
   return Object.entries(record).filter(
-    ([, value]) => value == null || ["string", "number", "boolean"].includes(typeof value),
+    ([key, value]) =>
+      !isInternalIdField(key) &&
+      !!detailFieldLabel(key) &&
+      value != null &&
+      value !== "" &&
+      ["string", "number", "boolean"].includes(typeof value),
   ) as [string, unknown][];
 }
 const detailBlocks = computed<DetailBlock[]>(() => {
@@ -464,22 +753,68 @@ const detailBlocks = computed<DetailBlock[]>(() => {
   const top = detailEntries(root);
   if (top.length) blocks.push({ key: "basic", title: t("基本资料", "基本資料", "Details"), entries: top });
   for (const [key, value] of Object.entries(root)) {
-    if (isRecord(value)) {
+    if (isRecord(value) && detailFieldLabel(key)) {
       const entries = detailEntries(value);
       if (entries.length) blocks.push({ key, title: fieldLabel(key), entries });
-    } else if (Array.isArray(value) && value.length) {
+    } else if (Array.isArray(value) && value.length && detailFieldLabel(key)) {
       const rows = value.map((item) =>
         isRecord(item) ? (item as Row) : ({ value: item } as Row),
-      );
-      blocks.push({ key, title: fieldLabel(key), rows });
+      ).filter((row) => detailListColumns([row]).length);
+      if (rows.length) blocks.push({ key, title: fieldLabel(key), rows });
     }
   }
   return blocks;
 });
+const detailTab = ref("basic");
+function isHistoryBlock(key: string) {
+  return ["history", "logs", "activity", "audit", "events", "operations", "operationlogs", "timeline"].includes(
+    key.replace(/[^a-z0-9]/gi, "").toLowerCase(),
+  );
+}
+const detailTabs = computed(() => {
+  const blocks = detailBlocks.value;
+  const basic = blocks.filter((block) => block.key === "basic");
+  const related = blocks.filter(
+    (block) => block.key !== "basic" && !isHistoryBlock(block.key),
+  );
+  const history = blocks.filter((block) => isHistoryBlock(block.key));
+  return [
+    {
+      key: "basic",
+      title: t("基本资料", "基本資料", "Basic information"),
+      blocks: basic,
+    },
+    {
+      key: "related",
+      title: t("明细与关联", "明細與關聯", "Details & related"),
+      blocks: related,
+    },
+    {
+      key: "history",
+      title: t("操作日志 / 历史记录", "操作日誌 / 歷史記錄", "Activity / history"),
+      blocks: history,
+    },
+  ].filter((tab) => tab.blocks.length);
+});
+watch(
+  detailTabs,
+  (tabs) => {
+    if (!tabs.some((tab) => tab.key === detailTab.value))
+      detailTab.value = tabs[0]?.key || "basic";
+  },
+  { immediate: true },
+);
 function detailListColumns(rows: Row[]) {
   const first = rows[0];
   return first
-    ? Object.keys(first).filter((key) => key !== "id").slice(0, 5)
+    ? Object.keys(first)
+        .filter(
+          (key) =>
+            !isInternalIdField(key) &&
+            !!detailFieldLabel(key) &&
+            rows.some((row) => row[key] != null && row[key] !== ""),
+        )
+        .slice(0, 6)
     : [];
 }
 const activity = ref<EventRow[]>([]),
@@ -509,7 +844,11 @@ async function load() {
     busy.value = false;
   }
 }
-onMounted(load);
+function reloadDashboard() {
+  void load();
+  if (position.value === "CS") void loadCsCalls();
+}
+onMounted(reloadDashboard);
 const cards = computed(() =>
   jobs.value.map((j) => ({
     ...j,
@@ -581,7 +920,7 @@ const role = computed(
       <h2>{{ t("欢迎回来", "歡迎回來") }}，{{ login }}</h2>
       <span>{{ role }}</span>
     </div>
-    <el-button :icon="Refresh" :loading="busy" @click="load">{{
+    <el-button :icon="Refresh" :loading="busy || csCallsBusy" @click="reloadDashboard">{{
       t("刷新", "重新整理")
     }}</el-button>
   </div>
@@ -591,7 +930,7 @@ const role = computed(
     @update:model-value="openList($event)"
   />
   <div class="desk">
-    <section>
+    <section :class="{ 'cs-home-card': position === 'CS' }">
       <template v-if="management"
         ><h3>{{ t("全局经营概览", "全局經營概覽", "Business overview") }}</h3>
         <div class="overview">
@@ -618,67 +957,145 @@ const role = computed(
           >
         </div></template
       >
-      <template v-for="k in sections"
-        ><h3>{{ labels[k] }}</h3>
-        <el-table
-          style="margin-bottom: 20px"
-          :data="results[k] || []"
-          @row-click="(r) => openDetail(k, r)"
-          ><el-table-column
-            v-for="c in tables[k].split(' ')"
-            :label="columns[c]"
-            show-overflow-tooltip
-            :min-width="c === 'number' ? 124 : 76"
-            ><template #default="{ row }">
-              <StatusTag
-                v-if="isStatusField(c)"
-                :status="row[c] == null ? null : String(row[c])"
-              />
-              <span v-else>{{ displayCell(c, row[c]) }}</span>
-            </template></el-table-column
-          ></el-table
-        ></template
-      >
-      <h3>{{ management ? labels.dispatch : t("待办事项", "待辦事項") }}</h3>
-      <p
-        v-for="j in jobs.filter((x) => results[x.code] === null)"
-        :key="j.code"
-        role="alert"
-      >
-        {{ j.title }} · {{ t("读取失败，请刷新", "讀取失敗，請重新整理") }}
-      </p>
-      <el-empty
-        v-if="!todo.length && !busy"
-        :description="t('暂无待办', '暫無待辦')"
-      />
-      <el-button
-        text
-        class="task"
-        v-for="{ row, code, title } in todo"
-        :key="code + (row.number || row.id)"
-        @click="openDetail(code, row)"
-        ><em>{{ title }}</em>
-        <div class="reference">
-          <b>{{ reference(row) }}</b><span>{{
-            row.deadline && code === "tenders"
-              ? countdown(row.deadline) + " · " + row.title
-              : row.title || row.customerNameSnap || row.contractNo
-          }}</span>
+      <div v-if="position === 'CS'" class="cs-call-workspace">
+        <div class="card-heading cs-call-heading">
+          <h3>{{ t("CALL 工作台", "CALL 工作台", "CALL workspace") }}</h3>
+          <el-button link :loading="csCallsBusy" @click="loadCsCalls">
+            <el-icon><Refresh /></el-icon>{{ t("重新整理", "重新整理", "Refresh") }}
+          </el-button>
         </div>
-        <el-icon><ArrowRight /></el-icon
-      ></el-button>
+        <el-tabs v-model="csTab" type="card" class="cs-home-tabs">
+          <el-tab-pane v-for="tab in csTabs" :key="tab.key" :name="tab.key">
+            <template #label>
+              <span class="cs-tab-label">
+                {{ tab.title }}
+                <el-tag size="small" round>{{ tab.rows.length }}</el-tag>
+              </span>
+            </template>
+            <el-table
+              v-if="tab.rows.length"
+              class="cs-calls-table"
+              :data="tab.rows"
+              :loading="csCallsBusy"
+              row-key="id"
+              @row-click="(row) => openDetail('calls:open', row)"
+            >
+              <el-table-column
+                prop="callNo"
+                :label="t('CALL 编号', 'CALL 編號', 'CALL number')"
+                width="190"
+                class-name="cs-call-reference"
+              >
+                <template #default="{ row }">{{ row.callNo || row.number || "—" }}</template>
+              </el-table-column>
+              <el-table-column
+                prop="customerNameSnap"
+                :label="t('客户名称', '客戶名稱', 'Customer')"
+                width="150"
+              />
+              <el-table-column
+                prop="description"
+                :label="t('摘要', '摘要', 'Summary')"
+                min-width="185"
+              >
+                <template #default="{ row }">{{ row.description || row.title || "—" }}</template>
+              </el-table-column>
+              <el-table-column
+                prop="priority"
+                :label="t('优先级', '優先級', 'Priority')"
+                width="82"
+              >
+                <template #default="{ row }">
+                  <el-tag
+                    size="small"
+                    :type="callPriority(row) ? 'danger' : 'info'"
+                    >{{ displayCell("priority", row.priority) }}</el-tag
+                  >
+                </template>
+              </el-table-column>
+              <el-table-column
+                prop="status"
+                :label="t('状态', '狀態', 'Status')"
+                width="104"
+              >
+                <template #default="{ row }"><StatusTag :status="row.status" /></template>
+              </el-table-column>
+              <el-table-column
+                prop="createdAt"
+                :label="t('时间', '時間', 'Time')"
+                width="145"
+              >
+                <template #default="{ row }">{{ displayCell("createdAt", row.createdAt) }}</template>
+              </el-table-column>
+            </el-table>
+            <el-empty
+              v-else-if="!csCallsBusy && !csCallsError"
+              :description="t('此页签暂无 CALL', '此頁籤暫無 CALL', 'No CALLs in this tab')"
+              :image-size="54"
+            />
+          </el-tab-pane>
+        </el-tabs>
+        <p v-if="csCallsError" class="cs-call-error" role="alert">
+          {{ t("CALL 列表读取失败，请重试。", "CALL 列表讀取失敗，請重試。", "Could not load CALLs. Try again.") }}
+        </p>
+      </div>
+      <template v-else>
+        <template v-for="k in sections" :key="k">
+          <h3>{{ labels[k] }}</h3>
+          <el-table
+            style="margin-bottom: 20px"
+            :data="results[k] || []"
+            @row-click="(r) => openDetail(k, r)"
+            ><el-table-column
+              v-for="c in tables[k].split(' ')"
+              :label="columns[c]"
+              show-overflow-tooltip
+              :min-width="c === 'number' ? 124 : 76"
+              ><template #default="{ row }">
+                <StatusTag
+                  v-if="isStatusField(c)"
+                  :status="row[c] == null ? null : String(row[c])"
+                />
+                <span v-else>{{ displayCell(c, row[c]) }}</span>
+              </template></el-table-column
+            ></el-table
+          >
+        </template>
+        <h3>{{ management ? labels.dispatch : t("待办事项", "待辦事項") }}</h3>
+        <p
+          v-for="j in jobs.filter((x) => results[x.code] === null)"
+          :key="j.code"
+          role="alert"
+        >
+          {{ j.title }} · {{ t("读取失败，请刷新", "讀取失敗，請重新整理") }}
+        </p>
+        <el-empty
+          v-if="!todo.length && !busy"
+          :description="t('暂无待办', '暫無待辦')"
+        />
+        <el-button
+          text
+          class="task"
+          v-for="{ row, code, title } in todo"
+          :key="code + (row.number || row.id)"
+          @click="openDetail(code, row)"
+          ><em>{{ title }}</em>
+          <div class="reference">
+            <b>{{ reference(row) }}</b><span>{{
+              row.deadline && code === "tenders"
+                ? countdown(row.deadline) + " · " + row.title
+                : row.title || row.customerNameSnap || row.contractNo
+            }}</span>
+          </div>
+          <el-icon><ArrowRight /></el-icon
+        ></el-button>
+      </template>
     </section>
     <aside class="dashboard-sidebar">
       <section class="side-card quick-card">
         <div class="card-heading">
           <h3>
-            {{
-              t(
-                "快捷操作与合同快查",
-                "快捷操作與合同快查",
-                "Quick actions & contract lookup",
-              )
-            }}
+            {{ quickCardTitle }}
           </h3>
           <el-button v-if="access.audit" link @click="openEntity('reports')"
             >{{ t("查看经营看板", "查看經營看板") }} →</el-button
@@ -686,40 +1103,21 @@ const role = computed(
         </div>
         <div class="quick-actions">
           <el-button
-            v-if="access.callWrite"
-            type="primary"
-            @click="openEntity('calls', undefined, 'new')"
-            >{{ t("+ 新建 CALL", "+ 新建 CALL", "+ New CALL") }}</el-button
+            v-for="action in quickActions"
+            :key="action.key"
+            class="quick-tile"
+            @click="action.run"
+            ><el-icon :size="19"><component :is="action.icon" /></el-icon>
+            <span>{{ action.title }}</span></el-button
           >
-          <el-button
-            v-if="access.write"
-            @click="openEntity('quotes', undefined, 'new')"
-            >{{ t("新建报价", "新增報價", "New quotation") }}</el-button
-          >
-          <el-button
-            v-if="access.tenderWrite"
-            @click="openEntity('tenders', undefined, 'new')"
-            >{{ t("新建标书", "新增標書", "New tender") }}</el-button
-          >
-          <el-button
-            v-if="access.dispatchWrite"
-            @click="openEntity('dispatch', undefined, 'cm')"
-            >{{ t("CM 直派", "CM 直派", "Direct CM") }}</el-button
-          >
-          <el-button
-            v-if="access.warehouseWrite"
-            @click="openEntity('warehouse')"
-            >{{ t("核对备料", "核對備料", "Check materials") }}</el-button
-          >
-          <el-button
-            v-if="access.financeWrite"
-            @click="openEntity('finance', undefined, 'payments')"
-            >{{ t("核对收款", "核對收款", "Reconcile payment") }}</el-button
-          >
+          <p v-if="!quickActions.length" class="quiet">
+            {{ t("暂无可用快捷操作", "暫無可用快捷操作", "No quick actions") }}
+          </p>
         </div>
         <form
-          v-if="access.callWrite"
-          @submit.prevent="openEntity('registry', undefined, 'search:' + quick)"
+          v-if="hasContractLookup"
+          class="contract-lookup-form"
+          @submit.prevent="searchContract"
         >
           <el-input
             v-model="quick"
@@ -732,26 +1130,17 @@ const role = computed(
             "
           >
             <template #append
-              ><el-button native-type="submit">{{
+              ><el-button native-type="submit" :loading="contractSearchBusy">{{
                 t("查询", "查詢", "Search")
               }}</el-button></template
             >
           </el-input>
         </form>
-        <div class="contract-hits">
+        <div v-if="hasContractLookup" class="contract-hits">
           <p v-for="c in contracts" :key="c.contract_no">
             <el-button
               link
-              @click="
-                openDetail('registry', {
-                  id: c.id,
-                  number: c.contract_no,
-                  title: c.name,
-                  region: c.region,
-                  contact: c.contact,
-                  phone: c.phone,
-                })
-              "
+              @click="showContract(c)"
               >{{ c.contract_no }} · {{ c.name }}</el-button
             >
           </p>
@@ -823,8 +1212,7 @@ const role = computed(
   </div>
   <el-dialog
     v-model="listVisible"
-    class="dashboard-list-dialog"
-    width="min(980px, calc(100vw - 32px))"
+    class="dashboard-list-dialog ec-dialog-lg"
     append-to-body
   >
     <template #header>
@@ -881,8 +1269,7 @@ const role = computed(
   </el-dialog>
   <el-dialog
     v-model="detailVisible"
-    class="dashboard-detail-dialog"
-    width="min(820px, calc(100vw - 32px))"
+    class="dashboard-detail-dialog ec-dialog-lg"
     append-to-body
   >
     <template #header>
@@ -902,56 +1289,116 @@ const role = computed(
     <p v-if="detailBusy" class="dashboard-dialog-loading" role="status">
       {{ t("正在读取详情…", "正在讀取詳情…", "Loading details…") }}
     </p>
-    <template v-else-if="detailBlocks.length">
-      <section
-        v-for="block in detailBlocks"
-        :key="block.key"
-        class="dashboard-detail-block"
+    <el-tabs
+      v-else-if="detailTabs.length"
+      v-model="detailTab"
+      class="dashboard-detail-tabs"
+    >
+      <el-tab-pane
+        v-for="tab in detailTabs"
+        :key="tab.key"
+        :name="tab.key"
       >
-        <h4>{{ block.title }}</h4>
-        <div v-if="block.entries" class="dashboard-detail-grid">
-          <div
-            v-for="entry in block.entries"
-            :key="entry[0]"
-            class="dashboard-detail-item"
-          >
-            <span>{{ fieldLabel(entry[0]) }}</span>
-            <StatusTag
-              v-if="isStatusField(entry[0])"
-              :status="entry[1] == null ? null : String(entry[1])"
-            />
-            <strong v-else>{{ formatDetailValue(entry[0], entry[1]) }}</strong>
-          </div>
-        </div>
-        <el-table
-          v-else-if="block.rows"
-          :data="block.rows.slice(0, 8)"
-          max-height="34vh"
-          size="small"
+        <template #label>{{ tab.title }}</template>
+        <section
+          v-for="block in tab.blocks"
+          :key="block.key"
+          class="dashboard-detail-block"
         >
-          <el-table-column
-            v-for="key in detailListColumns(block.rows)"
-            :key="key"
-            :prop="key"
-            :label="columns[key] || fieldLabel(key)"
-            show-overflow-tooltip
-            min-width="100"
-          >
-            <template #default="{ row }">
+          <h4>{{ block.title }}</h4>
+          <div v-if="block.entries" class="dashboard-detail-grid">
+            <div
+              v-for="entry in block.entries"
+              :key="entry[0]"
+              class="dashboard-detail-item"
+            >
+              <span>{{ fieldLabel(entry[0]) }}</span>
               <StatusTag
-                v-if="isStatusField(key)"
-                :status="row[key] == null ? null : String(row[key])"
+                v-if="isStatusField(entry[0])"
+                :status="entry[1] == null ? null : String(entry[1])"
               />
-              <span v-else>{{ formatDetailValue(key, row[key]) }}</span>
-            </template>
-          </el-table-column>
-        </el-table>
-      </section>
-    </template>
+              <strong v-else>{{ formatDetailValue(entry[0], entry[1]) }}</strong>
+            </div>
+          </div>
+          <el-table
+            v-else-if="block.rows"
+            :data="block.rows.slice(0, 8)"
+            max-height="34vh"
+            size="small"
+          >
+            <el-table-column
+              v-for="key in detailListColumns(block.rows)"
+              :key="key"
+              :prop="key"
+              :label="columns[key] || fieldLabel(key)"
+              show-overflow-tooltip
+              min-width="100"
+            >
+              <template #default="{ row }">
+                <StatusTag
+                  v-if="isStatusField(key)"
+                  :status="row[key] == null ? null : String(row[key])"
+                />
+                <span v-else>{{ formatDetailValue(key, row[key]) }}</span>
+              </template>
+            </el-table-column>
+          </el-table>
+        </section>
+      </el-tab-pane>
+    </el-tabs>
     <el-empty
       v-else
       :description="t('暂无可显示的详情', '暫無可顯示的詳情', 'No detail fields available')"
     />
+  </el-dialog>
+  <el-dialog
+    v-model="contractVisible"
+    class="dashboard-contract-dialog ec-dialog-sm"
+    append-to-body
+  >
+    <template #header>
+      <div class="dashboard-contract-header">
+        <h3>{{ t("客户合约摘要", "客戶合約摘要", "Customer contract summary") }}</h3>
+      </div>
+    </template>
+    <p v-if="contractSearchError" class="dashboard-dialog-error" role="alert">
+      {{ t("查询失败，请稍后重试。", "查詢失敗，請稍後重試。", "Search failed. Try again later.") }}
+    </p>
+    <p v-else-if="!contractSummary" class="dashboard-dialog-note">
+      {{ quick.trim()
+        ? t("未找到匹配合约。", "未找到匹配合約。", "No matching contract found.")
+        : t("请输入客户名称或合同号。", "請輸入客戶名稱或合同號。", "Enter a customer name or contract number.") }}
+    </p>
+    <div v-else class="contract-summary">
+      <h4>{{ contractSummary.name }}</h4>
+      <div class="contract-summary-grid">
+        <span>{{ t("合同号", "合同號", "Contract number") }}</span>
+        <strong>{{ contractSummary.contract_no }}</strong>
+        <span>{{ t("区域", "區域", "Region") }}</span>
+        <strong>{{ contractSummary.region || contractSummary.contract_area_code || "—" }}</strong>
+        <span>{{ t("联系人", "聯絡人", "Contact") }}</span>
+        <strong>{{ contractSummary.contact || "—" }} · {{ contractSummary.phone || "—" }}</strong>
+      </div>
+      <p
+        class="contract-photo-reminder"
+        :class="{ 'is-restricted': contractSummary.addresses_json?.some((address) => address.noPhoto) }"
+      >
+        <strong>{{ t("拍照提醒", "拍照提醒", "Photo reminder") }}</strong>
+        <span v-if="contractSummary.addresses_json?.some((address) => address.noPhoto)">
+          {{ t("不可拍照", "不可拍照", "No photos") }}
+          <small>{{ contractSummary.addresses_json.find((address) => address.noPhoto)?.reason }}</small>
+        </span>
+        <span v-else>{{ t("未设置拍照限制", "未設定拍照限制", "No photo restriction set") }}</span>
+      </p>
+    </div>
+    <template #footer>
+      <el-button
+        v-if="contractSummary && access.callWrite"
+        type="primary"
+        @click="createCallForContract"
+        >+ {{ t("新建 CALL", "新建 CALL", "New CALL") }}</el-button
+      >
+    </template>
   </el-dialog>
 </template>
 <style scoped>
@@ -965,10 +1412,19 @@ const role = computed(
 }
 .dashboard-dialog-header {
   display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding-right: 12px;
+  padding-right: 44px;
+}
+.dashboard-list-dialog :deep(.el-dialog__header),
+.dashboard-detail-dialog :deep(.el-dialog__header) {
+  display: flex;
+  box-sizing: border-box;
 }
 .dashboard-dialog-header h3 {
   margin: 0;
@@ -983,6 +1439,98 @@ const role = computed(
 .dashboard-dialog-header .el-button {
   flex: none;
   margin: 0;
+}
+.dashboard-detail-tabs :deep(.el-tabs__header) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin-bottom: 16px;
+  background: var(--ec-surface);
+}
+.dashboard-detail-tabs :deep(.el-tabs__content) {
+  min-height: 120px;
+}
+.dashboard-contract-header h3 {
+  margin: 0;
+}
+.contract-summary h4 {
+  margin: 0 0 16px;
+  font-size: 18px;
+}
+.contract-summary-grid {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 12px 14px;
+  align-items: start;
+}
+.contract-summary-grid > span {
+  color: var(--ec-muted);
+  font-size: 13px;
+}
+.contract-summary-grid > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.contract-photo-reminder {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 18px 0 0;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: var(--ec-brand-soft);
+  color: var(--ec-brand-text);
+}
+.contract-photo-reminder.is-restricted {
+  background: #fef2f2;
+  color: #b42318;
+}
+.contract-photo-reminder small {
+  margin-top: 3px;
+  font-weight: 400;
+}
+.cs-home-card {
+  padding: 18px;
+  border: 1px solid var(--ec-border);
+  border-radius: 14px;
+  background: var(--ec-surface);
+  box-shadow: 0 3px 14px #1739530a;
+}
+.cs-call-heading {
+  margin-bottom: 12px;
+}
+.cs-call-heading .el-button {
+  gap: 6px;
+}
+.cs-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.cs-tab-label .el-tag {
+  min-width: 22px;
+  justify-content: center;
+}
+.cs-calls-table {
+  width: 100%;
+  cursor: pointer;
+}
+.cs-calls-table :deep(.el-table__cell .cell) {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+.cs-calls-table :deep(.cs-call-reference .cell) {
+  white-space: nowrap;
+}
+.cs-calls-table :deep(.el-table__row) {
+  cursor: pointer;
+}
+.cs-call-error {
+  margin: 12px 0 0;
+  color: var(--ec-danger);
 }
 .dashboard-dialog-error,
 .dashboard-dialog-loading,
@@ -1073,16 +1621,44 @@ const role = computed(
   margin-top: 16px;
 }
 .quick-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
   margin-bottom: 16px;
 }
-.quick-actions :deep(.el-button) {
+.quick-actions :deep(.el-button.quick-tile) {
+  display: flex;
+  width: 100%;
+  min-height: 68px;
+  height: auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
   margin: 0;
+  padding: 10px 8px;
+  border-radius: 10px;
+  white-space: normal;
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease,
+    border-color 140ms ease;
+}
+.quick-actions :deep(.el-button.quick-tile:hover) {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 15px #17395318;
+}
+.quick-actions :deep(.el-button.quick-tile span) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  text-align: center;
 }
 .contract-hits p {
   margin: 8px 0;
+}
+.contract-lookup-form {
+  margin-top: 10px;
 }
 .card-heading {
   display: flex;
@@ -1226,7 +1802,7 @@ const role = computed(
 }
 .desk {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2.35fr) minmax(340px, 1fr);
   gap: 18px;
   align-items: start;
 }

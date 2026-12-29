@@ -106,6 +106,31 @@ section,
 .el-drawer {
   max-width: 100%;
 }
+.el-dialog {
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  margin: 8vh auto !important;
+  overflow: hidden;
+}
+.el-dialog.ec-dialog-sm {
+  width: min(480px, 92vw) !important;
+}
+.el-dialog.ec-dialog-md {
+  width: min(720px, 94vw) !important;
+}
+.el-dialog.ec-dialog-lg {
+  width: min(960px, 96vw) !important;
+}
+.el-dialog > .el-dialog__header,
+.el-dialog > .el-dialog__footer {
+  flex: none;
+}
+.el-dialog > .el-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
 @media (max-width: 900px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
