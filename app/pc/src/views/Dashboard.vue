@@ -2,19 +2,25 @@
 import { route, openEntity, syncDrawer, type Related } from "../navigation";
 import { auditNames } from "../auditNames";
 import {
+  ElForm,
+  ElFormItem,
   ElTable,
   ElTableColumn,
   ElDialog,
   ElTabs,
   ElTabPane,
   ElTag,
+  ElSelect,
+  ElOption,
+  ElMessage,
 } from "element-plus";
 import { watch, computed, onMounted, ref, type Component } from "vue";
 import { ElInput, ElButton, ElIcon, ElEmpty } from "element-plus";
 import { ArrowRight, Refresh } from "@element-plus/icons-vue";
 import { money } from "../types/finance";
 import Metrics from "../components/Metrics.vue";
-import { api } from "../../../shared/api";
+import { api, type Contract } from "../../../shared/api";
+import { register } from "../api/calls";
 import { today } from "../../../shared/field";
 import type { Access } from "../types/quotation";
 import type { Ledger } from "../types/finance";
@@ -201,71 +207,167 @@ function displayCell(key: string, value: unknown) {
     return values.value[String(value)] || t("其他", "其他", "Other");
   return String(value);
 }
-const quick = ref(""),
-  contracts = ref<import("../../../shared/api").Contract[]>([]);
-const contractVisible = ref(false),
-  contractSummary = ref<import("../../../shared/api").Contract>(),
-  contractSearchBusy = ref(false),
-  contractSearchError = ref(false);
-const hasContractLookup = computed(() => ["CS", "CR"].includes(position.value));
 const quickCardTitle = computed(() =>
-  hasContractLookup.value
-    ? t("快捷操作与合同快查", "快捷操作與合同快查", "Quick actions & contract lookup")
-    : t("快捷操作", "快捷操作", "Quick actions"),
+  t("快捷操作", "快捷操作", "Quick actions"),
 );
-watch(quick, (q, _, cleanup) => {
-  contracts.value = [];
-  if (!q.trim()) return;
-  let active = true;
-  const timer = setTimeout(async () => {
-    try {
-      const rows = await api<typeof contracts.value>(
-        "contracts/search?q=" + encodeURIComponent(q),
-      );
-      if (active) contracts.value = rows.slice(0, 5);
-    } catch {
-      if (active) contracts.value = [];
-    }
-  }, 220);
-  cleanup(() => {
-    active = false;
-    clearTimeout(timer);
-  });
+type CallDictionaryOption = { itemCode: string; nameCn: string; nameHk: string };
+type NewCallDraft = {
+  contractId?: number;
+  contactSnap: string;
+  phoneSnap: string;
+  addressSnap: string;
+  channel: string;
+  callType: string;
+  callCode: string;
+  jNumber: string;
+  description: string;
+  priority: string;
+};
+const blankNewCall = (): NewCallDraft => ({
+  contactSnap: "",
+  phoneSnap: "",
+  addressSnap: "",
+  channel: "PHONE",
+  callType: "M",
+  callCode: "",
+  jNumber: "",
+  description: "",
+  priority: "NORMAL",
 });
-async function searchContract() {
-  const query = quick.value.trim();
-  if (!query) {
-    contractSummary.value = undefined;
-    contractSearchError.value = false;
-    contractVisible.value = true;
-    return;
-  }
-  contractSearchBusy.value = true;
-  contractSearchError.value = false;
+const newCallVisible = ref(false),
+  newCallSaving = ref(false),
+  newCallSearchBusy = ref(false),
+  newCallError = ref(""),
+  newCallDraft = ref<NewCallDraft>(blankNewCall()),
+  newCallContracts = ref<Contract[]>([]),
+  newCallContract = ref<Contract>(),
+  newCallDictionaries = ref<Record<string, CallDictionaryOption[]>>({});
+const fallbackNewCallChannels: CallDictionaryOption[] = [
+  { itemCode: "PHONE", nameCn: "电话", nameHk: "電話" },
+  { itemCode: "WHATSAPP", nameCn: "WhatsApp", nameHk: "WhatsApp" },
+  { itemCode: "EMAIL", nameCn: "电邮", nameHk: "電郵" },
+  { itemCode: "ONLINE", nameCn: "网上", nameHk: "網上" },
+];
+const fallbackNewCallTypes: CallDictionaryOption[] = [
+  { itemCode: "M", nameCn: "维修", nameHk: "維修" },
+  { itemCode: "P", nameCn: "保养", nameHk: "保養" },
+  { itemCode: "MP", nameCn: "保养及维修", nameHk: "保養及維修" },
+];
+const newCallChannels = computed(
+  () => newCallDictionaries.value.CHANNEL?.length
+    ? newCallDictionaries.value.CHANNEL
+    : fallbackNewCallChannels,
+);
+const newCallTypes = computed(
+  () => newCallDictionaries.value.CALL_TYPE?.length
+    ? newCallDictionaries.value.CALL_TYPE
+    : fallbackNewCallTypes,
+);
+const newCallRequiresCode = computed(
+  () => newCallContract.value?.customer_type === "GOVERNMENT",
+);
+const newCallCodes = computed(() => newCallDictionaries.value.CALL_CODE || []);
+function newCallTypeLabel(option: CallDictionaryOption) {
+  if (option.itemCode === "M") return t("维修", "維修", "Repair");
+  if (option.itemCode === "P") return t("保养", "保養", "Maintenance");
+  if (option.itemCode === "M+P")
+    return t("保养及维修", "保養及維修", "Repair & maintenance");
+  return t(option.nameCn, option.nameHk, option.itemCode);
+}
+let newCallSearchSequence = 0;
+async function findNewCallContracts(query: string) {
+  const sequence = ++newCallSearchSequence;
+  newCallSearchBusy.value = true;
   try {
-    const rows = await api<typeof contracts.value>(
-      "contracts/search?q=" + encodeURIComponent(query),
+    const rows = await api<Contract[]>(
+      "contracts/search?q=" + encodeURIComponent(query.trim()),
     );
-    contracts.value = rows.slice(0, 5);
-    contractSummary.value = rows[0];
+    if (sequence === newCallSearchSequence) {
+      const options = rows.slice(0, 50);
+      const selected = newCallContract.value;
+      if (selected && !options.some((item) => item.id === selected.id))
+        options.unshift(selected);
+      newCallContracts.value = options;
+    }
   } catch {
-    contracts.value = [];
-    contractSummary.value = undefined;
-    contractSearchError.value = true;
+    if (sequence === newCallSearchSequence) newCallContracts.value = [];
   } finally {
-    contractSearchBusy.value = false;
-    contractVisible.value = true;
+    if (sequence === newCallSearchSequence) newCallSearchBusy.value = false;
   }
 }
-function showContract(contract: import("../../../shared/api").Contract) {
-  contractSummary.value = contract;
-  contractSearchError.value = false;
-  contractVisible.value = true;
+async function loadNewCallDictionaries() {
+  if (Object.keys(newCallDictionaries.value).length) return;
+  try {
+    newCallDictionaries.value = await api<Record<string, CallDictionaryOption[]>>(
+      "dicts/active",
+    );
+  } catch {
+    newCallDictionaries.value = {};
+  }
 }
-function createCallForContract() {
-  const contractNo = contractSummary.value?.contract_no;
-  contractVisible.value = false;
-  openEntity("calls", undefined, contractNo ? "new:" + contractNo : "new");
+function openNewCall() {
+  newCallDraft.value = blankNewCall();
+  newCallContracts.value = [];
+  newCallContract.value = undefined;
+  newCallError.value = "";
+  newCallVisible.value = true;
+  void findNewCallContracts("");
+  void loadNewCallDictionaries();
+}
+function selectNewCallContract(value: number | string | undefined) {
+  const id = Number(value);
+  const contract = Number.isFinite(id)
+    ? newCallContracts.value.find((item) => item.id === id)
+    : undefined;
+  newCallContract.value = contract;
+  newCallDraft.value = {
+    ...newCallDraft.value,
+    contractId: contract?.id,
+    contactSnap: contract?.contact || "",
+    phoneSnap: contract?.phone || "",
+    addressSnap: contract?.address || "",
+    callCode: "",
+    jNumber: contract?.j_number || "",
+  };
+}
+async function submitNewCall() {
+  if (newCallSaving.value) return;
+  const draft = newCallDraft.value;
+  if (!draft.contractId)
+    return (newCallError.value = t("请选择合同。", "請選擇合約。", "Choose a contract."));
+  if (!draft.contactSnap.trim())
+    return (newCallError.value = t("请填写联系人。", "請填寫聯絡人。", "Enter a contact."));
+  if (!draft.description.trim())
+    return (newCallError.value = t("请填写问题描述。", "請填寫問題描述。", "Enter a description."));
+  if (newCallRequiresCode.value && !draft.callCode)
+    return (newCallError.value = t("政府客户需要选择 Call 代码。", "政府客戶需要選擇 Call 代碼。", "Choose a call code for this government customer."));
+  newCallError.value = "";
+  newCallSaving.value = true;
+  try {
+    await register(
+      {
+        contractId: draft.contractId,
+        contactSnap: draft.contactSnap.trim(),
+        phoneSnap: draft.phoneSnap.trim(),
+        addressSnap: draft.addressSnap.trim(),
+        channel: draft.channel,
+        callType: draft.callType,
+        callCode: draft.callCode || undefined,
+        jNumber: draft.jNumber.trim() || undefined,
+        description: draft.description.trim(),
+        priority: draft.priority,
+        fileIds: [],
+      },
+      crypto.randomUUID(),
+    );
+    newCallVisible.value = false;
+    ElMessage.success(t("已保存", "已儲存", "Saved"));
+    await Promise.all([load(), loadCsCalls()]);
+  } catch {
+    newCallError.value = t("创建失败，请稍后重试。", "建立失敗，請稍後重試。", "Could not create the CALL. Try again.");
+  } finally {
+    newCallSaving.value = false;
+  }
 }
 type Row = {
   [key: string]: unknown;
@@ -421,7 +523,7 @@ const quickActions = computed<QuickAction[]>(() => {
   };
   if (props.access.callWrite)
     add("new-call", t("新建 CALL", "新建 CALL", "New CALL"), "calls", () =>
-      openEntity("calls", undefined, "new"),
+      openNewCall(),
     );
   if (props.access.write)
     add("new-quote", t("新建报价", "新增報價", "New quotation"), "quotes", () =>
@@ -1114,37 +1216,6 @@ const role = computed(
             {{ t("暂无可用快捷操作", "暫無可用快捷操作", "No quick actions") }}
           </p>
         </div>
-        <form
-          v-if="hasContractLookup"
-          class="contract-lookup-form"
-          @submit.prevent="searchContract"
-        >
-          <el-input
-            v-model="quick"
-            :placeholder="
-              t(
-                '合同快查 · 客户 / 合同号',
-                '合同快查 · 客戶 / 合同號',
-                'Contract, customer or number',
-              )
-            "
-          >
-            <template #append
-              ><el-button native-type="submit" :loading="contractSearchBusy">{{
-                t("查询", "查詢", "Search")
-              }}</el-button></template
-            >
-          </el-input>
-        </form>
-        <div v-if="hasContractLookup" class="contract-hits">
-          <p v-for="c in contracts" :key="c.contract_no">
-            <el-button
-              link
-              @click="showContract(c)"
-              >{{ c.contract_no }} · {{ c.name }}</el-button
-            >
-          </p>
-        </div>
       </section>
       <section class="side-card notices-card">
         <div class="card-heading">
@@ -1352,52 +1423,126 @@ const role = computed(
     />
   </el-dialog>
   <el-dialog
-    v-model="contractVisible"
-    class="dashboard-contract-dialog ec-dialog-sm"
+    v-model="newCallVisible"
+    class="dashboard-new-call-dialog ec-dialog-lg"
     append-to-body
+    :close-on-click-modal="!newCallSaving"
+    :close-on-press-escape="!newCallSaving"
+    :show-close="!newCallSaving"
   >
     <template #header>
-      <div class="dashboard-contract-header">
-        <h3>{{ t("客户合约摘要", "客戶合約摘要", "Customer contract summary") }}</h3>
+      <div class="new-call-dialog-header">
+        <h3>{{ t("新建 CALL", "新建 CALL", "New CALL") }}</h3>
       </div>
     </template>
-    <p v-if="contractSearchError" class="dashboard-dialog-error" role="alert">
-      {{ t("查询失败，请稍后重试。", "查詢失敗，請稍後重試。", "Search failed. Try again later.") }}
-    </p>
-    <p v-else-if="!contractSummary" class="dashboard-dialog-note">
-      {{ quick.trim()
-        ? t("未找到匹配合约。", "未找到匹配合約。", "No matching contract found.")
-        : t("请输入客户名称或合同号。", "請輸入客戶名稱或合同號。", "Enter a customer name or contract number.") }}
-    </p>
-    <div v-else class="contract-summary">
-      <h4>{{ contractSummary.name }}</h4>
-      <div class="contract-summary-grid">
-        <span>{{ t("合同号", "合同號", "Contract number") }}</span>
-        <strong>{{ contractSummary.contract_no }}</strong>
-        <span>{{ t("区域", "區域", "Region") }}</span>
-        <strong>{{ contractSummary.region || contractSummary.contract_area_code || "—" }}</strong>
-        <span>{{ t("联系人", "聯絡人", "Contact") }}</span>
-        <strong>{{ contractSummary.contact || "—" }} · {{ contractSummary.phone || "—" }}</strong>
+    <el-form
+      class="new-call-form"
+      label-position="top"
+      :disabled="newCallSaving"
+      @submit.prevent="submitNewCall"
+    >
+      <div class="new-call-grid">
+        <el-form-item
+          class="new-call-full"
+          required
+          :label="t('合同', '合約', 'Contract')"
+        >
+          <el-select
+            v-model="newCallDraft.contractId"
+            filterable
+            remote
+            clearable
+            style="width: 100%"
+            :remote-method="findNewCallContracts"
+            :loading="newCallSearchBusy"
+            :placeholder="t('合同号 / 客户名', '合約號 / 客戶名稱', 'Contract or customer')"
+            @change="selectNewCallContract"
+          >
+            <el-option
+              v-for="contract in newCallContracts"
+              :key="contract.id"
+              :value="contract.id"
+              :label="contract.contract_no + ' · ' + contract.name"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item required :label="t('联系人', '聯絡人', 'Contact')">
+          <el-input v-model="newCallDraft.contactSnap" maxlength="100" />
+        </el-form-item>
+        <el-form-item :label="t('电话', '電話', 'Phone')">
+          <el-input v-model="newCallDraft.phoneSnap" maxlength="34" />
+        </el-form-item>
+        <el-form-item class="new-call-full" :label="t('地址', '地址', 'Address')">
+          <el-input v-model="newCallDraft.addressSnap" maxlength="500" />
+        </el-form-item>
+        <el-form-item :label="t('优先级', '優先級', 'Priority')">
+          <el-select v-model="newCallDraft.priority" style="width: 100%">
+            <el-option :label="t('普通', '普通', 'Normal')" value="NORMAL" />
+            <el-option :label="t('紧急', '緊急', 'Urgent')" value="URGENT" />
+            <el-option :label="t('非常紧急', '非常緊急', 'Very urgent')" value="VERY_URGENT" />
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="t('来源', '來源', 'Channel')">
+          <el-select v-model="newCallDraft.channel" style="width: 100%">
+            <el-option
+              v-for="option in newCallChannels"
+              :key="option.itemCode"
+              :value="option.itemCode"
+              :label="t(option.nameCn, option.nameHk, option.itemCode)"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="t('类型', '類型', 'Type')">
+          <el-select v-model="newCallDraft.callType" style="width: 100%">
+            <el-option
+              v-for="option in newCallTypes"
+              :key="option.itemCode"
+              :value="option.itemCode"
+              :label="newCallTypeLabel(option)"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item
+          v-if="newCallRequiresCode"
+          required
+          :label="t('Call 代码', 'Call 代碼', 'Call code')"
+        >
+          <el-select v-model="newCallDraft.callCode" style="width: 100%">
+            <el-option
+              v-for="option in newCallCodes"
+              :key="option.itemCode"
+              :value="option.itemCode"
+              :label="option.itemCode + ' ' + t(option.nameCn, option.nameHk)"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="newCallRequiresCode" :label="'J Number'">
+          <el-input v-model="newCallDraft.jNumber" maxlength="80" />
+        </el-form-item>
+        <el-form-item
+          class="new-call-full"
+          required
+          :label="t('问题描述', '問題描述', 'Description')"
+        >
+          <el-input
+            v-model="newCallDraft.description"
+            type="textarea"
+            :rows="5"
+            maxlength="16000"
+          />
+        </el-form-item>
       </div>
-      <p
-        class="contract-photo-reminder"
-        :class="{ 'is-restricted': contractSummary.addresses_json?.some((address) => address.noPhoto) }"
-      >
-        <strong>{{ t("拍照提醒", "拍照提醒", "Photo reminder") }}</strong>
-        <span v-if="contractSummary.addresses_json?.some((address) => address.noPhoto)">
-          {{ t("不可拍照", "不可拍照", "No photos") }}
-          <small>{{ contractSummary.addresses_json.find((address) => address.noPhoto)?.reason }}</small>
-        </span>
-        <span v-else>{{ t("未设置拍照限制", "未設定拍照限制", "No photo restriction set") }}</span>
-      </p>
-    </div>
+      <p v-if="newCallError" class="new-call-error" role="alert">{{ newCallError }}</p>
+    </el-form>
     <template #footer>
-      <el-button
-        v-if="contractSummary && access.callWrite"
-        type="primary"
-        @click="createCallForContract"
-        >+ {{ t("新建 CALL", "新建 CALL", "New CALL") }}</el-button
-      >
+      <div class="new-call-footer">
+        <el-button :disabled="newCallSaving" @click="newCallVisible = false">
+          {{ t("取消", "取消", "Cancel") }}
+        </el-button>
+        <el-button type="primary" :loading="newCallSaving" @click="submitNewCall">
+          {{ t("提交 CALL", "提交 CALL", "Create CALL") }}
+        </el-button>
+      </div>
     </template>
   </el-dialog>
 </template>
@@ -1450,47 +1595,36 @@ const role = computed(
 .dashboard-detail-tabs :deep(.el-tabs__content) {
   min-height: 120px;
 }
-.dashboard-contract-header h3 {
+.new-call-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 44px;
+}
+.new-call-dialog-header h3 {
   margin: 0;
 }
-.contract-summary h4 {
-  margin: 0 0 16px;
-  font-size: 18px;
-}
-.contract-summary-grid {
+.new-call-grid {
   display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
-  gap: 12px 14px;
-  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
 }
-.contract-summary-grid > span {
-  color: var(--ec-muted);
+.new-call-full {
+  grid-column: 1 / -1;
+}
+.new-call-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.new-call-error {
+  margin: 4px 0 0;
+  color: var(--ec-danger);
   font-size: 13px;
 }
-.contract-summary-grid > strong {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: 14px;
-}
-.contract-photo-reminder {
+.cs-home-card {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  margin: 18px 0 0;
-  padding: 12px 14px;
-  border-radius: 9px;
-  background: var(--ec-brand-soft);
-  color: var(--ec-brand-text);
-}
-.contract-photo-reminder.is-restricted {
-  background: #fef2f2;
-  color: #b42318;
-}
-.contract-photo-reminder small {
-  margin-top: 3px;
-  font-weight: 400;
-}
-.cs-home-card {
   padding: 18px;
   border: 1px solid var(--ec-border);
   border-radius: 14px;
@@ -1502,6 +1636,34 @@ const role = computed(
 }
 .cs-call-heading .el-button {
   gap: 6px;
+}
+.cs-call-workspace {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.cs-home-tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.cs-home-tabs :deep(.el-tabs__content) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.cs-home-tabs :deep(.el-tab-pane) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.cs-home-tabs :deep(.el-empty) {
+  flex: 1;
+  min-height: 220px;
 }
 .cs-tab-label {
   display: inline-flex;
@@ -1624,20 +1786,21 @@ const role = computed(
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
-  margin-bottom: 16px;
+  margin-bottom: 0;
 }
 .quick-actions :deep(.el-button.quick-tile) {
   display: flex;
   width: 100%;
-  min-height: 68px;
-  height: auto;
-  flex-direction: column;
-  justify-content: center;
-  gap: 7px;
+  min-height: 42px;
+  height: 42px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
   margin: 0;
-  padding: 10px 8px;
+  padding: 5px 10px;
   border-radius: 10px;
-  white-space: normal;
+  white-space: nowrap;
   transition:
     transform 140ms ease,
     box-shadow 140ms ease,
@@ -1646,19 +1809,26 @@ const role = computed(
 .quick-actions :deep(.el-button.quick-tile:hover) {
   transform: translateY(-2px);
   box-shadow: 0 5px 15px #17395318;
+  border-color: var(--ec-brand);
+}
+.quick-actions :deep(.el-button.quick-tile > .el-icon) {
+  display: grid;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--ec-brand-soft);
+  color: var(--ec-brand-text);
 }
 .quick-actions :deep(.el-button.quick-tile span) {
   display: flex;
+  min-width: 0;
   align-items: center;
-  justify-content: center;
-  gap: 7px;
-  text-align: center;
-}
-.contract-hits p {
-  margin: 8px 0;
-}
-.contract-lookup-form {
-  margin-top: 10px;
+  justify-content: flex-start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
 }
 .card-heading {
   display: flex;
@@ -1804,7 +1974,15 @@ const role = computed(
   display: grid;
   grid-template-columns: minmax(0, 2.35fr) minmax(340px, 1fr);
   gap: 18px;
-  align-items: start;
+  align-items: stretch;
+}
+.desk > section {
+  display: flex;
+  flex-direction: column;
+}
+.desk > section > .el-empty {
+  flex: 1;
+  min-height: 220px;
 }
 h3 {
   margin: 0 0 12px;
@@ -1858,6 +2036,14 @@ em {
   .task b {
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+}
+@media (max-width: 700px) {
+  .new-call-grid {
+    grid-template-columns: 1fr;
+  }
+  .new-call-full {
+    grid-column: auto;
   }
 }
 </style>
