@@ -243,7 +243,9 @@ const callTypeFilters = computed(() => ({
   REPAIR: t("维修", "維修", "Repair"),
 }));
 const callTypeOptions = computed(() => ({
-  ...kinds.value,
+  M: "M",
+  P: "P",
+  "M+P": "M+P",
   ...(target.value?.callType === "REPAIR"
     ? { REPAIR: t("维修", "維修", "Repair") }
     : {}),
@@ -307,7 +309,16 @@ async function cancelCall(row: CallRow) {
   }
 }
 const profiles = ref<Customer[]>([]),
-  profile = ref<Customer>();
+  profile = ref<Customer>(),
+  currentUserName = ref("—");
+const customerTypeName = computed(() => {
+  const value = profile.value?.customer_type || target.value?.customerType;
+  if (!value) return "—";
+  return value === "GOVERNMENT" ? t("政府", "政府") : t("私人", "私人");
+});
+const customerRegionName = computed(() =>
+  region(profile.value?.region || target.value?.customerRegion),
+);
 const contacts = computed(() =>
   profile.value
     ? [
@@ -524,6 +535,7 @@ async function load(append = false) {
   }
 }
 import { api, type Contract, type Customer } from "../../../shared/api";
+import type { UserProfile } from "../../../shared/useSession";
 onPageRefresh(async () => {
   if (view.value === "clients")
     profiles.value = await api<Customer[]>("customers");
@@ -536,6 +548,9 @@ onMounted(async () => {
     .catch(report);
   api<Record<string, Dict[]>>("dicts/active")
     .then((x) => (dict.value = x))
+    .catch(report);
+  await api<UserProfile>("auth/profile")
+    .then((user) => (currentUserName.value = user.displayName || "—"))
     .catch(report);
   await api<Customer[]>("customers")
     .then((x) => {
@@ -1013,16 +1028,13 @@ watch([manager, size], () => (pageNo.value = 1));
               t("查询失败，请重试", "查詢失敗，請重試")
             }}</span>
           </el-form-item>
-          <p v-if="profile || target">
-            {{
-              (profile?.customer_type || target?.customerType) === "GOVERNMENT"
-                ? t("政府")
-                : t("私人")
-            }}
-            · {{ t("区域", "區域") }}
-            {{ region(profile?.region || target?.customerRegion || "—") }}
-          </p>
           <div class="pair">
+            <el-form-item :label="t('客户类型', '客戶類型', 'Customer type')"
+              ><el-input :model-value="customerTypeName" readonly
+            /></el-form-item>
+            <el-form-item :label="t('区域', '區域', 'Region')"
+              ><el-input :model-value="customerRegionName" readonly
+            /></el-form-item>
             <el-form-item
               v-if="contacts.length"
               :label="t('选择联系人', '選擇聯絡人', 'Choose contact')"
@@ -1076,7 +1088,15 @@ watch([manager, size], () => (pageNo.value = 1));
         ><el-card
           shadow="never"
           :header="t('2. Call 受理资讯', '2. Call 受理資訊', '2. Call intake')"
-          ><div class="pair">
+          ><div v-if="!target" class="pair call-generated-fields">
+            <el-form-item :label="t('CALL 编号', 'Call 編號', 'CALL no.')"
+              ><el-input :model-value="t('自动生成', '自動生成', 'Auto-generated')" readonly
+            /></el-form-item>
+            <el-form-item :label="t('建立人', '建立人', 'Created by')"
+              ><el-input :model-value="currentUserName" readonly
+            /></el-form-item>
+          </div>
+          <div class="pair">
             <el-form-item :label="t('优先级', '優先級', 'Priority')"
               ><el-select v-model="priority"
                 ><el-option
@@ -1090,7 +1110,7 @@ watch([manager, size], () => (pageNo.value = 1));
                   :value="key"
                   :label="label" /></el-select
             ></el-form-item>
-            <el-form-item :label="t('类型', '類型', 'Type')"
+            <el-form-item :label="t('Call 类型', 'Call 類型', 'Call type')"
               ><el-select
                 v-model="snapshot.callType"
                 @change="
@@ -1380,6 +1400,12 @@ watch([manager, size], () => (pageNo.value = 1));
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   margin: 12px 0;
+}
+.call-generated-fields {
+  padding: 10px 12px 0;
+  border: 1px solid var(--ec-border);
+  border-radius: 8px;
+  background: var(--ec-surface);
 }
 .contract-select-line {
   display: flex;

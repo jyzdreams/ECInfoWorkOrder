@@ -336,6 +336,10 @@ function deadlineDistance(value?: string) {
 const detailItems = computed(() => {
   const row = active.value;
   if (!row) return [];
+  const extended = row as Tender & {
+    revealDate?: string;
+    competitorCount?: number;
+  };
   return [
     { label: t("标书编号", "標書編號", "Tender no."), value: row.tenderNo },
     { label: t("标题", "標題", "Title"), value: row.title, span: 2 },
@@ -366,17 +370,16 @@ const detailItems = computed(() => {
     { label: t("EC 负责人", "EC 負責人", "EC owner"), value: row.ownerName || t("未指定", "未指定", "Unassigned") },
     { label: t("来源", "來源", "Source"), value: dictionaryText("TENDER_SOURCE", row.tenderSource) },
     { label: t("投标日期", "投標日期", "Bid date"), value: date(row.bidDate) },
+    { label: t("揭晓日期", "揭曉日期", "Reveal date"), value: date(extended.revealDate) },
+    {
+      label: t("竞争对手数", "競爭對手數", "Competitor count"),
+      value: extended.competitorCount == null ? "—" : String(extended.competitorCount),
+    },
     { label: t("回标时间", "回標時間", "Submitted at"), value: dateTime(row.submittedAt) },
-    ...(row.replyMethod &&
-    dictionaryText("REPLY_METHOD", row.replyMethod) !==
-      dictionaryText("TENDER_SOURCE", row.tenderSource)
-      ? [
-          {
-            label: t("回标方式", "回標方式", "Reply method"),
-            value: dictionaryText("REPLY_METHOD", row.replyMethod),
-          },
-        ]
-      : []),
+    {
+      label: t("回标方式", "回標方式", "Reply method"),
+      value: row.replyMethod ? dictionaryText("REPLY_METHOD", row.replyMethod) : "—",
+    },
     { label: t("回执号", "回執號", "Receipt no."), value: row.receiptNo || "—" },
     { label: t("项目描述", "項目描述", "Project description"), value: row.projectDescription || "—", span: 2 },
     { label: t("回标备注", "回標備註", "Submission note"), value: row.submissionNote || "—", span: 2 },
