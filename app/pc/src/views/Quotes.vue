@@ -645,7 +645,7 @@ const filtered = computed(() =>
         <el-table-column
           prop="quoteNo"
           :label="t('报价号', '報價號')"
-          min-width="108"
+          min-width="92"
         />
         <el-table-column
           prop="contractNo"
@@ -655,10 +655,13 @@ const filtered = computed(() =>
         <el-table-column
           prop="title"
           :label="t('标题', '標題', 'Title')"
+          min-width="110"
+          show-overflow-tooltip
         /><el-table-column
           prop="customerName"
           :label="t('客户名称', '客戶名稱', 'Customer')"
-          min-width="103"
+          min-width="94"
+          show-overflow-tooltip
         /><el-table-column
           prop="category"
           :label="t('类别', '類別', 'Type')"
@@ -695,14 +698,14 @@ const filtered = computed(() =>
             </div>
           </template></el-table-column
         ><el-table-column prop="ownerName" :label="t('接手人', '接手人')" />
-        <el-table-column :label="t('状态', '狀態')" width="102"
+        <el-table-column fixed="right" :label="t('状态', '狀態')" width="102"
           ><template #default="{ row }"
             ><StatusTag :status="row.status">{{
               states[row.status]
             }}</StatusTag></template
           ></el-table-column
         >
-        <el-table-column width="110" align="right" :label="t('操作')"
+        <el-table-column fixed="right" width="110" align="right" :label="t('操作')"
           ><template #default="{ row }"
             ><el-button link type="primary" @click.stop="open(row.id)">{{
               t("查看详情", "查看詳情")

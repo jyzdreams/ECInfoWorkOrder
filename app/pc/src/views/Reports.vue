@@ -423,9 +423,6 @@ async function save() {
           name="audit"
           :label="t('审计日志', '審計日誌')"
       /></el-tabs>
-      <el-button :loading="loading" @click="load">{{
-        t("刷新", "重新整理")
-      }}</el-button>
     </section>
     <template v-if="tab === 'stats'">
       <Metrics :items="cards" @update:model-value="jump" />

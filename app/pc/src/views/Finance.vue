@@ -15,7 +15,6 @@ import {
   ElTag,
   ElTable,
   ElTableColumn,
-  ElDrawer,
   ElDialog,
   ElInput,
   ElSelect,
@@ -1106,9 +1105,9 @@ watch(
   <div class="finance">
     <el-dialog
       v-model="preview"
+      class="ec-dialog-lg"
       destroy-on-close
       append-to-body
-      width="min(820px,95vw)"
       :title="
         type === 'PAYMENT' ? 'Official Receipt' : t('发票预览', '發票預覽')
       "
@@ -1189,8 +1188,8 @@ watch(
           {{ focus.original.invoiceNote }}
         </p>
         <p>
-          Credit note applied · HKD
-          {{ decimal(cents(focus.original.amount) - cents(focus.totals.net)) }}
+          Credit note applied · HK$
+          {{ money(decimal(cents(focus.original.amount) - cents(focus.totals.net))) }}
         </p>
         <p>
           Bill To · {{ focus.original.billTo || focus.original.customerName }}
@@ -1221,8 +1220,8 @@ watch(
               <td>{{ l.model }}</td>
               <td>{{ l.qty }}</td>
               <td>{{ l.unit }}</td>
-              <td>{{ l.unitPrice }}</td>
-              <td>{{ decimal(subtotal(l)) }}</td>
+              <td>{{ money(l.unitPrice) }}</td>
+              <td>{{ money(decimal(subtotal(l))) }}</td>
             </tr>
           </tbody>
         </table>
@@ -1245,6 +1244,7 @@ watch(
             value-format="YYYY-MM-DD"
             :placeholder="focus?.original.invoiceDate"
         /></label>
+        <el-button @click="preview = false">{{ t("关闭", "關閉", "Close") }}</el-button>
         <el-button
           v-if="write"
           type="primary"
@@ -1266,14 +1266,16 @@ watch(
     </p>
     <el-dialog
       v-model="imports"
+      class="ec-dialog-lg"
       destroy-on-close
-      width="min(1140px,95vw)"
       :title="t('财务导入', '財務匯入', 'Finance import')"
       ><ExcelImport finance @saved="load"
-    /></el-dialog>
+    /><template #footer
+        ><el-button @click="imports = false">{{ t("关闭", "關閉", "Close") }}</el-button></template
+      ></el-dialog>
     <el-dialog
       v-model="batchOpen"
-      width="min(880px,95vw)"
+      class="ec-dialog-lg"
       :title="
         splitMode
           ? t('分拆发票', '分拆發票', 'Split invoice')
@@ -1284,12 +1286,15 @@ watch(
         <el-input v-model="firstNumber" style="width: 240px" /><el-button
           @click="renumber"
           >{{ t("顺序配号", "順序配號", "Renumber") }}</el-button
-        ><el-input
+        ><label
           v-if="drafts.some((d) => d.p.missingDocs)"
-          v-model="waiver"
-          style="width: 230px"
-          :placeholder="t('欠件理由', '欠件理由', 'Waiver reason')"
-        />
+          class="required-label"
+          ><el-input
+            v-model="waiver"
+            style="width: 230px"
+            :placeholder="t('欠件理由', '欠件理由', 'Waiver reason')"
+          /></label
+        >
       </div>
       <el-table :data="drafts"
         ><el-table-column :label="t('来源', '來源', 'Source')"
@@ -1299,10 +1304,13 @@ watch(
             }}
             · {{ fmt(row.p.remaining) }}</template
           ></el-table-column
-        ><el-table-column :label="t('发票号', '發票號')"
+        ><el-table-column
+          ><template #header
+            >{{ t("发票号", "發票號") }} <span class="required-mark">*</span></template
           ><template #default="{ row }"
             ><el-input v-model="row.invoiceNo" /></template></el-table-column
-        ><el-table-column label="HKD"
+        ><el-table-column
+          ><template #header>HK$ <span class="required-mark">*</span></template
           ><template #default="{ row }"
             ><el-input v-model="row.amount" /></template></el-table-column
         ><el-table-column :label="t('操作')"
@@ -1326,7 +1334,8 @@ watch(
         }}
       </p>
       <template #footer
-        ><el-button
+        ><el-button @click="batchOpen = false">{{ t("取消", "取消", "Cancel") }}</el-button>
+        <el-button
           type="primary"
           :loading="busy"
           :disabled="!batchValid"
@@ -1335,8 +1344,9 @@ watch(
         ></template
       ></el-dialog
     >
-    <el-drawer
+    <el-dialog
       :model-value="!!detail"
+      class="ec-dialog-md"
       @close="detail = undefined"
       :title="detail && pi(detail)"
       ><template v-if="detail"
@@ -1349,7 +1359,7 @@ watch(
           {{ detail.serviceStart }} {{ detail.serviceEnd }}
           {{ detail.frequency }}
         </p>
-        <h2>HKD {{ fmt(detail.remaining) }}</h2>
+        <h2>HK$ {{ fmt(detail.remaining) }}</h2>
         <p v-if="previewDocs && missingList.length">
           {{ t("未见附件", "未見附件", "Missing attachments") }} ·
           {{ missingList.join(" / ") || "—" }}
@@ -1360,13 +1370,18 @@ watch(
         <p v-for="id in previewDocs?.papers">
           {{ t("完工纸", "完工紙", "Completion Paper") }} #{{ id }}
         </p>
-        <el-button v-if="write" @click="batch([detail], true)">{{
+        </template>
+      <template #footer>
+        <el-button @click="detail = undefined">{{ t("关闭", "關閉", "Close") }}</el-button>
+        <el-button v-if="write && detail" type="primary" @click="batch([detail], true)">{{
           t("分拆发票", "分拆發票", "Split invoice")
-        }}</el-button></template
-      ></el-drawer
+        }}</el-button>
+      </template>
+      </el-dialog
     >
     <el-dialog
       v-model="addProfile"
+      class="ec-dialog-md"
       :title="t('新增会计客户', '新增會計客戶', 'Add billing profile')"
       ><el-select
         filterable
@@ -1381,7 +1396,9 @@ watch(
           v-for="p in profiles.filter((x) => !x.profileId)"
           :value="p.id"
           :label="p.name" /></el-select
-    ></el-dialog>
+      ><template #footer
+        ><el-button @click="addProfile = false">{{ t("取消", "取消", "Cancel") }}</el-button></template
+      ></el-dialog>
     <section class="work-list">
       <el-tabs :model-value="tab" @update:model-value="select(String($event))"
         ><el-tab-pane
@@ -1421,23 +1438,21 @@ watch(
               names[row.paymentMethod] || row.paymentMethod
             }}</template></el-table-column
           ><el-table-column
-            prop="paymentAmount"
-            :label="
-              t('现场收款', '現場收款', 'Paid') + ' HK$'
-            " /><el-table-column
+            :label="t('现场收款', '現場收款', 'Paid') + ' HK$'"
+            ><template #default="{ row }">{{ money(row.paymentAmount) }}</template></el-table-column
+          ><el-table-column
             prop="quoteNo"
             :label="
               t('后补报价', '後補報價', 'Follow-up quote')
-            " /><el-table-column prop="amount" label="HK$"
+            " /><el-table-column :label="t('合计', '合計') + ' HK$'"
+            ><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column
         /></el-table>
         <el-button v-if="more" @click="reconcile(instant.at(-1)?.reportId)">{{
           t("更多")
         }}</el-button>
       </details>
       <div class="work-tools">
-        <el-button @click="reset">{{
-          t("重置", "重置", "Reset")
-        }}</el-button><template
+        <template
           v-if="['INVOICE', 'PAYMENT', 'PENDING'].includes(tab)"
           ><el-input
             style="width: 105px"
@@ -1537,9 +1552,6 @@ watch(
         <el-button v-if="dueOnly" @click="select('INVOICE')">{{
           t("仅未结清 ×", "僅未結清 ×")
         }}</el-button>
-        <el-button :loading="loading" @click="load">{{
-          t("刷新", "重新整理")
-        }}</el-button>
         <template v-if="tab === 'INVOICE' || tab === 'PAYMENT'"
           ><el-select
             clearable
@@ -1566,6 +1578,7 @@ watch(
             v-model="range"
             style="max-width: 290px"
         /></template>
+        <el-button @click="reset">{{ t("重置", "重設", "Reset") }}</el-button>
         <div class="work-actions">
           <el-button
             v-if="write && ['INVOICE', 'PAYMENT'].includes(tab)"
@@ -1632,12 +1645,17 @@ watch(
           >
         </div>
       </div>
-      <el-drawer
+      <el-dialog
         :model-value="!!profile"
+        class="ec-dialog-md"
         @close="profile = undefined"
         :title="t('客户档案', '客戶檔案')"
-        size="500px"
-        ><form v-if="profile" class="billing-form" @submit.prevent="maintain">
+        ><form
+          v-if="profile"
+          id="billing-profile-form"
+          class="billing-form"
+          @submit.prevent="maintain"
+        >
           <h3>{{ profile.name }}</h3>
           <label
             >{{ t("账单地址", "帳單地址", "Billing address")
@@ -1658,7 +1676,7 @@ watch(
             }}<el-select v-model="profile.deliveryMethod" :disabled="!write"
               ><el-option v-for="x in sendMethods" :value="x" /></el-select
           ></label>
-          <label
+          <label class="required-label"
             >Bill To<el-input
               required
               maxlength="200"
@@ -1690,24 +1708,34 @@ watch(
             }}<el-input
               type="textarea"
               v-model="profile.billingNote"
-              :disabled="!write" /></label
-          ><el-button
-            type="primary"
+              :disabled="!write" /></label>
+        </form>
+        <template #footer>
+          <el-button @click="profile = undefined">{{ t("关闭", "關閉", "Close") }}</el-button>
+          <el-button
             v-if="write"
+            type="primary"
             native-type="submit"
+            form="billing-profile-form"
             :loading="busy"
             >{{ t("保存档案", "儲存檔案") }}</el-button
           >
-        </form></el-drawer
+        </template>
+      </el-dialog
       >
       <el-dialog
         :model-value="!!period"
+        class="ec-dialog-md"
         @close="period = undefined"
-        width="420px"
         :title="
           period?.id ? t('修改账期', '修改帳期') : t('生成账期', '生成帳期')
         "
-        ><form v-if="period" class="billing-form" @submit.prevent="maintain">
+        ><form
+          v-if="period"
+          id="period-form"
+          class="billing-form"
+          @submit.prevent="maintain"
+        >
           <b>{{ period.planNo }} · {{ period.name }}</b>
           <label v-if="!period.id"
             >{{ t("周期", "週期")
@@ -1721,22 +1749,28 @@ watch(
                 }"
                 :label="n"
                 :value="Number(k)" /></el-select></label
-          ><label v-else
+          ><label v-else class="required-label"
             >{{ t("到期日")
             }}<el-input required type="date" v-model="period.dueDate" /></label
-          ><label
+          ><label class="required-label"
             >{{ t("每期金額 HK$")
             }}<el-input
               required
               type="number"
               min="0.01"
               step="0.01"
-              v-model="period.amount" /></label
-          ><el-button type="primary" native-type="submit" :loading="busy">{{
-            period.id ? t("保存", "儲存") : t("确认生成", "確認生成")
-          }}</el-button>
-        </form></el-dialog
-      >
+              v-model="period.amount" /></label>
+        </form>
+        <template #footer>
+          <el-button @click="period = undefined">{{ t("取消", "取消", "Cancel") }}</el-button>
+          <el-button
+            type="primary"
+            native-type="submit"
+            form="period-form"
+            :loading="busy"
+          >{{ period?.id ? t("保存", "儲存") : t("确认生成", "確認生成") }}</el-button>
+        </template>
+      </el-dialog>
       <el-table
         v-if="tab === 'PROFILE'"
         :data="paged(profileRows)"
@@ -1776,7 +1810,7 @@ watch(
             received: t('已收净额', '已收淨額'),
             outstanding: t('应收余额', '應收餘額'),
           }"
-          :label="n"
+          :label="n + ' (HK$)'"
           align="right"
           ><template #default="{ row }">{{
             money(row[k])
@@ -1809,8 +1843,8 @@ watch(
         }}</el-button>
         <el-dialog
           v-model="newAgreement"
+          class="ec-dialog-md"
           :title="t('新增合约', '新增合約', 'Add billing contract')"
-          width="510px"
         >
           <p>
             {{
@@ -1840,7 +1874,10 @@ watch(
               "
               >{{ p.contractNo }} · {{ p.name }} · {{ p.planNo }}</el-button
             >
-          </p></el-dialog
+          </p>
+          <template #footer
+            ><el-button @click="newAgreement = false">{{ t("取消", "取消", "Cancel") }}</el-button></template
+          ></el-dialog
         >
         <el-table :data="paged(plans)" @row-click="(r) => (planId = r.planId)"
           ><el-table-column
@@ -2189,11 +2226,11 @@ watch(
         :total="totalRows"
       />
     </section>
-    <el-drawer
+    <el-dialog
       :model-value="!!planId"
+      class="ec-dialog-lg"
       @close="planId = undefined"
       :title="planRows[0]?.planNo"
-      size="min(940px,96vw)"
       destroy-on-close
     >
       <el-tabs v-if="planRows.length"
@@ -2225,7 +2262,9 @@ watch(
             /><el-table-column
               prop="dueDate"
               :label="t('到期日')"
-            /><el-table-column prop="amount" label="HK$" /><el-table-column
+            /><el-table-column label="HK$"
+              ><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column
+            ><el-table-column
               :label="names.INVOICE"
               min-width="180"
               ><template #default="{ row }"
@@ -2252,25 +2291,31 @@ watch(
             ><el-table-column
               prop="original.invoiceNo"
               :label="names.INVOICE" /><el-table-column
-              prop="totals.net"
-              :label="t('净额', '淨額')" /><el-table-column
-              prop="totals.allocated"
-              :label="t('已收', '已收', 'Received')" /><el-table-column
-              prop="totals.balance"
-              :label="t('余额', '餘額')" /></el-table></el-tab-pane></el-tabs
-    ></el-drawer>
-    <el-drawer v-model="showReversal" :title="t('红冲详情', '紅沖詳情')">
+              :label="t('净额', '淨額') + ' (HK$)'"
+              ><template #default="{ row }">{{ money(row.totals.net) }}</template></el-table-column
+            ><el-table-column :label="t('已收', '已收', 'Received') + ' (HK$)'"
+              ><template #default="{ row }">{{ money(row.totals.allocated) }}</template></el-table-column
+            ><el-table-column :label="t('余额', '餘額') + ' (HK$)'"
+              ><template #default="{ row }">{{ money(row.totals.balance) }}</template></el-table-column
+            ></el-table></el-tab-pane></el-tabs>
+      <template #footer>
+        <el-button @click="planId = undefined">{{ t("关闭", "關閉", "Close") }}</el-button>
+      </template>
+    </el-dialog>
+    <el-dialog v-model="showReversal" class="ec-dialog-md" :title="t('红冲详情', '紅沖詳情')">
       <template v-if="reversal"
         ><h3>{{ reversal.customerName }} · {{ names[reversal.targetType] }}</h3>
         <p>{{ reversal.operatorName }} · {{ time(reversal.createdAt) }}</p>
         <b class="negative">−HK$ {{ money(reversal.amount) }}</b>
         <p>{{ reversal.reason }}</p></template
-      ></el-drawer
+      ><template #footer>
+        <el-button @click="showReversal = false">{{ t("关闭", "關閉", "Close") }}</el-button>
+      </template></el-dialog
     >
-    <el-drawer
+    <el-dialog
       v-model="open"
+      class="ec-dialog-lg finance-work-dialog"
       :title="title"
-      size="min(980px,96vw)"
       :close-on-click-modal="false"
       destroy-on-close
     >
@@ -2316,7 +2361,7 @@ watch(
                 :label="o.number"
                 :value="o.id" /></el-select
           ></label>
-          <label
+          <label class="required-label"
             >{{ t("发票号", "發票號")
             }}<el-input v-model="bill.invoiceNo" maxlength="128"
           /></label>
@@ -2341,22 +2386,22 @@ watch(
           ><label
             >{{ t("低于报价原因", "低於報價原因", "Shortfall reason")
             }}<el-input v-model="bill.shortReason" /></label
-          ><label v-if="bill.missingDocs"
+          ><label v-if="bill.missingDocs" class="required-label"
             >{{ t("欠件理由")
             }}<el-select v-model="bill.waiverReason" filterable allow-create
               ><el-option
                 v-for="x in ['客戶要求先開票', '正本待補', '合約分期']"
                 :value="x" /></el-select></label
-          ><label
+          ><label class="required-label"
             >Bill To<el-input maxlength="200" v-model="bill.billTo" /></label
-          ><label
+          ><label class="required-label"
             >{{ t("开票日期", "開票日期")
             }}<el-input type="date" v-model="bill.invoiceDate"
           /></label>
-          <label
+          <label class="required-label"
             >{{ t("数期", "數期")
             }}<el-input v-model="bill.paymentTerms" maxlength="80" /></label
-          ><label
+          ><label class="required-label"
             >{{ t("到期日")
             }}<el-date-picker v-model="bill.dueDate" value-format="YYYY-MM-DD"
           /></label>
@@ -2364,12 +2409,12 @@ watch(
         <section v-if="mode === 'issue'">
           <h3>{{ source?.customerName }} · {{ t("发票明细", "發票明細") }}</h3>
           <div class="invline">
-            <span>{{ t("名称", "名稱") }}</span><span>{{
+            <span class="required-label">{{ t("名称", "名稱") }}</span><span>{{
               t("型号", "型號")
             }}</span
-            ><span>{{ t("数量", "數量") }}</span
+            ><span class="required-label">{{ t("数量", "數量") }}</span
             ><span>{{ t("单位", "單位") }}</span
-            ><span>{{ t("单价", "單價") }}</span
+            ><span class="required-label">{{ t("单价", "單價") }}</span
             ><span>{{ t("小计", "小計") }}</span>
           </div>
           <div class="invline" v-for="(l, i) in bill.items" :key="i">
@@ -2380,7 +2425,7 @@ watch(
               v-model="l.unit"
               maxlength="30"
             /><el-input v-model="l.unitPrice" inputmode="decimal" /><b>{{
-              decimal(subtotal(l))
+              money(decimal(subtotal(l)))
             }}</b
             ><el-button
               :disabled="bill.items.length === 1"
@@ -2414,7 +2459,7 @@ watch(
                   ' · ' +
                   i.original.customerName +
                   ' · ' +
-                  i.totals.balance
+                  money(i.totals.balance)
                 " /></el-select
           ></label>
           <label
@@ -2435,24 +2480,24 @@ watch(
                 :value="s"
                 :label="names[s]" /></el-select
           ></label>
-          <label
+          <label class="required-label"
             >{{ t("渠道")
             }}<el-select v-model="pay.channel" filterable allow-create
               ><el-option
                 v-for="x in ['BANK', 'CHEQUE', 'CASH', 'CARD', 'OTHER']"
                 :value="x"
                 :label="names[x]" /></el-select></label
-          ><label
+          ><label class="required-label"
             >{{ t("流水号", "流水號")
             }}<el-input v-model="pay.referenceNo" maxlength="128"
           /></label>
-          <label
+          <label class="required-label"
             >HK$<el-input
               v-model="pay.amount"
               inputmode="decimal"
               placeholder="0.00"
           /></label>
-          <label
+          <label class="required-label"
             >{{ t("收款时间", "收款時間")
             }}<el-date-picker
               v-model="pay.receivedAt"
@@ -2548,8 +2593,9 @@ watch(
               :label="t('时间', '時間')" /><el-table-column
               prop="operatorName"
               :label="t('经办人', '經辦人')" /><el-table-column
-              prop="amount"
-              label="HK$" /><el-table-column prop="reason" :label="t('原因')"
+              label="HK$"
+              ><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column
+            ><el-table-column prop="reason" :label="t('原因')"
           /></el-table>
           <template v-if="pane === 'basic'">
             <p v-if="type === 'PAYMENT'">
@@ -2619,7 +2665,7 @@ watch(
                 :label="t('单价', '單價')"
               /><el-table-column label="HK$"
                 ><template #default="{ row }">{{
-                  decimal(subtotal(row as Line))
+                  money(decimal(subtotal(row as Line)))
                 }}</template></el-table-column
               ></el-table
             ></template
@@ -2742,7 +2788,8 @@ watch(
         </template>
       </div>
       <template #footer
-        ><el-button
+        ><el-button :disabled="busy" @click="open = false">{{ t("关闭", "關閉", "Close") }}</el-button>
+        <el-button
           type="primary"
           v-if="
             write &&
@@ -2763,12 +2810,12 @@ watch(
                 : t("确认分摊", "確認分攤")
           }}</el-button
         ></template
-      ></el-drawer
+        ></el-dialog
     >
     <el-dialog
       v-model="red"
+      class="ec-dialog-md"
       :title="t('人工红字冲销', '人工紅字沖銷')"
-      width="480px"
       ><div v-if="target" class="ledger">
         <b>{{ names[kind] }} · {{ numberOf(kind, target.original.id) }}</b>
         <div>{{ t("可红冲金额", "可紅沖金額") }} HK$ {{ money(limit) }}</div>
@@ -2780,19 +2827,20 @@ watch(
             )
           }}
         </p>
-        <el-input
+        <label class="required-label"><span class="sr-only">{{ t("红冲金额", "紅沖金額") }}</span><el-input
           v-model="amount"
           inputmode="decimal"
           :placeholder="t('红冲金额 HK$', '紅沖金額 HK$')"
-        /><el-input
+        /></label><label class="required-label"><span class="sr-only">{{ t("原因", "原因") }}</span><el-input
           v-model="reason"
           type="textarea"
           maxlength="500"
           :placeholder="t('原因（必填）', '原因（必填）')"
-        />
+        /></label>
       </div>
       <template #footer
-        ><el-button
+        ><el-button :disabled="busy" @click="red = false">{{ t("取消", "取消", "Cancel") }}</el-button>
+        <el-button
           type="danger"
           :loading="busy"
           :disabled="
@@ -2956,6 +3004,26 @@ watch(
 }
 .ledger {
   overflow-wrap: anywhere;
+}
+.required-label::before,
+.required-mark {
+  color: var(--el-color-danger);
+  font-weight: 700;
+}
+.required-label::before {
+  content: "*";
+  margin-right: 4px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 </style>
 <style scoped>

@@ -246,6 +246,15 @@ watch(user, () => (userTab.value = "account"));
 const requiredRegion = computed(() =>
   ["SUPERVISOR", "TECHNICIAN"].includes(user.value?.role || ""),
 );
+function legacyRegionName(code: string) {
+  return (
+    {
+      HK: t("香港", "香港", "Hong Kong"),
+      KLN: t("九龙", "九龍", "Kowloon"),
+      NT: t("新界", "新界", "New Territories"),
+    }[code] || code
+  );
+}
 const regions = computed(() => {
   const legacy = ["HK", "KLN", "NT"];
   const options = (data.value?.dicts || [])
@@ -260,9 +269,17 @@ const regions = computed(() => {
     }));
   for (const key of legacy)
     if (user.value?.regionCode === key && !options.some((x) => x.value === key))
-      options.push({ value: key, label: key });
+      options.push({ value: key, label: legacyRegionName(key) });
   return options;
 });
+function regionName(code?: string) {
+  if (!code) return "—";
+  return (
+    legacyRegionName(code) !== code
+      ? legacyRegionName(code)
+      : regions.value.find((region) => region.value === code)?.label || code
+  );
+}
 const effective = computed(
   () =>
     data.value?.grants
@@ -274,15 +291,6 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
 </script>
 <template>
   <section class="work-list settings">
-    <el-tabs v-model="tab"
-      ><el-tab-pane
-        name="dict"
-        :label="t('字典管理', '字典管理')" /><el-tab-pane
-        name="users"
-        :label="t('用户管理', '用戶管理')" /><el-tab-pane
-        name="roles"
-        :label="t('角色权限矩阵', '角色權限矩陣')"
-    /></el-tabs>
     <div v-if="tab === 'dict'" class="dictionary">
       <nav>
         <el-button
@@ -467,10 +475,12 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
             roles[row.role] || row.role
           }}</template></el-table-column
         ><el-table-column
-          prop="regionCode"
           show-overflow-tooltip
           :label="t('所属区域', '所屬區域')"
-        /><el-table-column
+          ><template #default="{ row }"
+            >{{ regionName(row.regionCode) }}</template
+          ></el-table-column
+        ><el-table-column
           prop="phone"
           :label="t('电话', '電話', 'Phone')"
         /><el-table-column :label="t('状态', '狀態')"
