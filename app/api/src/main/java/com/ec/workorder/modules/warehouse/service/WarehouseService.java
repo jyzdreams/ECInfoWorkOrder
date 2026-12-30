@@ -112,12 +112,48 @@ where (?='' or p.status=?) and (?='' or p.supplier_name=?) and instr(concat_ws('
     return rows;
   }
 
-  public List<Map<String, Object>> kitting() {
-    return db.queryForList(
+  // [F13] 仓库领退列表展示每个放行批次的客户、工单、物料与状态。
+  public List<KittingRow> kitting() {
+    return db.query(
         """
-select m.id mrId,m.mr_no mrNo,s.id stageId,b.batch_no batchNo,s.name stageName,b.released_at releasedAt,sum(l.released_qty) releasedQty,sum(coalesce(i.issued,0)) issuedQty,sum(coalesce(i.returned,0)) returnedQty
-from material_releases b join work_stages s on s.id=b.stage_id join material_requests m on m.id=s.mr_id join release_lines l on l.release_id=b.id left join (select release_line_id,sum(issued_qty) issued,sum((select coalesce(sum(returned_qty),0) from material_returns r where r.issue_id=x.id)) returned from material_issues x group by release_line_id)i on i.release_line_id=l.id group by b.id,m.id,s.id order by b.id desc
-""");
+select m.id mrId,m.mr_no mrNo,c.name customerName,
+ (select group_concat(distinct o.order_no order by o.order_no separator '、') from work_orders o where o.mr_id=m.id) workOrderNo,
+ (select group_concat(concat_ws(' / ',nullif(trim(d.item_name),''),nullif(trim(d.sku_code),'')) order by d.id separator '、')
+  from release_lines rl join mr_lines d on d.id=rl.mr_line_id where rl.release_id=b.id) materialSummary,
+ s.id stageId,b.batch_no batchNo,s.name stageName,b.released_at releasedAt,
+ sum(l.released_qty) releasedQty,sum(coalesce(i.issued,0)) issuedQty,sum(coalesce(i.returned,0)) returnedQty,
+ case when sum(coalesce(i.issued,0))>0 then 'ISSUED'
+      when exists(select 1 from work_orders o join dispatches d on d.order_id=o.id
+                  where o.mr_id=m.id and d.stage_id=s.id and d.status in ('ASSIGNED','STARTED')) then 'READY'
+      else 'WAITING_DISPATCH' end issueStatus
+from material_releases b
+join work_stages s on s.id=b.stage_id
+join material_requests m on m.id=s.mr_id
+left join quotations q on q.id=m.quotation_id
+left join tenders t on t.id=m.tender_id
+left join contracts k on k.id=coalesce(m.manual_contract_id,q.contract_id,t.contract_id)
+left join customers c on c.id=coalesce(k.customer_id,t.customer_id)
+join release_lines l on l.release_id=b.id
+left join (select release_line_id,sum(issued_qty) issued,
+                  sum((select coalesce(sum(returned_qty),0) from material_returns r where r.issue_id=x.id)) returned
+           from material_issues x group by release_line_id)i on i.release_line_id=l.id
+group by b.id,m.id,c.name,s.id order by b.id desc
+""",
+        (rs, row) ->
+            new KittingRow(
+                rs.getLong("mrId"),
+                rs.getString("mrNo"),
+                rs.getString("customerName"),
+                rs.getString("workOrderNo"),
+                rs.getString("materialSummary"),
+                rs.getLong("stageId"),
+                rs.getString("batchNo"),
+                rs.getString("stageName"),
+                rs.getTimestamp("releasedAt").toLocalDateTime(),
+                rs.getBigDecimal("releasedQty"),
+                rs.getBigDecimal("issuedQty"),
+                rs.getBigDecimal("returnedQty"),
+                rs.getString("issueStatus")));
   }
 
   private final ReceiptMapper receipts;

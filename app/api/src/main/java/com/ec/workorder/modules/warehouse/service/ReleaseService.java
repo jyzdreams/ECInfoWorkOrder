@@ -218,8 +218,25 @@ public class ReleaseService {
       b = require(balances.lock(require(batches.reservation(l.getSourceId())).getBalanceId()));
     else {
       var m = require(demands.selectById(l.getMrLineId()));
-      balances.ensure(new Stock("RETURN", m.getSkuCode(), m.getItemName(), BigDecimal.ZERO));
-      b = balances.byKey("RETURN", m.getSkuCode());
+      // [F13] 采购余料退仓时以香港主仓同 SKU 主档刷新退料仓属性。
+      var master = balances.byKey("HK-MAIN", m.getSkuCode());
+      String itemName =
+          master != null && master.getItemName() != null && !master.getItemName().isBlank()
+              ? master.getItemName()
+              : m.getItemName();
+      balances.ensure(new Stock("RETURN", m.getSkuCode(), itemName, BigDecimal.ZERO));
+      b = require(balances.byKey("RETURN", m.getSkuCode()));
+      if (master != null) {
+        b.setItemName(itemName);
+        b.setSalesPrice(master.getSalesPrice());
+        b.setReferenceCost(master.getReferenceCost());
+        b.setCategory(master.getCategory());
+        b.setModel(master.getModel());
+        b.setBrand(master.getBrand());
+        b.setUnit(master.getUnit());
+      } else if (b.getItemName() == null || b.getItemName().isBlank()) {
+        b.setItemName(itemName);
+      }
     }
     b.setOnHandQty(b.getOnHandQty().add(form.qty()));
     balances.updateById(b);
