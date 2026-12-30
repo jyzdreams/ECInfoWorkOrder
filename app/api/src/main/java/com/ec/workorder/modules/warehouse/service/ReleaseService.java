@@ -225,7 +225,8 @@ public class ReleaseService {
             "ISSUE",
             use.qty().negate(),
             "批次 " + use.lotNo() + " × " + use.qty().stripTrailingZeros().toPlainString(),
-            actor);
+            actor,
+            use.lotNo());
       ids.add(i.getId());
       audit.append(actor, "ISSUE", "material_issues", i.getId(), null, i);
     }
@@ -299,15 +300,17 @@ public class ReleaseService {
               .orElse(null);
       if (poLine != null && poLine.getUnitPrice() != null) unitCost = poLine.getUnitPrice();
     }
-    stockLots.create(
-        b.getSkuCode(), b.getWarehouseCode(), "RETURN", "ISSUE-" + id, unitCost, form.qty());
+    var lot =
+        stockLots.create(
+            b.getSkuCode(), b.getWarehouseCode(), "RETURN", "ISSUE-" + id, unitCost, form.qty());
     balances.movement(
         b.getSkuCode(),
         b.getWarehouseCode(),
         "RETURN",
         form.qty(),
         Objects.requireNonNullElse(form.remark(), "退仓"),
-        actor);
+        actor,
+        lot.getLotNo());
     audit.append(actor, "RETURN", "material_returns", r.getId(), i, form);
     return r.getId();
   }

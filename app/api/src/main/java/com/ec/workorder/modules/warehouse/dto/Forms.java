@@ -87,7 +87,8 @@ public class Forms {
       BigDecimal qty,
       String reason,
       String actor,
-      LocalDateTime createdAt) {}
+      LocalDateTime createdAt,
+      String lotNo) {}
 
   public record Incoming(
       long id,

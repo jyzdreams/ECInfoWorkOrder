@@ -19,18 +19,20 @@ public interface BalanceMapper extends BaseMapper<Balance> {
   boolean committed(long id);
 
   @Insert(
-      "insert into stock_movements(sku_code,location,kind,qty,reason,actor)"
-          + " values(#{sku},#{location},#{kind},#{qty},#{reason},#{actor})")
+      "insert into stock_movements(sku_code,location,kind,qty,lot_no,reason,actor)"
+          + " values(#{sku},#{location},#{kind},#{qty},#{lotNo},#{reason},#{actor})")
   void movement(
-      String sku,
-      String location,
-      String kind,
-      java.math.BigDecimal qty,
-      String reason,
-      long actor);
+      @Param("sku") String sku,
+      @Param("location") String location,
+      @Param("kind") String kind,
+      @Param("qty") java.math.BigDecimal qty,
+      @Param("reason") String reason,
+      @Param("actor") long actor,
+      @Param("lotNo") String lotNo);
 
   @Select(
-      "select s.sku_code,s.location,s.kind,s.qty,s.reason,u.display_name actor,s.created_at from"
+      "select s.sku_code,s.location,s.kind,s.qty,s.reason,u.display_name actor,"
+          + "s.created_at,s.lot_no lotNo from"
           + " stock_movements s join users u on u.id=s.actor order by s.id desc")
   java.util.List<Movement> movements();
 
