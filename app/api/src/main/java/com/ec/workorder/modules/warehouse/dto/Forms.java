@@ -218,9 +218,18 @@ public class Forms {
       @NotEmpty @Size(max = 200) List<@NotNull @Valid Source> items,
       @Size(max = 500) String scopeNote) {}
 
+  public record LotAllocation(
+      @Positive long lotId,
+      @Positive @NotNull @Digits(integer = 15, fraction = 3) BigDecimal qty) {}
+
   public record Pick(
       @Positive long releaseLineId,
-      @Positive @NotNull @Digits(integer = 15, fraction = 3) BigDecimal qty) {}
+      @Positive @NotNull @Digits(integer = 15, fraction = 3) BigDecimal qty,
+      @Size(max = 200) List<@NotNull @Valid LotAllocation> lotAllocations) {
+    public Pick(long releaseLineId, BigDecimal qty) {
+      this(releaseLineId, qty, null);
+    }
+  }
 
   public record IssueForm(
       @Positive long issuedTo, @NotEmpty @Size(max = 200) List<@NotNull @Valid Pick> items) {}
