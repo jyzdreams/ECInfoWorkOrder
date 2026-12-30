@@ -709,7 +709,7 @@ const matches = computed(() =>
         o.contractNo,
         o.customerName,
         o.problem,
-        ...history(o.id).flatMap((r) => [r.customerName, r.technicianName]),
+        ...history(o.id).map((r) => r.customerName),
       ]
         .join(" ")
         .toLowerCase()
@@ -1056,7 +1056,7 @@ watch(mainRows, (rows) => {
         clearable
         v-model="query"
         :placeholder="
-          t('工单 / 合同 / 客户 / 师傅', '工單 / 合同 / 客戶 / 師傅')
+          t('工单 / 合同 / 客户', '工單 / 合同 / 客戶')
         "
       />
       <el-select
@@ -1159,7 +1159,7 @@ watch(mainRows, (rows) => {
       <el-table-column
         show-overflow-tooltip
         :label="t('问题描述', '問題描述', 'Problem')"
-        min-width="94"
+        min-width="220"
         ><template #default="{ row }">
           <div class="dispatch-problem-summary">{{
             row.kind === "source"
@@ -1177,7 +1177,7 @@ watch(mainRows, (rows) => {
       >
       <el-table-column
         :label="t('客户', '客戶')"
-        min-width="96"
+        min-width="200"
         ><template #default="{ row }">{{
           row.kind === "source"
             ? row.call?.customerNameSnap || "—"
@@ -1185,13 +1185,13 @@ watch(mainRows, (rows) => {
         }}</template></el-table-column
       >
       <el-table-column
-        min-width="110"
+        min-width="165"
         :label="t('合同号', '合同號')"
         ><template #default="{ row }">{{
           row.kind === "source" ? row.source.contractNo : row.order.contractNo
         }}</template></el-table-column
       >
-      <el-table-column :label="t('类型', '類型')" min-width="108"
+      <el-table-column :label="t('类型', '類型')" min-width="120"
         ><template #default="{ row }"
           >{{
             row.kind === "source"
@@ -1207,7 +1207,7 @@ watch(mainRows, (rows) => {
           ></template
         ></el-table-column
       >
-      <el-table-column min-width="115" :label="t('最近排期', '最近排期')"
+      <el-table-column min-width="150" :label="t('最近排期', '最近排期')"
         ><template #default="{ row }">{{
           row.kind === "source"
             ? "—"
@@ -1216,14 +1216,14 @@ watch(mainRows, (rows) => {
                 .replace("T", " ")
         }}</template></el-table-column
       >
-      <el-table-column min-width="102" :label="t('师傅', '師傅')"
+      <el-table-column min-width="145" :label="t('师傅', '師傅')"
         ><template #default="{ row }">{{
           row.kind === "source"
             ? "—"
             : history(row.order.id).at(-1)?.technicianName || "—"
         }}</template></el-table-column
       >
-      <el-table-column width="116" :label="t('状态', '狀態')"
+      <el-table-column width="115" :label="t('状态', '狀態')"
         ><template #default="{ row }"
           ><StatusTag :status="row.kind === 'source' ? 'PENDING_ROUTE' : row.order.status">{{
             row.kind === "source"
@@ -1499,11 +1499,11 @@ watch(mainRows, (rows) => {
           class="dispatch-technician-table"
           :empty-text="t('暫無可用師傅', '暫無可用師傅', 'No technicians available')"
         >
-          <el-table-column :label="t('師傅', '師傅', 'Technician')" min-width="140">
+          <el-table-column :label="t('師傅', '師傅', 'Technician')" min-width="180">
             <template #default="{ row }"><el-button link type="primary" @click="technician = row as Tech">{{ row.displayName }}</el-button></template>
           </el-table-column>
           <el-table-column prop="skills" :label="t('技能', '技能', 'Skills')" min-width="170" show-overflow-tooltip />
-          <el-table-column :label="t('區域', '區域', 'Region')" width="145">
+          <el-table-column :label="t('區域', '區域', 'Region')" width="150">
             <template #default="{ row }">{{ regionChineseName(row.regionCode) }}</template>
           </el-table-column>
           <el-table-column prop="todayCount" :label="t('今日負載', '今日負載', 'Today')" width="115" />
@@ -1514,7 +1514,7 @@ watch(mainRows, (rows) => {
               <el-tag v-else type="success">{{ availabilityLabels.free }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column :label="t('操作', '操作', 'Action')" width="110" align="right" fixed="right">
+          <el-table-column :label="t('操作', '操作', 'Action')" width="130" align="right" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" :disabled="availabilityOf(row as Tech) !== 'free'" @click="tech = row.id">{{ tech === row.id ? t("已選中", "已選中", "Selected") : t("選中", "選中", "Select") }}</el-button>
             </template>
@@ -1737,7 +1737,7 @@ watch(mainRows, (rows) => {
               <h4>{{ t("施工階段", "施工階段", "Work stages") }}</h4>
               <el-table v-if="dispatchSummary.stages.length" :data="dispatchSummary.stages">
                 <el-table-column prop="name" :label="t('階段名稱', '階段名稱', 'Stage')" min-width="180" />
-                <el-table-column :label="t('狀態', '狀態', 'Status')" width="150">
+                <el-table-column :label="t('狀態', '狀態', 'Status')" width="115">
                   <template #default="{ row }">
                     <StatusTag :status="row.status">{{ label(row.status, simple) }}</StatusTag>
                   </template>
@@ -1789,7 +1789,7 @@ watch(mainRows, (rows) => {
             <el-table-column :label="t('工單與階段', '工單與階段', 'Order & stage')" min-width="180" show-overflow-tooltip>
               <template #default="{ row }">{{ row.orderNo }}<span v-if="row.stageName"> · {{ row.stageName }}</span></template>
             </el-table-column>
-            <el-table-column prop="technicianName" :label="t('師傅', '師傅', 'Technician')" min-width="120" />
+            <el-table-column prop="technicianName" :label="t('師傅', '師傅', 'Technician')" min-width="150" />
             <el-table-column :label="t('狀態', '狀態', 'Status')" width="120">
               <template #default="{ row }"><StatusTag :status="row.status">{{ label(row.status, simple) }}</StatusTag></template>
             </el-table-column>
@@ -1944,6 +1944,12 @@ watch(mainRows, (rows) => {
   ></el-drawer>
 </template>
 <style scoped>
+:deep(.el-table__header .cell) {
+  white-space: nowrap;
+}
+:deep(.el-table__body-wrapper .el-scrollbar__wrap) {
+  scroll-behavior: smooth;
+}
 .el-form,
 article {
   display: flex;
