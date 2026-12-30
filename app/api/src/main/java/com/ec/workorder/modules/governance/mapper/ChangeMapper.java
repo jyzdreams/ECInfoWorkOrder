@@ -14,7 +14,7 @@ public interface ChangeMapper extends BaseMapper<ChangeRequest> {
 SELECT 'quotationId' kind,q.id,q.quote_no number,q.id quotation_id,NULL mr_id,NULL po_id,NULL work_order_id,NULL invoice_id
 FROM quotations q WHERE q.status='WON' AND (#{admin} OR (#{quoter} AND q.owner_id=#{actor}))
 UNION ALL SELECT 'mrId',m.id,m.mr_no,m.quotation_id,m.id,NULL,NULL,NULL FROM material_requests m WHERE #{warehouse}
-UNION ALL SELECT 'poId',p.id,p.po_no,m.quotation_id,m.id,p.id,NULL,NULL FROM purchase_orders p JOIN material_requests m ON m.id=p.mr_id WHERE #{warehouse}
+UNION ALL SELECT 'poId',p.id,p.po_no,m.quotation_id,m.id,p.id,NULL,NULL FROM purchase_orders p LEFT JOIN material_requests m ON m.id=p.mr_id WHERE #{warehouse}
 UNION ALL SELECT 'workOrderId',o.id,o.order_no,m.quotation_id,o.mr_id,NULL,o.id,NULL FROM work_orders o
 JOIN order_regions g ON g.id=o.id LEFT JOIN material_requests m ON m.id=o.mr_id
 WHERE #{admin} OR (#{supervisor} AND g.region_code=#{region})

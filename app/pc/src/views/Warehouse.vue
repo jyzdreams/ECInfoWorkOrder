@@ -27,6 +27,8 @@ import {
   ElEmpty,
   ElCheckbox,
   ElButton,
+  ElRadioGroup,
+  ElRadioButton,
   ElInput,
   ElInputNumber,
   ElSelect,
@@ -177,6 +179,7 @@ async function run(fn: () => Promise<void>) {
       ),
       DEMAND_OVERFLOW: t("数量超过剩余缺口", "數量超過剩餘缺口"),
       RECEIPT_OVERFLOW: t("到货量超过未收数量", "到貨量超過未收數量"),
+      DUPLICATE_PO_ITEM: t("同一庫位的 SKU 只能新增一行", "同一庫位的 SKU 只能新增一行", "Use one line for each SKU at a location"),
       SKU_MISMATCH: t("物料编码不匹配", "物料編碼不匹配"),
       MR_STATE: t("当前状态无法备料", "當前狀態無法備料"),
       HTTP_400: t("请检查必填项与数量", "請檢查必填項與數量"),
@@ -384,7 +387,8 @@ function ordered(id: number) {
 function gap(l: Demand) {
   return round(l.requiredQty - reserved(l.id) - ordered(l.id));
 }
-function material(id: number) {
+function material(id?: number | null) {
+  if (!id) return "—";
   const l = mr.value?.mrLines.find((i) => i.id === id);
   return l ? l.skuCode + " · " + l.itemName : "—";
 }
@@ -434,7 +438,7 @@ function quantityMin(unit?: string) {
 function unitForSku(skuCode?: string) {
   return skuCode ? stock.value.find((balance) => balance.skuCode === skuCode)?.unit || "" : "";
 }
-function unitForMrLine(mrLineId?: number) {
+function unitForMrLine(mrLineId?: number | null) {
   const demand = mr.value?.mrLines.find((item) => item.id === mrLineId);
   return unitForSku(demand?.skuCode);
 }
@@ -517,6 +521,37 @@ const maximum = computed(() =>
 );
 function save() {
   run(async () => {
+    if (purchaseStartOpen.value && purchaseMode.value === "regular") {
+      if (!expectedDate.value || expectedDate.value < hkDay()) {
+        ElMessage.error(
+          t(
+            "請填寫今天或以後的到貨日",
+            "請填寫今天或以後的到貨日",
+            "Arrival must be today or later",
+          ),
+        );
+        return;
+      }
+      if (!regularPurchaseReady.value) return;
+      await api(
+        "warehouse/pos",
+        "POST",
+        {
+          expectedDate: expectedDate.value,
+          supplierName: supplier.value.trim(),
+          clientPoRef: clientRef.value.trim() || null,
+          lines: regularItems.value,
+        },
+        crypto.randomUUID(),
+      );
+      purchaseStartOpen.value = false;
+      purchaseMrId.value = undefined;
+      regularPurchaseLines.value = [];
+      mode.value = "";
+      await extras();
+      ElMessage.success(t("已建立常規補貨 PO", "已建立常規補貨 PO", "Regular PO created"));
+      return;
+    }
     const action = mode.value;
     if (
       action === "pos" &&
@@ -1058,8 +1093,8 @@ const supplierPickerRows = computed<SupplierPickerChoice[]>(() => {
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
 });
 type PO = Detail["pos"][number] & {
-  mrId?: number;
-  mrNo?: string;
+  mrId?: number | null;
+  mrNo?: string | null;
   supplier: string;
   totalAmount: number;
   receivedLines: number;
@@ -1082,7 +1117,41 @@ const pos = ref<PO[]>([]),
   returnNotes = ref<Record<number, string>>({});
 const purchaseStartOpen = ref(false),
   purchaseMrId = ref<number>(),
-  purchaseOptions = ref<PurchaseMrOption[]>([]);
+  purchaseOptions = ref<PurchaseMrOption[]>([]),
+  purchaseMode = ref<"mr" | "regular">("mr");
+type RegularPurchaseLine = {
+  id: number;
+  skuCode: string;
+  itemName: string;
+  model: string;
+  unit: string;
+  warehouseCode: string;
+  orderedQty: number;
+  unitPrice: number;
+};
+const regularPurchaseLines = ref<RegularPurchaseLine[]>([]);
+let regularPurchaseLineId = 0;
+const regularSkuOptions = computed(() => {
+  const bySku = new Map<string, Balance>();
+  for (const balance of stock.value) {
+    if (!bySku.has(balance.skuCode)) bySku.set(balance.skuCode, balance);
+  }
+  return [...bySku.values()];
+});
+const regularItems = computed(() =>
+  regularPurchaseLines.value
+    .filter((line) => line.skuCode.trim() && line.itemName.trim() && line.warehouseCode.trim() && line.orderedQty > 0)
+    .map(({ id: _id, ...line }) => ({ ...line })),
+);
+const regularPurchaseReady = computed(
+  () =>
+    purchaseMode.value === "regular" &&
+    !!supplier.value.trim() &&
+    !!expectedDate.value &&
+    expectedDate.value >= hkDay() &&
+    regularPurchaseLines.value.length > 0 &&
+    regularItems.value.length === regularPurchaseLines.value.length,
+);
 const arrival = ref<Detail["pos"][number]>(),
   received = ref<Record<number, number>>({}),
   memo = ref("");
@@ -1156,7 +1225,10 @@ function receiveAll(p: Detail["pos"][number]) {
       .format(new Date())
       .replaceAll("-", "");
     const prefix = "GRN-" + day + "-";
-    const all = [...pos.value, ...(mr.value?.pos || [])];
+    const all = [
+      ...pos.value,
+      ...(p.mrId && mr.value?.id === p.mrId ? mr.value.pos : []),
+    ];
     grn.value =
       prefix +
       String(
@@ -1198,6 +1270,9 @@ function newPurchase() {
     purchaseOptions.value = all.filter((row) =>
       ["PENDING_CHECK", "PREPARING", "PARTIAL_RELEASED"].includes(row.status),
     );
+    purchaseMode.value = purchaseOptions.value.length ? "mr" : "regular";
+    regularPurchaseLines.value = [];
+    expectedDate.value = hkDay();
     mode.value = "";
     purchaseStartOpen.value = true;
     const first = purchaseOptions.value[0];
@@ -1206,6 +1281,8 @@ function newPurchase() {
       await loadPurchaseMr(first.id);
     } else {
       purchaseMrId.value = undefined;
+      addRegularPurchaseLine();
+      if (supplierPickerRows.value.length) setPurchaseSupplier(supplierPickerRows.value[0].name);
     }
   });
 }
@@ -1233,6 +1310,15 @@ function setPurchaseSupplier(name: string, picked?: SupplierPickerChoice) {
   const details = picked || supplierPickerRows.value.find((row) => row.name === name);
   purchaseSupplierContact.value = details?.contact || "";
   purchaseSupplierPhone.value = details?.phone || "";
+  if (purchaseMode.value === "regular") {
+    regularPurchaseLines.value = regularPurchaseLines.value.map((line) => ({
+      ...line,
+      unitPrice:
+        prices.value.find((row) => row.name === name && row.skuCode === line.skuCode)
+          ?.unitPrice || 0,
+    }));
+    return;
+  }
   unitPrices.value = Object.fromEntries(
     pending.value.map((line) => [
       line.id,
@@ -1251,6 +1337,46 @@ async function loadPurchaseMr(id: number) {
   expectedDate.value = hkDay();
   orderQty.value = Object.fromEntries(pending.value.map((line) => [line.id, gap(line)]));
   setPurchaseSupplier(defaultPurchaseSupplier());
+}
+function addRegularPurchaseLine() {
+  regularPurchaseLineId += 1;
+  regularPurchaseLines.value.push({
+    id: regularPurchaseLineId,
+    skuCode: "",
+    itemName: "",
+    model: "",
+    unit: "",
+    warehouseCode: "",
+    orderedQty: 1,
+    unitPrice: 0,
+  });
+}
+function removeRegularPurchaseLine(id: number) {
+  regularPurchaseLines.value = regularPurchaseLines.value.filter((line) => line.id !== id);
+}
+function chooseRegularSku(line: RegularPurchaseLine) {
+  const balance = stock.value.find((row) => row.skuCode === line.skuCode);
+  if (!balance) return;
+  line.itemName = balance.itemName;
+  line.model = balance.model || "";
+  line.unit = balance.unit || "";
+  if (!line.warehouseCode) line.warehouseCode = balance.warehouseCode;
+  line.unitPrice =
+    prices.value.find((row) => row.name === supplier.value && row.skuCode === line.skuCode)
+      ?.unitPrice || 0;
+}
+function changePurchaseMode(value: string | number | boolean | undefined) {
+  if (value !== "mr" && value !== "regular") return;
+  purchaseMode.value = value;
+  if (value === "regular") {
+    mode.value = "";
+    if (!expectedDate.value) expectedDate.value = hkDay();
+    if (!regularPurchaseLines.value.length) addRegularPurchaseLine();
+    if (!supplier.value && supplierPickerRows.value.length)
+      setPurchaseSupplier(supplierPickerRows.value[0].name);
+  } else if (purchaseMrId.value) {
+    run(() => loadPurchaseMr(purchaseMrId.value!));
+  }
 }
 function selectPurchaseMr(id?: number) {
   if (!id) return;
@@ -1271,6 +1397,7 @@ function chooseSupplier(choice: SupplierPickerChoice) {
 }
 function receiveBatch() {
   run(async () => {
+    const mrId = arrival.value?.mrId;
     await api("pos/" + arrival.value!.id + "/receipts", "POST", {
       grn: grn.value,
       remark: memo.value,
@@ -1278,7 +1405,8 @@ function receiveBatch() {
     });
     arrival.value = undefined;
     await extras();
-    if (mr.value) await open(mr.value.id);
+    stock.value = await loadStock();
+    if (mrId) await open(mrId);
     ElMessage.success(t("已保存", "已儲存"));
   });
 }
@@ -1836,7 +1964,7 @@ function cycleStockFlowDetailSize() {
           <div class="warehouse-po-table-scroll">
             <el-table :data="poInfo.lines" class="warehouse-po-detail-table">
               <el-table-column :label="t('物料', '物料', 'Material')" min-width="260">
-                <template #default="{ row }">{{ row.itemName || material(row.mrLineId) }}</template>
+        <template #default="{ row }">{{ row.itemName || (row.mrLineId ? material(row.mrLineId) : row.skuCode || "—") }}</template>
               </el-table-column>
               <el-table-column align="right" prop="orderedQty" :label="t('订购数量', '訂購數量', 'Ordered')" width="120" />
               <el-table-column align="right" prop="receivedQty" :label="t('已收数量', '已收數量', 'Received')" width="120" />
@@ -1856,7 +1984,7 @@ function cycleStockFlowDetailSize() {
               <el-table-column prop="receivedAt" :formatter="formatTime" :label="t('收货时间', '收貨時間', 'Received at')" width="170" />
               <el-table-column :label="t('物料', '物料', 'Material')" min-width="260">
                 <template #default="{ row }">
-                  {{ poInfo.lines.find((line) => line.id === row.poLineId)?.itemName || material(poInfo.lines.find((line) => line.id === row.poLineId)?.mrLineId || 0) }}
+                  {{ poInfo.lines.find((line) => line.id === row.poLineId)?.itemName || material(poInfo.lines.find((line) => line.id === row.poLineId)?.mrLineId) }}
                 </template>
               </el-table-column>
               <el-table-column align="right" prop="receivedQty" :label="t('收货数量', '收貨數量', 'Quantity')" width="120" />
@@ -1878,8 +2006,14 @@ function cycleStockFlowDetailSize() {
     @close="purchaseStartOpen = false; mode = ''; purchaseMrId = undefined"
   >
     <el-form id="warehouse-purchase-start-form" class="warehouse-purchase-form" label-position="top" @submit.prevent="save">
+      <div class="warehouse-purchase-mode">
+        <el-radio-group v-model="purchaseMode" :disabled="busy" @change="changePurchaseMode">
+          <el-radio-button label="mr">{{ t("關聯缺口 MR", "關聯缺口 MR", "Shortage MR") }}</el-radio-button>
+          <el-radio-button label="regular">{{ t("常規補貨", "常規補貨", "Regular replenishment") }}</el-radio-button>
+        </el-radio-group>
+      </div>
       <div class="warehouse-purchase-head">
-        <el-form-item required :label="t('關聯缺口 MR', '關聯缺口 MR', 'Shortage MR')">
+        <el-form-item v-if="purchaseMode === 'mr'" required :label="t('關聯缺口 MR', '關聯缺口 MR', 'Shortage MR')">
           <el-select
             v-model="purchaseMrId"
             filterable
@@ -1902,36 +2036,36 @@ function cycleStockFlowDetailSize() {
               :model-value="supplier"
               filterable
               allow-create
-              :disabled="busy || !purchaseDetailReady"
+              :disabled="busy || (purchaseMode === 'mr' && !purchaseDetailReady)"
               :placeholder="t('選擇或輸入供應商', '選擇或輸入供應商', 'Select or enter a supplier')"
               style="width: 100%"
               @change="setPurchaseSupplier"
             >
               <el-option v-for="option in supplierPickerRows" :key="option.name" :value="option.name" :label="option.name" />
             </el-select>
-            <el-button link type="primary" :disabled="busy || !purchaseDetailReady" @click="openSupplierPicker('purchase')">🔍 {{ t("选择供应商", "選擇供應商", "Find supplier") }}</el-button>
+            <el-button link type="primary" :disabled="busy || (purchaseMode === 'mr' && !purchaseDetailReady)" @click="openSupplierPicker('purchase')">🔍 {{ t("选择供应商", "選擇供應商", "Find supplier") }}</el-button>
           </div>
         </el-form-item>
         <el-form-item :label="t('联系人', '聯絡人', 'Contact')">
-          <el-input v-model.trim="purchaseSupplierContact" :disabled="busy || !purchaseDetailReady" maxlength="120" />
+          <el-input v-model.trim="purchaseSupplierContact" :disabled="busy || (purchaseMode === 'mr' && !purchaseDetailReady)" maxlength="120" />
         </el-form-item>
         <el-form-item :label="t('电话', '電話', 'Phone')">
-          <el-input v-model.trim="purchaseSupplierPhone" :disabled="busy || !purchaseDetailReady" maxlength="80" />
+          <el-input v-model.trim="purchaseSupplierPhone" :disabled="busy || (purchaseMode === 'mr' && !purchaseDetailReady)" maxlength="80" />
         </el-form-item>
         <el-form-item required :label="t('預計到貨日', '預計到貨日', 'Expected arrival')">
           <el-date-picker
             v-model="expectedDate"
             value-format="YYYY-MM-DD"
-            :disabled="busy || !purchaseDetailReady"
+            :disabled="busy || (purchaseMode === 'mr' && !purchaseDetailReady)"
             :disabled-date="(d: Date) => d.toLocaleDateString('sv-SE') < hkDay()"
             style="width: 100%"
           />
         </el-form-item>
         <el-form-item :label="t('客戶 PO 參考號（選填）', '客戶 PO 參考號（選填）', 'Client PO reference (optional)')">
-          <el-input v-model.trim="clientRef" :disabled="busy || !purchaseDetailReady" maxlength="128" />
+          <el-input v-model.trim="clientRef" :disabled="busy || (purchaseMode === 'mr' && !purchaseDetailReady)" maxlength="128" />
         </el-form-item>
       </div>
-      <div v-if="purchaseDetailReady" class="warehouse-purchase-lines">
+      <div v-if="purchaseMode === 'mr' && purchaseDetailReady" class="warehouse-purchase-lines">
         <div class="warehouse-purchase-context">
           <strong>{{ mr?.mrNo }}</strong>
           <span>{{ mr?.header?.customerName || purchaseOptions.find((row) => row.id === purchaseMrId)?.customerName || "—" }}</span>
@@ -1964,8 +2098,52 @@ function cycleStockFlowDetailSize() {
           <p class="warehouse-po-total">{{ t("合計", "合計", "Total") }} {{ money(items.reduce((total, item) => total + item.orderedQty * item.unitPrice, 0)) }}</p>
         </template>
       </div>
-      <el-empty v-else-if="purchaseMrId && busy" :description="t('正在載入 MR 明細…', '正在載入 MR 明細…', 'Loading MR details…')" />
-      <el-empty v-else-if="!purchaseOptions.length" :description="t('目前沒有可採購的 MR', '目前沒有可採購的 MR', 'No purchaseable MR is available')" />
+      <div v-else-if="purchaseMode === 'regular'" class="warehouse-purchase-lines">
+        <div class="warehouse-purchase-context">
+          <strong>{{ t("常規補貨", "常規補貨", "Regular replenishment") }}</strong>
+          <span>{{ t("此 PO 不關聯 MR；收貨後將按指定庫位增加庫存。", "此 PO 不關聯 MR；收貨後將按指定庫位增加庫存。", "This PO has no MR; receipts increase stock at the selected location.") }}</span>
+        </div>
+        <div class="warehouse-regular-po-heading">
+          <span>{{ t("物料明細", "物料明細", "Material lines") }}</span>
+          <el-button type="primary" plain :disabled="busy" @click="addRegularPurchaseLine">+ {{ t("新增物料", "新增物料", "Add material") }}</el-button>
+        </div>
+        <div class="warehouse-regular-po-lines">
+          <section v-for="(line, index) in regularPurchaseLines" :key="line.id" class="warehouse-regular-po-line">
+            <div class="warehouse-regular-po-line-head">
+              <strong>{{ t("物料", "物料", "Material") }} {{ index + 1 }}</strong>
+              <el-button link type="danger" :disabled="busy || regularPurchaseLines.length === 1" @click="removeRegularPurchaseLine(line.id)">{{ t("移除", "移除", "Remove") }}</el-button>
+            </div>
+            <div class="warehouse-regular-po-fields">
+              <el-form-item required label="SKU">
+                <el-select v-model="line.skuCode" filterable allow-create default-first-option style="width: 100%" @change="chooseRegularSku(line)">
+                  <el-option v-for="item in regularSkuOptions" :key="item.skuCode" :value="item.skuCode" :label="item.skuCode + ' · ' + item.itemName" />
+                </el-select>
+              </el-form-item>
+              <el-form-item required :label="t('物料名稱', '物料名稱', 'Material name')">
+                <el-input v-model.trim="line.itemName" maxlength="200" />
+              </el-form-item>
+              <el-form-item :label="t('規格型號', '規格型號', 'Model')">
+                <el-input v-model.trim="line.model" maxlength="120" />
+              </el-form-item>
+              <el-form-item :label="t('單位', '單位', 'Unit')">
+                <el-input v-model.trim="line.unit" maxlength="30" />
+              </el-form-item>
+              <el-form-item required :label="t('入庫庫位', '入庫庫位', 'Warehouse location')">
+                <el-input v-model.trim="line.warehouseCode" maxlength="80" />
+              </el-form-item>
+              <el-form-item required :label="t('採購數量', '採購數量', 'Order quantity')">
+                <el-input-number v-model="line.orderedQty" :min="quantityMin(line.unit)" :step="quantityStep(line.unit)" :precision="quantityPrecision(line.unit)" style="width: 100%" />
+              </el-form-item>
+              <el-form-item :label="t('單價 HK$', '單價 HK$', 'Unit price HK$')">
+                <el-input-number v-model="line.unitPrice" :min="0" :precision="2" :controls="false" style="width: 100%" />
+              </el-form-item>
+            </div>
+          </section>
+        </div>
+        <p class="warehouse-po-total">{{ t("合計", "合計", "Total") }} {{ money(regularItems.reduce((total, item) => total + item.orderedQty * (item.unitPrice || 0), 0)) }}</p>
+      </div>
+      <el-empty v-else-if="purchaseMode === 'mr' && purchaseMrId && busy" :description="t('正在載入 MR 明細…', '正在載入 MR 明細…', 'Loading MR details…')" />
+      <el-empty v-else-if="purchaseMode === 'mr' && !purchaseOptions.length" :description="t('目前沒有可採購的 MR', '目前沒有可採購的 MR', 'No purchaseable MR is available')" />
     </el-form>
     <template #footer>
       <el-button :disabled="busy" @click="purchaseStartOpen = false; mode = ''; purchaseMrId = undefined">{{ t("取消", "取消", "Cancel") }}</el-button>
@@ -1974,7 +2152,7 @@ function cycleStockFlowDetailSize() {
         native-type="submit"
         form="warehouse-purchase-start-form"
         :loading="busy"
-        :disabled="!purchaseDetailReady || !pending.length || !expectedDate || expectedDate < hkDay() || !supplier.trim() || !items.length"
+        :disabled="purchaseMode === 'mr' ? (!purchaseDetailReady || !pending.length || !expectedDate || expectedDate < hkDay() || !supplier.trim() || !items.length) : !regularPurchaseReady"
       >{{ t("建立採購單", "建立採購單", "Create purchase order") }}</el-button>
     </template>
   </el-dialog
@@ -2134,10 +2312,9 @@ function cycleStockFlowDetailSize() {
       ></el-table-column
     >
     <el-table-column prop="poNo" label="PO" min-width="175" /><el-table-column
-      prop="mrNo"
       label="MR"
       min-width="175"
-    /><el-table-column
+    ><template #default="{ row }">{{ row.mrNo || t("常規補貨", "常規補貨", "Regular") }}</template></el-table-column><el-table-column
       prop="supplier"
       :label="t('供应商', '供應商')"
       min-width="180"
@@ -2266,8 +2443,8 @@ function cycleStockFlowDetailSize() {
           v-model="received[l.id]"
           :min="0"
           :max="round(l.orderedQty - l.receivedQty)"
-          :step="quantityStep(unitForMrLine(l.mrLineId))"
-          :precision="quantityPrecision(unitForMrLine(l.mrLineId))" /></el-form-item
+          :step="quantityStep(unitForSku(l.skuCode) || l.unit || unitForMrLine(l.mrLineId))"
+          :precision="quantityPrecision(unitForSku(l.skuCode) || l.unit || unitForMrLine(l.mrLineId))" /></el-form-item
       ><el-form-item :label="t('备注', '備註')"
         ><el-input v-model="memo" maxlength="500" /></el-form-item
       ></el-form>
@@ -3150,16 +3327,14 @@ function cycleStockFlowDetailSize() {
             <p v-for="r in p.receipts" :key="r.id">
               {{ r.grn }} · {{ r.receivedAt?.replace("T", " ").slice(0, 19) }} ·
               {{
-                material(
-                  p.lines.find((l) => l.id === r.poLineId)?.mrLineId || 0,
-                )
+                  p.lines.find((l) => l.id === r.poLineId)?.itemName || material(p.lines.find((l) => l.id === r.poLineId)?.mrLineId)
               }}
               × {{ r.receivedQty }} {{ r.remark }}
             </p>
             <el-table :data="p.lines"
               ><el-table-column :label="t('物料')" min-width="220"
                 ><template #default="{ row }">{{
-                  material(row.mrLineId)
+                  row.itemName || material(row.mrLineId)
                 }}</template></el-table-column
               ><el-table-column
                 align="right"
@@ -3621,7 +3796,7 @@ function cycleStockFlowDetailSize() {
           <el-input v-model.trim="grn" maxlength="128" />
         </el-form-item>
         <el-form-item :label="t('尚欠數量', '尚欠數量', 'Outstanding quantity')">
-          <el-input-number v-model="qty" :min="quantityMin(unitForMrLine(poLine?.mrLineId))" :max="maximum" :step="quantityStep(unitForMrLine(poLine?.mrLineId))" :precision="quantityPrecision(unitForMrLine(poLine?.mrLineId))" style="width: 100%" />
+          <el-input-number v-model="qty" :min="quantityMin(unitForSku(poLine?.skuCode) || poLine?.unit || unitForMrLine(poLine?.mrLineId))" :max="maximum" :step="quantityStep(unitForSku(poLine?.skuCode) || poLine?.unit || unitForMrLine(poLine?.mrLineId))" :precision="quantityPrecision(unitForSku(poLine?.skuCode) || poLine?.unit || unitForMrLine(poLine?.mrLineId))" style="width: 100%" />
           <el-button class="fill-outstanding" @click="qty = maximum">{{ t("填滿尚欠數", "填滿尚欠數", "Fill outstanding") }}</el-button>
         </el-form-item>
       </div>
@@ -4021,6 +4196,11 @@ section,
   display: grid;
   gap: 8px;
 }
+.warehouse-purchase-mode {
+  display: flex;
+  justify-content: flex-start;
+  padding-bottom: 4px;
+}
 .warehouse-purchase-head {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4048,6 +4228,35 @@ section,
 }
 .warehouse-purchase-lines > p {
   color: var(--ec-muted);
+}
+.warehouse-regular-po-heading,
+.warehouse-regular-po-line-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.warehouse-regular-po-heading {
+  margin: 14px 0 10px;
+  font-weight: 700;
+}
+.warehouse-regular-po-lines {
+  display: grid;
+  gap: 12px;
+}
+.warehouse-regular-po-line {
+  padding: 12px;
+  border: 1px solid var(--ec-line, #e2e8f0);
+  border-radius: 8px;
+}
+.warehouse-regular-po-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 14px;
+}
+.warehouse-regular-po-fields .el-form-item {
+  min-width: 0;
+  margin-bottom: 8px;
 }
 .warehouse-kit-table :deep(.el-table__row) {
   height: 58px;
@@ -4249,7 +4458,8 @@ article {
   .warehouse-price-form,
   .warehouse-stock-info-grid,
   .warehouse-po-summary-grid,
-  .warehouse-purchase-head {
+  .warehouse-purchase-head,
+  .warehouse-regular-po-fields {
     grid-template-columns: minmax(0, 1fr);
   }
   .warehouse-release-button {

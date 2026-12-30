@@ -91,7 +91,7 @@ public class Forms {
 
   public record Incoming(
       long id,
-      long mrId,
+      Long mrId,
       String poNo,
       String supplierName,
       String status,
@@ -120,6 +120,21 @@ public class Forms {
       @NotBlank @Size(max = 200) String supplierName,
       @Size(max = 128) String clientPoRef,
       @NotEmpty @Size(max = 200) List<@NotNull @Valid OrderItem> lines,
+      java.time.LocalDate expectedDate) {}
+
+  public record StandaloneOrderItem(
+      @NotBlank @Size(max = 80) String skuCode,
+      @NotBlank @Size(max = 200) String itemName,
+      @Size(max = 120) String model,
+      @Size(max = 30) String unit,
+      @NotBlank @Size(max = 80) String warehouseCode,
+      @Positive @NotNull @Digits(integer = 15, fraction = 3) BigDecimal orderedQty,
+      @PositiveOrZero @Digits(integer = 16, fraction = 2) BigDecimal unitPrice) {}
+
+  public record StandaloneOrder(
+      @NotBlank @Size(max = 200) String supplierName,
+      @Size(max = 128) String clientPoRef,
+      @NotEmpty @Size(max = 200) List<@NotNull @Valid StandaloneOrderItem> lines,
       java.time.LocalDate expectedDate) {}
 
   public record Arrival(

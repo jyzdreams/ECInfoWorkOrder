@@ -32,9 +32,13 @@ export interface Demand {
 }
 export interface PoLine {
   itemName?: string;
+  skuCode?: string;
+  model?: string;
+  unit?: string;
+  warehouseCode?: string;
   unitPrice?: number;
   id: number;
-  mrLineId: number;
+  mrLineId?: number | null;
   orderedQty: number;
   receivedQty: number;
 }
@@ -62,6 +66,8 @@ export interface Detail extends Mr {
   pos: {
     id: number;
     poNo: string;
+    mrId?: number | null;
+    mrNo?: string | null;
     supplierName: string;
     expectedDate?: string;
     clientPoRef: string;

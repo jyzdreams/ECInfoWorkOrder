@@ -66,6 +66,7 @@
 | `GET /mrs` / `GET /mrs/{id}` | `warehouse.read` | MR 详情含 `stages / mrLines / reservations / pos / releases` | 只读回显各阶段备料与放行进度 |
 | `POST /mrs/{id}/reserve` | `warehouse.write` | `{ items: [{ mrLineId, balanceId, qty }] }` → `MRVO` | 事务锁库存与需求行，先占旧货不超可用库存 |
 | `POST /mrs/{id}/pos` | `warehouse.write` | `{ supplierName, clientPoRef?, lines: [{ mrLineId, orderedQty }] }` → `poId` | 缺口拆多张 PO；`po_no` 唯一 |
+| `POST /warehouse/pos` | `warehouse.write` | `{ supplierName, clientPoRef?, expectedDate?, lines: [{ skuCode, itemName, model?, unit?, warehouseCode, orderedQty, unitPrice? }] }` → `poId` | 创建无 MR 常规补货 PO；行项目保存物料快照与目标库位，幂等键防重复 |
 | `POST /pos/{id}/receipts` | `warehouse.write` | `{ lines: [{ poLineId, receivedQty }] }` → `POVO` | 追加收货流水；任一行未满自动置 `PARTIAL_LOCKED`，全满置 `COMPLETED` |
 | `POST /stages/{stageId}/releases` | `warehouse.release` | `{ items: [{ mrLineId, sourceType, sourceId, qty }] }` → `releaseId` | `[门禁5]` 来源 PO 未 `COMPLETED` 返回 `409 PO_INCOMPLETE`；成功后显式放行并通知主管 |
 | `POST /releases/{releaseId}/issues` | `warehouse.issue` | `{ issuedTo, items: [{ releaseLineId, qty }] }` → `issueIds` | `[门禁6]` 锁放行行，超可领量返回 `409 ISSUE_LIMIT` |
