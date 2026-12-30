@@ -714,7 +714,7 @@ async function save() {
           </h3>
           <el-table :data="paged(info.conversion, conversionPage)"
             ><el-table-column :label="t('客户', '客戶', 'Customer')"
-              ><template #default="{ row }"
+              min-width="200" ><template #default="{ row }"
                 ><el-button
                   link
                   type="primary"
@@ -725,11 +725,11 @@ async function save() {
             ><el-table-column
               prop="offers"
               :label="t('报价', '報價', 'Quotes')"
-            /><el-table-column
+            min-width="120" /><el-table-column
               prop="won"
               :label="t('中单', '中單', 'Won')"
-            /><el-table-column label="%"
-              ><template #default="{ row }">{{
+            min-width="120" /><el-table-column label="%"
+              min-width="80" ><template #default="{ row }">{{
                 rate(row.won, row.offers)
               }}</template></el-table-column
             ></el-table
@@ -751,11 +751,11 @@ async function save() {
           ><el-table-column
             prop="number"
             :label="t('工单', '工單', 'Order')"
-          /><el-table-column
+          min-width="170" /><el-table-column
             prop="customer"
             :label="t('客户', '客戶', 'Customer')"
-          /><el-table-column :label="t('状态', '狀態', 'Status')"
-            ><template #default="{ row }">{{
+          min-width="200" /><el-table-column :label="t('状态', '狀態', 'Status')"
+            min-width="105" ><template #default="{ row }">{{
               label(row.status, simple)
             }}</template></el-table-column
           ></el-table
@@ -808,21 +808,21 @@ async function save() {
         ><el-table-column
           prop="customerName"
           :label="t('客户', '客戶')"
-          min-width="118"
+          min-width="200"
           show-overflow-tooltip
         /><el-table-column
           prop="requesterName"
           :label="t('申请人', '申請人')"
           width="88"
           show-overflow-tooltip
-        /><el-table-column
+        min-width="120" /><el-table-column
           prop="requestNo"
           :label="t('变更编号', '變更編號')"
-          min-width="164"
+          min-width="170"
           show-overflow-tooltip
         />
         <el-table-column :label="t('类型', '類型')" width="95" show-overflow-tooltip
-          ><template #default="{ row }">{{
+          min-width="120" ><template #default="{ row }">{{
             changeName(row.changeType)
           }}</template></el-table-column
         >
@@ -841,22 +841,22 @@ async function save() {
         <el-table-column
           prop="summary"
           :label="t('摘要')"
-          min-width="114"
+          min-width="120"
           show-overflow-tooltip
         />
         <el-table-column :label="t('申请时间', '申請時間')" width="162" show-overflow-tooltip
-          ><template #default="{ row }">{{
+          min-width="162" ><template #default="{ row }">{{
             time(row.createdAt)
           }}</template></el-table-column
         >
         <el-table-column :label="t('状态', '狀態')" width="100"
-          ><template #default="{ row }"
+          min-width="105" ><template #default="{ row }"
             ><StatusTag :status="row.status">{{
               states[row.status] || t("其他状态", "其他狀態")
             }}</StatusTag></template
           ></el-table-column
-        ><el-table-column width="76" :label="t('操作')"
-          ><template #default="{ row }"
+        ><el-table-column width="110" :label="t('操作')"
+          fixed="right" min-width="110"><template #default="{ row }"
             ><el-button
               link
               type="primary"
@@ -897,12 +897,12 @@ async function save() {
         </div>
       </div>
       <el-table :data="paged(recent, auditPage)" @row-click="showLog"
-        ><el-table-column prop="id" label="ID" width="76" /><el-table-column
+        ><el-table-column prop="id" label="ID" width="76" min-width="120"/><el-table-column
           prop="displayName"
           :label="t('操作人')"
           width="120"
           show-overflow-tooltip
-        />
+        min-width="120" />
         <el-table-column
           :formatter="(r: Audit) => actionName(r.action)"
           :label="t('动作', '動作')"
@@ -922,7 +922,7 @@ async function save() {
           show-overflow-tooltip
         />
         <el-table-column :label="t('操作时间', '操作時間')" width="165" show-overflow-tooltip
-          ><template #default="{ row }">{{
+          min-width="165" ><template #default="{ row }">{{
             time(row.createdAt)
           }}</template></el-table-column
         ></el-table

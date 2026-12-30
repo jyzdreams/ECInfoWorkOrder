@@ -407,38 +407,38 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
           ><el-table-column
             prop="itemCode"
             :label="t('编码', '編碼')"
-          /><el-table-column
+          min-width="120" /><el-table-column
             prop="nameCn"
             :label="t('简体名称', '簡體名稱')"
-          /><el-table-column
+          min-width="120" /><el-table-column
             prop="nameHk"
             :label="t('繁体名称', '繁體名稱')"
-          /><el-table-column
+          min-width="120" /><el-table-column
             prop="description"
             show-overflow-tooltip
             :label="t('说明', '說明', 'Description')"
-          /><el-table-column
+          min-width="120" /><el-table-column
             v-if="category === 'NOTIFY_RULE'"
             prop="channel"
             :label="t('渠道', '渠道', 'Channel')"
-          /><el-table-column
+          min-width="120" /><el-table-column
             width="146"
             :formatter="(r) => r.createdAt?.replace('T', ' ').slice(0, 16)"
             :label="t('建立时间', '建立時間', 'Created')"
-          /><el-table-column
+          min-width="150" /><el-table-column
             prop="sortOrder"
             :label="t('排序')"
             width="85"
-          /><el-table-column :label="t('启用', '啟用')" width="90"
-            ><template #default="{ row }"
+          min-width="95" /><el-table-column :label="t('启用', '啟用')" width="90"
+            min-width="95" ><template #default="{ row }"
               ><el-switch
                 :model-value="row.enabled"
                 :disabled="busy"
                 @change="
                   save('dicts', { ...row, enabled: !row.enabled })
                 " /></template></el-table-column
-          ><el-table-column :label="t('操作')" align="right" width="85"
-            ><template #default="{ row }"
+          ><el-table-column :label="t('操作')" align="right" width="110"
+            fixed="right" min-width="110"><template #default="{ row }"
               ><el-button
                 type="primary"
                 link
@@ -519,21 +519,21 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
         ><el-table-column
           prop="employeeNo"
           :label="t('工号', '工號', 'Staff ID')"
-        /><el-table-column :label="t('角色')"
-          ><template #default="{ row }">{{
+        min-width="170" /><el-table-column :label="t('角色')"
+          min-width="120" ><template #default="{ row }">{{
             roles[row.role] || row.role
           }}</template></el-table-column
         ><el-table-column
           show-overflow-tooltip
           :label="t('所属区域', '所屬區域')"
-          ><template #default="{ row }"
+          min-width="110" ><template #default="{ row }"
             >{{ regionName(row.regionCode) }}</template
           ></el-table-column
         ><el-table-column
           prop="phone"
           :label="t('电话', '電話', 'Phone')"
-        /><el-table-column :label="t('状态', '狀態')"
-          ><template #default="{ row }"
+        min-width="120" /><el-table-column :label="t('状态', '狀態')"
+          min-width="105" ><template #default="{ row }"
             ><el-tag :type="row.enabled ? 'success' : 'info'">{{
               states[row.employmentStatus]
             }}</el-tag></template
@@ -544,8 +544,8 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
             (r) => r.lastLoginAt?.replace('T', ' ').slice(0, 16) || '—'
           "
           :label="t('最后登录', '最後登錄', 'Last login')"
-        /><el-table-column align="right" :label="t('操作')"
-          ><template #default="{ row }"
+        min-width="155" /><el-table-column align="right" :label="t('操作')"
+          width="130" fixed="right" min-width="130"><template #default="{ row }"
             ><el-button link type="primary" @click.stop="openUser(row as User)">{{
               t("详情", "詳情", "Details")
             }}</el-button></template
@@ -613,12 +613,12 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
           prop="label"
           :label="t('权限点', '權限點')"
           width="210"
-          show-overflow-tooltip /><el-table-column
+          show-overflow-tooltip min-width="210"/><el-table-column
           v-for="r in shownRoles"
           :key="r"
           width="84"
           align="center"
-          ><template #header
+          min-width="120" ><template #header
             ><div class="role-heading" :title="roles[r] || r">
               <strong>{{ roles[r] || r }}</strong>
               <small>{{ data.users.filter((u) => u.role === r).length }} {{ t("人", "人") }}</small>

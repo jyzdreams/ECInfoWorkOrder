@@ -670,16 +670,16 @@ const filtered = computed(() =>
       <el-table-column
         prop="tenderNo"
         :label="t('标书编号', '標書編號', 'Tender No.')"
-        min-width="115"
+        min-width="170"
       />
       <el-table-column
         prop="title"
         :label="t('标题', '標題')"
-        min-width="100"
+        min-width="200"
       /><el-table-column
         prop="customerName"
         :label="t('客户', '客戶')"
-        min-width="105"
+        min-width="200"
       />
       <el-table-column
         prop="tenderAmount"
@@ -690,15 +690,15 @@ const filtered = computed(() =>
         prop="receivedDate"
         :label="t('接标日', '接標日', 'Received')"
         width="105"
-      />
+      min-width="115" />
       <el-table-column
         :label="t('截标时间', '截標時間', 'Deadline')"
-        min-width="122"
+        min-width="150"
         ><template #default="{ row }"
           >{{ dateTime(row.deadlineAt) }}
         </template></el-table-column
       ><el-table-column :label="t('距离截止日期', '距離截止日期', 'Days left')"
-        ><template #default="{ row }"
+        min-width="115" ><template #default="{ row }"
           ><div
             v-if="row.status === 'PENDING_BID'"
             :style="{
@@ -719,7 +719,7 @@ const filtered = computed(() =>
           </div></template
         ></el-table-column
       >
-      <el-table-column :label="t('状态', '狀態')" min-width="98"
+      <el-table-column :label="t('状态', '狀態')" min-width="105"
         ><template #default="{ row }"
           ><StatusTag tender :status="row.status">{{
             labels[row.status]
@@ -729,10 +729,10 @@ const filtered = computed(() =>
       <el-table-column
         prop="ownerName"
         :label="t('负责人', '負責人', 'Owner')"
-      />
+      min-width="120" />
       <el-table-column
         :label="t('已发出报价编号', '已發出報價編號', 'Quote no.')"
-        min-width="100"
+        min-width="170"
         ><template #default="{ row }"
           ><el-button
             link
@@ -743,7 +743,7 @@ const filtered = computed(() =>
         ></el-table-column
       >
       <el-table-column :label="t('操作')" width="116"
-        ><template #default="{ row }"
+        fixed="right" min-width="116"><template #default="{ row }"
           ><el-button
             v-if="write && row.status === 'PENDING_BID'"
             link
@@ -943,7 +943,7 @@ const filtered = computed(() =>
                 :label="t('报价号', '報價號', 'Quote no.')"
                 min-width="170"
               />
-              <el-table-column :label="t('金额', '金額', 'Amount')" width="150" align="right">
+              <el-table-column :label="t('金额', '金額', 'Amount')" width="150" align="right" min-width="150">
                 <template #default="{ row }"><span class="tender-amount">{{ quoteMoney(row.amount) }}</span></template>
               </el-table-column>
               <el-table-column :label="t('状态', '狀態', 'Status')" min-width="130">
@@ -951,7 +951,7 @@ const filtered = computed(() =>
                   <StatusTag :status="row.status">{{ tracks[row.status] || row.status }}</StatusTag>
                 </template>
               </el-table-column>
-              <el-table-column :label="t('操作', '操作', 'Action')" width="110" align="right">
+              <el-table-column :label="t('操作', '操作', 'Action')" width="110" align="right" fixed="right" min-width="110">
                 <template #default="{ row }">
                   <el-button link type="primary" @click="openEntity('quotes', row.id)">{{ t("查看详情", "查看詳情", "View details") }}</el-button>
                 </template>
