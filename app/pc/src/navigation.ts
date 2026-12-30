@@ -26,6 +26,17 @@ function hash(module: string, id?: number, tab?: string) {
   return "#" + module + (q.size ? "?" + q : "");
 }
 export function openEntity(module: string, id?: number, tab?: string) {
+  // Keep the current detail route mounted while links inside its drawer open
+  // another entity. The app-level stack listens for this event and overlays a
+  // child drawer without changing the sidebar route or closing its parent.
+  if (id && route().id) {
+    window.dispatchEvent(
+      new CustomEvent("ec:open-entity-drawer", {
+        detail: { module, id, tab },
+      }),
+    );
+    return;
+  }
   const value = hash(module, id, tab);
   if (location.hash === value) window.dispatchEvent(new Event("hashchange"));
   else if (id && (!route().module || route().module === "dashboard")) {
@@ -51,6 +62,7 @@ export function syncDrawer(
       "",
       hash(module, v ? id() : undefined, tab?.()),
     );
+    window.dispatchEvent(new Event("ec:entity-route-change"));
   });
 }
 export type Related = {
@@ -59,4 +71,7 @@ export type Related = {
   number: string;
   status: string;
   customerName: string;
+  contractNo?: string;
+  summary?: string;
+  createdAt?: string;
 };

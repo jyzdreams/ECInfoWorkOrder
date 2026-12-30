@@ -18,6 +18,9 @@ import {
 } from "../navigation";
 import QuoteComposer from "../components/QuoteComposer.vue";
 import QuoteDocuments from "../components/QuoteDocuments.vue";
+import DetailDrawerHeader, {
+  type DrawerSizeMode,
+} from "../components/DetailDrawerHeader.vue";
 import { today } from "../../../shared/field";
 import InstantArchive from "../components/InstantArchive.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
@@ -123,6 +126,7 @@ const creating = ref(false),
   busy = ref(false),
   current = ref<Detail & { stages?: string[] }>(),
   visible = ref(false),
+  detailSize = ref<DrawerSizeMode>("default"),
   revisionAnchor = ref<HTMLElement>();
 const contracts = ref<Awaited<ReturnType<typeof options>>>([]),
   contractId = ref<number>(),
@@ -170,6 +174,21 @@ const items = ref([line()]),
 const owner = computed(
   () => props.access.write && current.value?.ownerId === props.access.actor,
 );
+const quoteDrawerSize = computed(() =>
+  detailSize.value === "full"
+    ? "100vw"
+    : detailSize.value === "threeQuarter"
+      ? "min(645px,75vw)"
+      : "min(860px,96vw)",
+);
+function cycleDetailSize() {
+  detailSize.value =
+    detailSize.value === "default"
+      ? "threeQuarter"
+      : detailSize.value === "threeQuarter"
+        ? "full"
+        : "default";
+}
 function message(e: unknown) {
   const errors: Record<string, string> = {
     INVALID_PERIOD: t(
@@ -770,24 +789,34 @@ const filtered = computed(() =>
   <el-drawer
     v-model="visible"
     class="quote-detail-drawer"
-    size="min(750px,95vw)"
+    :size="quoteDrawerSize"
     :title="current?.quoteNo"
     :show-close="!busy"
     :close-on-click-modal="!busy"
     :close-on-press-escape="!busy"
   >
     <template #header>
-      <div class="quote-detail-header">
-        <strong>{{ current?.quoteNo }}</strong>
+      <DetailDrawerHeader
+        :title="current?.quoteNo || ''"
+        :subtitle="current ? [current.customerName, current.contractNo].filter(Boolean).join(' · ') : ''"
+        :status="current?.status || ''"
+        :size-mode="detailSize"
+        @cycle-size="cycleDetailSize"
+      >
         <QuoteDocuments
           v-if="current"
           class="quote-detail-document-actions"
           :quote="current"
           :owner="owner"
         />
-      </div>
+      </DetailDrawerHeader>
     </template>
     <template v-if="current">
+      <el-tabs v-model="pane">
+        <el-tab-pane
+          name="overview"
+          :label="t('概览', '概覽', 'Overview')"
+        >
       <div class="quote-detail-cards">
         <el-card
           shadow="never"
@@ -910,7 +939,7 @@ const filtered = computed(() =>
           </p>
         </el-card>
       </div>
-      <el-tabs v-model="pane">
+        </el-tab-pane>
         <el-tab-pane
           name="base"
           :label="t('基本信息与条款', '基本資訊與條款', 'Terms')"

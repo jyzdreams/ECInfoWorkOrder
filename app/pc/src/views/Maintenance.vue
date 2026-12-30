@@ -2,6 +2,9 @@
 import { schedule as saveSchedule } from "../scheduling";
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
+import DetailDrawerHeader, {
+  type DrawerSizeMode,
+} from "../components/DetailDrawerHeader.vue";
 import {
   route,
   openEntity,
@@ -92,6 +95,7 @@ const root = "maintenance-plans",
   rows = ref<Plan[]>([]),
   detail = ref<Detail>(),
   drawer = ref(false),
+  detailSize = ref<DrawerSizeMode>("default"),
   metric = ref(
     /^[A-Z_]+$|^pending$/.test(route().tab || "") ? route().tab! : "",
   ),
@@ -99,6 +103,21 @@ const root = "maintenance-plans",
   busy = ref(false),
   creating = ref(false),
   assigning = ref(false);
+const maintenanceDrawerSize = computed(() =>
+  detailSize.value === "full"
+    ? "100vw"
+    : detailSize.value === "threeQuarter"
+      ? "min(690px,75vw)"
+      : "min(920px,96vw)",
+);
+function cycleDetailSize() {
+  detailSize.value =
+    detailSize.value === "default"
+      ? "threeQuarter"
+      : detailSize.value === "threeQuarter"
+        ? "full"
+        : "default";
+}
 const states = computed<Record<string, string>>(() => ({
   "": t("全部计划", "全部計劃"),
   ACTIVE: t("执行中", "執行中"),
@@ -677,10 +696,19 @@ const page = ref(1);
     class="maintenance-plan-detail ec-dialog-lg"
     append-to-body
     destroy-on-close
-    size="min(920px,96vw)"
+    :size="maintenanceDrawerSize"
     :title="detail?.plan.planNo + ' · ' + detail?.plan.contractNo"
     :close-on-click-modal="false"
   >
+    <template #header>
+      <DetailDrawerHeader
+        :title="detail?.plan.planNo || ''"
+        :subtitle="detail ? [detail.plan.customerName, detail.plan.contractNo].filter(Boolean).join(' · ') : ''"
+        :status="detail ? states[detail.plan.status] || detail.plan.status : ''"
+        :size-mode="detailSize"
+        @cycle-size="cycleDetailSize"
+      />
+    </template>
     <template v-if="detail"
       ><el-tabs
         ><el-tab-pane
