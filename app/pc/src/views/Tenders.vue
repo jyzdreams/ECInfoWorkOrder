@@ -1921,6 +1921,13 @@ const filtered = computed(() =>
 .tools .el-button {
   margin: 0;
 }
+.work-tools .el-input,
+.work-tools .el-select,
+.work-tools .el-date-editor,
+.work-tools .el-input-number {
+  margin: 0;
+  vertical-align: middle;
+}
 .el-form {
   margin-top: 18px;
 }

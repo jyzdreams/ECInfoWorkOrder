@@ -759,6 +759,9 @@ function match(o: Order, code: string) {
         : o.status === code)
   );
 }
+function dispatchStatusLabel(order: Order) {
+  return match(order, "pending") ? t("待派工") : label(order.status, simple.value);
+}
 const pendingSources = computed(() =>
   sources.value.filter(
     (s) => {
@@ -1105,6 +1108,14 @@ watch(mainRows, (rows) => {
     </div>
     <div class="work-tools dispatch-tools">
       <div class="dispatch-filters">
+      <el-input
+        class="dispatch-search-filter"
+        clearable
+        v-model="query"
+        :placeholder="
+          t('工单 / 合同 / 客户', '工單 / 合同 / 客戶')
+        "
+      />
       <el-select
         class="dispatch-region-filter"
         clearable
@@ -1138,14 +1149,6 @@ watch(mainRows, (rows) => {
           :value="id"
           :label="name"
       /></el-select>
-      <el-input
-        class="dispatch-search-filter"
-        clearable
-        v-model="query"
-        :placeholder="
-          t('工单 / 合同 / 客户', '工單 / 合同 / 客戶')
-        "
-      />
       <el-select
         class="dispatch-origin-filter"
         clearable
@@ -1199,9 +1202,7 @@ watch(mainRows, (rows) => {
           ><StatusTag :status="row.kind === 'source' ? 'PENDING_ROUTE' : row.order.status">{{
             row.kind === 'source'
               ? t("待处理", "待處理", "Pending")
-              : match(row.order, "pending")
-                ? t("待派工")
-                : label(row.order.status, simple)
+              : dispatchStatusLabel(row.order)
           }}</StatusTag></template
         ></el-table-column
       >
@@ -1450,7 +1451,6 @@ watch(mainRows, (rows) => {
       </section>
     </el-form>
     <template #footer>
-      <el-button :disabled="busy" @click="creating = false">{{ t("取消", "取消", "Cancel") }}</el-button>
       <el-button
         type="primary"
         :native-type="source ? 'button' : 'submit'"
@@ -1593,7 +1593,6 @@ watch(mainRows, (rows) => {
       </section>
     </el-form>
     <template #footer>
-      <el-button :disabled="busy" @click="closeTaskProcessing">{{ t("取消", "取消", "Cancel") }}</el-button>
       <el-button
         type="primary"
         native-type="submit"
@@ -1614,7 +1613,7 @@ watch(mainRows, (rows) => {
       <DetailDrawerHeader
         :title="phases[0]?.orderNo || ''"
         :subtitle="phases[0] ? [phases[0].customerName, phases[0].contractNo].filter(Boolean).join(' · ') : ''"
-        :status="phases[0] ? label(phases[0].status, simple) : ''"
+        :status="phases[0] ? dispatchStatusLabel(phases[0]) : ''"
         :size-mode="detailSize"
         @cycle-size="cycleDetailSize"
       />
@@ -1635,7 +1634,7 @@ watch(mainRows, (rows) => {
               </div>
               <div>
                 <dt>{{ t("狀態", "狀態", "Status") }}</dt>
-                <dd><StatusTag :status="phases[0].status">{{ label(phases[0].status, simple) }}</StatusTag></dd>
+                <dd><StatusTag :status="phases[0].status">{{ dispatchStatusLabel(phases[0]) }}</StatusTag></dd>
               </div>
               <div>
                 <dt>{{ t("來源", "來源", "Source") }}</dt>
