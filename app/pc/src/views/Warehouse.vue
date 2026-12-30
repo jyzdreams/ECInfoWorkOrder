@@ -2627,7 +2627,7 @@ function cycleStockFlowDetailSize() {
   >
   <div
     class="work-tools warehouse-toolbar"
-    v-if="['prices', 'po', 'kit', 'flow'].includes(page)"
+    v-if="['po', 'kit', 'flow'].includes(page)"
   >
     <div class="warehouse-filter-group">
       <el-input
@@ -2686,31 +2686,11 @@ function cycleStockFlowDetailSize() {
         columns="PO=poNo MR=mrNo 供应商=supplier 状态=status 金额=totalAmount 到货日=expectedDate 客户参考=clientPoRef"
       />
       <CsvExport
-        v-if="page === 'prices' && supplierTab === 'prices'"
-        name="供应商价目"
-        :rows="priceRows"
-        columns="供应商=name 联系人=contact 电话=phone SKU=skuCode 单价=unitPrice"
-      />
-      <CsvExport
         v-if="page === 'flow'"
         name="出入库流水"
         :rows="movementRows"
         columns="时间=createdAt SKU=skuCode 库位=location 批次号=lotNo 方式=kind 数量=qty 原因=reason 经办人=actor"
       />
-      <el-button
-        v-if="page === 'prices' && supplierTab === 'prices' && write"
-        type="primary"
-        @click="
-          price = emptyPrice();
-          editingPrice = false;
-          priceOpen = true;
-        "
-      >{{ t("新增价目", "新增價目") }}</el-button>
-      <el-button
-        v-if="page === 'prices' && supplierTab === 'suppliers' && write"
-        type="primary"
-        @click="openSupplierPicker('directory')"
-      >+ {{ t("新增供应商", "新增供應商", "Add supplier") }}</el-button>
       <el-button v-if="page === 'po' && write" type="primary" @click="newPurchase">
         + {{ t("新增採購單", "新增採購單", "New purchase order") }}
       </el-button>
@@ -3389,9 +3369,68 @@ function cycleStockFlowDetailSize() {
       </template>
     </el-dialog
     >
-    <el-tabs v-model="supplierTab" class="warehouse-supplier-tabs">
-      <el-tab-pane name="prices" :label="t('供应商价目', '供應商價目', 'Supplier prices')">
-    <el-table :data="paged(priceRows)" @row-click="inspectPriceById($event.id)"
+    <div class="work-tabs-toolbar warehouse-supplier-tabs-toolbar">
+      <el-tabs v-model="supplierTab" class="warehouse-supplier-tabs">
+        <el-tab-pane name="prices" :label="t('供应商价目', '供應商價目', 'Supplier prices')" />
+        <el-tab-pane name="suppliers" :label="t('供应商', '供應商', 'Suppliers')" />
+      </el-tabs>
+      <div class="work-actions">
+        <CsvExport
+          v-if="supplierTab === 'prices'"
+          name="供应商价目"
+          :rows="priceRows"
+          columns="供应商=name 联系人=contact 电话=phone SKU=skuCode 单价=unitPrice"
+        />
+        <el-button
+          v-if="supplierTab === 'prices' && write"
+          type="primary"
+          @click="price = emptyPrice(); editingPrice = false; priceOpen = true"
+        >{{ t("新增价目", "新增價目") }}</el-button>
+        <el-button
+          v-if="supplierTab === 'suppliers' && write"
+          type="primary"
+          @click="openSupplierPicker('directory')"
+        >+ {{ t("新增供应商", "新增供應商", "Add supplier") }}</el-button>
+      </div>
+    </div>
+    <div class="work-tools warehouse-toolbar warehouse-price-toolbar">
+      <div class="warehouse-filter-group">
+        <el-input
+          v-model="keyword"
+          clearable
+          :placeholder="t('關鍵詞', '關鍵詞', 'Search')"
+        />
+        <el-select
+          v-if="supplierTab === 'prices'"
+          v-model="facet"
+          filterable
+          clearable
+          :placeholder="t('供应商', '供應商')"
+        >
+          <el-option
+            v-for="name in new Set(prices.map((row) => row.name))"
+            :key="name"
+            :value="name"
+            :label="name"
+          />
+        </el-select>
+        <el-select
+          v-if="supplierTab === 'prices'"
+          v-model="priceCategory"
+          clearable
+          :placeholder="t('分类', '分類', 'Category')"
+        >
+          <el-option
+            v-for="category in new Set(stock.map((balance) => balance.category).filter(Boolean))"
+            :key="category"
+            :value="category"
+            :label="category"
+          />
+        </el-select>
+      </div>
+      <el-button @click="resetFilters">{{ t("重置", "重置", "Reset") }}</el-button>
+    </div>
+    <el-table v-if="supplierTab === 'prices'" :data="paged(priceRows)" @row-click="inspectPriceById($event.id)"
       ><el-table-column
         prop="name"
         :label="t('供应商', '供應商')"
@@ -3429,29 +3468,24 @@ function cycleStockFlowDetailSize() {
             }}</el-button>
           </div>
         </template></el-table-column
-      ></el-table
-    >
-      </el-tab-pane>
-      <el-tab-pane name="suppliers" :label="t('供应商', '供應商', 'Suppliers')">
-        <el-table :data="paged(supplierRows)" @row-click="inspectSupplierByName($event.name)">
-          <el-table-column prop="name" :label="t('供应商名称', '供應商名稱', 'Supplier')" min-width="220" />
-          <el-table-column prop="contact" :label="t('联系人', '聯絡人', 'Contact')" min-width="170">
-            <template #default="{ row }">{{ row.contact || "—" }}</template>
-          </el-table-column>
-          <el-table-column prop="phone" :label="t('电话', '電話', 'Phone')" min-width="170">
-            <template #default="{ row }">{{ row.phone || "—" }}</template>
-          </el-table-column>
-          <el-table-column prop="priceCount" align="right" :label="t('价目数', '價目數', 'Price entries')" width="120" />
-          <el-table-column :label="t('操作', '操作', 'Action')" fixed="right" width="120">
-            <template #default="{ row }">
-              <div class="ec-table-actions">
-                <el-button link type="primary" class="ec-act-primary" @click.stop="inspectSupplierByName(row.name)">{{ t("详情", "詳情", "Details") }}</el-button>
-              </div>
-            </template>
-          </el-table-column>
-        </el-table>
-      </el-tab-pane>
-    </el-tabs>
+      ></el-table>
+    <el-table v-else :data="paged(supplierRows)" @row-click="inspectSupplierByName($event.name)">
+      <el-table-column prop="name" :label="t('供应商名称', '供應商名稱', 'Supplier')" min-width="220" />
+      <el-table-column prop="contact" :label="t('联系人', '聯絡人', 'Contact')" min-width="170">
+        <template #default="{ row }">{{ row.contact || "—" }}</template>
+      </el-table-column>
+      <el-table-column prop="phone" :label="t('电话', '電話', 'Phone')" min-width="170">
+        <template #default="{ row }">{{ row.phone || "—" }}</template>
+      </el-table-column>
+      <el-table-column prop="priceCount" align="right" :label="t('价目数', '價目數', 'Price entries')" width="120" />
+      <el-table-column :label="t('操作', '操作', 'Action')" fixed="right" width="120">
+        <template #default="{ row }">
+          <div class="ec-table-actions">
+            <el-button link type="primary" class="ec-act-primary" @click.stop="inspectSupplierByName(row.name)">{{ t("详情", "詳情", "Details") }}</el-button>
+          </div>
+        </template>
+      </el-table-column>
+    </el-table>
   </div>
   <el-table v-if="page === 'flow'" :data="paged(movementRows)"
     ><el-table-column
@@ -4762,6 +4796,9 @@ section,
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+.warehouse-supplier-tabs-toolbar :deep(.el-tabs) {
+  margin-top: 0;
 }
 .warehouse-supplier-price-heading {
   margin: 20px 0 10px;
