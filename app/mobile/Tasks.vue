@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { t } from "../shared/preferences";
-import { provide, watch, onMounted, ref, computed } from "vue";
+import { provide, watch, onMounted, onBeforeUnmount, ref, computed } from "vue";
 import { api } from "../shared/api";
 import { today, label, type Task } from "../shared/field";
+import { regionName as formatRegionName, type RegionOption } from "./regionNames";
 import StatusTag from "../shared/StatusTag.vue";
 import JobSummary from "../shared/JobSummary.vue";
 import Completion from "./Completion.vue";
@@ -328,6 +329,7 @@ async function run(id?: number, action?: "confirm" | "arrive" | "block") {
     );
   } catch (e) {
     error.value = (e as { code: string }).code || "ERROR";
+    if (action) showToast(label(error.value, props.simple));
   } finally {
     busy.value = false;
   }
@@ -349,7 +351,6 @@ function transport(mode: string) {
     )[mode] || t("其他", "其他", "Other")
   );
 }
-type RegionOption = { itemCode: string; nameCn: string; nameHk: string };
 const regionOptions = ref<RegionOption[]>([]);
 async function loadRegions() {
   try {
@@ -360,32 +361,7 @@ async function loadRegions() {
   }
 }
 function regionName(code?: string) {
-  if (!code) return "—";
-  const raw = String(code).trim();
-  const number = raw.match(/^(?:AREA)?0*(\d+)(?:區|区)?$/i)?.[1];
-  const item = regionOptions.value.find(
-    (region) =>
-      region.itemCode === raw ||
-      region.nameCn === raw ||
-      region.nameHk === raw ||
-      (!!number && region.itemCode.toUpperCase() === `AREA${Number(number)}`),
-  );
-  if (item)
-    return t(
-      item.nameCn,
-      item.nameHk,
-      number ? `${number} district` : item.nameCn,
-    );
-  if (number) return t(`${number}区`, `${number}區`, `${number} district`);
-  return (
-    (
-      {
-        HK: t("香港", "香港", "Hong Kong"),
-        KLN: t("九龙", "九龍", "Kowloon"),
-        NT: t("新界", "新界", "New Territories"),
-      } as Record<string, string>
-    )[raw] || raw
-  );
+  return formatRegionName(code, regionOptions.value);
 }
 type Snapshot = {
   materials: { name: string; model: string; qty: number }[];
@@ -451,7 +427,8 @@ const steps = computed(() => [
   t("已完工", "已完工", "Done"),
 ]);
 function step(r: Task) {
-  if (done(r)) return 4;
+  if (r.orderStatus === "COMPLETED" || r.status === "COMPLETED") return 4;
+  if (r.status === "SUBMITTED") return needsCompletionPaper(r) ? 3 : 4;
   if (r.status === "STARTED")
     return drafts.value.some((d) => d.id === r.id) ? 3 : 2;
   return timeOf(r.id)?.confirmedAt ? 1 : 0;
@@ -474,12 +451,95 @@ const unreleased = (r: Task) =>
   );
 const reportsFor = (r: Task) =>
   docs.value.filter((d) => d.orderNo === r.orderNo);
+function needsCompletionPaper(r: Task) {
+  return (
+    r.status === "SUBMITTED" &&
+    r.orderStatus !== "COMPLETED" &&
+    ["P_NORMAL", "P_INSTANT"].includes(r.orderType)
+  );
+}
+function canRecordTravel(r: Task) {
+  return done(r) && !needsCompletionPaper(r) && !fareOrders.value.has(r.orderId);
+}
 const canAct = (r: Task) =>
   canExecute.value &&
   (["ASSIGNED", "STARTED"].includes(r.status) ||
-    (r.status === "SUBMITTED" &&
-      r.orderStatus !== "COMPLETED" &&
-      ["P_NORMAL", "P_INSTANT"].includes(r.orderType)));
+    needsCompletionPaper(r) ||
+    canRecordTravel(r));
+function taskKind(r: Task) {
+  if (
+    r.orderType === "M+P" ||
+    branches(r).length > 0 ||
+    (!!r.planId && r.orderType !== "M")
+  )
+    return "M+P";
+  return r.orderType === "M" || r.visitId ? "M" : "P";
+}
+function taskProgressCode(r: Task) {
+  if (r.orderStatus === "COMPLETED" || r.status === "COMPLETED")
+    return "COMPLETED";
+  if (r.status === "SUBMITTED")
+    return needsCompletionPaper(r) ? "IN_PROGRESS" : "COMPLETED";
+  if (r.status === "STARTED") return "IN_PROGRESS";
+  return timeOf(r.id)?.confirmedAt ? "SCHEDULED" : "ASSIGNED";
+}
+function taskProgressText(r: Task) {
+  const status = taskProgressCode(r);
+  if (status === "COMPLETED") return t("已完成", "已完成", "Completed");
+  if (status === "IN_PROGRESS") return t("处理中", "處理中", "In progress");
+  if (status === "SCHEDULED") return t("待处理", "待處理", "Pending handling");
+  return t("待确认", "待確認", "Pending confirmation");
+}
+function taskBrief(r: Task) {
+  return r.problem?.trim() || r.stageName?.trim() || category(r);
+}
+function appointmentTime(r: Task) {
+  const start = r.startAt || (r.scheduledDate ? String(r.scheduledDate) : "");
+  if (!start) return "—";
+  const date = start.slice(5, 10);
+  const time = start.includes("T") ? start.slice(11, 16) : "";
+  return [date, time].filter(Boolean).join(" ") || start;
+}
+function scheduleRange(r: Task) {
+  const start = stamp(r.startAt);
+  const end = stamp(r.endAt);
+  if (start === "—") return "—";
+  return end === "—" ? start : `${start} – ${end}`;
+}
+function supervisorName(r: Task) {
+  return (r as Task & { operatorName?: string }).operatorName || "—";
+}
+async function progressTask(r: Task) {
+  if (busy.value) return;
+  const action = timeOf(r.id)?.confirmedAt ? "arrive" : "confirm";
+  if (unreleased(r)) {
+    showToast(label("NOT_RELEASED", props.simple));
+    return;
+  }
+  if (action === "confirm") {
+    const accepted = await showConfirmDialog({
+      title: t("确认接单", "確認接單", "Confirm job"),
+      message: t(
+        "确认接受这项派工？接单后可记录到场。",
+        "確認接受這項派工？接單後可記錄到場。",
+        "Accept this assignment? You can record arrival next.",
+      ),
+      confirmButtonText: t("确认接单", "確認接單", "Accept job"),
+      cancelButtonText: t("取消", "取消", "Cancel"),
+    })
+      .then(() => true)
+      .catch(() => false);
+    if (!accepted) return;
+  }
+  error.value = "";
+  await run(r.id, action);
+  if (!error.value)
+    showToast(
+      action === "confirm"
+        ? t("已确认接单", "已確認接單", "Job accepted")
+        : t("已记录到场", "已記錄到場", "Arrival recorded"),
+    );
+}
 function focusMaterials() {
   if (pane.value === 1)
     document
@@ -492,6 +552,10 @@ function dismiss(e: TouchEvent) {
 }
 
 onMounted(async () => {
+  materialFilterViewport = window.visualViewport || null;
+  syncMaterialFilterPopupHeight();
+  window.addEventListener("resize", syncMaterialFilterPopupHeight);
+  materialFilterViewport?.addEventListener("resize", syncMaterialFilterPopupHeight);
   void loadRegions();
   try {
     const access = await api<{ read: boolean; execute: boolean }>(
@@ -505,6 +569,10 @@ onMounted(async () => {
   } catch {
     error.value = "ERROR";
   }
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("resize", syncMaterialFilterPopupHeight);
+  materialFilterViewport?.removeEventListener("resize", syncMaterialFilterPopupHeight);
 });
 const canRead = ref(false),
   emit = defineEmits(["contracts", "travel", "role", "desk", "screen"]);
@@ -753,7 +821,13 @@ const materialRows = ref<MaterialRow[]>([]),
   materialQuery = ref(""),
   materialType = ref(""),
   materialStatus = ref(""),
-  materialFilterOpen = ref(false);
+  materialFilterOpen = ref(false),
+  materialFilterPopupHeight = ref("100dvh");
+let materialFilterViewport: VisualViewport | null = null;
+function syncMaterialFilterPopupHeight() {
+  const height = materialFilterViewport?.height || window.innerHeight;
+  if (height > 0) materialFilterPopupHeight.value = `${Math.round(height)}px`;
+}
 const materialFilterCount = computed(
   () =>
     Number(!!materialQuery.value.trim()) +
@@ -901,30 +975,39 @@ watch(
       </article>
       <van-popup
         v-model:show="materialFilterOpen"
+        class="material-filter-popup"
         position="right"
-        :style="{ height: '100%', width: 'min(90vw, 360px)', padding: '18px' }"
+        :style="{
+          height: materialFilterPopupHeight,
+          maxHeight: 'none',
+          width: 'min(90vw, 360px)',
+        }"
       >
-        <h3>{{ t("筛选材料", "篩選物料", "Filter materials") }}</h3>
-        <van-cell-group :title="t('工单类型', '工單類型', 'Job type')">
-          <van-cell
-            v-for="option in materialTypes"
-            :key="option.value"
-            :title="option.name"
-            :is-link="materialType !== option.value"
-            :value="materialType === option.value ? '✓' : ''"
-            @click="materialType = option.value"
-          />
-        </van-cell-group>
-        <van-cell-group :title="t('工单进度', '工單進度', 'Job progress')">
-          <van-cell
-            v-for="option in materialStatuses"
-            :key="option.value"
-            :title="option.name"
-            :is-link="materialStatus !== option.value"
-            :value="materialStatus === option.value ? '✓' : ''"
-            @click="materialStatus = option.value"
-          />
-        </van-cell-group>
+        <div class="material-filter-popup__header">
+          <h3>{{ t("筛选材料", "篩選物料", "Filter materials") }}</h3>
+        </div>
+        <div class="material-filter-popup__scroll">
+          <van-cell-group :title="t('工单类型', '工單類型', 'Job type')">
+            <van-cell
+              v-for="option in materialTypes"
+              :key="option.value"
+              :title="option.name"
+              :is-link="materialType !== option.value"
+              :value="materialType === option.value ? '✓' : ''"
+              @click="materialType = option.value"
+            />
+          </van-cell-group>
+          <van-cell-group :title="t('工单进度', '工單進度', 'Job progress')">
+            <van-cell
+              v-for="option in materialStatuses"
+              :key="option.value"
+              :title="option.name"
+              :is-link="materialStatus !== option.value"
+              :value="materialStatus === option.value ? '✓' : ''"
+              @click="materialStatus = option.value"
+            />
+          </van-cell-group>
+        </div>
         <div class="material-filter-actions">
           <van-button @click="clearMaterialFilters">{{ t("清除", "清除", "Clear") }}</van-button>
           <van-button type="primary" @click="materialFilterOpen = false">{{ t("完成", "完成", "Done") }}</van-button>
@@ -1290,18 +1373,16 @@ watch(
             :key="i"
             :title="name + ' (' + groups[i].length + ')'"
         /></van-tabs>
-        <p role="alert" v-if="error">{{ label(error, simple) }}</p>
-        <p v-else-if="!busy && !displayed.length">
+        <p v-if="!busy && !displayed.length" class="task-list-empty">
           {{
             screen === 0
               ? t("当天暂无任务", "當天暫無任務")
               : t("暂无匹配任务", "暫無符合的任務", "No matching tasks")
           }}
         </p>
-        <section
-          :class="{
-            alert: r.status === 'BLOCKED_REQUEUE' || r.priority === 'URGENT',
-          }"
+        <button
+          type="button"
+          class="task-list-card"
           v-for="r in displayed"
           :key="r.id"
           @click="
@@ -1309,115 +1390,26 @@ watch(
             pane = 0;
           "
         >
-          <div class="line">
-            <strong class="time"
-              >{{ (r.startAt || "").slice(11, 16) }} –
-              {{ (r.endAt || "").slice(11, 16) }}</strong
-            ><StatusTag v-if="r.priority === 'URGENT'" status="URGENT">{{
-              t("紧急", "緊急")
-            }}</StatusTag
-            ><StatusTag v-else :status="r.stageStatus || r.status">{{
-              r.stageStatus ? label(r.stageStatus, simple) : category(r)
+          <span class="task-card-top">
+            <span class="task-kind">{{ taskKind(r) }}</span>
+            <span class="task-card-number">{{ r.orderNo }}</span>
+            <van-icon name="arrow" />
+          </span>
+          <strong class="task-card-customer">{{ r.customerName }}</strong>
+          <span class="task-card-subline">
+            <span class="task-card-contract">{{ r.contractNo || "—" }}</span>
+            <span aria-hidden="true">·</span>
+            <span class="task-card-brief">{{ taskBrief(r) }}</span>
+          </span>
+          <span class="task-card-bottom">
+            <StatusTag :status="taskProgressCode(r)">{{
+              taskProgressText(r)
             }}</StatusTag>
-          </div>
-          <h3>{{ r.customerName }}</h3>
-          <p v-if="timeOf(r.id)">
-            {{ t("接单", "接單", "Accepted") }}
-            {{ timeOf(r.id).confirmedAt?.slice(0, 16).replace("T", " ") }} ·
-            {{ t("到场", "到場", "Arrived") }}
-            {{ timeOf(r.id).arrivedAt?.slice(0, 16).replace("T", " ") || "—" }}
-          </p>
-          <section v-if="branches(r).length">
-            <h4>
-              {{
-                t(
-                  "保养 + 维修 · 关联任务",
-                  "保養 + 維修 · 關聯任務",
-                  "Maintenance + repair · Related jobs",
-                )
-              }}
-            </h4>
-            <van-button
-              block
-              v-for="x in branches(r)"
-              @click.stop="
-                current = x;
-                pane = 0;
-              "
-              >{{ category(x) }} · {{ x.orderNo }} ·
-              {{ label(x.status, simple) }}</van-button
-            >
-          </section>
-          <div v-if="r.visitId">
-            <strong
-              >{{ t("保养", "保養") }} · {{ r.visitNo }}/{{ r.totalVisits }}
-            </strong>
-            · {{ t("已完成") }} {{ r.completedVisits }}/{{ r.totalVisits
-            }}<br />{{ t("计划日期", "計劃日期") }}
-            {{ r.scheduledDate }}
-          </div>
-          <div>{{ r.contractNo }} · {{ r.orderNo }}</div>
-          <p v-if="r.problem" style="overflow-wrap: anywhere">
-            {{ r.problem }}
-          </p>
-          <p v-if="r.paidOnSite">
-            <StatusTag status="COMPLETED">{{
-              t("已现场收款 · 免二次收款", "已現場收款 · 免二次收款")
-            }}</StatusTag>
-          </p>
-          <p
-            v-if="r.photoWarning"
-            style="
-              background: #fff0ed;
-              color: #b42318;
-              padding: 10px;
-              font-weight: bold;
-            "
-          >
-            {{ t("不可拍照") }} · {{ r.photoWarning }}
-          </p>
-          <p><van-icon name="location-o" /> {{ r.address || "—" }}</p>
-          <div>
-            {{ r.contact }}
-            <a @click.stop v-if="r.phone" :href="'tel:' + r.phone"
-              ><van-icon name="phone-o" /> {{ r.phone }}</a
-            >
-          </div>
-          <p>
-            {{ r.stageName || category(r) }}
-            ·
-            <StatusTag :status="r.status">{{
-              label(r.status, simple)
-            }}</StatusTag>
-          </p>
-          <p v-if="r.blockedReason">{{ r.blockedReason }}</p>
-          <van-button
-            v-if="canExecute && r.status === 'ASSIGNED'"
-            type="primary"
-            block
-            :disabled="busy"
-            @click.stop="
-              run(r.id, timeOf(r.id)?.confirmedAt ? 'arrive' : 'confirm')
-            "
-            >{{
-              timeOf(r.id)?.confirmedAt
-                ? t("记录到场", "記錄到場", "Record arrival")
-                : t("确认接单", "確認接單", "Accept job")
-            }}</van-button
-          >
-          <div v-else-if="canExecute && r.status === 'STARTED'" @click.stop>
-            <Completion
-              compact
-              :task="r"
-              :simple="simple"
-              @saved="run()"
-              @travel="emit('travel')"
-            />
-          </div>
-          <van-button v-else block size="small">{{
-            t("任务详情", "任務詳情", "Task details")
-          }}</van-button>
-        </section>
+            <span class="task-card-meta">
+              {{ appointmentTime(r) }} · {{ r.technicianName || "—" }}
+            </span>
+          </span>
+        </button>
         <details
           v-if="
             screen === 0 &&
@@ -1593,94 +1585,128 @@ watch(
         @touchstart="touch = $event.touches[0].clientY"
         @touchend="dismiss"
       >
-        <i class="handle"></i><strong>{{ r.orderNo }}</strong>
+        <i class="handle"></i>
+        <small class="sheet-kicker">{{
+          t("现场任务详情", "現場任務詳情", "Field job details")
+        }}</small>
+        <strong>{{ r.orderNo }}</strong>
         <div>
           <span
             class="type-pill"
             :class="{ urgent: r.priority === 'URGENT' || r.orderType === 'CM' }"
-            >{{ category(r) }}</span><StatusTag :status="r.status">{{
-            r.status === "ASSIGNED" ? steps[step(r)] : label(r.status, simple)
+            >{{ taskKind(r) }}</span><StatusTag :status="taskProgressCode(r)">{{
+            taskProgressText(r)
           }}</StatusTag>
         </div>
       </div>
       <div class="sheet-body">
-        <ol class="steps">
-          <li
-            v-for="(name, i) in steps"
-            :class="{ passed: i <= step(r), now: i === step(r) }"
-          >
-            <b
-              ><van-icon v-if="i < step(r)" name="success" /><template v-else>{{
-                i + 1
-              }}</template></b
-            >{{ name }}
-          </li>
-        </ol>
         <div class="panel">
-          <div v-if="r.photoWarning" class="danger">
-            <van-icon name="warning-o" /> {{ t("不可拍照") }} ·
-            {{ r.photoWarning }}
-          </div>
           <h3>
             <van-icon name="location-o" />{{
-              t("客户与现场资讯", "客戶與現場資訊", "Customer & site")
+              t("现场资料", "現場資料", "Site details")
             }}
           </h3>
-          <strong>{{ r.customerName }}</strong>
-          <dl>
-            <dt>{{ t("合同号", "合約編號", "Contract") }}</dt>
-            <dd>{{ r.contractNo }}</dd>
-            <dt>{{ t("计划时段", "計劃時段", "Schedule") }}</dt>
-            <dd>{{ stamp(r.startAt) }} – {{ r.endAt.slice(11, 16) }}</dd>
-            <dt>{{ t("现场地址", "現場地址", "Address") }}</dt>
-            <dd><van-icon name="location-o" /> {{ r.address || "—" }}</dd>
+          <dl class="site-details">
+            <dt>{{ t("合约编号", "合約編號", "Contract") }}</dt>
+            <dd>{{ r.contractNo || "—" }}</dd>
+            <dt>{{ t("服务地址", "服務地址", "Service address") }}</dt>
+            <dd class="site-value">{{ r.address || "—" }}</dd>
             <dt>{{ t("联系人", "聯絡人", "Contact") }}</dt>
+            <dd>{{ r.contact || "—" }}</dd>
+            <dt>{{ t("联系电话", "聯絡電話", "Phone") }}</dt>
             <dd>
-              {{ r.contact || "—" }}
-              <a v-if="r.phone" :href="'tel:' + r.phone.replace(/[^+0-9]/g, '')"
+              <a
+                v-if="r.phone"
+                class="contact-phone"
+                :href="'tel:' + r.phone.replace(/[^+0-9]/g, '')"
                 ><van-icon name="phone-o" /> {{ r.phone }}</a
               >
+              <span v-else>—</span>
             </dd>
-            <dt>{{ t("问题描述", "問題描述", "Problem") }}</dt>
-            <dd>{{ r.problem || "—" }}</dd>
-            <dt>{{ t("派工备注", "派工備註", "Dispatch note") }}</dt>
-            <dd>
-              {{ (r as Task & { dispatchNote?: string }).dispatchNote || "—" }}
-            </dd>
+            <dt>{{ t("负责主管", "負責主管", "Supervisor") }}</dt>
+            <dd>{{ supervisorName(r) }}</dd>
+            <dt>{{ t("施工师傅", "施工師傅", "Technician") }}</dt>
+            <dd>{{ r.technicianName || "—" }}</dd>
+            <dt>{{ t("预约时间", "預約時間", "Appointment") }}</dt>
+            <dd class="site-value">{{ scheduleRange(r) }}</dd>
           </dl>
-          <p v-if="r.paidOnSite">
-            {{ t("已现场收款 · 免二次收款", "已現場收款 · 免二次收款") }}
+          <p v-if="r.visitId" class="visit-summary">
+            {{ t("保养", "保養", "Maintenance") }} · {{ r.visitNo }}/{{ r.totalVisits }}
+            · {{ t("已完成", "已完成", "Done") }}
+            {{ r.completedVisits }}/{{ r.totalVisits }} ·
+            {{ t("计划日期", "計劃日期", "Planned date") }} {{ r.scheduledDate }}
           </p>
-          <p class="danger" v-if="r.blockedReason">{{ r.blockedReason }}</p>
-          <section v-if="branches(r).length">
-            <h4>
-              {{
-                t(
-                  "保养 + 维修 · 关联任务",
-                  "保養 + 維修 · 關聯任務",
-                  "Maintenance + repair · Related jobs",
-                )
-              }}
-            </h4>
-            <van-button
-              block
-              v-for="x in branches(r)"
-              @click.stop="
-                current = x;
-                pane = 0;
-              "
-              >{{ category(x) }} · {{ x.orderNo }} ·
-              {{ label(x.status, simple) }}</van-button
+        </div>
+        <div class="panel">
+          <h3>
+            <van-icon name="records-o" />{{
+              t("工作内容", "工作內容", "Work details")
+            }}
+          </h3>
+          <p class="work-description">{{ r.problem || r.stageName || category(r) }}</p>
+          <p v-if="(r as Task & { dispatchNote?: string }).dispatchNote">
+            {{ t("派工备注", "派工備註", "Dispatch note") }} ·
+            {{ (r as Task & { dispatchNote?: string }).dispatchNote }}
+          </p>
+          <p v-if="r.paidOnSite" class="onsite-payment">
+            <StatusTag status="COMPLETED">{{
+              t("已现场收款 · 免二次收款", "已現場收款 · 免二次收款")
+            }}</StatusTag>
+          </p>
+          <p v-if="r.photoWarning" class="danger">
+            <van-icon name="warning-o" /> {{ t("不可拍照") }} · {{ r.photoWarning }}
+          </p>
+          <p v-if="r.blockedReason" class="danger">{{ r.blockedReason }}</p>
+        </div>
+        <div class="panel">
+          <h3>
+            <van-icon name="clock-o" />{{
+              t("处理进度", "處理進度", "Progress")
+            }}
+          </h3>
+          <ol class="steps">
+            <li
+              v-for="(name, i) in steps"
+              :key="name"
+              :class="{ passed: i <= step(r), now: i === step(r) }"
             >
-          </section>
-          <div v-if="r.visitId">
-            <strong
-              >{{ t("保养", "保養") }} · {{ r.visitNo }}/{{ r.totalVisits }}
-            </strong>
-            · {{ t("已完成") }} {{ r.completedVisits }}/{{ r.totalVisits
-            }}<br />{{ t("计划日期", "計劃日期") }}
-            {{ r.scheduledDate }}
-          </div>
+              <b
+                ><van-icon v-if="i < step(r)" name="success" /><template v-else>{{
+                  i + 1
+                }}</template></b
+              >{{ name }}
+            </li>
+          </ol>
+          <dl class="timeline">
+            <dt>{{ t("接单", "接單", "Accepted") }}</dt>
+            <dd>{{ stamp(timeOf(r.id)?.confirmedAt) }}</dd>
+            <dt>{{ t("到场", "到場", "Arrival") }}</dt>
+            <dd>{{ stamp(timeOf(r.id)?.arrivedAt) }}</dd>
+            <dt>{{ t("完工交单", "完工交單", "Submitted") }}</dt>
+            <dd>{{ done(r) ? stamp(reportsFor(r)[0]?.submittedAt) : "—" }}</dd>
+          </dl>
+        </div>
+        <div v-if="branches(r).length" class="panel related-jobs">
+          <h3>{{
+            t(
+              "保养 + 维修 · 关联任务",
+              "保養 + 維修 · 關聯任務",
+              "Maintenance + repair · Related jobs",
+            )
+          }}</h3>
+          <button
+            type="button"
+            class="related-job"
+            v-for="x in branches(r)"
+            :key="x.id"
+            @click.stop="
+              current = x;
+              pane = 0;
+            "
+          >
+            <span>{{ taskKind(x) }} · {{ x.orderNo }} · {{ taskProgressText(x) }}</span>
+            <van-icon name="arrow" />
+          </button>
         </div>
         <div class="panel materials">
           <h3>
@@ -1770,28 +1796,6 @@ watch(
             {{ transport(e.transportMode) }} · HK$ {{ e.amount.toFixed(2) }}
             {{ e.remark }}
           </p>
-          <Completion
-            v-if="
-              canExecute &&
-              ['STARTED', 'SUBMITTED'].includes(r.status) &&
-              !fareOrders.has(r.orderId)
-            "
-            expense-only
-            :task="r"
-            :simple="simple"
-            @saved="
-              fareVersion++;
-              refreshDesk();
-            "
-          />
-          <dl class="timeline">
-            <dt>{{ t("接单", "接單", "Accepted") }}</dt>
-            <dd>{{ stamp(timeOf(r.id)?.confirmedAt) }}</dd>
-            <dt>{{ t("到场", "到場", "Arrival") }}</dt>
-            <dd>{{ stamp(timeOf(r.id)?.arrivedAt) }}</dd>
-            <dt>{{ t("完工交单", "完工交單", "Submitted") }}</dt>
-            <dd>{{ done(r) ? stamp(reportsFor(r)[0]?.submittedAt) : "—" }}</dd>
-          </dl>
           <details v-if="snapshot?.history.length">
             <summary>{{ t("更多动态", "更多動態", "More activity") }}</summary>
             <p v-for="e in snapshot.history">
@@ -1801,23 +1805,11 @@ watch(
         </div>
       </div>
       <div class="dock" v-if="canAct(r)">
-        <p v-if="error" role="alert">{{ label(error, simple) }}</p>
-        <van-button
-          v-if="r.status !== 'SUBMITTED'"
-          :disabled="busy"
-          @click="
-            selected = r.id;
-            reason = '';
-            error = '';
-            dialog = true;
-          "
-          >{{ t("受阻回排") }}</van-button
-        >
         <van-button
           type="primary"
           v-if="r.status === 'ASSIGNED'"
-          :disabled="busy || unreleased(r)"
-          @click="run(r.id, timeOf(r.id)?.confirmedAt ? 'arrive' : 'confirm')"
+          :disabled="busy"
+          @click="progressTask(r)"
           >{{
             timeOf(r.id)?.confirmedAt
               ? t("记录到场", "記錄到場", "Record arrival")
@@ -1825,7 +1817,7 @@ watch(
           }}</van-button
         >
         <Completion
-          v-else
+          v-else-if="r.status === 'STARTED' || needsCompletionPaper(r)"
           :task="r"
           :simple="simple"
           @travel="
@@ -1837,6 +1829,33 @@ watch(
             run();
           "
         />
+        <Completion
+          v-else-if="canRecordTravel(r)"
+          expense-only
+          :task="r"
+          :simple="simple"
+          @saved="
+            fareVersion++;
+            refreshDesk();
+          "
+          @travel="
+            current = undefined;
+            emit('travel');
+          "
+        />
+        <van-button
+          v-if="r.status !== 'SUBMITTED' && !canRecordTravel(r)"
+          class="task-requeue"
+          type="default"
+          :disabled="busy"
+          @click="
+            selected = r.id;
+            reason = '';
+            error = '';
+            dialog = true;
+          "
+          >{{ t("受阻回排", "受阻回排", "Reschedule") }}</van-button
+        >
       </div> </template
   ></van-popup>
   <van-popup
@@ -2178,6 +2197,107 @@ a {
   padding: 0 3px;
   font-size: 13px;
 }
+.task-list-empty {
+  padding: 18px 10px;
+  color: var(--ec-muted);
+  text-align: center;
+}
+.task-list-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ec-border);
+  border-radius: 12px;
+  background: var(--ec-surface);
+  color: var(--ec-ink);
+  box-shadow: 0 2px 9px #16364a08;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.task-list-card:focus-visible {
+  outline: 3px solid var(--ec-brand-soft);
+  outline-offset: 2px;
+}
+.task-card-top,
+.task-card-subline,
+.task-card-bottom {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.task-card-top {
+  gap: 7px;
+  min-height: 20px;
+}
+.task-kind {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: var(--ec-brand-soft);
+  color: var(--ec-brand-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+.task-card-number {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ec-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.task-card-top :deep(.van-icon) {
+  flex: none;
+  margin-left: auto;
+  color: #94a3b8;
+}
+.task-card-customer {
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.task-card-subline {
+  gap: 6px;
+  color: var(--ec-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.task-card-contract {
+  flex: none;
+  color: var(--ec-brand-text);
+}
+.task-card-brief {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.task-card-bottom {
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 5px;
+  border-top: 1px solid #eef2f6;
+}
+.task-card-bottom :deep(.ec-tag) {
+  flex: none;
+}
+.task-card-meta {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ec-muted);
+  font-size: 11px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .mobile .execution {
   display: flex;
@@ -2215,6 +2335,12 @@ a {
 .sheet-head strong {
   font-size: 19px;
   letter-spacing: 0.25px;
+}
+.sheet-kicker {
+  display: block;
+  margin: 0 0 1px;
+  color: var(--ec-muted);
+  font-size: 12px;
 }
 .sheet-head > div {
   display: flex;
@@ -2332,6 +2458,45 @@ a {
   text-align: right;
   font-size: 13px;
 }
+.site-details dd.site-value {
+  overflow-wrap: anywhere;
+}
+.contact-phone {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--ec-brand-text) !important;
+  white-space: nowrap;
+}
+.work-description {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.visit-summary {
+  padding-top: 10px;
+  border-top: 1px solid var(--ec-border);
+}
+.related-job {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  border-bottom: 1px solid var(--ec-border) !important;
+  color: var(--ec-ink) !important;
+  text-align: left;
+}
+.related-job:last-child {
+  border-bottom: 0 !important;
+}
+.related-job :deep(.van-icon) {
+  flex: none;
+  color: var(--ec-muted);
+}
 .panel .danger + h3 {
   margin-top: 12px;
 }
@@ -2352,19 +2517,15 @@ a {
 }
 .dock {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--ec-border);
   flex: none;
 }
-.dock > p {
-  width: 100%;
-  margin: 0;
-  color: var(--ec-danger);
-}
-.dock > .van-button:first-of-type {
-  min-width: 32%;
+.dock > .task-requeue {
+  flex: 0 0 auto;
+  min-width: 0;
 }
 .dock > .van-button--primary,
 .dock > :deep(.actions) {
@@ -2433,15 +2594,37 @@ a {
   color: var(--ec-muted);
 }
 .material-filter-actions {
-  position: sticky;
-  bottom: 0;
+  flex: 0 0 auto;
   display: flex;
   gap: 10px;
-  padding: 16px 0 calc(10px + env(safe-area-inset-bottom));
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--ec-border);
   background: var(--ec-surface);
 }
 .material-filter-actions .van-button {
   flex: 1;
+}
+:global(.van-popup.material-filter-popup) {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: max(12px, env(safe-area-inset-top)) 16px 0;
+}
+.material-filter-popup__header {
+  flex: 0 0 auto;
+  padding-bottom: 10px;
+}
+.material-filter-popup__header h3 {
+  margin: 0;
+}
+.material-filter-popup__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 8px;
+  -webkit-overflow-scrolling: touch;
 }
 .document-filters {
   gap: 2px;

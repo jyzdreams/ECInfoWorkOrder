@@ -6,6 +6,7 @@ import Travel from "./Travel.vue";
 import Tasks from "./Tasks.vue";
 import { api } from "../shared/api";
 import { theme, palettes } from "../shared/preferences";
+import { regionName as formatRegionName, type RegionOption } from "./regionNames";
 const inbox = ref(false),
   messages = ref<
     {
@@ -67,14 +68,10 @@ async function openMessage(item: (typeof messages.value)[number]) {
   readFailed.value = false;
   await mark(item);
 }
-const regionOptions = ref<
-  { itemCode: string; nameCn: string; nameHk: string }[]
->([]);
+const regionOptions = ref<RegionOption[]>([]);
 async function loadRegions() {
   try {
-    const dictionaries = await api<
-      Record<string, { itemCode: string; nameCn: string; nameHk: string }[]>
-    >("dicts/active");
+    const dictionaries = await api<Record<string, RegionOption[]>>("dicts/active");
     regionOptions.value = dictionaries.REGION || [];
   } catch {
     regionOptions.value = [];
@@ -115,32 +112,7 @@ function role(key: string) {
   );
 }
 function regionName(code?: string) {
-  if (!code) return "—";
-  const raw = String(code).trim();
-  const number = raw.match(/^(?:AREA)?0*(\d+)(?:區|区)?$/i)?.[1];
-  const item = regionOptions.value.find(
-    (region) =>
-      region.itemCode === raw ||
-      region.nameCn === raw ||
-      region.nameHk === raw ||
-      (!!number && region.itemCode.toUpperCase() === `AREA${Number(number)}`),
-  );
-  if (item)
-    return t(
-      item.nameCn,
-      item.nameHk,
-      number ? `${number} district` : item.nameCn,
-    );
-  if (number) return t(`${number}区`, `${number}區`, `${number} district`);
-  return (
-    (
-      {
-        HK: t("香港", "香港", "Hong Kong"),
-        KLN: t("九龙", "九龍", "Kowloon"),
-        NT: t("新界", "新界", "New Territories"),
-      } as Record<string, string>
-    )[raw] || raw
-  );
+  return formatRegionName(code, regionOptions.value);
 }
 </script>
 <template>
