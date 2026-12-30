@@ -269,7 +269,7 @@ function suggestedContractNoFor(customer?: Customer) {
   if (!customer) return "";
   const rawRegion = customer.contract_area_code?.replace(/\s/g, "").toUpperCase();
   const region = customer.region || "";
-  const area = /^[1-8][區区]$/.test(region) ? region[0] : rawRegion;
+  const area = /^[1-9][區区]$/.test(region) ? region[0] : rawRegion;
   if (!area || !customer.business_category) return "";
   const categoryCode = customer.business_category === "M" ? "M" : "P";
   const year = new Intl.DateTimeFormat("en", {
@@ -904,13 +904,35 @@ const addressNames = computed<Record<string, string>>(() => ({
       :title="t('客户导入', '客戶匯入', 'Customer import')"
       ><ExcelImport customer-only @saved="imported"
     /></el-dialog>
-    <el-tabs v-model="mode"
-      ><el-tab-pane
-        name="contracts"
-        :label="t('合约列表', '合約列表', 'Contracts')" /><el-tab-pane
-        name="clients"
-        :label="t('客户列表', '客戶列表', 'Clients')"
-    /></el-tabs>
+    <div class="work-tabs-toolbar">
+      <el-tabs v-model="mode"
+        ><el-tab-pane
+          name="contracts"
+          :label="t('合约列表', '合約列表', 'Contracts')" /><el-tab-pane
+          name="clients"
+          :label="t('客户列表', '客戶列表', 'Clients')"
+      /></el-tabs>
+      <div class="work-actions">
+        <el-button v-if="write && canImport && mode === 'clients'" @click="importing = true">{{
+          t("导入客户", "匯入客戶", "Import customers")
+        }}</el-button>
+        <CsvExport
+          :name="t('客户', '客戶')"
+          :rows="csvRows"
+          :columns="
+            mode === 'clients'
+              ? 'EC=contract_no 客戶=name English=name_en 類型=typeName 區域=regionText 聯絡人=contact 電話=phone 類別=categoryText 等級=grade 狀態=statusText Peachtree=peachtree_id 會計部聯絡人=accounting_contact 政府前綴=gov_prefix 政府號=gov_contract_no JNumber=j_number'
+              : 'EC=contract_no 客戶=name 類別=categoryText 區域=regionText 客戶類型=typeName 狀態=statusText 政府號=eca_code 紙單=legacy_no'
+          "
+        />
+        <el-button
+          v-if="write && mode === 'contracts'"
+          type="primary"
+          @click="openCreateContractDialog()"
+          >+ {{ t("新增合约", "新增合約", "Add contract") }}</el-button
+        >
+      </div>
+    </div>
     <div class="work-tools">
       <el-input
         v-model="query"
@@ -939,31 +961,21 @@ const addressNames = computed<Record<string, string>>(() => ({
         ><el-option v-for="x in ['M', 'P', 'M+P']" :value="x" :label="x"
       /></el-select>
       <el-button @click="reset">{{ t("重置") }}</el-button>
-      <div class="work-actions">
-        <el-button v-if="write && canImport && mode === 'clients'" @click="importing = true">{{
-          t("导入客户", "匯入客戶", "Import customers")
-        }}</el-button>
-        <CsvExport
-          :name="t('客户', '客戶')"
-          :rows="csvRows"
-          :columns="
-            mode === 'clients'
-              ? 'EC=contract_no 客戶=name English=name_en 類型=typeName 區域=regionText 聯絡人=contact 電話=phone 類別=categoryText 等級=grade 狀態=statusText Peachtree=peachtree_id 會計部聯絡人=accounting_contact 政府前綴=gov_prefix 政府號=gov_contract_no JNumber=j_number'
-              : 'EC=contract_no 客戶=name 類別=categoryText 區域=regionText 客戶類型=typeName 狀態=statusText 政府號=eca_code 紙單=legacy_no'
-          "
-        />
-        <el-button
-          v-if="write && mode === 'contracts'"
-          type="primary"
-          @click="openCreateContractDialog()"
-          >+ {{ t("新增合约", "新增合約", "Add contract") }}</el-button
-        >
-      </div>
     </div>
     <el-table
       :data="filtered.slice((page - 1) * size, page * size)"
       @row-click="(row) => inspect(row.clientId)"
     >
+      <el-table-column
+        v-if="mode === 'clients'"
+        :label="t('状态', '狀態')"
+        width="96"
+        min-width="105"
+      >
+        <template #default="{ row }">
+          <el-tag :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? t("启用", "啟用") : t("停用") }}</el-tag>
+        </template>
+      </el-table-column>
       <el-table-column :label="number()" min-width="170" align="left"
         ><template #default="{ row }"
           ><el-button class="contract-number-link" link type="primary" @click.stop="inspect(row.clientId)">{{
@@ -1002,13 +1014,8 @@ const addressNames = computed<Record<string, string>>(() => ({
           :label="t('电话', '電話')"
           prop="phone"
           min-width="138"
-        /><el-table-column :label="t('状态', '狀態')" width="96"
-          min-width="105" ><template #default="{ row }"
-            ><el-tag :type="row.enabled ? 'success' : 'info'">{{
-              row.enabled ? t("启用", "啟用") : t("停用")
-            }}</el-tag></template
-          ></el-table-column
-        ></template
+        />
+      </template
       >
       <template v-else
         ><el-table-column
@@ -1087,7 +1094,7 @@ const addressNames = computed<Record<string, string>>(() => ({
     :size="detailDrawerWidth(customerDrawerSize, 'min(860px, 92vw)')"
     :close-on-click-modal="false"
   >
-    <template #header="{ close, titleId, titleClass }">
+    <template #header="{ titleId, titleClass }">
       <div class="ec-drawer-heading">
         <div class="person" v-if="c">
           <i>{{ c.name.slice(0, 1) }}</i>
@@ -1101,16 +1108,11 @@ const addressNames = computed<Record<string, string>>(() => ({
             <el-button
               text
               circle
+              class="drawer-size-toggle"
               :aria-label="t('切换详情抽屉宽度', '切換詳情抽屜寬度', 'Change detail drawer width')"
               @click="cycleDetailDrawerSize('customer')"
             >{{ detailDrawerSizeSymbol(customerDrawerSize) }}</el-button>
           </el-tooltip>
-          <el-button
-            text
-            circle
-            :aria-label="t('关闭', '關閉', 'Close')"
-            @click="close"
-          >×</el-button>
         </div>
       </div>
     </template>
@@ -1306,7 +1308,7 @@ const addressNames = computed<Record<string, string>>(() => ({
     :size="detailDrawerWidth(contractDrawerSize, 'min(900px, 92vw)')"
     :close-on-click-modal="false"
   >
-    <template #header="{ close, titleId, titleClass }">
+    <template #header="{ titleId, titleClass }">
       <div class="ec-drawer-heading">
         <h2 :id="titleId" :class="titleClass" class="ec-drawer-heading__title">
           {{ t('合同详情', '合同詳情', 'Contract details') }}{{ activeContract ? ' · ' + activeContract.contract_no : '' }}
@@ -1316,16 +1318,11 @@ const addressNames = computed<Record<string, string>>(() => ({
             <el-button
               text
               circle
+              class="drawer-size-toggle"
               :aria-label="t('切换详情抽屉宽度', '切換詳情抽屜寬度', 'Change detail drawer width')"
               @click="cycleDetailDrawerSize('contract')"
             >{{ detailDrawerSizeSymbol(contractDrawerSize) }}</el-button>
           </el-tooltip>
-          <el-button
-            text
-            circle
-            :aria-label="t('关闭', '關閉', 'Close')"
-            @click="close"
-          >×</el-button>
         </div>
       </div>
     </template>
@@ -1646,6 +1643,9 @@ h3 {
   height: 46px;
   border-radius: 50%;
   flex: none;
+}
+.drawer-size-toggle {
+  font-size: 18px;
 }
 .person b {
   font-size: 18px;

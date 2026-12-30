@@ -642,6 +642,7 @@ async function save() {
 <template>
   <div class="reports">
     <section class="head work-list">
+      <div class="work-tabs-toolbar">
       <el-tabs v-model="tab" @tab-change="resetFilters"
         ><el-tab-pane
           name="stats"
@@ -653,6 +654,41 @@ async function save() {
           name="audit"
           :label="t('审计日志', '審計日誌')"
       /></el-tabs>
+      <div v-if="tab === 'changes' && access.changes" class="work-actions">
+        <CsvExport
+          name="异常变更"
+          :rows="
+            filtered.map((c) => ({
+              ...c,
+              refs: refs(c),
+              changeTypeName: changeName(c.changeType),
+              statusName: states[c.status] || t('其他状态', '其他狀態'),
+            }))
+          "
+          columns="申请=requestNo 客户=customerName 原单=refs 摘要=summary 类型=changeTypeName 状态=statusName 申请人=requesterName 时间=createdAt"
+        />
+        <el-button
+          type="primary"
+          v-if="access.changesWrite"
+          @click="inspect()"
+          >{{ t("＋ 登记异常", "＋ 登記異常") }}</el-button
+        >
+      </div>
+      <div v-else-if="tab === 'audit' && access.audit" class="work-actions">
+        <CsvExport
+          name="审计日志"
+          :rows="
+            recent.map((l) => ({
+              ...l,
+              actionName: actionName(l.action),
+              entityName: entityName(l.entity),
+              summary: auditSummary(l),
+            }))
+          "
+          columns="时间=createdAt 操作人=displayName 动作=actionName 对象=entityName 编号=entityId 变更摘要=summary"
+        />
+      </div>
+      </div>
     </section>
     <template v-if="tab === 'stats'">
       <Metrics :items="cards" @update:model-value="jump" />
@@ -783,28 +819,14 @@ async function save() {
           ><el-option v-for="(v, k) in states" :key="k" :value="k" :label="v"
         /></el-select>
         <el-button @click="resetFilters">{{ t("重置", "重設") }}</el-button>
-        <div class="work-actions">
-          <CsvExport
-            name="异常变更"
-            :rows="
-              filtered.map((c) => ({
-                ...c,
-                refs: refs(c),
-                changeTypeName: changeName(c.changeType),
-                statusName: states[c.status] || t('其他状态', '其他狀態'),
-              }))
-            "
-            columns="申请=requestNo 客户=customerName 原单=refs 摘要=summary 类型=changeTypeName 状态=statusName 申请人=requesterName 时间=createdAt"
-          />
-          <el-button
-            type="primary"
-            v-if="access.changesWrite"
-            @click="inspect()"
-            >{{ t("＋ 登记异常", "＋ 登記異常") }}</el-button
-          >
-        </div>
       </div>
       <el-table :data="paged(filtered, changePage)" @row-click="inspect"
+        ><el-table-column :label="t('状态', '狀態')" width="100"
+          min-width="105" ><template #default="{ row }"
+            ><StatusTag :status="row.status">{{
+              states[row.status] || t("其他状态", "其他狀態")
+            }}</StatusTag></template
+          ></el-table-column
         ><el-table-column
           prop="customerName"
           :label="t('客户', '客戶')"
@@ -849,13 +871,7 @@ async function save() {
             time(row.createdAt)
           }}</template></el-table-column
         >
-        <el-table-column :label="t('状态', '狀態')" width="100"
-          min-width="105" ><template #default="{ row }"
-            ><StatusTag :status="row.status">{{
-              states[row.status] || t("其他状态", "其他狀態")
-            }}</StatusTag></template
-          ></el-table-column
-        ><el-table-column width="110" :label="t('操作')"
+        <el-table-column width="110" :label="t('操作')"
           fixed="right" min-width="110"><template #default="{ row }"
             ><div class="ec-table-actions">
               <el-button link type="primary" @click.stop="inspect(row as Change)">{{
@@ -880,20 +896,6 @@ async function save() {
           :placeholder="t('搜索操作人、动作或对象', '搜尋操作人、動作或對象')"
         /><span>{{ t("最近 100 条 · 只读", "最近 100 條 · 唯讀") }}</span>
         <el-button @click="resetFilters">{{ t("重置", "重設") }}</el-button>
-        <div class="work-actions">
-          <CsvExport
-            name="审计日志"
-            :rows="
-              recent.map((l) => ({
-                ...l,
-                actionName: actionName(l.action),
-                entityName: entityName(l.entity),
-                summary: auditSummary(l),
-              }))
-            "
-            columns="时间=createdAt 操作人=displayName 动作=actionName 对象=entityName 编号=entityId 变更摘要=summary"
-          />
-        </div>
       </div>
       <el-table :data="paged(recent, auditPage)" @row-click="showLog"
         ><el-table-column prop="id" label="ID" width="76" min-width="120"/><el-table-column

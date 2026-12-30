@@ -605,12 +605,30 @@ const filtered = computed(() =>
       :areas="regions"
       @select="chooseQuoteCustomer"
     />
-    <el-tabs v-model="status"
-      ><el-tab-pane
-        v-for="(label, k) in tabs"
-        :name="k"
-        :label="label + ' · ' + count(k)" /></el-tabs
-    ><InstantArchive
+    <div class="work-tabs-toolbar">
+      <el-tabs v-model="status"
+        ><el-tab-pane
+          v-for="(label, k) in tabs"
+          :name="k"
+          :label="label + ' · ' + count(k)" /></el-tabs
+      ><div v-if="!['instant', 'archived'].includes(status)" class="work-actions">
+        <CsvExport
+          name="报价"
+          :rows="filtered"
+          columns="报价号=quoteNo 客户=customerName 标题=title 类别=category 金额=latestAmount CALL=callNo 合同=contractNo 来源=sourceType 接手人=ownerName 状态=status MR=mrNo"
+        />
+        <el-button
+          v-if="access.write"
+          type="primary"
+          @click="
+            creating = true;
+            search('');
+          "
+          >{{ t("新建报价", "新建報價") }}</el-button
+        >
+      </div>
+    </div>
+    <InstantArchive
       v-if="access.write"
       :mode="status"
       @counts="
@@ -652,27 +670,16 @@ const filtered = computed(() =>
         ><el-button
           @click="resetFilters"
           >{{ t("重置", "重設", "Reset") }}</el-button>
-        <div class="work-actions">
-          <CsvExport
-            name="报价"
-            :rows="filtered"
-            columns="报价号=quoteNo 客户=customerName 标题=title 类别=category 金额=latestAmount CALL=callNo 合同=contractNo 来源=sourceType 接手人=ownerName 状态=status MR=mrNo"
-          />
-          <el-button
-            v-if="access.write"
-            type="primary"
-            @click="
-              creating = true;
-              search('');
-            "
-            >{{ t("新建报价", "新建報價") }}</el-button
-          >
-        </div>
       </div>
       <el-table
         :data="filtered.slice((pageNo - 1) * size, pageNo * size)"
         @row-click="(row: Quote) => open(row.id)"
       >
+        <el-table-column :label="t('状态', '狀態')" width="102" min-width="105">
+          <template #default="{ row }">
+            <StatusTag :status="row.status">{{ states[row.status] }}</StatusTag>
+          </template>
+        </el-table-column>
         <el-table-column
           prop="quoteNo"
           :label="t('报价号', '報價號')"
@@ -729,13 +736,6 @@ const filtered = computed(() =>
             </div>
           </template></el-table-column
         ><el-table-column prop="ownerName" :label="t('接手人', '接手人')" min-width="120"/>
-        <el-table-column fixed="right" :label="t('状态', '狀態')" width="102"
-          min-width="105" ><template #default="{ row }"
-            ><StatusTag :status="row.status">{{
-              states[row.status]
-            }}</StatusTag></template
-          ></el-table-column
-        >
         <el-table-column fixed="right" width="140" align="right" :label="t('操作')"
           min-width="140" ><template #default="{ row }"
             ><div class="ec-table-actions">

@@ -78,12 +78,72 @@ const region = ref(custom.value ? "other" : c.value.region || "");
 const area = computed(() =>
   region.value === "other" ? c.value.region : region.value,
 );
-const standard = computed(() => /^[1-8][區区]$/.test(area.value || ""));
+const standard = computed(() => /^[1-9][區区]$/.test(area.value || ""));
+const areaPrefixByRegion: Record<string, string> = {
+  "1區": "1",
+  "1区": "1",
+  "2區": "2",
+  "2区": "2",
+  "3區": "3",
+  "3区": "3",
+  "4區": "4",
+  "4区": "4",
+  "5區": "5",
+  "5区": "5",
+  "6區": "6",
+  "6区": "6",
+  "7區": "7",
+  "7区": "7",
+  "7A區": "7A",
+  "7A区": "7A",
+  "8區": "8",
+  "8区": "8",
+  "9區": "9",
+  "9区": "9",
+  MTR: "MTR",
+  EMSD: "EMSD",
+  ASD: "ASD",
+  軟件組: "SW",
+  "EV Charge": "EV",
+  "Maintenance-HTCL": "HTCL",
+  "Project 1(生)": "P1S",
+  "Project 1 MTR": "P1M",
+  "Project 1(Sam)": "P1SM",
+  "Project 1(Johnny)": "P1J",
+  "Project 1(Roy)": "P1R",
+  "Project 1(Eric)": "P1E",
+  "Project 2(Joe)": "P2J",
+  "Project 1-1541": "P11541",
+  "Project 1-1962EM20T": "P11962",
+  "Project 1-1105": "P11105",
+  "Project 1-2489": "P12489",
+  "Project 1-2458": "P12458",
+  "Project/Maintenance": "PM",
+};
+if (!c.value.contract_area_code && area.value && !standard.value)
+  c.value.contract_area_code = areaPrefixByRegion[area.value] || "";
 const areaCode = computed(() =>
   standard.value
     ? area.value![0]
     : (c.value.contract_area_code || "").replace(/\s/g, "").toUpperCase(),
 );
+function syncSelectedAreaCode() {
+  if (region.value === "other") {
+    c.value.region = "";
+    c.value.contract_area_code = "";
+    return;
+  }
+  const selected = region.value;
+  c.value.contract_area_code = /^[1-9][區区]$/.test(selected)
+    ? ""
+    : areaPrefixByRegion[selected] || "";
+}
+function syncCustomAreaCode() {
+  const selected = c.value.region?.trim() || "";
+  c.value.contract_area_code = /^[1-9][區区]$/.test(selected)
+    ? ""
+    : areaPrefixByRegion[selected] || "";
+}
 const year = new Intl.DateTimeFormat("en", {
   timeZone: "Asia/Hong_Kong",
   year: "2-digit",
@@ -487,16 +547,13 @@ async function submit() {
           ><el-select
             required
             v-model="region"
-            @change="
-              c.region = '';
-              c.contract_area_code = '';
-            "
+            @change="syncSelectedAreaCode"
           >
             <el-option
               v-for="a in areas"
               :value="a"
               :label="
-                /^[1-8]區$/.test(a) ? t(a[0] + '区', a, 'Area ' + a[0]) : a
+                /^[1-9][區区]$/.test(a) ? t(a[0] + '区', a, 'Area ' + a[0]) : a
               "
             />
             <el-option
@@ -516,20 +573,20 @@ async function submit() {
         <el-form-item v-if="region === 'other'" required
           ><template #label
             >{{ t("自定义区域", "自定義區域", "Custom region") }}</template
-          ><el-input required maxlength="32" v-model.trim="c.region"
+          ><el-input
+            required
+            maxlength="32"
+            v-model.trim="c.region"
+            @input="syncCustomAreaCode"
         /></el-form-item>
         <el-form-item required
-          v-if="
-            region &&
-            !standard &&
-            (!c.id || region === 'other' || c.contract_area_code)
-          "
+          v-if="region && !standard"
           ><template #label
             >{{
               t(
-                "EC Contract No 区域码",
-                "EC Contract No 區域碼",
-                "EC area code",
+                "编号前缀字母",
+                "編號前綴字母",
+                "Contract number prefix",
               )
             }}</template
           ><el-input
@@ -537,6 +594,7 @@ async function submit() {
             maxlength="32"
             pattern="[A-Za-z0-9\s\-]+"
             v-model="c.contract_area_code"
+            :placeholder="t('例如 P2J、MTR、EMSD、SW', '例如 P2J、MTR、EMSD、SW', 'e.g. P2J, MTR, EMSD, SW')"
         /></el-form-item>
         <el-form-item
           ><template #label>{{
@@ -603,7 +661,7 @@ async function submit() {
             ><template #label>J Number</template
             ><el-input maxlength="80" v-model="c.j_number" /></el-form-item
         ></template>
-        <el-form-item v-if="c.id"
+        <el-form-item v-if="c.id && !contractMode"
           ><template #label>{{ t("启用", "啟用") }}</template
           ><el-switch v-model="c.enabled"
         /></el-form-item>

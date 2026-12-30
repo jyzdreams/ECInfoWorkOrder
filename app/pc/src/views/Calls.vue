@@ -841,6 +841,17 @@ watch([manager, size], () => (pageNo.value = 1));
     >
       <el-table-column
         sortable="custom"
+        prop="status"
+        :label="t('状态', '狀態')"
+        min-width="121"
+        ><template #default="{ row }"
+          ><StatusTag :status="row.status">{{
+            statuses[row.status]
+          }}</StatusTag></template
+        ></el-table-column
+      >
+      <el-table-column
+        sortable="custom"
         prop="callNo"
         :label="t('CALL编号', 'CALL編號', 'CALL No.')"
         min-width="176"
@@ -887,17 +898,6 @@ watch([manager, size], () => (pageNo.value = 1));
         min-width="110" ><template #default="{ row }">{{
           region(row.regionCode || row.customerRegion)
         }}</template></el-table-column
-      >
-      <el-table-column
-        sortable="custom"
-        prop="status"
-        :label="t('状态', '狀態')"
-        min-width="121"
-        ><template #default="{ row }"
-          ><StatusTag :status="row.status">{{
-            statuses[row.status]
-          }}</StatusTag></template
-        ></el-table-column
       >
       <el-table-column
         sortable="custom"
