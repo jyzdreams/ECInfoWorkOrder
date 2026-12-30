@@ -92,7 +92,7 @@ public class ReleaseService {
         actor, "RELEASE", key, List.of(stage, form), Long.class, () -> create(actor, stage, form));
   }
 
-  // [门禁5] 来源编号为预留记录或整张采购单，采购行由需求行唯一确定。
+  // [门禁5] 来源编号为预留记录或整张采购单，采购额度按单个需求行的实收量计算。
   private BigDecimal capacity(Source item, long mr) {
     if (item.sourceType().equals("STOCK")) {
       var r = require(batches.reservation(item.sourceId()));
@@ -100,17 +100,16 @@ public class ReleaseService {
       return r.getQty();
     }
     var po = require(orders.lock(item.sourceId()));
-    if (po.getMrId() != mr) throw new BizException(BAD_REQUEST, "INVALID_LINE");
+    if (po.getMrId() == null || po.getMrId() != mr)
+      throw new BizException(BAD_REQUEST, "INVALID_LINE");
     var rows = purchases.lockLines(po.getId());
-    // [门禁5] 任一行欠收，整单锁定。
-    if (!"COMPLETED".equals(po.getStatus())
-        || rows.stream().anyMatch(l -> l.getReceivedQty().compareTo(l.getOrderedQty()) < 0))
-      throw new BizException(CONFLICT, "PO_INCOMPLETE");
-    return rows.stream()
-        .filter(l -> l.getMrLineId() == item.mrLineId())
-        .findFirst()
-        .orElseThrow(() -> new BizException(BAD_REQUEST, "INVALID_LINE"))
-        .getOrderedQty();
+    var matching =
+        rows.stream().filter(l -> Objects.equals(l.getMrLineId(), item.mrLineId())).toList();
+    if (matching.isEmpty()) throw new BizException(BAD_REQUEST, "INVALID_LINE");
+    // [门禁5] 只放行该物料行已收货数量，不受同单其他行到货状态影响。
+    return matching.stream()
+        .map(PoLine::getReceivedQty)
+        .reduce(BigDecimal.ZERO, BigDecimal::add);
   }
 
   // [F12] 父单、阶段、来源依次加锁，逐笔计入本批已占用量。
@@ -186,8 +185,6 @@ public class ReleaseService {
       var po = require(orders.lock(poId));
       if (po.getMrId() == null || po.getMrId() != mr.id())
         throw new BizException(BAD_REQUEST, "INVALID_LINE");
-      if (!"COMPLETED".equals(po.getStatus()))
-        throw new BizException(CONFLICT, "PO_INCOMPLETE");
       purchaseOrders.put(poId, po);
     }
     var balancesById = new TreeMap<Long, Balance>();
