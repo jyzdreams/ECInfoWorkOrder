@@ -62,6 +62,7 @@ import type {
   Detail,
   PoLine,
   StockLot,
+  StockMovement,
 } from "../types/warehouse";
 type MrListRow = Mr & {
   manualContractId?: number;
@@ -117,7 +118,7 @@ const warehouse = ref(""),
   purchaseSupplierContact = ref(""),
   purchaseSupplierPhone = ref(""),
   supplierPickerOpen = ref(false),
-  supplierPickerTarget = ref<"price" | "purchase">("price");
+  supplierPickerTarget = ref<"price" | "purchase" | "directory">("price");
 const orderQty = ref<Record<number, number>>({});
 const canEdit = computed(
   () =>
@@ -625,7 +626,17 @@ function save() {
     mode.value = "";
     await extras();
     ElMessage.success(t("已保存", "已儲存"));
-    if (mr.value) {
+    if (action === "stock") {
+      const editedId = stockId.value;
+      stock.value = await loadStock();
+      if (editedId) {
+        selectedStock.value =
+          stock.value.find((balance) => balance.id === editedId) ||
+          selectedStock.value;
+      }
+      stockDetailEditing.value = false;
+      editing.value = false;
+    } else if (mr.value) {
       await open(mr.value.id);
       const row = mrs.value.find((m) => m.id === mr.value?.id);
       if (row) row.status = mr.value.status;
@@ -1065,7 +1076,8 @@ const money = (value: number | undefined, prefix = "HK$ ") =>
   prefix + currency.format(Number(value || 0));
 const hkd = (value: number | undefined) => money(value, "HKD ");
 const priceOpen = ref(false),
-  editingPrice = ref(false);
+  editingPrice = ref(false),
+  editingPriceDetail = ref(false);
 const emptyPrice = () => ({
     id: undefined as number | undefined,
     name: "",
@@ -1076,7 +1088,7 @@ const emptyPrice = () => ({
   }),
   price = ref(emptyPrice()),
   prices = ref<(typeof price.value)[]>([]),
-  flow = ref<{ kind: string; skuCode: string; createdAt: string }[]>([]),
+  flow = ref<StockMovement[]>([]),
   stockId = ref<number>(),
   editing = ref(false),
   unitPrices = ref<Record<number, number>>({});
@@ -1094,6 +1106,49 @@ const supplierPickerRows = computed<SupplierPickerChoice[]>(() => {
   }
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
 });
+type SupplierSummary = SupplierPickerChoice & { priceCount: number };
+const supplierTab = ref<"prices" | "suppliers">("prices");
+const supplierRows = computed<SupplierSummary[]>(() => {
+  const byName = new Map<string, SupplierSummary>();
+  for (const row of prices.value) {
+    const name = row.name.trim();
+    const key = name.toLocaleLowerCase();
+    if (!key) continue;
+    const current = byName.get(key);
+    byName.set(key, {
+      name: current?.name || name,
+      contact: current?.contact || row.contact || "",
+      phone: current?.phone || row.phone || "",
+      priceCount: (current?.priceCount || 0) + 1,
+    });
+  }
+  return [...byName.values()]
+    .filter((row) => matches(row))
+    .sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
+});
+const supplierDetail = ref<SupplierSummary>();
+const pendingDirectorySupplierName = ref("");
+const supplierDirectoryPrices = computed(() =>
+  supplierDetail.value
+    ? prices.value.filter(
+        (row) =>
+          row.name.trim().toLocaleLowerCase() ===
+          supplierDetail.value?.name.trim().toLocaleLowerCase(),
+      )
+    : [],
+);
+function summarizeSupplier(name: string): SupplierSummary | undefined {
+  const rows = prices.value.filter(
+    (row) => row.name.trim().toLocaleLowerCase() === name.trim().toLocaleLowerCase(),
+  );
+  if (!rows.length) return undefined;
+  return {
+    name: rows[0].name.trim(),
+    contact: rows.find((row) => row.contact)?.contact || "",
+    phone: rows.find((row) => row.phone)?.phone || "",
+    priceCount: rows.length,
+  };
+}
 type PO = Detail["pos"][number] & {
   mrId?: number | null;
   mrNo?: string | null;
@@ -1432,7 +1487,7 @@ function selectPurchaseMr(id?: number) {
   if (!id) return;
   run(() => loadPurchaseMr(id));
 }
-function openSupplierPicker(target: "price" | "purchase") {
+function openSupplierPicker(target: "price" | "purchase" | "directory") {
   supplierPickerTarget.value = target;
   supplierPickerOpen.value = true;
 }
@@ -1441,6 +1496,26 @@ function chooseSupplier(choice: SupplierPickerChoice) {
     price.value.name = choice.name;
     price.value.contact = choice.contact || "";
     price.value.phone = choice.phone || "";
+    return;
+  }
+  if (supplierPickerTarget.value === "directory") {
+    const existing = summarizeSupplier(choice.name);
+    if (existing) {
+      inspectSupplier(existing);
+      return;
+    }
+    pendingDirectorySupplierName.value = choice.name;
+    price.value = { ...emptyPrice(), ...choice };
+    editingPrice.value = false;
+    supplierTab.value = "prices";
+    priceOpen.value = true;
+    ElMessage.info(
+      t(
+        "供應商資料會隨首個物料價目保存，請補上 SKU 和單價。",
+        "供應商資料會隨首個物料價目保存，請補上 SKU 和單價。",
+        "Supplier details are saved with the first material price. Add an SKU and unit price.",
+      ),
+    );
     return;
   }
   setPurchaseSupplier(choice.name, choice);
@@ -1744,7 +1819,7 @@ const total = computed(
         sp: provision.value,
         mr: visible.value,
         stock: stockRows.value,
-        prices: priceRows.value,
+        prices: supplierTab.value === "suppliers" ? supplierRows.value : priceRows.value,
         po: poRows.value,
         kit: kitRows.value,
         flow: movementRows.value,
@@ -1777,6 +1852,7 @@ watch(
   [keyword, facet, date, filter, q, poStatus, low, skuFilter],
   () => (pageNo.value = 1),
 );
+watch(supplierTab, () => (pageNo.value = 1));
 watch(filter, () => search());
 watch(draft, () => search());
 watch(supplier, () => {
@@ -1796,8 +1872,82 @@ function historyOf(b: Balance, initialTab: "basic" | "flow" = "basic") {
     stockLotsLoading.value = false;
     selectedStock.value = b;
     stockLots.value = [];
+    stockDetailEditing.value = false;
     stockFlowTab.value = initialTab;
     skuHistory.value = b.skuCode;
+  });
+}
+function beginStockDetailEdit() {
+  if (!selectedStock.value) return;
+  start("stock", selectedStock.value);
+  editing.value = true;
+  stockDetailEditing.value = true;
+}
+function cancelStockDetailEdit() {
+  stockDetailEditing.value = false;
+  editing.value = false;
+  mode.value = "";
+}
+function closeStockDetail() {
+  skuHistory.value = "";
+  if (stockDetailEditing.value) {
+    mode.value = "";
+    editing.value = false;
+  }
+  stockDetailEditing.value = false;
+}
+function beginPriceDetailEdit() {
+  if (!supplierInfo.value) return;
+  price.value = { ...supplierInfo.value };
+  editingPriceDetail.value = true;
+}
+function cancelPriceDetailEdit() {
+  editingPriceDetail.value = false;
+  if (supplierInfo.value) price.value = { ...supplierInfo.value };
+}
+function inspectPrice(row: typeof price.value) {
+  supplierInfo.value = { ...row };
+  price.value = { ...row };
+  editingPriceDetail.value = false;
+}
+function inspectPriceById(id?: number) {
+  if (id === undefined) return;
+  const row = prices.value.find((item) => item.id === id);
+  if (row) inspectPrice(row);
+}
+function inspectSupplier(row: SupplierSummary) {
+  supplierDetail.value = { ...row };
+}
+function inspectSupplierByName(name: string) {
+  const row = summarizeSupplier(name);
+  if (row) inspectSupplier(row);
+}
+function addPriceForSupplier() {
+  const selected = supplierDetail.value;
+  if (!selected) return;
+  supplierDetail.value = undefined;
+  supplierTab.value = "prices";
+  price.value = {
+    ...emptyPrice(),
+    name: selected.name,
+    contact: selected.contact || "",
+    phone: selected.phone || "",
+  };
+  editingPrice.value = false;
+  priceOpen.value = true;
+}
+function closeSupplierDetail() {
+  supplierDetail.value = undefined;
+}
+function savePriceDetail() {
+  if (!price.value.id) return;
+  run(async () => {
+    const id = price.value.id!;
+    await api("stock/prices/" + id, "PUT", price.value);
+    await extras();
+    supplierInfo.value = prices.value.find((row) => row.id === id);
+    editingPriceDetail.value = false;
+    ElMessage.success(t("已保存", "已儲存", "Saved"));
   });
 }
 async function removePrice(id: number) {
@@ -1810,6 +1960,10 @@ async function removePrice(id: number) {
   run(async () => {
     await api("stock/prices/" + id, "DELETE");
     await extras();
+    if (supplierInfo.value?.id === id) {
+      supplierInfo.value = undefined;
+      editingPriceDetail.value = false;
+    }
   });
 }
 function pickSku(l: (typeof draftMr.value.items)[number]) {
@@ -1832,14 +1986,23 @@ async function extras() {
 }
 function savePrice() {
   run(async () => {
+    const directorySupplierName = pendingDirectorySupplierName.value;
     await api(
       editingPrice.value ? "stock/prices/" + price.value.id : "stock/prices",
       editingPrice.value ? "PUT" : "POST",
       price.value,
     );
+    pendingDirectorySupplierName.value = "";
     priceOpen.value = false;
     await extras();
     ElMessage.success("已保存");
+    if (directorySupplierName) {
+      keyword.value = "";
+      facet.value = "";
+      supplierTab.value = "suppliers";
+      const summary = summarizeSupplier(directorySupplierName);
+      if (summary) inspectSupplier(summary);
+    }
   });
 }
 function fillPriceSupplier(name: string) {
@@ -1931,6 +2094,7 @@ const movementRows = computed(() =>
 const mrType = ref(""),
   priceCategory = ref(""),
   selectedStock = ref<Balance>(),
+  stockDetailEditing = ref(false),
   stockFlowTab = ref("basic"),
   stockLots = ref<StockLot[]>([]),
   stockLotsLoading = ref(false),
@@ -2000,11 +2164,23 @@ const priceDetailSize = ref<DrawerSizeMode>("default");
 const priceDrawerSize = computed(() =>
   drawerWidthOf(priceDetailSize.value, "min(680px,96vw)"),
 );
+const supplierDirectorySize = ref<DrawerSizeMode>("default");
+const supplierDirectoryDrawerSize = computed(() =>
+  drawerWidthOf(supplierDirectorySize.value, "min(760px,96vw)"),
+);
 function cyclePriceDetailSize() {
   priceDetailSize.value =
     priceDetailSize.value === "default"
       ? "threeQuarter"
       : priceDetailSize.value === "threeQuarter"
+        ? "full"
+        : "default";
+}
+function cycleSupplierDirectorySize() {
+  supplierDirectorySize.value =
+    supplierDirectorySize.value === "default"
+      ? "threeQuarter"
+      : supplierDirectorySize.value === "threeQuarter"
         ? "full"
         : "default";
 }
@@ -2024,7 +2200,7 @@ function cycleStockFlowDetailSize() {
 <template>
   <el-drawer
     :model-value="!!supplierInfo"
-    @close="supplierInfo = undefined"
+    @close="supplierInfo = undefined; editingPriceDetail = false"
     :size="priceDrawerSize"
   >
     <template #header>
@@ -2033,20 +2209,45 @@ function cycleStockFlowDetailSize() {
         :subtitle="supplierInfo ? supplierInfo.skuCode + ' · ' + (product(supplierInfo.skuCode)?.itemName || '') : ''"
         :size-mode="priceDetailSize"
         @cycle-size="cyclePriceDetailSize"
-      >
-        <el-button
-          v-if="write && supplierInfo"
-          type="primary"
-          @click="
-            price = { ...supplierInfo };
-            editingPrice = true;
-            priceOpen = true;
-            supplierInfo = undefined;
-          "
-        >{{ t("编辑", "編輯", "Edit") }}</el-button>
-      </DetailDrawerHeader>
+      />
     </template>
-    <div v-if="supplierInfo" class="warehouse-price-detail-grid">
+    <el-form
+      v-if="supplierInfo && editingPriceDetail"
+      id="warehouse-price-detail-form"
+      class="warehouse-price-form"
+      label-position="top"
+      @submit.prevent="savePriceDetail"
+    >
+      <el-form-item :label="t('供应商', '供應商', 'Supplier')" required>
+        <el-input v-model.trim="price.name" />
+      </el-form-item>
+      <el-form-item :label="t('联系人', '聯絡人', 'Contact')">
+        <el-input v-model.trim="price.contact" />
+      </el-form-item>
+      <el-form-item :label="t('电话', '電話', 'Phone')">
+        <el-input v-model.trim="price.phone" />
+      </el-form-item>
+      <el-form-item label="SKU" required>
+        <el-select v-model="price.skuCode" filterable style="width: 100%">
+          <el-option
+            v-for="balance in stock"
+            :key="balance.skuCode"
+            :label="balance.skuCode + ' · ' + balance.itemName"
+            :value="balance.skuCode"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item :label="t('单价 HK$', '單價 HK$', 'Unit price HK$')" required>
+        <el-input-number
+          v-model="price.unitPrice"
+          :min="0"
+          :precision="2"
+          :controls="false"
+          style="width: 100%"
+        />
+      </el-form-item>
+    </el-form>
+    <div v-else-if="supplierInfo" class="warehouse-price-detail-grid">
       <div class="warehouse-price-detail-card">
         <span>{{ t("供應商", "供應商", "Supplier") }}</span>
         <strong>{{ supplierInfo.name || "—" }}</strong>
@@ -2072,6 +2273,79 @@ function cycleStockFlowDetailSize() {
         <strong>{{ money(supplierInfo.unitPrice) }}</strong>
       </div>
     </div>
+    <template #footer>
+      <div class="warehouse-detail-footer">
+        <template v-if="editingPriceDetail">
+          <el-button :disabled="busy" @click="cancelPriceDetailEdit">{{ t("取消编辑", "取消編輯", "Cancel edit") }}</el-button>
+          <el-button
+            type="primary"
+            native-type="submit"
+            form="warehouse-price-detail-form"
+            :loading="busy"
+            :disabled="!price.name.trim() || !price.skuCode || !(price.unitPrice >= 0)"
+          >{{ t("保存", "儲存", "Save") }}</el-button>
+        </template>
+        <template v-else-if="write && supplierInfo">
+          <el-button type="danger" plain :disabled="busy" @click="removePrice(supplierInfo.id!)">{{ t("删除", "刪除", "Delete") }}</el-button>
+          <el-button type="primary" :disabled="busy" @click="beginPriceDetailEdit">{{ t("编辑", "編輯", "Edit") }}</el-button>
+        </template>
+      </div>
+    </template>
+  </el-drawer
+  ><el-drawer
+    :model-value="!!supplierDetail"
+    @close="closeSupplierDetail"
+    :size="supplierDirectoryDrawerSize"
+  >
+    <template #header>
+      <DetailDrawerHeader
+        :title="supplierDetail?.name || ''"
+        :subtitle="supplierDetail ? t('名下价目', '名下價目', 'Price entries') + ' · ' + supplierDirectoryPrices.length : ''"
+        :size-mode="supplierDirectorySize"
+        @cycle-size="cycleSupplierDirectorySize"
+      />
+    </template>
+    <template v-if="supplierDetail">
+      <div class="warehouse-price-detail-grid">
+        <div class="warehouse-price-detail-card">
+          <span>{{ t("供应商名称", "供應商名稱", "Supplier") }}</span>
+          <strong>{{ supplierDetail.name }}</strong>
+        </div>
+        <div class="warehouse-price-detail-card">
+          <span>{{ t("联系人", "聯絡人", "Contact") }}</span>
+          <strong>{{ supplierDetail.contact || "—" }}</strong>
+        </div>
+        <div class="warehouse-price-detail-card">
+          <span>{{ t("电话", "電話", "Phone") }}</span>
+          <strong>{{ supplierDetail.phone || "—" }}</strong>
+        </div>
+        <div class="warehouse-price-detail-card">
+          <span>{{ t("价目数", "價目數", "Price entries") }}</span>
+          <strong>{{ supplierDirectoryPrices.length }}</strong>
+        </div>
+      </div>
+      <h3 class="warehouse-supplier-price-heading">{{ t("供应商价目", "供應商價目", "Supplier prices") }}</h3>
+      <el-table :data="supplierDirectoryPrices" class="warehouse-supplier-detail-table">
+        <el-table-column prop="skuCode" label="SKU" min-width="130" />
+        <el-table-column :label="t('物料名称', '物料名稱', 'Material')" min-width="210">
+          <template #default="{ row }">{{ product(row.skuCode)?.itemName || "—" }}</template>
+        </el-table-column>
+        <el-table-column :label="t('规格', '規格', 'Model')" min-width="130">
+          <template #default="{ row }">{{ product(row.skuCode)?.model || "—" }}</template>
+        </el-table-column>
+        <el-table-column :label="t('单位', '單位', 'Unit')" width="90">
+          <template #default="{ row }">{{ product(row.skuCode)?.unit || "—" }}</template>
+        </el-table-column>
+        <el-table-column prop="unitPrice" align="right" :label="t('单价 HK$', '單價 HK$', 'Unit price HK$')" width="145">
+          <template #default="{ row }">{{ money(row.unitPrice) }}</template>
+        </el-table-column>
+      </el-table>
+    </template>
+    <template #footer>
+      <div class="warehouse-detail-footer">
+        <el-button v-if="write && supplierDetail" type="primary" @click="addPriceForSupplier">{{ t("新增价目", "新增價目", "Add price") }}</el-button>
+      </div>
+    </template>
   </el-drawer
   ><el-drawer
     :model-value="!!poInfo"
@@ -2357,7 +2631,7 @@ function cycleStockFlowDetailSize() {
         :placeholder="t('關鍵詞', '關鍵詞', 'Search')"
       />
     <el-select
-      v-if="['po', 'prices', 'flow'].includes(page)"
+      v-if="['po', 'flow'].includes(page) || (page === 'prices' && supplierTab === 'prices')"
       v-model="facet"
       filterable
       clearable
@@ -2374,7 +2648,7 @@ function cycleStockFlowDetailSize() {
         :label="page === 'flow' ? methodName(x) : x"
     /></el-select>
     <el-select
-      v-if="page === 'prices'"
+      v-if="page === 'prices' && supplierTab === 'prices'"
       clearable
       v-model="priceCategory"
       :placeholder="t('分类', '分類', 'Category')"
@@ -2407,7 +2681,7 @@ function cycleStockFlowDetailSize() {
         columns="PO=poNo MR=mrNo 供应商=supplier 状态=status 金额=totalAmount 到货日=expectedDate 客户参考=clientPoRef"
       />
       <CsvExport
-        v-if="page === 'prices'"
+        v-if="page === 'prices' && supplierTab === 'prices'"
         name="供应商价目"
         :rows="priceRows"
         columns="供应商=name 联系人=contact 电话=phone SKU=skuCode 单价=unitPrice"
@@ -2416,10 +2690,10 @@ function cycleStockFlowDetailSize() {
         v-if="page === 'flow'"
         name="出入库流水"
         :rows="movementRows"
-        columns="时间=createdAt SKU=skuCode 库位=location 方式=kind 数量=qty 原因=reason 经办人=actor"
+        columns="时间=createdAt SKU=skuCode 库位=location 批次号=lotNo 方式=kind 数量=qty 原因=reason 经办人=actor"
       />
       <el-button
-        v-if="page === 'prices' && write"
+        v-if="page === 'prices' && supplierTab === 'prices' && write"
         type="primary"
         @click="
           price = emptyPrice();
@@ -2427,6 +2701,11 @@ function cycleStockFlowDetailSize() {
           priceOpen = true;
         "
       >{{ t("新增价目", "新增價目") }}</el-button>
+      <el-button
+        v-if="page === 'prices' && supplierTab === 'suppliers' && write"
+        type="primary"
+        @click="openSupplierPicker('directory')"
+      >+ {{ t("新增供应商", "新增供應商", "Add supplier") }}</el-button>
       <el-button v-if="page === 'po' && write" type="primary" @click="newPurchase">
         + {{ t("新增採購單", "新增採購單", "New purchase order") }}
       </el-button>
@@ -2730,7 +3009,7 @@ function cycleStockFlowDetailSize() {
   </el-dialog>
   <el-drawer
     :model-value="!!skuHistory"
-    @close="skuHistory = ''"
+    @close="closeStockDetail"
     :size="stockFlowDrawerSize"
   >
     <template #header>
@@ -2743,7 +3022,56 @@ function cycleStockFlowDetailSize() {
     </template>
     <el-tabs v-model="stockFlowTab" @tab-change="stockTabChanged">
       <el-tab-pane name="basic" :label="t('基本资料', '基本資料', 'Overview')">
-        <div v-if="selectedStock" class="warehouse-stock-info-grid">
+        <el-form
+          v-if="selectedStock && stockDetailEditing"
+          id="warehouse-stock-detail-form"
+          class="warehouse-material-grid warehouse-stock-detail-form"
+          label-position="top"
+          @submit.prevent="save"
+        >
+          <el-form-item :label="t('库位', '庫位', 'Location')">
+            <el-input :model-value="warehouseLabel(warehouse)" disabled />
+          </el-form-item>
+          <el-form-item label="SKU">
+            <el-input v-model="sku" disabled />
+          </el-form-item>
+          <el-form-item required :label="t('物料名称', '物料名稱', 'Material name')">
+            <el-input v-model.trim="name" maxlength="200" />
+          </el-form-item>
+          <el-form-item :label="t('分类', '分類', 'Category')">
+            <el-select filterable v-model="extra.category" style="width: 100%">
+              <el-option
+                v-for="category in [...new Set([...stock.map((b) => b.category).filter(Boolean), '設備', '配件', '耗材', '其他'])]"
+                :key="category"
+                :value="category"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item :label="t('规格型号', '規格型號', 'Model')">
+            <el-input v-model.trim="extra.model" maxlength="120" />
+          </el-form-item>
+          <el-form-item :label="t('品牌', '品牌', 'Brand')">
+            <el-input v-model.trim="extra.brand" maxlength="100" />
+          </el-form-item>
+          <el-form-item :label="t('单位', '單位', 'Unit')">
+            <el-select filterable v-model="extra.unit" style="width: 100%">
+              <el-option v-for="unitName in ['件', '個', '套', '箱', '米', '卷', '包', '台', '支']" :key="unitName" :value="unitName" />
+            </el-select>
+          </el-form-item>
+          <el-form-item :label="t('安全库存', '安全庫存', 'Safety stock')">
+            <el-input-number :min="0" v-model="extra.safetyQty" :step="quantityStep(extra.unit)" :precision="quantityPrecision(extra.unit)" style="width: 100%" />
+          </el-form-item>
+          <el-form-item :label="t('参考成本', '參考成本', 'Reference cost')">
+            <el-input-number :min="0" v-model="extra.referenceCost" :precision="2" style="width: 100%" />
+          </el-form-item>
+          <el-form-item :label="t('销售单价', '銷售單價', 'Sale price')">
+            <el-input-number v-model="extra.salesPrice" :min="0" :precision="2" style="width: 100%" />
+          </el-form-item>
+          <el-form-item :label="t('产地', '產地', 'Origin')">
+            <el-input v-model.trim="extra.origin" maxlength="80" />
+          </el-form-item>
+        </el-form>
+        <div v-else-if="selectedStock" class="warehouse-stock-info-grid">
           <div
             v-for="(labelText, key) in {
               skuCode: '產品編號',
@@ -2774,12 +3102,8 @@ function cycleStockFlowDetailSize() {
             }}</strong>
           </div>
         </div>
-        <div v-if="write && selectedStock" class="warehouse-stock-detail-actions">
-          <el-button type="primary" @click="start('stock', selectedStock); editing = true">{{ t("编辑", "編輯", "Edit") }}</el-button>
-          <el-button type="primary" @click="start('stock', selectedStock)">{{ t("盘点", "盤點", "Count") }}</el-button>
-        </div>
       </el-tab-pane>
-      <el-tab-pane name="lots" :label="t('库存批次', '庫存批次', 'Stock lots')">
+      <el-tab-pane name="lots" :disabled="stockDetailEditing" :label="t('库存批次', '庫存批次', 'Stock lots')">
         <div class="warehouse-stock-flow-scroll">
           <el-table
             class="warehouse-stock-flow-table"
@@ -2800,12 +3124,15 @@ function cycleStockFlowDetailSize() {
           </el-table>
         </div>
       </el-tab-pane>
-      <el-tab-pane name="flow" :label="t('出入库流水', '出入庫流水', 'Movements')">
+      <el-tab-pane name="flow" :disabled="stockDetailEditing" :label="t('出入库流水', '出入庫流水', 'Movements')">
         <div class="warehouse-stock-flow-scroll">
           <el-table class="warehouse-stock-flow-table" :data="flow.filter((x) => x.skuCode === skuHistory)">
             <el-table-column prop="createdAt" :formatter="formatTime" :label="t('时间', '時間')" width="150" />
             <el-table-column :label="t('库位', '庫位', 'Location')" min-width="175">
               <template #default="{ row }">{{ warehouseLabel(row.location) }}</template>
+            </el-table-column>
+            <el-table-column :label="t('批次号', '批次號', 'Lot number')" min-width="150">
+              <template #default="{ row }">{{ row.lotNo || '—' }}</template>
             </el-table-column>
             <el-table-column prop="kind" :formatter="(_r: any, _c: any, v: string) => methodName(v)" :label="t('方式')" min-width="120" />
             <el-table-column prop="qty" :label="t('数量', '數量')" width="100" />
@@ -2814,6 +3141,24 @@ function cycleStockFlowDetailSize() {
         </div>
       </el-tab-pane>
     </el-tabs>
+    <template #footer>
+      <div v-if="write && selectedStock && stockFlowTab === 'basic'" class="warehouse-detail-footer">
+        <template v-if="stockDetailEditing">
+          <el-button :disabled="busy" @click="cancelStockDetailEdit">{{ t("取消编辑", "取消編輯", "Cancel edit") }}</el-button>
+          <el-button
+            type="primary"
+            native-type="submit"
+            form="warehouse-stock-detail-form"
+            :loading="busy"
+            :disabled="!name.trim()"
+          >{{ t("保存", "儲存", "Save") }}</el-button>
+        </template>
+        <template v-else>
+          <el-button type="primary" :disabled="busy" @click="beginStockDetailEdit">{{ t("编辑", "編輯", "Edit") }}</el-button>
+          <el-button type="primary" :disabled="busy" @click="start('stock', selectedStock)">{{ t("盘点", "盤點", "Count") }}</el-button>
+        </template>
+      </div>
+    </template>
   </el-drawer>
   <el-dialog
     :model-value="!!pair"
@@ -2974,6 +3319,7 @@ function cycleStockFlowDetailSize() {
       class="ec-dialog-md warehouse-price-dialog"
       append-to-body
       destroy-on-close
+      @close="pendingDirectorySupplierName = ''"
       :close-on-click-modal="!busy"
       :close-on-press-escape="!busy"
       :show-close="!busy"
@@ -3038,7 +3384,9 @@ function cycleStockFlowDetailSize() {
       </template>
     </el-dialog
     >
-    <el-table :data="paged(priceRows)" @row-click="(r) => (supplierInfo = r)"
+    <el-tabs v-model="supplierTab" class="warehouse-supplier-tabs">
+      <el-tab-pane name="prices" :label="t('供应商价目', '供應商價目', 'Supplier prices')">
+    <el-table :data="paged(priceRows)" @row-click="inspectPriceById($event.id)"
       ><el-table-column
         prop="name"
         :label="t('供应商', '供應商')"
@@ -3055,10 +3403,6 @@ function cycleStockFlowDetailSize() {
         ><template #default="{ row }">{{
           product(row.skuCode)?.[key] || "—"
         }}</template></el-table-column
-      ><el-table-column
-        v-if="false"
-        :label="t('供应商', '供應商')"
-        min-width="180"
       /><el-table-column
         prop="contact"
         :label="t('联系人', '聯繫人')"
@@ -3075,13 +3419,34 @@ function cycleStockFlowDetailSize() {
       /><el-table-column :label="t('操作')" fixed="right" width="120"
         ><template #default="{ row }">
           <div class="ec-table-actions">
-            <el-button link type="danger" @click.stop="removePrice(row.id)">{{
-              t("删除", "刪除")
+            <el-button link type="primary" class="ec-act-primary" @click.stop="inspectPriceById(row.id)">{{
+              t("详情", "詳情", "Details")
             }}</el-button>
           </div>
         </template></el-table-column
       ></el-table
     >
+      </el-tab-pane>
+      <el-tab-pane name="suppliers" :label="t('供应商', '供應商', 'Suppliers')">
+        <el-table :data="paged(supplierRows)" @row-click="inspectSupplierByName($event.name)">
+          <el-table-column prop="name" :label="t('供应商名称', '供應商名稱', 'Supplier')" min-width="220" />
+          <el-table-column prop="contact" :label="t('联系人', '聯絡人', 'Contact')" min-width="170">
+            <template #default="{ row }">{{ row.contact || "—" }}</template>
+          </el-table-column>
+          <el-table-column prop="phone" :label="t('电话', '電話', 'Phone')" min-width="170">
+            <template #default="{ row }">{{ row.phone || "—" }}</template>
+          </el-table-column>
+          <el-table-column prop="priceCount" align="right" :label="t('价目数', '價目數', 'Price entries')" width="120" />
+          <el-table-column :label="t('操作', '操作', 'Action')" fixed="right" width="120">
+            <template #default="{ row }">
+              <div class="ec-table-actions">
+                <el-button link type="primary" class="ec-act-primary" @click.stop="inspectSupplierByName(row.name)">{{ t("详情", "詳情", "Details") }}</el-button>
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-tab-pane>
+    </el-tabs>
   </div>
   <el-table v-if="page === 'flow'" :data="paged(movementRows)"
     ><el-table-column
@@ -3104,7 +3469,9 @@ function cycleStockFlowDetailSize() {
             ? (_r: any, _c: any, v: string) => methodName(v)
             : undefined
       "
-  /></el-table>
+  /><el-table-column :label="t('批次号', '批次號', 'Lot number')" prop="lotNo" min-width="150">
+      <template #default="{ row }">{{ row.lotNo || '—' }}</template>
+    </el-table-column></el-table>
   <template v-if="page === 'mr'">
     <div class="ledger">
       <div class="work-tools warehouse-toolbar">
@@ -3885,7 +4252,7 @@ function cycleStockFlowDetailSize() {
     </template>
   </el-drawer>
   <el-dialog
-    :model-value="!!mode && !purchaseStartOpen"
+    :model-value="!!mode && !purchaseStartOpen && !stockDetailEditing"
     class="ec-dialog-md"
     append-to-body
     destroy-on-close
@@ -3901,7 +4268,7 @@ function cycleStockFlowDetailSize() {
     :close-on-click-modal="!busy"
     :close-on-press-escape="!busy"
     :show-close="!busy"
-    @close="mode = ''"
+    @close="mode = stockDetailEditing ? mode : ''"
   >
     <el-form
       id="warehouse-material-form"
@@ -4472,6 +4839,20 @@ section,
   gap: 8px;
   margin-top: 16px;
 }
+.warehouse-detail-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.warehouse-supplier-price-heading {
+  margin: 20px 0 10px;
+  color: var(--ec-text, var(--ec-ink));
+  font-size: 15px;
+  font-weight: 600;
+}
+.warehouse-supplier-detail-table {
+  min-width: 760px;
+}
 .warehouse-purchase-form {
   display: grid;
   gap: 8px;
@@ -4589,16 +4970,18 @@ section,
 .warehouse-mr-workflow-steps {
   width: 100%;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  height: auto;
+  overflow: visible;
 }
 .warehouse-mr-workflow-steps :deep(.el-steps) {
-  min-width: 590px;
+  min-width: 0;
+  height: auto;
+  overflow: visible;
 }
 .warehouse-mr-workflow-steps :deep(.el-step__title) {
   font-size: 12px;
   line-height: 1.3;
-  white-space: nowrap;
+  white-space: normal;
 }
 .warehouse-mr-workflow-next {
   white-space: nowrap;
