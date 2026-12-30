@@ -28,7 +28,10 @@ import { api } from "../../shared/api";
 import Registry from "./views/Registry.vue";
 import { simple, t } from "./language";
 import { useSession } from "../../shared/useSession";
-import StatusTag from "../../shared/StatusTag.vue";
+import EntityDrawerStack from "./components/EntityDrawerStack.vue";
+import DetailDrawerHeader, {
+  type DrawerSizeMode,
+} from "./components/DetailDrawerHeader.vue";
 import Settings from "./views/Settings.vue";
 import FieldReports from "./views/FieldReports.vue";
 import Warehouse from "./views/Warehouse.vue";
@@ -283,6 +286,22 @@ const profile = ref<Profile>(),
   routeKey = ref(0),
   summary = ref<Related>(),
   preview = ref(false);
+const summarySize = ref<DrawerSizeMode>("default");
+const summaryDrawerSize = computed(() =>
+  summarySize.value === "full"
+    ? "100vw"
+    : summarySize.value === "threeQuarter"
+      ? "min(540px,75vw)"
+      : "min(720px,96vw)",
+);
+function cycleSummarySize() {
+  summarySize.value =
+    summarySize.value === "default"
+      ? "threeQuarter"
+      : summarySize.value === "threeQuarter"
+        ? "full"
+        : "default";
+}
 const identity = computed(() => {
   const roles: Record<string, string> = {
     CR: t("客户关系部", "客戶關係部", "Customer Relations"),
@@ -812,14 +831,22 @@ watch(
       />
       <el-drawer
         v-model="preview"
-        size="min(720px,96vw)"
-        :title="summary?.number"
-        ><p>{{ summary?.customerName }}</p>
+        :size="summaryDrawerSize"
+        ><template #header>
+          <DetailDrawerHeader
+            :title="summary?.number || ''"
+            :subtitle="summary ? [summary.customerName, summary.contractNo].filter(Boolean).join(' · ') : ''"
+            :status="summary?.status || ''"
+            :size-mode="summarySize"
+            @cycle-size="cycleSummarySize"
+          />
+        </template>
+        <p>{{ summary?.customerName }}</p>
         <p>
-          {{ t("仅限查看关联摘要", "僅限查看關聯摘要") }} ·
-          <StatusTag :status="summary?.status || null" />
+          {{ t("仅限查看关联摘要", "僅限查看關聯摘要") }}
         </p></el-drawer
       >
+      <EntityDrawerStack v-if="active && ready" />
     </main></el-config-provider
   >
 </template>

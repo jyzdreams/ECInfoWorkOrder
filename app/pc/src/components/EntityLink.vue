@@ -27,10 +27,10 @@ watch(
 </script>
 <template>
   <el-button
-    v-if="id && (number || resolved)"
+    v-if="id"
     type="primary"
     link
     @click.stop="openEntity(module, id, tab)"
-    >{{ number || resolved }}</el-button
+    >{{ number || resolved || `#${id}` }}</el-button
   ><span v-else>{{ number || "—" }}</span>
 </template>

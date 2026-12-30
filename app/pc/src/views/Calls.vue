@@ -16,6 +16,9 @@ import StatusTag from "../../../shared/StatusTag.vue";
 import { Search } from "@element-plus/icons-vue";
 import CallImportModal from "../components/CallImportModal.vue";
 import CustomerPickerModal from "../components/CustomerPickerModal.vue";
+import DetailDrawerHeader, {
+  type DrawerSizeMode,
+} from "../components/DetailDrawerHeader.vue";
 import { ref, computed, onMounted, reactive } from "vue";
 import {
   ElTabs,
@@ -186,6 +189,7 @@ const csvRows = computed(() =>
   })),
 );
 const dialog = ref(false),
+  detailSize = ref<DrawerSizeMode>("default"),
   customerPickerVisible = ref(false),
   callImportVisible = ref(false),
   target = ref<CallRow>(),
@@ -263,6 +267,21 @@ const pageNo = ref(1),
   files = ref<CallAttachment[]>([]),
   added = ref<(Attachment & { size: number })[]>([]),
   uploading = ref(0);
+const callDrawerSize = computed(() =>
+  detailSize.value === "full"
+    ? "100vw"
+    : detailSize.value === "threeQuarter"
+      ? "min(675px,75vw)"
+      : "min(900px,96vw)",
+);
+function cycleDetailSize() {
+  detailSize.value =
+    detailSize.value === "default"
+      ? "threeQuarter"
+      : detailSize.value === "threeQuarter"
+        ? "full"
+        : "default";
+}
 
 let generation = 0;
 async function addFile(file: { raw?: File }) {
@@ -929,12 +948,22 @@ watch([manager, size], () => (pageNo.value = 1));
     width="min(900px,96vw)"
     top="4vh"
     v-model="dialog"
-    size="min(720px,100vw)"
+    :size="callDrawerSize"
     :title="target ? target.callNo : t('新建 CALL')"
     :close-on-click-modal="false"
     :show-close="!busy"
     :close-on-press-escape="!busy"
   >
+    <template #header>
+      <DetailDrawerHeader
+        :title="target?.callNo || t('新建 CALL')"
+        :subtitle="target ? [target.customerNameSnap, target.contractNo].filter(Boolean).join(' · ') : ''"
+        :status="target ? statuses[target.status] || linked[target.status] || target.status : ''"
+        :size-mode="detailSize"
+        :show-size-toggle="!!target"
+        @cycle-size="cycleDetailSize"
+      />
+    </template>
     <el-form label-position="top" :disabled="busy" @submit.prevent="submit">
       <template v-if="!target || editing"
         ><el-card
@@ -1156,12 +1185,6 @@ watch([manager, size], () => (pageNo.value = 1));
         </el-card>
       </template>
       <template v-else>
-        <h3>
-          {{ target.customerNameSnap }} · {{ target.contractNo }}
-          <StatusTag :status="target.status">{{
-            statuses[target.status]
-          }}</StatusTag>
-        </h3>
         <el-tabs v-model="tab"
           ><el-tab-pane
             name="base"
@@ -1249,37 +1272,39 @@ watch([manager, size], () => (pageNo.value = 1));
                 "
                 :label="t('备注', '備註')" min-width="120"/></el-table></el-tab-pane
           ><el-tab-pane
-            name="related"
-            :label="
-              t('关联报价与工单', '關聯報價與工單', 'Quotes & work orders')
-            "
+            name="quote"
+            :label="t('关联报价', '關聯報價', 'Linked quote')"
           >
-            <template v-for="isQ in [true, false]"
-              ><h4>{{ isQ ? t("报价", "報價") : t("工单", "工單") }}</h4>
-              <el-table
-                :data="(isQ ? target.quoteId : target.orderId) ? [target] : []"
-                ><el-table-column :label="t('编号', '編號', 'Number')"
-                  min-width="170" ><template #default="{ row }"
-                    ><EntityLink
-                      :module="isQ ? 'quotes' : 'dispatch'"
-                      :id="
-                        isQ ? row.quoteId : row.orderId
-                      " /></template></el-table-column
-                ><el-table-column
-                  prop="customerNameSnap"
-                  :label="t('客户', '客戶')" min-width="200"/><el-table-column
-                  prop="contractNo"
-                  :label="t('合同')" min-width="170"/><el-table-column
-                  prop="callNo"
-                  label="CALL" min-width="170"/><el-table-column
-                  :prop="isQ ? 'contactSnap' : 'technicianName'"
-                  :label="
-                    isQ ? t('联系人', '聯絡人') : t('师傅', '師傅')
-                  " min-width="120"/><el-table-column
-                  :label="t('状态', '狀態')"
-                  :formatter="
-                    (r) => linked[isQ ? r.quoteStatus : r.orderStatus] || '—'
-                  " min-width="105"/></el-table></template></el-tab-pane
+            <el-table :data="target.quoteId ? [target] : []">
+              <el-table-column :label="t('编号', '編號', 'Number')" min-width="170">
+                <template #default="{ row }"><EntityLink module="quotes" :id="row.quoteId" /></template>
+              </el-table-column>
+              <el-table-column prop="customerNameSnap" :label="t('客户', '客戶')" min-width="200" />
+              <el-table-column prop="contractNo" :label="t('合同', '合約')" min-width="170" />
+              <el-table-column prop="contactSnap" :label="t('联系人', '聯絡人')" min-width="120" />
+              <el-table-column :label="t('状态', '狀態')" min-width="105">
+                <template #default>{{ linked[target.quoteStatus || ''] || '—' }}</template>
+              </el-table-column>
+            </el-table>
+            <el-empty v-if="!target.quoteId" :image-size="64" :description="t('暂无关联报价', '暫無關聯報價', 'No linked quote')" />
+          </el-tab-pane
+          ><el-tab-pane
+            name="order"
+            :label="t('关联工单', '關聯工單', 'Linked work order')"
+          >
+            <el-table :data="target.orderId ? [target] : []">
+              <el-table-column :label="t('编号', '編號', 'Number')" min-width="170">
+                <template #default="{ row }"><EntityLink module="dispatch" :id="row.orderId" /></template>
+              </el-table-column>
+              <el-table-column prop="customerNameSnap" :label="t('客户', '客戶')" min-width="200" />
+              <el-table-column prop="contractNo" :label="t('合同', '合約')" min-width="170" />
+              <el-table-column prop="technicianName" :label="t('师傅', '師傅')" min-width="120" />
+              <el-table-column :label="t('状态', '狀態')" min-width="105">
+                <template #default>{{ linked[target.orderStatus || ''] || '—' }}</template>
+              </el-table-column>
+            </el-table>
+            <el-empty v-if="!target.orderId" :image-size="64" :description="t('暂无关联工单', '暫無關聯工單', 'No linked work order')" />
+          </el-tab-pane
         ></el-tabs> </template
       ><template
         v-if="

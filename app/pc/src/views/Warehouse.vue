@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
+import DetailDrawerHeader, {
+  type DrawerSizeMode,
+} from "../components/DetailDrawerHeader.vue";
 import {
   route,
   openEntity,
@@ -776,6 +779,7 @@ import {
   Search,
 } from "@element-plus/icons-vue";
 const panel = ref(""),
+  mrDetailSize = ref<DrawerSizeMode>("default"),
   tab = ref("lines"),
   filter = ref(
     ["PENDING_CHECK", "PREPARING"].includes(route().tab || "")
@@ -783,6 +787,21 @@ const panel = ref(""),
       : "",
   ),
   draft = ref("");
+const mrDrawerSize = computed(() =>
+  mrDetailSize.value === "full"
+    ? "100vw"
+    : mrDetailSize.value === "threeQuarter"
+      ? "min(562px,75vw)"
+      : "min(750px,96vw)",
+);
+function cycleMrDetailSize() {
+  mrDetailSize.value =
+    mrDetailSize.value === "default"
+      ? "threeQuarter"
+      : mrDetailSize.value === "threeQuarter"
+        ? "full"
+        : "default";
+}
 const states = [
   "PENDING_CHECK",
   "PREPARING",
@@ -1408,6 +1427,22 @@ const hkDay = () =>
   new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Hong_Kong" });
 const emitSection = defineEmits<{ section: [name: string] }>();
 watch(page, (value) => emitSection("section", value), { immediate: true });
+const poDetailSize = ref<DrawerSizeMode>("default");
+const poDrawerSize = computed(() =>
+  poDetailSize.value === "full"
+    ? "100vw"
+    : poDetailSize.value === "threeQuarter"
+      ? "min(510px,75vw)"
+      : "min(680px,96vw)",
+);
+function cyclePoDetailSize() {
+  poDetailSize.value =
+    poDetailSize.value === "default"
+      ? "threeQuarter"
+      : poDetailSize.value === "threeQuarter"
+        ? "full"
+        : "default";
+}
 </script>
 <template>
   <el-drawer
@@ -1434,9 +1469,19 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
   ><el-drawer
     :model-value="!!poInfo"
     @close="poInfo = undefined"
-    :title="poInfo?.poNo"
-    ><template v-if="poInfo"
-      ><p>
+    :size="poDrawerSize"
+  >
+    <template #header>
+      <DetailDrawerHeader
+        :title="poInfo?.poNo || ''"
+        :subtitle="poInfo?.supplier || ''"
+        :status="poInfo ? methodName(poInfo.status) : ''"
+        :size-mode="poDetailSize"
+        @cycle-size="cyclePoDetailSize"
+      />
+    </template>
+    <template v-if="poInfo">
+      <p>
         {{ poInfo.supplier }} · {{ methodName(poInfo.status) }} ·
         {{ poInfo.expectedDate }} · {{ money(poInfo.totalAmount) }}
       </p>
@@ -2462,7 +2507,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
   />
   <el-drawer
     :model-value="!!panel"
-    size="min(750px, 100vw)"
+    :size="mrDrawerSize"
     :before-close="
       (done: () => void) => {
         if (!busy) done();
@@ -2477,8 +2522,16 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         if (!v) panel = '';
       }
     "
-    :title="mr?.mrNo"
   >
+    <template #header>
+      <DetailDrawerHeader
+        :title="mr?.mrNo || ''"
+        :subtitle="mr ? [mr.header?.customerName, mr.header?.contractNo].filter(Boolean).join(' · ') : ''"
+        :status="mr ? state(mr.status) : ''"
+        :size-mode="mrDetailSize"
+        @cycle-size="cycleMrDetailSize"
+      />
+    </template>
     <template v-if="mr"
       ><div class="doc-summary">
         <b>{{ mr.header?.customerName }}</b> ·
@@ -3152,8 +3205,8 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
       >{{ mode === 'pos' ? t("建立採購單", "建立採購單", "Create purchase order") : mode === 'receipts' ? t("確認收貨", "確認收貨", "Confirm receipt") : t("確認儲存", "確認儲存", "Save") }}</el-button>
     </template>
   </el-dialog>
-  </section>
-</template>
+      </section>
+    </template>
 <style scoped>
 :deep(.el-table__header .cell) {
   white-space: nowrap;

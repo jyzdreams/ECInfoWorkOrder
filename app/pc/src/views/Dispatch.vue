@@ -13,6 +13,9 @@ import {
 import Metrics from "../components/Metrics.vue";
 import CmDirect from "../components/CmDirect.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
+import DetailDrawerHeader, {
+  type DrawerSizeMode,
+} from "../components/DetailDrawerHeader.vue";
 import {
   ElForm,
   ElFormItem,
@@ -159,12 +162,28 @@ const creating = ref(false),
   processing = ref(false),
   processingOrder = ref<Order>(),
   panel = ref(false),
+  detailSize = ref<DrawerSizeMode>("default"),
   metric = ref(
     /^[A-Z_]+$|^pending$/.test(route().tab || "") ? route().tab! : "",
   ),
   pane = ref("history"),
   active = ref<number>(),
   query = ref("");
+const orderDrawerSize = computed(() =>
+  detailSize.value === "full"
+    ? "100vw"
+    : detailSize.value === "threeQuarter"
+      ? "min(810px,75vw)"
+      : "min(1080px,96vw)",
+);
+function cycleDetailSize() {
+  detailSize.value =
+    detailSize.value === "default"
+      ? "threeQuarter"
+      : detailSize.value === "threeQuarter"
+        ? "full"
+        : "default";
+}
 const all = computed(() =>
   Array.from(new Map(orders.value.map((o) => [o.id, o])).values()),
 );
@@ -1558,10 +1577,19 @@ watch(mainRows, (rows) => {
   <el-drawer
     v-model="panel"
     :title="phases[0]?.orderNo"
-    size="min(1080px,96vw)"
+    :size="orderDrawerSize"
     :close-on-click-modal="false"
     destroy-on-close
   >
+    <template #header>
+      <DetailDrawerHeader
+        :title="phases[0]?.orderNo || ''"
+        :subtitle="phases[0] ? [phases[0].customerName, phases[0].contractNo].filter(Boolean).join(' · ') : ''"
+        :status="phases[0] ? label(phases[0].status, simple) : ''"
+        :size-mode="detailSize"
+        @cycle-size="cycleDetailSize"
+      />
+    </template>
     <p v-if="error" role="alert">{{ label(error, simple) }}</p>
     <el-tabs v-model="pane">
       <el-tab-pane

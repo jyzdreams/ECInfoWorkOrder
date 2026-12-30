@@ -46,6 +46,9 @@ import {
   ElTableColumn,
 } from "element-plus";
 import StatusTag from "../../../shared/StatusTag.vue";
+import DetailDrawerHeader, {
+  type DrawerSizeMode,
+} from "../components/DetailDrawerHeader.vue";
 import { t } from "../language";
 import { detail, list, options, save } from "../api/tender";
 import type { Option, Tender as BaseTender, TenderDetail as BaseDetail } from "../types/tender";
@@ -85,6 +88,7 @@ const active = ref<TenderDetail>(),
   filesLoading = ref(false),
   filesError = ref(false),
   panel = ref(false),
+  detailSize = ref<DrawerSizeMode>("default"),
   editing = ref(false),
   inlineEditing = ref(false),
   customerPickerVisible = ref(false),
@@ -99,6 +103,21 @@ const outcome = ref(""),
   category = ref(""),
   reason = ref(""),
   resultDialog = ref(false);
+const drawerSize = computed(() =>
+  detailSize.value === "full"
+    ? "100vw"
+    : detailSize.value === "threeQuarter"
+      ? "min(645px,75vw)"
+      : "min(860px,96vw)",
+);
+function cycleDetailSize() {
+  detailSize.value =
+    detailSize.value === "default"
+      ? "threeQuarter"
+      : detailSize.value === "threeQuarter"
+        ? "full"
+        : "default";
+}
 const results = ["WON", "LOST", "NO_BID", "CANCELLED"];
 function report(e: unknown) {
   const errors: Record<string, string> = {
@@ -284,6 +303,12 @@ type TenderMaterialDraft = {
 };
 type LinkedQuotation = TenderDetail["quotations"][number] & { amount?: number };
 const mrDialog = ref(false),
+  mrRemark = ref(""),
+  mrProgress = ref<{
+    pos?: { id: number; poNo: string; supplierName: string; status: string; progress: string; expectedDate?: string }[];
+    releases?: { id: number; batchNo: string; stageId: number; releasedAt: string; lines: { itemName?: string; releasedQty: number; issuedQty: number; issues: { issuedQty: number; issuedAt: string; returns?: { returnedQty: number }[] }[] }[] }[];
+  }>(),
+  mrProgressLoading = ref(false),
   mrStages = ref<string[]>(["施工"]),
   mrMaterials = ref<TenderMaterialDraft[]>([]),
   linkedQuotes = ref<LinkedQuotation[]>([]),
@@ -444,6 +469,7 @@ async function open(id: number) {
     active.value = await detail(id);
     void loadTenderFiles(id);
     void loadLinkedQuotes(active.value);
+    void loadMrProgress(active.value.mrId);
     outcome.value = category.value = reason.value = "";
     panel.value = true;
   } catch (e) {
@@ -479,6 +505,7 @@ async function loadLinkedQuotes(row: TenderDetail) {
   }
 }
 function openMrDialog() {
+  mrRemark.value = active.value?.remark || "";
   mrStages.value = ["施工"];
   mrMaterials.value = [{ itemName: "", model: "", skuCode: "", qty: 1 }];
   mrDialog.value = true;
@@ -509,12 +536,29 @@ async function loadTenderFiles(id: number) {
     if (seq === fileSequence) filesLoading.value = false;
   }
 }
+let mrProgressSequence = 0;
+async function loadMrProgress(id?: number) {
+  const seq = ++mrProgressSequence;
+  mrProgress.value = undefined;
+  if (!id) return;
+  mrProgressLoading.value = true;
+  try {
+    const data = await api<NonNullable<typeof mrProgress.value>>("mrs/" + id);
+    if (seq === mrProgressSequence && active.value?.mrId === id) mrProgress.value = data;
+  } catch {
+    if (seq === mrProgressSequence) mrProgress.value = undefined;
+  } finally {
+    if (seq === mrProgressSequence) mrProgressLoading.value = false;
+  }
+}
 async function act(action: string, body?: unknown) {
   if (busy.value) return;
   busy.value = true;
   try {
     const id = action === "submit" ? bidTarget.value?.id : active.value?.id;
     if (action && !id) throw new Error("Tender action requires a target tender");
+    if (action === "mr" && active.value && mrRemark.value.trim() !== (active.value.remark || ""))
+      await api("tenders/" + active.value.id, "PUT", { remark: mrRemark.value.trim() });
     if (!action) {
       const fileIds = [];
       for (const f of attachments.value)
@@ -535,6 +579,7 @@ async function act(action: string, body?: unknown) {
       (action !== "submit" || (panel.value && active.value?.id === id))
     ) {
       active.value = await detail(id);
+      void loadMrProgress(active.value.mrId);
       if (action === "decide" && ["LOST", "CANCELLED", "NO_BID"].includes(active.value.status))
         tab.value = "base";
       void loadTenderFiles(id);
@@ -801,7 +846,7 @@ const filtered = computed(() =>
   <el-drawer
     v-model="panel"
     :title="active?.tenderNo"
-    size="min(720px,100vw)"
+    :size="drawerSize"
     :before-close="
       (done: () => void) => {
         if (!busy) done();
@@ -809,9 +854,13 @@ const filtered = computed(() =>
     "
   >
     <template #header>
-      <div class="tender-drawer-header">
-        <strong class="tender-drawer-title">{{ active?.tenderNo }}</strong>
-      </div>
+      <DetailDrawerHeader
+        :title="active?.tenderNo || ''"
+        :subtitle="active ? [active.customerName, active.contractNo].filter(Boolean).join(' · ') : ''"
+        :status="active ? labels[active.status] || active.status : ''"
+        :size-mode="detailSize"
+        @cycle-size="cycleDetailSize"
+      />
     </template>
     <template v-if="active">
       <el-tabs v-model="tab"
@@ -1014,13 +1063,13 @@ const filtered = computed(() =>
         ><el-tab-pane
           v-if="!['LOST', 'CANCELLED', 'NO_BID'].includes(active.status)"
           name="mr"
-          :label="t('材料单 MR 与阶段', '材料單 MR 與階段', 'MR & stages')"
+          :label="t('材料准备', '材料準備', 'Material preparation')"
         >
           <el-card shadow="never" class="tender-related-card">
             <template #header>
               <div class="tender-related-header">
                 <div>
-                  <h3>{{ t("材料单 MR 与阶段", "材料單 MR 與階段", "Material requests & stages") }}</h3>
+                  <h3>{{ t("材料准备", "材料準備", "Material preparation") }}</h3>
                   <p>
                     {{ t("中标类别", "中標類別") }} ·
                     {{ active.winCategory === "MP" ? "M+P" : active.winCategory || "—" }}
@@ -1030,7 +1079,7 @@ const filtered = computed(() =>
                   v-if="write && active.status === 'WON' && !active.mrNo"
                   type="primary"
                   @click="openMrDialog"
-                >+ {{ t("申请材料单 MR", "申請材料單 MR", "Apply for material request") }}</el-button>
+                >+ {{ t("申料 MR", "申料 MR", "Request MR") }}</el-button>
               </div>
             </template>
             <div v-if="active.status === 'WON' && active.mrNo" class="tender-mr-list">
@@ -1049,6 +1098,57 @@ const filtered = computed(() =>
                   </div>
                 </div>
                 <el-empty v-else :image-size="56" :description="t('尚未建立施工阶段', '尚未建立施工階段', 'No stages yet')" />
+                <div v-if="mrProgressLoading" class="tender-material-progress-loading">
+                  {{ t("正在读取采购与出库记录…", "正在讀取採購與出庫記錄…", "Loading purchasing and issue records…") }}
+                </div>
+                <template v-else-if="mrProgress">
+                  <section class="tender-material-progress">
+                    <h4>{{ t("采购 / PO", "採購 / PO", "Purchasing / POs") }}</h4>
+                    <el-empty
+                      v-if="!mrProgress.pos?.length"
+                      :image-size="48"
+                      :description="t('暂无采购单', '暫無採購單', 'No purchase orders')"
+                    />
+                    <div v-else class="tender-material-progress-list">
+                      <div v-for="po in mrProgress.pos" :key="po.id" class="tender-material-progress-row">
+                        <EntityLink module="warehouse" :id="po.id" :number="po.poNo" tab="po" />
+                        <span>{{ po.supplierName || "—" }}</span>
+                        <StatusTag :status="po.status">{{ po.status }}</StatusTag>
+                        <span>{{ po.progress || "—" }}</span>
+                        <span>{{ po.expectedDate || "—" }}</span>
+                      </div>
+                    </div>
+                  </section>
+                  <section class="tender-material-progress">
+                    <h4>{{ t("出库与领料", "出庫與領料", "Outbound and issued materials") }}</h4>
+                    <el-empty
+                      v-if="!mrProgress.releases?.length"
+                      :image-size="48"
+                      :description="t('暂无出库记录', '暫無出庫記錄', 'No outbound records')"
+                    />
+                    <div v-else class="tender-material-progress-list">
+                      <div v-for="batch in mrProgress.releases" :key="batch.id" class="tender-material-release">
+                        <strong>{{ batch.batchNo }}</strong>
+                        <span>{{ active.stages?.find((stage) => stage.id === batch.stageId)?.name || t("施工阶段", "施工階段") }}</span>
+                        <span>{{ t("放行", "放行") }} {{ batch.releasedAt?.replace("T", " ").slice(0, 16) || "—" }}</span>
+                        <p v-for="(line, lineIndex) in batch.lines" :key="lineIndex">
+                          {{ line.itemName || t("物料", "物料") }} · {{ t("放行", "放行") }} {{ line.releasedQty }} · {{ t("已领", "已領") }} {{ line.issuedQty }}
+                          <small v-for="(issue, issueIndex) in line.issues" :key="issueIndex">
+                            {{ issue.issuedAt?.replace("T", " ").slice(0, 16) }} × {{ issue.issuedQty }}
+                            <span v-if="issue.returns?.length"> · {{ t("退回", "退回") }} {{ issue.returns.reduce((sum, entry) => sum + entry.returnedQty, 0) }}</span>
+                          </small>
+                        </p>
+                      </div>
+                    </div>
+                  </section>
+                </template>
+                <el-alert
+                  v-else-if="active.mrId"
+                  class="tender-gated-hint"
+                  type="info"
+                  :closable="false"
+                  :title="t('采购与出库明细暂不可读取', '採購與出庫明細暫不可讀取', 'Purchasing and outbound details are unavailable')"
+                />
               </el-card>
             </div>
             <el-empty
@@ -1205,6 +1305,15 @@ const filtered = computed(() =>
         :closable="false"
         :title="t('为中标标书填写施工阶段与物料需求。', '為中標標書填寫施工階段與物料需求。', 'Enter work stages and required materials for the won tender.')"
       />
+      <el-form-item :label="t('标书通用备注', '標書通用備註', 'Tender notes')">
+        <el-input
+          v-model.trim="mrRemark"
+          type="textarea"
+          :rows="3"
+          maxlength="1000"
+          :placeholder="t('备注将写入标书通用备注字段', '備註將寫入標書通用備註欄位', 'Saved to the tender’s shared notes field')"
+        />
+      </el-form-item>
       <section class="tender-mr-section">
         <div class="tender-mr-section-heading">
           <div>
@@ -1580,6 +1689,45 @@ const filtered = computed(() =>
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.tender-material-progress {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+.tender-material-progress h4 {
+  margin: 0 0 10px;
+  color: var(--ec-ink, #24343d);
+}
+.tender-material-progress-list {
+  display: grid;
+  gap: 8px;
+}
+.tender-material-progress-row,
+.tender-material-release {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(120px, 1.5fr) auto auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+}
+.tender-material-release {
+  grid-template-columns: minmax(90px, 1fr) minmax(100px, 1fr) minmax(160px, 2fr);
+}
+.tender-material-release p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--ec-muted, #74838b);
+}
+.tender-material-release small {
+  display: block;
+  margin: 4px 0 0 12px;
+}
+.tender-material-progress-loading {
+  margin-top: 14px;
+  color: var(--ec-muted, #74838b);
+}
 .tender-drawer-footer {
   display: flex;
   align-items: center;
@@ -1786,6 +1934,14 @@ p {
   }
   .tender-drawer-header {
     gap: 8px;
+  }
+  .tender-material-progress-row,
+  .tender-material-release {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .tender-material-release p {
+    grid-column: auto;
   }
   .tender-related-header,
   .tender-mr-section-heading {

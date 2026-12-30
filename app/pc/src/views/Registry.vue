@@ -18,7 +18,6 @@ import {
   ElForm,
   ElFormItem,
   ElEmpty,
-  ElTooltip,
 } from "element-plus";
 import { api, type Customer, type Contract } from "../../../shared/api";
 import type { Order } from "../../../shared/field";
@@ -36,6 +35,9 @@ import CsvExport from "../components/CsvExport.vue";
 import ExcelImport from "../components/ExcelImport.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 import CustomerEditor from "../components/CustomerEditor.vue";
+import DetailDrawerHeader, {
+  type DrawerSizeMode,
+} from "../components/DetailDrawerHeader.vue";
 const props = defineProps<{
   write: boolean;
   canImport: boolean;
@@ -81,7 +83,7 @@ const panel = ref(false),
   contractCreateSource = ref<Customer>(),
   selected = ref<number>(),
   busy = ref(false);
-type DetailDrawerSize = "default" | "threeQuarter" | "full";
+type DetailDrawerSize = DrawerSizeMode;
 const customerDrawerSize = ref<DetailDrawerSize>("default");
 const contractDrawerSize = ref<DetailDrawerSize>("default");
 function detailDrawerWidth(size: DetailDrawerSize, defaultWidth: string) {
@@ -97,16 +99,6 @@ function cycleDetailDrawerSize(target: "customer" | "contract") {
       : size.value === "threeQuarter"
         ? "full"
         : "default";
-}
-function detailDrawerSizeTooltip(size: DetailDrawerSize) {
-  return size === "default"
-    ? t("切换到 3/4 屏宽", "切換到 3/4 螢幕寬度", "Expand to 75% width")
-    : size === "threeQuarter"
-      ? t("切换到全屏宽", "切換到全螢幕寬度", "Expand to full width")
-      : t("恢复默认宽度", "恢復預設寬度", "Restore default width");
-}
-function detailDrawerSizeSymbol(size: DetailDrawerSize) {
-  return size === "default" ? "⇱" : size === "threeQuarter" ? "⇔" : "⇲";
 }
 const c = computed(() => clients.value.find((x) => x.id === selected.value));
 const linked = computed(() =>
@@ -1094,27 +1086,14 @@ const addressNames = computed<Record<string, string>>(() => ({
     :size="detailDrawerWidth(customerDrawerSize, 'min(860px, 92vw)')"
     :close-on-click-modal="false"
   >
-    <template #header="{ titleId, titleClass }">
-      <div class="ec-drawer-heading">
-        <div class="person" v-if="c">
-          <i>{{ c.name.slice(0, 1) }}</i>
-          <div>
-            <b :id="titleId" :class="titleClass">{{ c.name }}</b>
-            <small>{{ [c.name_en, c.primary_contract_no].filter(Boolean).join(" · ") }}</small>
-          </div>
-        </div>
-        <div class="ec-drawer-heading__actions">
-          <el-tooltip :content="detailDrawerSizeTooltip(customerDrawerSize)" placement="bottom">
-            <el-button
-              text
-              circle
-              class="drawer-size-toggle"
-              :aria-label="t('切换详情抽屉宽度', '切換詳情抽屜寬度', 'Change detail drawer width')"
-              @click="cycleDetailDrawerSize('customer')"
-            >{{ detailDrawerSizeSymbol(customerDrawerSize) }}</el-button>
-          </el-tooltip>
-        </div>
-      </div>
+    <template #header>
+      <DetailDrawerHeader
+        :title="c?.name || ''"
+        :subtitle="c ? [c.name_en, c.primary_contract_no].filter(Boolean).join(' · ') : ''"
+        :status="c ? (c.enabled === false ? t('已停用', '已停用', 'Disabled') : t('有效', '有效', 'Active')) : ''"
+        :size-mode="customerDrawerSize"
+        @cycle-size="cycleDetailDrawerSize('customer')"
+      />
     </template>
     <el-tabs v-if="c" v-model="detailTab"
       ><el-tab-pane name="info" :label="t('客户信息', '客戶資訊')"
@@ -1308,23 +1287,14 @@ const addressNames = computed<Record<string, string>>(() => ({
     :size="detailDrawerWidth(contractDrawerSize, 'min(900px, 92vw)')"
     :close-on-click-modal="false"
   >
-    <template #header="{ titleId, titleClass }">
-      <div class="ec-drawer-heading">
-        <h2 :id="titleId" :class="titleClass" class="ec-drawer-heading__title">
-          {{ t('合同详情', '合同詳情', 'Contract details') }}{{ activeContract ? ' · ' + activeContract.contract_no : '' }}
-        </h2>
-        <div class="ec-drawer-heading__actions">
-          <el-tooltip :content="detailDrawerSizeTooltip(contractDrawerSize)" placement="bottom">
-            <el-button
-              text
-              circle
-              class="drawer-size-toggle"
-              :aria-label="t('切换详情抽屉宽度', '切換詳情抽屜寬度', 'Change detail drawer width')"
-              @click="cycleDetailDrawerSize('contract')"
-            >{{ detailDrawerSizeSymbol(contractDrawerSize) }}</el-button>
-          </el-tooltip>
-        </div>
-      </div>
+    <template #header>
+      <DetailDrawerHeader
+        :title="activeContract ? t('合同详情', '合同詳情', 'Contract details') + ' · ' + activeContract.contract_no : t('合同详情', '合同詳情', 'Contract details')"
+        :subtitle="activeContract ? contractCustomer?.name || activeContract.name : ''"
+        :status="activeContract ? (activeContract.enabled === false ? t('已停用', '已停用', 'Disabled') : t('有效', '有效', 'Active')) : ''"
+        :size-mode="contractDrawerSize"
+        @cycle-size="cycleDetailDrawerSize('contract')"
+      />
     </template>
     <el-tabs v-if="activeContract" v-model="contractTab">
       <el-tab-pane name="contract" :label="t('合同资料', '合同資料', 'Contract')">
