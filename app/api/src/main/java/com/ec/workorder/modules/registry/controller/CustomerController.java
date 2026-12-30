@@ -68,6 +68,13 @@ public class CustomerController {
     return Result.ok(service.regions());
   }
 
+  // [F01] 只读返回客户审计记录，供客户详情查看。
+  @GetMapping("/{id}/history")
+  @Permission("contracts.read")
+  public Result<List<OperationHistoryVO>> history(@PathVariable long id) {
+    return Result.ok(service.history(id));
+  }
+
   // [F01] 按编号删除客户。
   @DeleteMapping("/{id}")
   @Permission("contracts.write")

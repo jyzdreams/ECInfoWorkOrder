@@ -14,6 +14,7 @@ const requests = new WeakMap<object, Promise<Record<string, Row[]>>>();
 <script setup lang="ts">
 import { ref, watch } from "vue";
 import { ElEmpty, ElAlert } from "element-plus";
+import OperationLog from "./OperationLog.vue";
 import EntityLink from "./EntityLink.vue";
 import { api } from "../../../shared/api";
 import { t } from "../language";
@@ -64,20 +65,20 @@ watch(
     :image-size="64"
     :description="t('暂无记录', '暫無記錄', 'No records')"
   />
-  <p v-for="r in rows" :key="r.id">
-    <a v-if="kind === 'files'" :href="'/api/v1/files/' + r.id" download>{{
-      r.originalName
-    }}</a><template v-else-if="kind === 'history'"
-      >{{ r.createdAt?.replace("T", " ").slice(0, 16) }} · {{ r.actor }} ·
-      {{ r.action }}</template
-    ><template v-else
-      ><EntityLink
-        :module="kind === 'orders' ? 'dispatch' : 'finance'"
-        :id="r.id"
-        :number="r.number"
-      />
-      · {{ statusLabel(r.status) }}
-      <b v-if="r.amount != null">{{ amountLabel(r.amount) }}</b></template
-    >
-  </p>
+  <OperationLog v-else-if="kind === 'history'" :rows="rows" />
+  <template v-else>
+    <p v-for="r in rows" :key="r.id">
+      <a v-if="kind === 'files'" :href="'/api/v1/files/' + r.id" download>{{
+        r.originalName
+      }}</a><template v-else
+        ><EntityLink
+          :module="kind === 'orders' ? 'dispatch' : 'finance'"
+          :id="r.id"
+          :number="r.number"
+        />
+        · {{ statusLabel(r.status) }}
+        <b v-if="r.amount != null">{{ amountLabel(r.amount) }}</b></template
+      >
+    </p>
+  </template>
 </template>

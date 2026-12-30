@@ -170,6 +170,26 @@ section,
   color: var(--ec-danger);
   background: #fef2f2;
 }
+.work-tools {
+  align-items: center;
+}
+.work-tools .el-input,
+.work-tools .el-select,
+.work-tools .el-date-editor,
+.work-tools .el-input-number {
+  height: 32px;
+}
+.work-tools .el-input__wrapper,
+.work-tools .el-select__wrapper,
+.work-tools .el-input-number .el-input__wrapper {
+  min-height: 32px;
+  height: 32px;
+}
+.work-tools .el-button {
+  min-height: 32px;
+  height: 32px;
+  padding-block: 0;
+}
 .work-tools .el-button:not(.el-button--primary) {
   background: var(--ec-surface);
 }

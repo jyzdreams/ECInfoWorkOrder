@@ -27,6 +27,11 @@ public class ContractService {
     return mapper.search(term, before, includeDisabled);
   }
 
+  // [F02] 读取合同自身的追加式审计记录。
+  public List<OperationHistoryVO> history(long id) {
+    return mapper.history(id);
+  }
+
   // [F02] 查无合同返回 404。
   ContractEntity lock(long id) {
     var row = mapper.lock(id);

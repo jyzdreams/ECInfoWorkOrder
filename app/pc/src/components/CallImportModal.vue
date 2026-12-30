@@ -259,7 +259,6 @@ async function importRows() {
       {{ t("共", "共", "Total") }} {{ rows.length }} · {{ t("校验错误", "校驗錯誤", "Errors") }} {{ invalidCount }} · {{ t("已导入", "已匯入", "Imported") }} {{ createdCount }}
     </p>
     <template #footer>
-      <el-button :disabled="busy" @click="close">{{ t("关闭", "關閉", "Close") }}</el-button>
       <el-button
         type="primary"
         :loading="busy"

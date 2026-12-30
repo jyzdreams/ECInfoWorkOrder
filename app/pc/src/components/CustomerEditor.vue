@@ -861,7 +861,6 @@ async function submit() {
       </section>
     </el-form>
     <template #footer
-      ><el-button @click="visible = false">{{ t("取消") }}</el-button
       ><el-button
         type="primary"
         form="client-editor"

@@ -41,6 +41,7 @@ import {
 import ExcelImport from "../components/ExcelImport.vue";
 import { ElMessageBox } from "element-plus";
 import CompletionDetails from "../components/CompletionDetails.vue";
+import OperationLog from "../components/OperationLog.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 import DetailDrawerHeader, {
   type DrawerSizeMode,
@@ -1293,7 +1294,7 @@ watch(
         <p>Cheque payable to EC InfoTech Limited</p>
         <p class="signature">Authorized signature ____________________</p>
       </article>
-      <template #footer
+      <template v-if="type === 'INVOICE' || write" #footer
         ><label v-if="type === 'INVOICE'"
           >{{ t("打印显示日期", "打印顯示日期", "Display date") }}
           <el-date-picker
@@ -1301,7 +1302,6 @@ watch(
             value-format="YYYY-MM-DD"
             :placeholder="focus?.original.invoiceDate"
         /></label>
-        <el-button @click="preview = false">{{ t("关闭", "關閉", "Close") }}</el-button>
         <el-button
           v-if="write"
           type="primary"
@@ -1326,10 +1326,9 @@ watch(
       class="ec-dialog-lg"
       destroy-on-close
       :title="t('财务导入', '財務匯入', 'Finance import')"
-      ><ExcelImport finance @saved="load"
-    /><template #footer
-        ><el-button @click="imports = false">{{ t("关闭", "關閉", "Close") }}</el-button></template
-      ></el-dialog>
+    >
+      <ExcelImport finance @saved="load" />
+    </el-dialog>
     <el-dialog
       v-model="batchOpen"
       class="ec-dialog-lg"
@@ -1397,8 +1396,7 @@ watch(
           )
         }}
       </p>
-      <template #footer
-        ><el-button @click="batchOpen = false">{{ t("取消", "取消", "Cancel") }}</el-button>
+      <template #footer>
         <el-button
           type="primary"
           :loading="busy"
@@ -1471,9 +1469,8 @@ watch(
           </p>
         </div>
         </template>
-      <template #footer>
-        <el-button @click="closePendingDetail">{{ t("关闭", "關閉", "Close") }}</el-button>
-        <el-button v-if="write && detail" type="primary" @click="batch([detail], true)">{{
+      <template v-if="write && detail" #footer>
+        <el-button type="primary" @click="batch([detail], true)">{{
           t("分拆发票", "分拆發票", "Split invoice")
         }}</el-button>
       </template>
@@ -1496,8 +1493,6 @@ watch(
           v-for="p in profiles.filter((x) => !x.profileId)"
           :value="p.id"
           :label="p.name" /></el-select
-      ><template #footer
-        ><el-button @click="addProfile = false">{{ t("取消", "取消", "Cancel") }}</el-button></template
       ></el-dialog>
     <section class="work-list">
       <div class="work-tabs-toolbar">
@@ -1803,10 +1798,8 @@ watch(
               v-model="profile.billingNote"
               :disabled="!write" /></label>
         </form>
-        <template #footer>
-          <el-button @click="profile = undefined">{{ t("关闭", "關閉", "Close") }}</el-button>
+        <template v-if="write" #footer>
           <el-button
-            v-if="write"
             type="primary"
             native-type="submit"
             form="billing-profile-form"
@@ -1855,7 +1848,6 @@ watch(
               v-model="period.amount" /></label>
         </form>
         <template #footer>
-          <el-button @click="period = undefined">{{ t("取消", "取消", "Cancel") }}</el-button>
           <el-button
             type="primary"
             native-type="submit"
@@ -1967,9 +1959,7 @@ watch(
               >{{ p.contractNo }} · {{ p.name }} · {{ p.planNo }}</el-button
             >
           </p>
-          <template #footer
-            ><el-button @click="newAgreement = false">{{ t("取消", "取消", "Cancel") }}</el-button></template
-          ></el-dialog
+          </el-dialog
         >
         <el-table :data="paged(plans)" @row-click="(r) => (planId = r.planId)"
           ><el-table-column :label="t('状态', '狀態', 'Status')"
@@ -2391,9 +2381,6 @@ watch(
             ><el-table-column :label="t('余额', '餘額') + ' (HK$)'"
               min-width="135" ><template #default="{ row }">{{ money(row.totals.balance) }}</template></el-table-column
             ></el-table></el-tab-pane></el-tabs>
-      <template #footer>
-        <el-button @click="planId = undefined">{{ t("关闭", "關閉", "Close") }}</el-button>
-      </template>
     </el-dialog>
     <el-dialog v-model="showReversal" class="ec-dialog-md" :title="t('红冲详情', '紅沖詳情')">
       <template v-if="reversal"
@@ -2401,9 +2388,7 @@ watch(
         <p>{{ reversal.operatorName }} · {{ time(reversal.createdAt) }}</p>
         <b class="negative">−HK$ {{ money(reversal.amount) }}</b>
         <p>{{ reversal.reason }}</p></template
-      ><template #footer>
-        <el-button @click="showReversal = false">{{ t("关闭", "關閉", "Close") }}</el-button>
-      </template></el-dialog
+      ></el-dialog
     >
     <component
       :is="mode === 'detail' && focus ? ElDrawer : ElDialog"
@@ -2685,14 +2670,7 @@ watch(
             }}
           </p>
           <div v-if="pane === 'history'">
-            <p v-for="e in events">
-              {{ time(e.time) }} · {{ e.operator }} ·
-              {{
-                e.action === "PRINT"
-                  ? t("打印", "列印")
-                  : t("开票", "開票", "Issued")
-              }}
-            </p>
+            <OperationLog :rows="events" />
           </div>
           <el-table v-if="pane === 'red'" :data="relatedRed"
             ><el-table-column
@@ -2894,18 +2872,12 @@ watch(
           </details>
         </template>
       </div>
-      <template #footer
-        ><el-button :disabled="busy" @click="open = false">{{ t("关闭", "關閉", "Close") }}</el-button>
+      <template
+        v-if="write && (mode !== 'detail' || (pane === 'split' && type === 'PAYMENT' && focus && cents(focus.totals.balance) > 0n))"
+        #footer
+      >
         <el-button
           type="primary"
-          v-if="
-            write &&
-            (mode !== 'detail' ||
-              (pane === 'split' &&
-                type === 'PAYMENT' &&
-                focus &&
-                cents(focus.totals.balance) > 0n))
-          "
           :loading="busy"
           :disabled="!ready"
           @click="submit"
@@ -2945,8 +2917,7 @@ watch(
           :placeholder="t('原因（必填）', '原因（必填）')"
         /></label>
       </div>
-      <template #footer
-        ><el-button :disabled="busy" @click="red = false">{{ t("取消", "取消", "Cancel") }}</el-button>
+      <template #footer>
         <el-button
           type="danger"
           :loading="busy"
