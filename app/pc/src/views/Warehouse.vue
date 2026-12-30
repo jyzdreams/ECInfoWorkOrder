@@ -1513,22 +1513,24 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         [...new Set(row.receipts.map((r: { grn: string }) => r.grn))].join(", ")
       }}</template></el-table-column
     >
-    <el-table-column :label="t('操作')" fixed="right" width="165"
-      ><template #default="{ row }"
-        ><el-button
-          v-if="row.status === 'COMPLETED'"
-          link
-          type="primary"
-          @click.stop="inspectPo(row as PO)"
-          >{{ t("查看收貨記錄", "查看收貨記錄", "View receipts") }}</el-button
-        ><el-button
-          v-else-if="write"
-          link
-          type="primary"
-          @click.stop="receiveAll(row as PO)"
-          >{{ t("整單收貨", "整單收貨", "Receive") }}</el-button
-        ></template
-      ></el-table-column
+    <el-table-column :label="t('操作')" fixed="right" width="145"
+      ><template #default="{ row }">
+        <div class="ec-table-actions">
+          <el-button
+            v-if="row.status === 'COMPLETED'"
+            link
+            type="primary"
+            @click.stop="inspectPo(row as PO)"
+            >{{ t("記錄", "記錄", "History") }}</el-button
+          ><el-button
+            v-else-if="write"
+            link
+            type="primary"
+            class="ec-act-primary"
+            @click.stop="receiveAll(row as PO)"
+            >{{ t("收货", "收貨", "Receive") }}</el-button>
+        </div>
+      </template></el-table-column
     ></el-table
   >
   <el-table
@@ -1547,15 +1549,15 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
       prop="returnedQty"
       :label="t('已退仓', '已退倉')"
       width="100"
-      /><el-table-column v-if="write" fixed="right" width="190" :label="t('操作')">
+      /><el-table-column v-if="write" fixed="right" width="150" :label="t('操作')">
         <template #default="{ row }">
           <div class="warehouse-kit-actions">
-            <div>
-              <el-button link type="primary" :disabled="!kitIssueReady(row.stageId) || row.issuedQty >= row.releasedQty" @click.stop="openKitAction('issue', row as KitRow)">{{
+            <div class="ec-table-actions">
+              <el-button link type="primary" class="ec-act-primary" :disabled="!kitIssueReady(row.stageId) || row.issuedQty >= row.releasedQty" @click.stop="openKitAction('issue', row as KitRow)">{{
                 t("領料", "領料", "Issue")
               }}</el-button>
-              <el-button link type="primary" :disabled="row.issuedQty <= row.returnedQty" @click.stop="openKitAction('return', row as KitRow)">{{
-                t("退倉", "退倉", "Return")
+              <el-button link type="primary" class="ec-act-primary" :disabled="row.issuedQty <= row.returnedQty" @click.stop="openKitAction('return', row as KitRow)">{{
+                t("退料", "退料", "Return")
               }}</el-button>
             </div>
             <small v-if="kitAssignedByStage[row.stageId] === false" class="warehouse-kit-dispatch-hint">
@@ -1941,11 +1943,13 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         width="130"
         :formatter="(_row: any, _column: any, value: number) => money(value)"
       /><el-table-column :label="t('操作')" fixed="right" width="120"
-        ><template #default="{ row }"
-          ><el-button type="danger" link @click.stop="removePrice(row.id)">{{
-            t("删除", "刪除")
-          }}</el-button></template
-        ></el-table-column
+        ><template #default="{ row }">
+          <div class="ec-table-actions">
+            <el-button link type="danger" @click.stop="removePrice(row.id)">{{
+              t("删除", "刪除")
+            }}</el-button>
+          </div>
+        </template></el-table-column
       ></el-table
     >
   </div>
@@ -2081,16 +2085,17 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
             }}</StatusTag></template
           ></el-table-column
         >
-        <el-table-column align="right" fixed="right" width="140" :label="t('操作')"
-          ><template #default="{ row }"
-            ><el-button
-              link
-              type="primary"
-              :disabled="busy"
-              @click.stop="inspect(row as Mr)"
-              >{{ t("查看详情", "查看詳情") }}</el-button
-            ></template
-          ></el-table-column
+        <el-table-column align="right" fixed="right" width="120" :label="t('操作')"
+          ><template #default="{ row }">
+            <div class="ec-table-actions">
+              <el-button
+                link
+                type="primary"
+                :disabled="busy"
+                @click.stop="inspect(row as Mr)"
+                >{{ t("详情", "詳情", "Details") }}</el-button>
+            </div>
+          </template></el-table-column
         ></el-table
       >
       <div class="summary">
@@ -2197,25 +2202,40 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
       ><el-table-column
         fixed="right"
         :label="t('操作')"
-        width="229"
+        width="175"
         class-name="stock-actions"
-        ><template #default="{ row }"
-          ><el-button link @click.stop="historyOf(row as Balance)">{{
-            t("查看流水", "查看流水", "View log")
-          }}</el-button
-          ><template v-if="write"
-            ><el-button
+        ><template #default="{ row }">
+          <div class="ec-table-actions">
+            <el-button
               link
+              :type="write ? undefined : 'primary'"
+              :class="write ? 'ec-act-muted' : undefined"
+              @click.stop="historyOf(row as Balance)"
+              >{{ t("流水", "流水", "Log") }}</el-button>
+            <el-button
+              v-if="write"
+              link
+              type="primary"
+              class="ec-act-primary"
               @click.stop="
                 start('stock', row as Balance);
                 editing = true;
               "
-              >{{ t("编辑", "編輯", "Edit") }}</el-button
-            ><el-button link @click.stop="start('stock', row as Balance)">{{
-              t("盤點調整", "盤點調整", "Adjust stock")
-            }}</el-button></template
-          ></template
-        ></el-table-column
+              >{{ t("编辑", "編輯", "Edit") }}</el-button>
+            <el-dropdown
+              v-if="write"
+              trigger="click"
+              @command="() => start('stock', row as Balance)"
+            >
+              <el-button link class="ec-act-muted">{{ t("更多", "更多", "More") }} ▾</el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="count">{{ t("盘点", "盤點", "Count") }}</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
+        </template></el-table-column
       >
     </el-table>
   </div>
@@ -2316,13 +2336,14 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
                   }}<el-button
                     link
                     type="primary"
+                    class="ec-act-primary"
                     v-if="write && !reserved(row.id) && !ordered(row.id)"
                     @click="
                       pair = row as Demand;
                       matchId = undefined;
                     "
                     >{{
-                      row.skuCode.startsWith("TMP-") ? "待配对物料" : "配对物料"
+                      row.skuCode.startsWith("TMP-") ? "待配對" : "配對"
                     }}</el-button
                   >
                 </div></template
@@ -2348,22 +2369,24 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
                 gap(row as Demand)
               }}</template></el-table-column
             >
-            <el-table-column fixed="right" width="130" :label="t('操作')" v-if="mayPrepare"
-              ><template #default="{ row }"
-                ><el-button
-                  link
-                  type="primary"
-                  :disabled="
-                    busy ||
-                    gap(row as Demand) <= 0 ||
-                    !stock.some(
-                      (b) => b.skuCode === row.skuCode && b.availableQty > 0,
-                    )
-                  "
-                  @click="start('reserve', undefined, row as Demand)"
-                  >{{ titles.reserve }}</el-button
-                ></template
-              ></el-table-column
+            <el-table-column fixed="right" width="120" :label="t('操作')" v-if="mayPrepare"
+              ><template #default="{ row }">
+                <div class="ec-table-actions">
+                  <el-button
+                    link
+                    type="primary"
+                    class="ec-act-primary"
+                    :disabled="
+                      busy ||
+                      gap(row as Demand) <= 0 ||
+                      !stock.some(
+                        (b) => b.skuCode === row.skuCode && b.availableQty > 0,
+                      )
+                    "
+                    @click="start('reserve', undefined, row as Demand)"
+                    >{{ t("预留", "預留", "Reserve") }}</el-button>
+                </div>
+              </template></el-table-column
             >
           </el-table> </el-tab-pane
         ><el-tab-pane
@@ -2422,24 +2445,26 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
                 prop="receivedQty"
                 :label="t('已到')"
                 width="100"
-              /><el-table-column v-if="write" fixed="right" width="125" :label="t('操作')"
-                ><template #default="{ row }"
-                  ><el-button
-                    link
-                    type="primary"
-                    :disabled="busy || row.receivedQty >= row.orderedQty"
-                    @click="
-                      start(
-                        'receipts',
-                        undefined,
-                        undefined,
-                        p.id,
-                        row as PoLine,
-                      )
-                    "
-                    >{{ titles.receipts }}</el-button
-                  ></template
-                ></el-table-column
+              /><el-table-column v-if="write" fixed="right" width="120" :label="t('操作')"
+                ><template #default="{ row }">
+                  <div class="ec-table-actions">
+                    <el-button
+                      link
+                      type="primary"
+                      class="ec-act-primary"
+                      :disabled="busy || row.receivedQty >= row.orderedQty"
+                      @click="
+                        start(
+                          'receipts',
+                          undefined,
+                          undefined,
+                          p.id,
+                          row as PoLine,
+                        )
+                      "
+                      >{{ t("收货", "收貨", "Receive") }}</el-button>
+                  </div>
+                </template></el-table-column
               ></el-table
             >
           </section> </el-tab-pane
@@ -2928,6 +2953,24 @@ section,
 }
 .warehouse-toolbar .work-actions {
   margin-left: auto;
+}
+:deep(.work-tools .el-button) {
+  height: 32px;
+  min-height: 32px;
+  padding-block: 0;
+}
+.ec-table-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+  white-space: nowrap;
+}
+.ec-act-primary {
+  font-weight: 600;
+}
+.ec-act-muted {
+  color: var(--ec-muted) !important;
 }
 .warehouse-mr-form {
   display: flex;
