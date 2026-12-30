@@ -27,6 +27,17 @@ export interface StockLot {
   remainingQty: number;
   receivedAt: string;
 }
+export interface StockMovement {
+  id?: number;
+  createdAt: string;
+  skuCode: string;
+  location: string;
+  kind: string;
+  qty: number;
+  lotNo?: string | null;
+  reason?: string | null;
+  actor?: string | null;
+}
 export interface Mr {
   quotationId?: number;
   tenderId?: number;
