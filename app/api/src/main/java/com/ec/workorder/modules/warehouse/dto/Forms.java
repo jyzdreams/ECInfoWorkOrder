@@ -162,6 +162,22 @@ public class Forms {
       String progress,
       List<Receipt> receipts) {}
 
+  // [F13] 仓库领退列表聚合展示客户、工单、批次物料与领料状态。
+  public record KittingRow(
+      long mrId,
+      String mrNo,
+      String customerName,
+      String workOrderNo,
+      String materialSummary,
+      long stageId,
+      String batchNo,
+      String stageName,
+      LocalDateTime releasedAt,
+      BigDecimal releasedQty,
+      BigDecimal issuedQty,
+      BigDecimal returnedQty,
+      String issueStatus) {}
+
   public record Header(String customerName, String contractNo, String ownerName) {}
 
   public record Detail(
