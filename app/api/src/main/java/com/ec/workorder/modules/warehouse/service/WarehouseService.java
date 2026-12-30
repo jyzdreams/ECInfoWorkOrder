@@ -422,9 +422,10 @@ exists(select 1 from material_releases b join work_stages s on s.id=b.stage_id j
     return line;
   }
 
-  // [F09] MR → 升序库存 → 需求行，避免多个仓位交叉等待。
+  // [F09/F12] MR → 升序库存 → 需求行；预留后自动放行新增可领数量。
   public Detail reserve(long actor, long id, Reserve input) {
     var before = lock(id);
+    var releaseCandidates = new ArrayList<Source>();
     var stock = new TreeMap<Long, Balance>();
     input.items().stream()
         .map(Allocation::balanceId)
@@ -445,13 +446,15 @@ exists(select 1 from material_releases b join work_stages s on s.id=b.stage_id j
       r.setQty(item.qty());
       r.setCreatedBy(actor);
       reservations.insert(r);
+      releaseCandidates.add(new Source(line.getId(), "STOCK", r.getId(), r.getQty()));
       b.setReservedQty(b.getReservedQty().add(item.qty()));
       balances.updateById(b);
     }
     demands.prepare(id);
     var after = detail(id);
     audit.append(actor, "RESERVE", "material_requests", id, before, after);
-    return after;
+    releases.autoRelease(actor, id, releaseCandidates, "系统自动放行：库存预留");
+    return detail(id);
   }
 
   // [F10] 同人同单同键重放采购结果。
@@ -566,10 +569,13 @@ exists(select 1 from material_releases b join work_stages s on s.id=b.stage_id j
         history(p.getId()));
   }
 
-  // [F11/门禁5] 锁采购单和全体明细，流水只追加，绝不自动放行。
+  // [F11/F12/门禁5] 先锁 MR，再锁采购单与明细；部分到货后自动放行到位数量。
   public PoView receive(long actor, long id, Receive input) {
+    var candidate = required(orders.selectById(id));
+    if (candidate.getMrId() != null) required(demands.lockMr(candidate.getMrId()));
     var po = required(orders.lock(id));
     var rows = lines.lockLines(id);
+    var releaseCandidates = new ArrayList<Source>();
     var before =
         view(
             orders.selectById(id),
@@ -601,8 +607,11 @@ exists(select 1 from material_releases b join work_stages s on s.id=b.stage_id j
         balance.setOnHandQty(balance.getOnHandQty().add(item.receivedQty()));
         balances.updateById(balance);
       } else {
-        skuCode = required(demands.selectById(line.getMrLineId())).getSkuCode();
+        var demand = required(demands.selectById(line.getMrLineId()));
+        skuCode = demand.getSkuCode();
         location = po.getPoNo();
+        releaseCandidates.add(
+            new Source(line.getMrLineId(), "PO", po.getId(), item.receivedQty()));
       }
       String sourceNo =
           input.grn() == null || input.grn().isBlank() ? po.getPoNo() : input.grn().strip();
@@ -628,6 +637,8 @@ exists(select 1 from material_releases b join work_stages s on s.id=b.stage_id j
     orders.updateById(po);
     var after = view(po, rows);
     audit.append(actor, "RECEIVE", "purchase_orders", id, before, after);
+    if (po.getMrId() != null)
+      releases.autoRelease(actor, po.getMrId(), releaseCandidates, "系统自动放行：采购到货");
     return after;
   }
 }
