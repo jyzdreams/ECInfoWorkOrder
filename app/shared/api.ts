@@ -1,3 +1,5 @@
+import { ref } from "vue";
+
 export interface Customer {
   business_category?: string;
   peachtree_id?: string;
@@ -60,6 +62,31 @@ export interface CustomerContact {
   notes?: string;
   default_contact: boolean;
 }
+
+export const pendingRequests = ref(0);
+export const requestLoading = ref(false);
+
+let loadingTimer: ReturnType<typeof setTimeout> | undefined;
+
+function beginRequest() {
+  if (pendingRequests.value === 0) {
+    clearTimeout(loadingTimer);
+    loadingTimer = setTimeout(() => {
+      if (pendingRequests.value > 0) requestLoading.value = true;
+    }, 120);
+  }
+  pendingRequests.value += 1;
+}
+
+function endRequest() {
+  pendingRequests.value = Math.max(0, pendingRequests.value - 1);
+  if (pendingRequests.value === 0) {
+    clearTimeout(loadingTimer);
+    loadingTimer = undefined;
+    requestLoading.value = false;
+  }
+}
+
 export function api<T = void>(
   path: string,
   method?: string,
@@ -72,25 +99,30 @@ export async function api(
   body?: unknown,
   key?: string,
 ): Promise<unknown> {
-  const response = await fetch("/api/v1/" + path, {
-    method,
-    headers: {
-      ...(body instanceof FormData
-        ? {}
-        : { "Content-Type": "application/json" }),
-      "X-EC-Request": "1",
-      ...(key ? { "X-Idempotency-Key": key } : {}),
-    },
-    body: body instanceof FormData ? body : JSON.stringify(body),
-  });
-  if (response.status === 401) window.dispatchEvent(new Event("signed-out"));
-  if (!response.ok) {
-    const error = await response.json().catch(() => null);
-    throw Object.assign(new Error(String(response.status)), {
-      code: error?.code,
-      data: error?.data,
+  beginRequest();
+  try {
+    const response = await fetch("/api/v1/" + path, {
+      method,
+      headers: {
+        ...(body instanceof FormData
+          ? {}
+          : { "Content-Type": "application/json" }),
+        "X-EC-Request": "1",
+        ...(key ? { "X-Idempotency-Key": key } : {}),
+      },
+      body: body instanceof FormData ? body : JSON.stringify(body),
     });
+    if (response.status === 401) window.dispatchEvent(new Event("signed-out"));
+    if (!response.ok) {
+      const error = await response.json().catch(() => null);
+      throw Object.assign(new Error(String(response.status)), {
+        code: error?.code,
+        data: error?.data,
+      });
+    }
+    const text = await response.text();
+    return text ? JSON.parse(text).data : undefined;
+  } finally {
+    endRequest();
   }
-  const text = await response.text();
-  return text ? JSON.parse(text).data : undefined;
 }
