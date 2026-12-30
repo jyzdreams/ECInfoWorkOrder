@@ -3,6 +3,7 @@ import { schedule as saveSchedule } from "../scheduling";
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
 import DetailDrawerHeader, {
+  drawerWidthOf,
   type DrawerSizeMode,
 } from "../components/DetailDrawerHeader.vue";
 import {
@@ -104,11 +105,7 @@ const root = "maintenance-plans",
   creating = ref(false),
   assigning = ref(false);
 const maintenanceDrawerSize = computed(() =>
-  detailSize.value === "full"
-    ? "100vw"
-    : detailSize.value === "threeQuarter"
-      ? "min(690px,75vw)"
-      : "min(920px,96vw)",
+  drawerWidthOf(detailSize.value, "min(920px,96vw)"),
 );
 function cycleDetailSize() {
   detailSize.value =

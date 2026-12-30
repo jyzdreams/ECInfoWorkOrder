@@ -47,6 +47,7 @@ import {
 } from "element-plus";
 import StatusTag from "../../../shared/StatusTag.vue";
 import DetailDrawerHeader, {
+  drawerWidthOf,
   type DrawerSizeMode,
 } from "../components/DetailDrawerHeader.vue";
 import { t } from "../language";
@@ -104,11 +105,7 @@ const outcome = ref(""),
   reason = ref(""),
   resultDialog = ref(false);
 const drawerSize = computed(() =>
-  detailSize.value === "full"
-    ? "100vw"
-    : detailSize.value === "threeQuarter"
-      ? "min(645px,75vw)"
-      : "min(860px,96vw)",
+  drawerWidthOf(detailSize.value, "min(860px,96vw)"),
 );
 function cycleDetailSize() {
   detailSize.value =

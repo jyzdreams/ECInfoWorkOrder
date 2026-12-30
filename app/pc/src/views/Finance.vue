@@ -44,6 +44,7 @@ import CompletionDetails from "../components/CompletionDetails.vue";
 import OperationLog from "../components/OperationLog.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 import DetailDrawerHeader, {
+  drawerWidthOf,
   type DrawerSizeMode,
 } from "../components/DetailDrawerHeader.vue";
 import logo from "../../../shared/logo_ecinfo.svg";
@@ -878,18 +879,10 @@ const imports = ref(false),
 const terms = ["C.O.D.", "7 天", "14 天", "30 天", "45 天", "60 天", "90 天"],
   sendMethods = ["電郵", "郵寄", "親送", "自取"];
 const pendingDetailDrawerWidth = computed(() =>
-  pendingDetailSize.value === "full"
-    ? "100vw"
-    : pendingDetailSize.value === "threeQuarter"
-      ? "min(760px,75vw)"
-      : "min(860px,96vw)",
+  drawerWidthOf(pendingDetailSize.value, "min(860px,96vw)"),
 );
 const ledgerDetailDrawerWidth = computed(() =>
-  ledgerDetailSize.value === "full"
-    ? "100vw"
-    : ledgerDetailSize.value === "threeQuarter"
-      ? "75vw"
-      : "min(1180px,96vw)",
+  drawerWidthOf(ledgerDetailSize.value, "min(1180px,96vw)"),
 );
 function cycleDrawerSize(size: typeof pendingDetailSize) {
   size.value =

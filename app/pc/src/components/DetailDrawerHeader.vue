@@ -1,9 +1,18 @@
+<script lang="ts">
+export type DrawerSizeMode = "default" | "threeQuarter" | "full";
+
+export function drawerWidthOf(mode: DrawerSizeMode, defaultWidth: string): string {
+  if (mode === "full") return "100vw";
+  if (mode === "threeQuarter") return "75vw";
+  return defaultWidth;
+}
+</script>
+
 <script setup lang="ts">
 import { computed } from "vue";
 import { ElButton, ElTag, ElTooltip } from "element-plus";
 import { t } from "../language";
 
-export type DrawerSizeMode = "default" | "threeQuarter" | "full";
 const props = withDefaults(
   defineProps<{
     title: string;

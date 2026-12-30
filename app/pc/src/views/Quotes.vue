@@ -19,6 +19,7 @@ import {
 import QuoteComposer from "../components/QuoteComposer.vue";
 import QuoteDocuments from "../components/QuoteDocuments.vue";
 import DetailDrawerHeader, {
+  drawerWidthOf,
   type DrawerSizeMode,
 } from "../components/DetailDrawerHeader.vue";
 import { today } from "../../../shared/field";
@@ -175,11 +176,7 @@ const owner = computed(
   () => props.access.write && current.value?.ownerId === props.access.actor,
 );
 const quoteDrawerSize = computed(() =>
-  detailSize.value === "full"
-    ? "100vw"
-    : detailSize.value === "threeQuarter"
-      ? "min(645px,75vw)"
-      : "min(860px,96vw)",
+  drawerWidthOf(detailSize.value, "min(860px,96vw)"),
 );
 function cycleDetailSize() {
   detailSize.value =

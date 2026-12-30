@@ -38,6 +38,7 @@ import ExcelImport from "../components/ExcelImport.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 import CustomerEditor from "../components/CustomerEditor.vue";
 import DetailDrawerHeader, {
+  drawerWidthOf,
   type DrawerSizeMode,
 } from "../components/DetailDrawerHeader.vue";
 import OperationLog, { type OperationLogRow } from "../components/OperationLog.vue";
@@ -93,11 +94,6 @@ const panel = ref(false),
 type DetailDrawerSize = DrawerSizeMode;
 const customerDrawerSize = ref<DetailDrawerSize>("default");
 const contractDrawerSize = ref<DetailDrawerSize>("default");
-function detailDrawerWidth(size: DetailDrawerSize, defaultWidth: string) {
-  if (size === "threeQuarter") return "75vw";
-  if (size === "full") return "100vw";
-  return defaultWidth;
-}
 function cycleDetailDrawerSize(target: "customer" | "contract") {
   const size = target === "customer" ? customerDrawerSize : contractDrawerSize;
   size.value =
@@ -1129,7 +1125,7 @@ const addressNames = computed<Record<string, string>>(() => ({
   </section>
   <el-drawer
     v-model="panel"
-    :size="detailDrawerWidth(customerDrawerSize, 'min(860px, 92vw)')"
+    :size="drawerWidthOf(customerDrawerSize, 'min(860px, 92vw)')"
     :close-on-click-modal="false"
   >
     <template #header>
@@ -1340,7 +1336,7 @@ const addressNames = computed<Record<string, string>>(() => ({
     class="contract-detail-drawer"
     append-to-body
     destroy-on-close
-    :size="detailDrawerWidth(contractDrawerSize, 'min(900px, 92vw)')"
+    :size="drawerWidthOf(contractDrawerSize, 'min(900px, 92vw)')"
     :close-on-click-modal="false"
   >
     <template #header>
