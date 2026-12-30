@@ -6,6 +6,7 @@ import {
   ElForm,
   ElInput,
   ElFormItem,
+  ElLoading,
   ElTag,
 } from "element-plus";
 import cn from "element-plus/es/locale/lang/zh-cn";
@@ -24,7 +25,7 @@ import Inbox from "./components/Inbox.vue";
 import Dashboard from "./views/Dashboard.vue";
 import Tenders from "./views/Tenders.vue";
 import Calls from "./views/Calls.vue";
-import { api } from "../../shared/api";
+import { api, requestLoading } from "../../shared/api";
 
 import Registry from "./views/Registry.vue";
 import { simple, t } from "./language";
@@ -46,6 +47,7 @@ const access = ref<Access>(),
   page = ref(""),
   writable = ref(false),
   ready = ref(false);
+const vLoading = ElLoading.directive;
 const { login, password, active, failed, busy, submit, logout } = useSession();
 const initializing = ref(false),
   restoring = ref(false),
@@ -476,6 +478,14 @@ watch(
 <template>
   <el-config-provider :locale="language === 'en' ? en : simple ? cn : hk">
     <main :class="active ? ['workspace', { small, menu }] : 'welcome'">
+      <div
+        v-if="active && requestLoading"
+        class="global-progress"
+        role="progressbar"
+        :aria-label="t('页面加载中', '頁面載入中', 'Loading page')"
+      >
+        <span />
+      </div>
       <aside v-if="active">
         <strong class="sidebar-brand">
           <svg
@@ -707,6 +717,13 @@ watch(
         </el-popover
         >
       </header>
+      <div
+        v-loading="active && requestLoading"
+        :class="active ? 'workspace-content' : 'welcome-content'"
+        element-loading-custom-class="ec-page-loading"
+        :element-loading-text="t('页面加载中', '頁面載入中', 'Loading page')"
+        :aria-busy="active && requestLoading"
+      >
       <p v-if="failed && active" role="alert">
         {{ t("操作失败，请重试", "操作失敗，請重試") }}
       </p>
@@ -848,6 +865,7 @@ watch(
         </p></el-drawer
       >
       <EntityDrawerStack v-if="active && ready" />
+      </div>
     </main></el-config-provider
   >
 </template>
@@ -998,6 +1016,53 @@ main {
   grid-template-columns: 48% 52%;
   min-height: 100dvh;
   align-items: center;
+}
+.workspace-content {
+  min-width: 0;
+  min-height: calc(100dvh - 90px);
+}
+.welcome-content {
+  grid-column: 2;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.global-progress {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  right: 0;
+  left: var(--rail, 0px);
+  height: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ec-brand) 16%, transparent);
+  pointer-events: none;
+}
+.global-progress span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -38%;
+  width: 38%;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--el-color-primary),
+    transparent
+  );
+  animation: ec-request-progress 1.2s ease-in-out infinite;
+}
+@keyframes ec-request-progress {
+  0% {
+    transform: translateX(0) scaleX(0.82);
+  }
+  65% {
+    transform: translateX(240%) scaleX(1.04);
+  }
+  100% {
+    transform: translateX(365%) scaleX(0.86);
+  }
 }
 .brand {
   align-self: stretch;
@@ -1220,6 +1285,7 @@ header .el-button {
 }
 @media (max-width: 900px) {
   .workspace {
+    --rail: 0px;
     margin: 0;
     padding: 0 12px;
   }
@@ -1248,6 +1314,9 @@ header .el-button {
   .welcome {
     display: flex;
     flex-direction: column;
+  }
+  .welcome-content {
+    width: 100%;
   }
   .brand {
     padding: 22px;
@@ -1312,6 +1381,14 @@ header .el-button {
 @media (max-width: 900px) {
   .profile > span:nth-child(2) {
     display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .global-progress span {
+    left: 0;
+    width: 100%;
+    animation: none;
+    opacity: 0.7;
   }
 }
 </style>

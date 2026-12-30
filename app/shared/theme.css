@@ -89,6 +89,21 @@ body {
   background: var(--ec-canvas);
   color: var(--ec-ink);
 }
+.el-loading-mask.ec-page-loading {
+  background-color: color-mix(in srgb, var(--ec-surface) 76%, transparent) !important;
+  backdrop-filter: blur(1.5px);
+}
+.ec-page-loading .el-loading-spinner .circular {
+  width: 32px;
+  height: 32px;
+}
+.ec-page-loading .el-loading-spinner .path {
+  stroke: var(--el-color-primary);
+}
+.ec-page-loading .el-loading-spinner .el-loading-text {
+  color: var(--ec-ink);
+  font-weight: 500;
+}
 section,
 .login,
 .ec-card {
