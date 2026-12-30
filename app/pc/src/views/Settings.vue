@@ -22,6 +22,9 @@ import {
 import { api } from "../../../shared/api";
 import { t } from "../language";
 import CsvExport from "../components/CsvExport.vue";
+import DetailDrawerHeader, {
+  type DrawerSizeMode,
+} from "../components/DetailDrawerHeader.vue";
 const props = defineProps<{ actor: number }>();
 type Dict = {
   id?: number;
@@ -252,7 +255,36 @@ const permissionNames = computed<Record<string, string>>(() => ({
 }));
 const dictPage = ref(1),
   userPage = ref(1),
-  userTab = ref("account");
+  userTab = ref("account"),
+  dictDrawerSize = ref<DrawerSizeMode>("default"),
+  userDrawerSize = ref<DrawerSizeMode>("default");
+const dictDrawerWidth = computed(() =>
+  dictDrawerSize.value === "full"
+    ? "100vw"
+    : dictDrawerSize.value === "threeQuarter"
+      ? "min(760px,75vw)"
+      : "min(450px,96vw)",
+);
+const userDrawerWidth = computed(() =>
+  userDrawerSize.value === "full"
+    ? "100vw"
+    : userDrawerSize.value === "threeQuarter"
+      ? "min(760px,75vw)"
+      : "min(460px,96vw)",
+);
+function nextDrawerSize(size: DrawerSizeMode): DrawerSizeMode {
+  return size === "default"
+    ? "threeQuarter"
+    : size === "threeQuarter"
+      ? "full"
+      : "default";
+}
+function cycleDictDrawerSize() {
+  dictDrawerSize.value = nextDrawerSize(dictDrawerSize.value);
+}
+function cycleUserDrawerSize() {
+  userDrawerSize.value = nextDrawerSize(userDrawerSize.value);
+}
 watch([category, tab, keyword, dictSize], () => (dictPage.value = 1));
 watch([q, role, state, tab, userSize], () => (userPage.value = 1));
 watch(user, () => (userTab.value = "account"));
@@ -654,9 +686,18 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
     <el-drawer
       :model-value="!!dict"
       @close="dict = undefined"
-      size="450px"
+      :size="dictDrawerWidth"
       :title="t('字典项', '字典項')"
-      ><form
+      ><template #header>
+        <DetailDrawerHeader
+          :title="dict ? t('字典项', '字典項') + ' · ' + dict.itemCode : ''"
+          :subtitle="dict ? [categories[dict.category], dict.nameCn, dict.nameHk].filter(Boolean).join(' · ') : ''"
+          :status="dict ? (dict.enabled ? t('启用', '啟用') : t('停用', '停用')) : ''"
+          :size-mode="dictDrawerSize"
+          :show-size-toggle="!!dict"
+          @cycle-size="cycleDictDrawerSize"
+        />
+      </template><form
         v-if="dict"
         class="edit-settings"
         @submit.prevent="save('dicts', dict)"
@@ -711,22 +752,21 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
               ? t('编辑用户', '編輯用戶')
               : t('用户详情', '用戶詳情')
       "
-      size="460px"
-      ><el-tabs v-if="user" v-model="userTab"
+      :size="userDrawerWidth"
+      ><template #header>
+        <DetailDrawerHeader
+          :title="!user?.id ? t('新增用户', '新增用戶') : userEditing && passwordOnly ? t('重置密码', '重設密碼') : userEditing ? t('编辑用户', '編輯用戶') : user?.displayName || ''"
+          :subtitle="user?.id ? user.login : ''"
+          :status="user?.id ? states[user.employmentStatus] || user.employmentStatus : ''"
+          :size-mode="userDrawerSize"
+          :show-size-toggle="!!user"
+          @cycle-size="cycleUserDrawerSize"
+        />
+      </template><el-tabs v-if="user" v-model="userTab"
         ><el-tab-pane
           name="account"
           :label="t('基本信息', '基本信息', 'Account')"
           ><div v-if="!userEditing" class="user-summary">
-            <header class="user-summary-heading">
-              <span class="initial">{{ user.displayName?.[0] }}</span>
-              <div>
-                <h3>{{ user.displayName }}</h3>
-                <p>{{ user.login }}</p>
-              </div>
-              <el-tag :type="user.enabled ? 'success' : 'info'">{{
-                states[user.employmentStatus] || t("未知状态", "未知狀態")
-              }}</el-tag>
-            </header>
             <div class="user-details">
               <div><span>{{ t("角色", "角色") }}</span><strong>{{ roles[user.role] || user.role }}</strong></div>
               <div><span>{{ t("所属区域", "所屬區域") }}</span><strong>{{ regionName(user.regionCode) }}</strong></div>
@@ -966,26 +1006,6 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
   display: grid;
   gap: 18px;
 }
-.user-summary-heading {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 10px;
-  background: var(--el-fill-color-lighter);
-}
-.user-summary-heading h3,
-.user-summary-heading p {
-  margin: 0;
-}
-.user-summary-heading p {
-  color: var(--ec-muted);
-  font-size: 13px;
-}
-.user-summary-heading .el-tag {
-  margin-left: auto;
-}
 .user-details {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1016,16 +1036,5 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
   background: var(--el-fill-color-light);
   border-radius: 10px;
   margin: 20px 0;
-}
-.initial {
-  display: inline-grid;
-  place-items: center;
-  width: 27px;
-  height: 27px;
-  border-radius: 50%;
-  margin-right: 8px;
-  background: var(--ec-brand);
-  color: white;
-  font-weight: 700;
 }
 </style>
