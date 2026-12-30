@@ -25,7 +25,10 @@ import ReportFiles from "../../../shared/ReportFiles.vue";
 import JobSummary from "../../../shared/JobSummary.vue";
 import Metrics from "../components/Metrics.vue";
 import { simple } from "../language";
-import { route, openEntity, onPageRefresh } from "../navigation";
+import DetailDrawerHeader, {
+  type DrawerSizeMode,
+} from "../components/DetailDrawerHeader.vue";
+import { route, openEntity, onPageRefresh, syncDrawer } from "../navigation";
 import logo from "../../../shared/logo_ecinfo.svg";
 defineProps<{ write: boolean; dispatch: boolean }>();
 import { label } from "../../../shared/field";
@@ -78,6 +81,7 @@ function parse(r: Report) {
 type Row = ReturnType<typeof parse>;
 const rows = ref<Row[]>([]),
   active = ref<Row>(),
+  detailOpen = ref(false),
   pane = ref("body"),
   preview = computed(() => pane.value === "print"),
   kind = ref(""),
@@ -237,10 +241,23 @@ async function saved() {
     entity = active.value?.entity;
   await load();
   active.value = rows.value.find((r) => r.entity === entity && r.id === id);
+  detailOpen.value = !!active.value;
 }
 async function supplementSaved() {
   supplementing.value = false;
   await saved();
+}
+function openReport(row: Row) {
+  active.value = row;
+  pane.value = "body";
+  detailOpen.value = true;
+}
+function closeReport() {
+  detailOpen.value = false;
+  active.value = undefined;
+  pane.value = "body";
+  sending.value = false;
+  supplementing.value = false;
 }
 onPageRefresh(() => load());
 onMounted(async () => {
@@ -249,11 +266,34 @@ onMounted(async () => {
     active.value = rows.value.find(
       (r) => r.id === route().id && r.kind === route().tab,
     );
+  detailOpen.value = !!active.value;
 });
 function print() {
   window.print();
 }
 const page = ref(1);
+const detailSize = ref<DrawerSizeMode>("default");
+const detailDrawerWidth = computed(() =>
+  detailSize.value === "full"
+    ? "100vw"
+    : detailSize.value === "threeQuarter"
+      ? "min(800px,75vw)"
+      : "min(1180px,96vw)",
+);
+function cycleDetailSize() {
+  detailSize.value =
+    detailSize.value === "default"
+      ? "threeQuarter"
+      : detailSize.value === "threeQuarter"
+        ? "full"
+        : "default";
+}
+syncDrawer(
+  "field-reports",
+  detailOpen,
+  () => active.value?.id,
+  () => active.value?.kind || "",
+);
 </script>
 <template>
   <Metrics :items="cards" v-model="metric" />
@@ -337,7 +377,7 @@ const page = ref(1);
     <el-table
       :data="filtered.slice((page - 1) * 10, page * 10)"
       class="field-report-table"
-      @row-click="(r) => (active = r)"
+      @row-click="openReport"
       ><el-table-column :label="t('工单状态', '工單狀態', 'Status')" min-width="115"
         ><template #default="{ row }">{{
           label(row.orderStatus, simple)
@@ -410,10 +450,7 @@ const page = ref(1);
             <el-button
               link
               type="primary"
-              @click.stop="
-                active = row as Row;
-                pane = 'body';
-              "
+              @click.stop="openReport(row as Row)"
               >{{ t("详情", "詳情", "Details") }}</el-button>
           </div>
         </template
@@ -427,26 +464,29 @@ const page = ref(1);
       :page-size="10"
     />
   </section>
-  <el-dialog
-    :model-value="!!active"
-    class="ec-dialog-lg"
+  <el-drawer
+    :model-value="detailOpen"
     append-to-body
     destroy-on-close
-    :title="active?.number"
+    :size="detailDrawerWidth"
     :close-on-click-modal="false"
     :close-on-press-escape="false"
-    :show-close="false"
-    @close="
-      active = undefined;
-      pane = 'body';
-      sending = false;
-      supplementing = false;
-    "
+    @close="closeReport"
   >
+    <template #header>
+      <DetailDrawerHeader
+        :title="active ? [active.name, active.number].filter(Boolean).join(' · ') : ''"
+        :subtitle="active ? [active.orderNo, active.contractNo, active.technician].filter(Boolean).join(' · ') : ''"
+        :status="active ? signs[active.signature] : ''"
+        :size-mode="detailSize"
+        @cycle-size="cycleDetailSize"
+      >
+        <el-button type="primary" @click="delivery()">{{
+          t("发送客户", "發送客戶", "Send to customer")
+        }}</el-button>
+      </DetailDrawerHeader>
+    </template>
     <template v-if="active">
-      <el-button type="primary" @click="delivery()">{{
-        t("发送客户", "發送客戶", "Send to customer")
-      }}</el-button>
       <el-dialog
         append-to-body
         v-model="sending"
@@ -557,8 +597,8 @@ const page = ref(1);
               :class="{ printing: preview }"
             >
               <img v-if="preview" :src="logo" width="180" alt="EC InfoTech" />
-              <h2>{{ types[active.kind] }} · {{ active.number }}</h2>
-              <b>{{ active.name }}</b>
+              <h2 v-if="preview">{{ types[active.kind] }} · {{ active.number }}</h2>
+              <b v-if="preview">{{ active.name }}</b>
               <p>
                 {{ active.contact }} · {{ active.phone }} ·
                 {{ active.region }} · {{ active.address }}
@@ -567,11 +607,15 @@ const page = ref(1);
                 {{ label(active.orderType, simple) }} ·
                 {{ label(active.orderStatus, simple) }}
               </p>
-              <p>{{ active.contractNo }} · {{ active.orderNo }}</p>
-              <p>
+              <p v-if="preview">{{ active.contractNo }} · {{ active.orderNo }}</p>
+              <p v-if="preview">
                 {{ active.technician }} ·
                 {{ active.submittedAt?.slice(0, 16).replace("T", " ") }} ·
                 {{ signs[active.signature] }} {{ active.reason }}
+              </p>
+              <p v-else>
+                {{ active.submittedAt?.slice(0, 16).replace("T", " ") }}
+                {{ active.reason }}
               </p>
               <dl>
                 <template v-for="(n, k) in fields"
@@ -703,11 +747,11 @@ const page = ref(1);
       ></el-tabs> </template
   >
     <template #footer>
-      <el-button @click="active = undefined; pane = 'body';">
+      <el-button @click="closeReport">
         {{ t("关闭", "關閉", "Close") }}
       </el-button>
     </template>
-  </el-dialog>
+  </el-drawer>
 </template>
 <style>
 .field-report-table .el-table__header .cell {
@@ -839,6 +883,9 @@ const page = ref(1);
   body:has(.report-sheet.printing)
     :is(
       .el-overlay,
+      .el-overlay-dialog,
+      .el-drawer,
+      .el-drawer__body,
       .el-dialog,
       .el-dialog__body,
       .el-tabs__content
@@ -850,6 +897,10 @@ const page = ref(1);
     transform: none !important;
   }
   body:has(.report-sheet.printing) .el-tabs__header {
+    display: none;
+  }
+  body:has(.report-sheet.printing) .el-drawer__header,
+  body:has(.report-sheet.printing) .el-drawer__footer {
     display: none;
   }
   .report-sheet.printing {

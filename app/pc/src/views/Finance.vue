@@ -24,6 +24,7 @@ import {
   ElTabs,
   ElTabPane,
   ElMessage,
+  ElDrawer,
 } from "element-plus";
 import { api } from "../../../shared/api";
 import { t } from "../language";
@@ -41,6 +42,9 @@ import ExcelImport from "../components/ExcelImport.vue";
 import { ElMessageBox } from "element-plus";
 import CompletionDetails from "../components/CompletionDetails.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
+import DetailDrawerHeader, {
+  type DrawerSizeMode,
+} from "../components/DetailDrawerHeader.vue";
 import logo from "../../../shared/logo_ecinfo.svg";
 import { today } from "../../../shared/field";
 type Pending = {
@@ -398,16 +402,23 @@ onMounted(async () => {
     if (entry && props.write) await issue(entry);
     else query.value = t.slice(6);
   }
-  if (t === "invoices" || id) tab.value = "INVOICE";
+  const pendingRoute = t?.startsWith("pending:") || false;
+  if (t === "invoices" || (id && !pendingRoute)) tab.value = "INVOICE";
   if (t === "profiles") select("PROFILE");
   if (t === "periods") select("PERIOD");
   if (t === "due") select("DUE");
   if (t === "red") select("RED");
   if (t === "handover") select("PAYMENT");
   if (t === "payments") tab.value = "PAYMENT";
-  const item = (
-    t === "payments" ? ledger.value?.payments : ledger.value?.invoices
-  )?.find((x) => x.original.id === id);
+  if (pendingRoute) {
+    const item = pending.value.find((p) => pi(p) === t?.slice(8));
+    if (item) await showPending(item);
+  }
+  const item = pendingRoute
+    ? undefined
+    : (
+        t === "payments" ? ledger.value?.payments : ledger.value?.invoices
+      )?.find((x) => x.original.id === id);
   if (item) inspect(item);
 });
 syncDrawer(
@@ -857,11 +868,45 @@ const imports = ref(false),
   selectionVersion = ref(0),
   selected = ref<Pending[]>([]),
   detail = ref<Pending>(),
+  pendingDetailOpen = ref(false),
+  pendingDetailSize = ref<DrawerSizeMode>("default"),
+  ledgerDetailSize = ref<DrawerSizeMode>("default"),
   previewDocs = ref<Docs>(),
   filters = ref<Record<string, string>>({}),
   addProfile = ref(false);
 const terms = ["C.O.D.", "7 天", "14 天", "30 天", "45 天", "60 天", "90 天"],
   sendMethods = ["電郵", "郵寄", "親送", "自取"];
+const pendingDetailDrawerWidth = computed(() =>
+  pendingDetailSize.value === "full"
+    ? "100vw"
+    : pendingDetailSize.value === "threeQuarter"
+      ? "min(760px,75vw)"
+      : "min(860px,96vw)",
+);
+const ledgerDetailDrawerWidth = computed(() =>
+  ledgerDetailSize.value === "full"
+    ? "100vw"
+    : ledgerDetailSize.value === "threeQuarter"
+      ? "75vw"
+      : "min(1180px,96vw)",
+);
+function cycleDrawerSize(size: typeof pendingDetailSize) {
+  size.value =
+    size.value === "default"
+      ? "threeQuarter"
+      : size.value === "threeQuarter"
+        ? "full"
+        : "default";
+}
+function cyclePendingDetailSize() {
+  cycleDrawerSize(pendingDetailSize);
+}
+function cycleLedgerDetailSize() {
+  cycleDrawerSize(ledgerDetailSize);
+}
+function pendingRouteId(row?: Pending) {
+  return row?.orderId || row?.quotationId || row?.periodId || row?.customerId;
+}
 const plans = computed(() => {
   const byPlan = new Map<number, Period>();
   for (const p of visiblePeriods.value) {
@@ -905,8 +950,15 @@ const pi = (p: Pending) =>
     : p.quotationId
       ? "Q" + p.quotationId
       : "W" + p.orderId);
+syncDrawer(
+  "finance",
+  pendingDetailOpen,
+  () => pendingRouteId(detail.value),
+  () => (detail.value ? "pending:" + pi(detail.value) : tab.value),
+);
 async function showPending(row: Pending) {
   detail.value = row;
+  pendingDetailOpen.value = true;
   previewDocs.value = undefined;
   try {
     const data = await api<Docs>(
@@ -918,6 +970,11 @@ async function showPending(row: Pending) {
   } catch (e) {
     fail(e);
   }
+}
+function closePendingDetail() {
+  pendingDetailOpen.value = false;
+  detail.value = undefined;
+  previewDocs.value = undefined;
 }
 const missingList = computed(() => {
   const d = previewDocs.value;
@@ -1351,13 +1408,24 @@ watch(
         ></template
       ></el-dialog
     >
-    <el-dialog
-      :model-value="!!detail"
-      class="ec-dialog-md"
-      @close="detail = undefined"
-      :title="detail && pi(detail)"
-        ><template v-if="detail"
-        ><h3>{{ detail.customerName }} · {{ detail.contractNo }}</h3>
+    <el-drawer
+      :model-value="pendingDetailOpen"
+      append-to-body
+      destroy-on-close
+      :size="pendingDetailDrawerWidth"
+      :close-on-click-modal="false"
+      @close="closePendingDetail"
+    >
+      <template #header>
+        <DetailDrawerHeader
+          :title="detail ? pi(detail) : ''"
+          :subtitle="detail ? [detail.customerName, detail.contractNo].filter(Boolean).join(' · ') : ''"
+          :status="detail ? (detail.missingDocs ? t('欠件', '欠件', 'Missing documents') : t('待开票', '待開票', 'Pending invoice')) : ''"
+          :size-mode="pendingDetailSize"
+          @cycle-size="cyclePendingDetailSize"
+        />
+      </template>
+      <template v-if="detail">
         <p class="document-followup-links">
           <span>{{ t("关联记录", "關聯記錄") }}</span>
           <EntityLink
@@ -1389,7 +1457,7 @@ watch(
           <b>{{ t("可查看的附件", "可查看的附件", "Available documents") }}</b>
           <p v-for="id in previewDocs.reports" :key="'report-' + id">
             {{ t("服务单", "服務單", "Service report") }} ·
-            <EntityLink module="field-reports" :id="id" :number="'SR #' + id" />
+            <EntityLink module="field-reports" :id="id" :number="'SR #' + id" tab="SR" />
           </p>
           <p v-for="id in previewDocs.papers" :key="'paper-' + id">
             {{ t("完工纸", "完工紙", "Completion Paper") }} #{{ id }}
@@ -1404,12 +1472,12 @@ watch(
         </div>
         </template>
       <template #footer>
-        <el-button @click="detail = undefined">{{ t("关闭", "關閉", "Close") }}</el-button>
+        <el-button @click="closePendingDetail">{{ t("关闭", "關閉", "Close") }}</el-button>
         <el-button v-if="write && detail" type="primary" @click="batch([detail], true)">{{
           t("分拆发票", "分拆發票", "Split invoice")
         }}</el-button>
       </template>
-      </el-dialog
+    </el-drawer
     >
     <el-dialog
       v-model="addProfile"
@@ -2337,13 +2405,27 @@ watch(
         <el-button @click="showReversal = false">{{ t("关闭", "關閉", "Close") }}</el-button>
       </template></el-dialog
     >
-    <el-dialog
+    <component
+      :is="mode === 'detail' && focus ? ElDrawer : ElDialog"
       v-model="open"
       class="ec-dialog-lg finance-work-dialog"
-      :title="title"
+      :size="ledgerDetailDrawerWidth"
+      width="min(1180px,96vw)"
+      top="4vh"
+      append-to-body
       :close-on-click-modal="false"
       destroy-on-close
     >
+      <template #header>
+        <DetailDrawerHeader
+          :title="title"
+          :subtitle="mode === 'detail' && focus ? [focus.original.customerName, contracts.find((row) => row.id === focus?.original.contractId)?.number].filter(Boolean).join(' · ') : ''"
+          :status="mode === 'detail' && focus ? names[focus.totals.status] || focus.totals.status : ''"
+          :size-mode="ledgerDetailSize"
+          :show-size-toggle="mode === 'detail' && !!focus"
+          @cycle-size="cycleLedgerDetailSize"
+        />
+      </template>
       <div class="ledger">
         <div class="fields" v-if="mode === 'issue'">
           <label
@@ -2645,7 +2727,7 @@ watch(
               >
             </div>
             <p>
-              {{ focus.original.customerName || "—" }} ·
+              <template v-if="mode !== 'detail'">{{ focus.original.customerName || "—" }} · </template>
               {{ time(focus.original.createdAt) }} · {{ t("经办人", "經辦人") }}
               {{ focus.original.operatorName }}
             </p>
@@ -2835,7 +2917,7 @@ watch(
                 : t("确认分摊", "確認分攤")
           }}</el-button
         ></template
-        ></el-dialog
+        ></component
     >
     <el-dialog
       v-model="red"
