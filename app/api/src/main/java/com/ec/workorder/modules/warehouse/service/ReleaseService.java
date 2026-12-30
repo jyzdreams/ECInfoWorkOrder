@@ -23,6 +23,7 @@ public class ReleaseService {
   private final IssueMapper issues;
   private final MaterialReturnMapper returns;
   private final BalanceMapper balances;
+  private final StockLotService stockLots;
   private final MrLineMapper demands;
   private final PurchaseOrderMapper orders;
   private final PoLineMapper purchases;
@@ -161,39 +162,81 @@ public class ReleaseService {
     if (batches.recipient(form.issuedTo()) == 0
         || batches.lockActiveRecipient(mr.id(), stage, form.issuedTo()) == null)
       throw new BizException(BAD_REQUEST, "INVALID_RECIPIENT");
+
+    var releaseLines = new TreeMap<Long, ReleaseLine>();
+    form.items().stream()
+        .map(Pick::releaseLineId)
+        .distinct()
+        .sorted()
+        .forEach(id -> releaseLines.put(id, require(batches.lockLine(id, batch))));
+    var reservationsByLine = new HashMap<Long, Reservation>();
+    var balanceIds = new TreeSet<Long>();
+    var poIds = new TreeSet<Long>();
+    for (var line : releaseLines.values()) {
+      if (line.getSourceType().equals("STOCK")) {
+        var reservation = require(batches.reservation(line.getSourceId()));
+        reservationsByLine.put(line.getId(), reservation);
+        balanceIds.add(reservation.getBalanceId());
+      } else {
+        poIds.add(line.getSourceId());
+      }
+    }
+    var purchaseOrders = new TreeMap<Long, PurchaseOrder>();
+    for (var poId : poIds) {
+      var po = require(orders.lock(poId));
+      if (po.getMrId() == null || po.getMrId() != mr.id())
+        throw new BizException(BAD_REQUEST, "INVALID_LINE");
+      if (!"COMPLETED".equals(po.getStatus()))
+        throw new BizException(CONFLICT, "PO_INCOMPLETE");
+      purchaseOrders.put(poId, po);
+    }
+    var balancesById = new TreeMap<Long, Balance>();
+    for (var balanceId : balanceIds)
+      balancesById.put(balanceId, require(balances.lock(balanceId)));
+
     var ids = new ArrayList<Long>();
     var deductions = new TreeMap<Long, BigDecimal>();
     for (var item : form.items()) {
-      var l = require(batches.lockLine(item.releaseLineId(), batch));
+      var l = releaseLines.get(item.releaseLineId());
       // [门禁6] 包含同一请求内前面已写入的领料。
       if (batches.issued(l.getId()).add(item.qty()).compareTo(l.getReleasedQty()) > 0)
         throw new BizException(CONFLICT, "ISSUE_LIMIT");
-      if (l.getSourceType().equals("STOCK"))
-        deductions.merge(
-            require(batches.reservation(l.getSourceId())).getBalanceId(),
-            item.qty(),
-            BigDecimal::add);
+      var demand = require(demands.selectById(l.getMrLineId()));
+      String location;
+      if (l.getSourceType().equals("STOCK")) {
+        var reservation = reservationsByLine.get(l.getId());
+        var balance = balancesById.get(reservation.getBalanceId());
+        if (!balance.getSkuCode().equals(demand.getSkuCode()))
+          throw new BizException(CONFLICT, "SKU_MISMATCH");
+        location = balance.getWarehouseCode();
+        deductions.merge(balance.getId(), item.qty(), BigDecimal::add);
+      } else {
+        location = purchaseOrders.get(l.getSourceId()).getPoNo();
+      }
+      var lotUses =
+          stockLots.consume(demand.getSkuCode(), location, item.qty(), item.lotAllocations());
       var i = new Issue();
       i.setReleaseLineId(l.getId());
       i.setIssuedQty(item.qty());
       i.setIssuedTo(form.issuedTo());
       i.setIssuedBy(actor);
       issues.insert(i);
-      balances.movement(
-          demands.selectById(l.getMrLineId()).getSkuCode(),
-          mr.mrNo(),
-          "ISSUE",
-          item.qty().negate(),
-          "批次 " + batch,
-          actor);
+      for (var use : lotUses)
+        balances.movement(
+            demand.getSkuCode(),
+            mr.mrNo(),
+            "ISSUE",
+            use.qty().negate(),
+            "批次 " + use.lotNo() + " × " + use.qty().stripTrailingZeros().toPlainString(),
+            actor);
       ids.add(i.getId());
       audit.append(actor, "ISSUE", "material_issues", i.getId(), null, i);
     }
     // [F13] 多库位按编号升序同步扣实存和预留。
     deductions.forEach(
         (id, qty) -> {
-          var b = require(balances.lock(id));
-          if (b.getReservedQty().compareTo(qty) < 0)
+          var b = balancesById.get(id);
+          if (b.getReservedQty().compareTo(qty) < 0 || b.getOnHandQty().compareTo(qty) < 0)
             throw new BizException(CONFLICT, "STOCK_INSUFFICIENT");
           b.setReservedQty(b.getReservedQty().subtract(qty));
           b.setOnHandQty(b.getOnHandQty().subtract(qty));
@@ -246,6 +289,21 @@ public class ReleaseService {
     r.setReturnedBy(actor);
     r.setRemark(form.remark());
     returns.insert(r);
+    BigDecimal unitCost = b.getReferenceCost();
+    if (l.getSourceType().equals("PO")) {
+      var poLine =
+          purchases
+              .selectList(
+                  lambdaQuery(PoLine.class)
+                      .eq(PoLine::getPoId, l.getSourceId())
+                      .eq(PoLine::getMrLineId, l.getMrLineId()))
+              .stream()
+              .findFirst()
+              .orElse(null);
+      if (poLine != null && poLine.getUnitPrice() != null) unitCost = poLine.getUnitPrice();
+    }
+    stockLots.create(
+        b.getSkuCode(), b.getWarehouseCode(), "RETURN", "ISSUE-" + id, unitCost, form.qty());
     balances.movement(
         b.getSkuCode(),
         b.getWarehouseCode(),

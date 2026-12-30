@@ -27,6 +27,7 @@ public class WarehouseService {
   private final ReservationMapper reservations;
   private final PurchaseOrderMapper orders;
   private final PoLineMapper lines;
+  private final StockLotService stockLots;
   private final org.springframework.jdbc.core.JdbcTemplate db;
 
   public void edit(long actor, long id, Profile body) {
@@ -223,6 +224,11 @@ group by b.id,m.id,c.name,s.id order by b.id desc
     return balances.movements();
   }
 
+  // [F09] 按筛选条件返回库存批次。
+  public List<StockLot> lots(String sku, String location, boolean onlyAvailable) {
+    return stockLots.list(sku, location, onlyAvailable);
+  }
+
   public List<Incoming> incoming() {
     return balances.incoming();
   }
@@ -258,12 +264,13 @@ group by b.id,m.id,c.name,s.id order by b.id desc
     if (next.compareTo(b.getReservedQty()) < 0)
       throw new BizException(CONFLICT, "STOCK_INSUFFICIENT");
     var before = balances.selectById(b.getId());
+    var delta = next.subtract(b.getOnHandQty());
     if (prior != null || next.signum() > 0)
       balances.movement(
           b.getSkuCode(),
           b.getWarehouseCode(),
           method,
-          next.subtract(b.getOnHandQty()),
+          delta,
           Objects.requireNonNullElse(input.reason(), "期初"),
           actor);
     b.setOnHandQty(next);
@@ -279,6 +286,25 @@ group by b.id,m.id,c.name,s.id order by b.id desc
       b.setItemName(input.itemName());
     }
     balances.updateById(b);
+    if (prior == null && next.signum() > 0) {
+      stockLots.create(
+          b.getSkuCode(),
+          b.getWarehouseCode(),
+          "OPENING",
+          "STOCK-" + b.getId(),
+          b.getReferenceCost(),
+          next);
+    } else if (delta.signum() > 0) {
+      stockLots.create(
+          b.getSkuCode(),
+          b.getWarehouseCode(),
+          "ADJUST",
+          "ADJUST-" + b.getId(),
+          b.getReferenceCost(),
+          delta);
+    } else if (delta.signum() < 0) {
+      stockLots.consume(b.getSkuCode(), b.getWarehouseCode(), delta.negate(), null);
+    }
     audit.append(actor, "STOCK", "stock_balances", b.getId(), before, b);
     return b.getId();
   }
@@ -577,6 +603,9 @@ exists(select 1 from material_releases b join work_stages s on s.id=b.stage_id j
           item.receivedQty(),
           Objects.requireNonNullElse(input.grn(), po.getSupplierName()),
           actor);
+      String sourceNo =
+          input.grn() == null || input.grn().isBlank() ? po.getPoNo() : input.grn().strip();
+      stockLots.create(skuCode, location, "GRN", sourceNo, line.getUnitPrice(), item.receivedQty());
       receipts.insert(r);
       line.setReceivedQty(total);
       lines.updateById(line);

@@ -2,6 +2,7 @@ package com.ec.workorder.modules.warehouse.controller;
 
 import com.ec.workorder.common.*;
 import com.ec.workorder.modules.warehouse.dto.Forms.*;
+import com.ec.workorder.modules.warehouse.entity.StockLot;
 import com.ec.workorder.modules.warehouse.service.WarehouseService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -43,6 +44,16 @@ public class WarehouseController {
       @RequestParam(defaultValue = "") String supplier,
       @RequestParam(defaultValue = "") String q) {
     return Result.ok(service.pos(status, supplier, q));
+  }
+
+  // [F09] 按 SKU、库位和可用状态查询库存批次。
+  @GetMapping("/warehouse/lots")
+  @Permission("warehouse.read")
+  public Result<List<StockLot>> lots(
+      @RequestParam(defaultValue = "") String sku,
+      @RequestParam(defaultValue = "") String location,
+      @RequestParam(defaultValue = "false") boolean onlyAvailable) {
+    return Result.ok(service.lots(sku, location, onlyAvailable));
   }
 
   // [F10] 独立创建常规补货 PO，并将幂等键用于防止重复建单。
