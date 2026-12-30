@@ -58,6 +58,7 @@ import type {
   Demand,
   Detail,
   PoLine,
+  StockLot,
 } from "../types/warehouse";
 type MrListRow = Mr & {
   manualContractId?: number;
@@ -1170,6 +1171,8 @@ const kitIssueLines = computed(() =>
         batchNo: batch.batchNo,
         lineId: line.id,
         mrLineId: line.mrLineId,
+        sourceType: line.sourceType,
+        sourceId: line.sourceId,
         qty: line.remainingQty,
       })),
   ),
@@ -1191,14 +1194,44 @@ const kitReturnIssues = computed(() =>
 const kitSelectedIssueLine = computed(() =>
   kitIssueLines.value.find((line) => line.lineId === kitIssueLineId.value),
 );
+const kitSelectedIssueDemand = computed(() =>
+  mr.value?.mrLines.find((line) => line.id === kitSelectedIssueLine.value?.mrLineId),
+);
 const kitSelectedReturn = computed(() =>
   kitReturnIssues.value.find(
     (entry) => entry.issue.id === kitReturnIssueId.value,
   ),
 );
+const kitLots = ref<StockLot[]>([]);
+const kitLotQuantities = ref<Record<number, number>>({});
+const kitLotsLoading = ref(false);
+let kitLotsLoadVersion = 0;
+const kitLotAllocationTotal = computed(() =>
+  round(
+    Object.values(kitLotQuantities.value).reduce(
+      (total, qty) => total + Number(qty || 0),
+      0,
+    ),
+  ),
+);
+const kitLotAllocations = computed(() =>
+  kitLots.value
+    .map((lot) => ({ lotId: lot.id, qty: round(Number(kitLotQuantities.value[lot.id] || 0)) }))
+    .filter((allocation) => allocation.qty > 0),
+);
+const kitLotAllocationReady = computed(
+  () =>
+    !kitLotsLoading.value &&
+    kitLotAllocations.value.length > 0 &&
+    kitLotAllocationTotal.value === round(Number(quantities.value.kitIssue || 0)),
+);
 watch(kitIssueLineId, () => {
   quantities.value.kitIssue = kitSelectedIssueLine.value?.qty || 0;
 });
+watch(
+  () => quantities.value.kitIssue,
+  () => prefillKitLotQuantities(),
+);
 watch(kitReturnIssueId, () => {
   quantities.value.kitReturn = kitSelectedReturn.value?.remaining || 0;
 });
@@ -1420,12 +1453,114 @@ function openKitAction(action: "issue" | "return", row: KitRow) {
     quantities.value = {};
     if (action === "issue") {
       kitIssueLineId.value = kitIssueLines.value[0]?.lineId;
+      quantities.value.kitIssue = kitIssueLines.value[0]?.qty || 0;
       recipients.value = activeStageRecipients(row.stageId);
       recipient.value = recipients.value[0]?.id;
+      await loadKitLotsForIssueLine();
     } else {
       kitReturnIssueId.value = kitReturnIssues.value[0]?.issue.id;
     }
   });
+}
+function issueLotLocations(line: (typeof kitIssueLines.value)[number], skuCode: string) {
+  if (line.sourceType === "STOCK") {
+    const reservation = mr.value?.reservations.find((row) => row.id === line.sourceId);
+    const balance = stock.value.find((row) => row.id === reservation?.balanceId);
+    if (balance) return [balance.warehouseCode];
+  }
+  const locations = [
+    ...new Set(
+      stock.value
+        .filter((row) => row.skuCode === skuCode && row.onHandQty > 0)
+        .map((row) => row.warehouseCode),
+    ),
+  ];
+  return locations.length ? locations : [""];
+}
+function prefillKitLotQuantities() {
+  if (!kitLots.value.length || !kitSelectedIssueLine.value) {
+    kitLotQuantities.value = {};
+    return;
+  }
+  let remaining = Math.max(0, round(Number(quantities.value.kitIssue || 0)));
+  const next: Record<number, number> = {};
+  for (const lot of kitLots.value) {
+    const quantity = round(Math.min(lot.remainingQty, remaining));
+    next[lot.id] = quantity;
+    remaining = round(remaining - quantity);
+  }
+  kitLotQuantities.value = next;
+}
+async function loadKitLotsForIssueLine() {
+  const selected = kitSelectedIssueLine.value;
+  const demand = kitSelectedIssueDemand.value;
+  const version = ++kitLotsLoadVersion;
+  kitLots.value = [];
+  kitLotQuantities.value = {};
+  kitLotsLoading.value = false;
+  if (!selected || !demand?.skuCode) return;
+  kitLotsLoading.value = true;
+  const locations = issueLotLocations(selected, demand.skuCode);
+  try {
+    const groups = await Promise.all(
+      locations.map((location) => {
+        const query = new URLSearchParams({ sku: demand.skuCode, onlyAvailable: "true" });
+        if (location) query.set("location", location);
+        return api<StockLot[]>("warehouse/lots?" + query.toString());
+      }),
+    );
+    if (version !== kitLotsLoadVersion || selected.lineId !== kitIssueLineId.value) return;
+    const unique = new Map<number, StockLot>();
+    for (const lot of groups.flat()) unique.set(lot.id, lot);
+    kitLots.value = [...unique.values()].sort(
+      (a, b) => b.receivedAt.localeCompare(a.receivedAt),
+    );
+    prefillKitLotQuantities();
+  } catch {
+    if (version === kitLotsLoadVersion) {
+      kitLots.value = [];
+      kitLotQuantities.value = {};
+      ElMessage.error(t("載入庫存批次失敗，請重新整理後再試", "載入庫存批次失敗，請重新整理後再試", "Could not load stock lots. Refresh and retry."));
+    }
+  } finally {
+    if (version === kitLotsLoadVersion) kitLotsLoading.value = false;
+  }
+}
+function selectKitIssueLine() {
+  quantities.value.kitIssue = kitSelectedIssueLine.value?.qty || 0;
+  void loadKitLotsForIssueLine();
+}
+function stockTabChanged(name: string | number) {
+  if (name !== "lots" || !selectedStock.value) return;
+  const selected = selectedStock.value;
+  const version = ++stockLotsLoadVersion;
+  stockLotsLoading.value = true;
+  const query = new URLSearchParams({
+    sku: selected.skuCode,
+    location: selected.warehouseCode,
+    onlyAvailable: "false",
+  });
+  void api<StockLot[]>("warehouse/lots?" + query.toString())
+    .then((rows) => {
+      if (version !== stockLotsLoadVersion || selectedStock.value?.id !== selected.id) return;
+      stockLots.value = rows.sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+    })
+    .catch(() => {
+      if (version === stockLotsLoadVersion)
+        ElMessage.error(t("載入庫存批次失敗，請重新整理後再試", "載入庫存批次失敗，請重新整理後再試", "Could not load stock lots. Refresh and retry."));
+    })
+    .finally(() => {
+      if (version === stockLotsLoadVersion) stockLotsLoading.value = false;
+    });
+}
+function lotSourceName(sourceType: string) {
+  return sourceType === "PO"
+    ? t("採購入庫", "採購入庫", "Purchase receipt")
+    : sourceType === "RETURN"
+      ? t("退倉入庫", "退倉入庫", "Return")
+      : sourceType === "STOCK"
+        ? t("期初庫存", "期初庫存", "Opening stock")
+        : sourceType;
 }
 function submitKitAction() {
   run(async () => {
@@ -1437,7 +1572,13 @@ function submitKitAction() {
       if (!selectedLine || !recipient.value || !qty) return;
       await api("releases/" + selectedLine.batchId + "/issues", "POST", {
         issuedTo: recipient.value,
-        items: [{ releaseLineId: selectedLine.lineId, qty }],
+        items: [
+          {
+            releaseLineId: selectedLine.lineId,
+            qty,
+            lotAllocations: kitLotAllocations.value,
+          },
+        ],
       });
     } else if (kitAction.value === "return") {
       const selectedIssue = kitReturnIssues.value.find(
@@ -1632,7 +1773,10 @@ watch(supplier, () => {
 function historyOf(b: Balance, initialTab: "basic" | "flow" = "basic") {
   run(async () => {
     flow.value = await api("stock/movements");
+    stockLotsLoadVersion += 1;
+    stockLotsLoading.value = false;
     selectedStock.value = b;
+    stockLots.value = [];
     stockFlowTab.value = initialTab;
     skuHistory.value = b.skuCode;
   });
@@ -1769,9 +1913,12 @@ const mrType = ref(""),
   priceCategory = ref(""),
   selectedStock = ref<Balance>(),
   stockFlowTab = ref("basic"),
+  stockLots = ref<StockLot[]>([]),
+  stockLotsLoading = ref(false),
   supplierInfo = ref<typeof price.value>(),
   poInfo = ref<PO>(),
   poDetailTab = ref("items");
+let stockLotsLoadVersion = 0;
 const product = (sku: string) => stock.value.find((b) => b.skuCode === sku);
 const provision = computed(() =>
   mrs.value.filter((r) => (r.quotationId || r.tenderId) && matches(r)),
@@ -2482,7 +2629,7 @@ function cycleStockFlowDetailSize() {
           </el-select>
         </el-form-item>
         <el-form-item required :label="t('放行物料', '放行物料', 'Released item')">
-          <el-select v-model="kitIssueLineId" style="width: 100%">
+          <el-select v-model="kitIssueLineId" style="width: 100%" @change="selectKitIssueLine">
             <el-option
               v-for="entry in kitIssueLines"
               :key="entry.lineId"
@@ -2501,6 +2648,41 @@ function cycleStockFlowDetailSize() {
             style="width: 100%"
           />
         </el-form-item>
+        <div class="warehouse-kit-lot-allocation">
+          <div class="warehouse-kit-lot-heading">
+            <strong>{{ t("批次分配", "批次分配", "Lot allocation") }}</strong>
+            <span>{{ t("已分配合計 / 本次領料數", "已分配合計 / 本次領料數", "Allocated / issue quantity") }}: {{ kitLotAllocationTotal }} / {{ quantities.kitIssue || 0 }}</span>
+          </div>
+          <p v-if="kitLotsLoading" class="warehouse-kit-lot-hint">{{ t("正在載入可用批次…", "正在載入可用批次…", "Loading available lots…") }}</p>
+          <el-table
+            v-if="kitLots.length"
+            :data="kitLots"
+            size="small"
+            :empty-text="t('暫無可用批次', '暫無可用批次', 'No available lots')"
+          >
+            <el-table-column prop="lotNo" :label="t('批次號', '批次號', 'Lot')" min-width="125" />
+            <el-table-column prop="sourceNo" :label="t('來源單號', '來源單號', 'Source')" min-width="145" />
+            <el-table-column prop="remainingQty" align="right" :label="t('剩餘可用量', '剩餘可用量', 'Remaining')" width="115" />
+            <el-table-column align="right" :label="t('本次出庫', '本次出庫', 'Issue now')" width="160">
+              <template #default="{ row }">
+                <el-input-number
+                  v-model="kitLotQuantities[row.id]"
+                  :min="0"
+                  :max="row.remainingQty"
+                  :step="quantityStep(unitForMrLine(kitSelectedIssueLine?.mrLineId))"
+                  :precision="quantityPrecision(unitForMrLine(kitSelectedIssueLine?.mrLineId))"
+                  :controls="false"
+                  style="width: 130px"
+                />
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-empty
+            v-else-if="!kitLotsLoading"
+            :description="t('此物料沒有可用庫存批次', '此物料沒有可用庫存批次', 'No available stock lots for this material')"
+          />
+          <p class="warehouse-kit-lot-hint">{{ t("系統按最新入庫批次優先預填；可逐行調整分配。", "系統按最新入庫批次優先預填；可逐行調整分配。", "Latest lots are prefilled first; adjust each allocation as needed.") }}</p>
+        </div>
       </template>
       <template v-else-if="kitAction === 'return'">
         <el-form-item required :label="t('領料記錄', '領料記錄', 'Issue record')">
@@ -2535,7 +2717,7 @@ function cycleStockFlowDetailSize() {
         native-type="submit"
         form="warehouse-kit-action-form"
         :loading="busy"
-        :disabled="kitAction === 'issue' ? (!recipient || !kitSelectedIssueLine || !quantities.kitIssue) : (!kitSelectedReturn || !quantities.kitReturn)"
+        :disabled="kitAction === 'issue' ? (!recipient || !kitSelectedIssueLine || !quantities.kitIssue || !kitLotAllocationReady) : (!kitSelectedReturn || !quantities.kitReturn)"
       >{{ kitAction === "issue" ? t("確認領料", "確認領料", "Confirm issue") : t("確認退倉", "確認退倉", "Confirm return") }}</el-button>
     </template>
   </el-dialog>
@@ -2552,7 +2734,7 @@ function cycleStockFlowDetailSize() {
         @cycle-size="cycleStockFlowDetailSize"
       />
     </template>
-    <el-tabs v-model="stockFlowTab">
+    <el-tabs v-model="stockFlowTab" @tab-change="stockTabChanged">
       <el-tab-pane name="basic" :label="t('基本资料', '基本資料', 'Overview')">
         <div v-if="selectedStock" class="warehouse-stock-info-grid">
           <div
@@ -2588,6 +2770,27 @@ function cycleStockFlowDetailSize() {
         <div v-if="write && selectedStock" class="warehouse-stock-detail-actions">
           <el-button type="primary" @click="start('stock', selectedStock); editing = true">{{ t("编辑", "編輯", "Edit") }}</el-button>
           <el-button type="primary" @click="start('stock', selectedStock)">{{ t("盘点", "盤點", "Count") }}</el-button>
+        </div>
+      </el-tab-pane>
+      <el-tab-pane name="lots" :label="t('库存批次', '庫存批次', 'Stock lots')">
+        <div class="warehouse-stock-flow-scroll">
+          <el-table
+            class="warehouse-stock-flow-table"
+            :data="stockLots"
+            :empty-text="stockLotsLoading ? t('正在載入批次…', '正在載入批次…', 'Loading lots…') : t('暫無庫存批次', '暫無庫存批次', 'No stock lots')"
+          >
+            <el-table-column prop="lotNo" :label="t('批次號', '批次號', 'Lot number')" min-width="150" />
+            <el-table-column :label="t('來源', '來源', 'Source')" width="130">
+              <template #default="{ row }">{{ lotSourceName(row.sourceType) }}</template>
+            </el-table-column>
+            <el-table-column prop="sourceNo" :label="t('來源單號', '來源單號', 'Source number')" min-width="170" />
+            <el-table-column prop="receivedAt" :formatter="formatTime" :label="t('入庫時間', '入庫時間', 'Received at')" width="170" />
+            <el-table-column prop="receivedQty" align="right" :label="t('入庫量', '入庫量', 'Received')" width="110" />
+            <el-table-column prop="remainingQty" align="right" :label="t('剩餘可用量', '剩餘可用量', 'Remaining')" width="130" />
+            <el-table-column align="right" :label="t('採購單價', '採購單價', 'Unit cost')" width="140">
+              <template #default="{ row }">{{ row.unitCost == null ? "—" : money(row.unitCost) }}</template>
+            </el-table-column>
+          </el-table>
         </div>
       </el-tab-pane>
       <el-tab-pane name="flow" :label="t('出入库流水', '出入庫流水', 'Movements')">
@@ -4400,6 +4603,22 @@ section,
 }
 .warehouse-po-line .el-form-item {
   margin-bottom: 8px;
+}
+.warehouse-kit-lot-allocation {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.warehouse-kit-lot-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.warehouse-kit-lot-hint {
+  margin: 0;
+  color: var(--ec-muted);
 }
 .fill-outstanding {
   margin-left: 8px;
