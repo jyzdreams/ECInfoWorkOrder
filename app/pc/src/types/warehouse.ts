@@ -15,6 +15,18 @@ export interface Balance {
   reservedQty: number;
   availableQty: number;
 }
+export interface StockLot {
+  id: number;
+  lotNo: string;
+  sku: string;
+  location: string;
+  sourceType: string;
+  sourceNo: string;
+  unitCost?: number | null;
+  receivedQty: number;
+  remainingQty: number;
+  receivedAt: string;
+}
 export interface Mr {
   quotationId?: number;
   tenderId?: number;
