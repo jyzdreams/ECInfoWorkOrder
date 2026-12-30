@@ -19,7 +19,6 @@ import {
   ElIcon,
   ElEmpty,
   ElCheckbox,
-  ElCheckboxGroup,
   ElButton,
   ElInput,
   ElInputNumber,
@@ -37,7 +36,10 @@ import {
 } from "element-plus";
 import { api } from "../../../shared/api";
 import { simple, t } from "../language";
-import { label as orderStatusLabel } from "../../../shared/field";
+import {
+  label as orderStatusLabel,
+  type Task as DispatchTask,
+} from "../../../shared/field";
 import type {
   Notice,
   Issue,
@@ -76,6 +78,8 @@ const stock = ref<Balance[]>([]),
   busy = ref(false),
   q = ref(""),
   more = ref(false);
+const workOrderDispatches = ref<DispatchTask[]>([]),
+  workOrderDispatchesReadable = ref(true);
 const mode = ref(""),
   line = ref<Demand>(),
   balanceId = ref<number>(),
@@ -104,13 +108,21 @@ const titles = computed<Record<string, string>>(() => ({
 }));
 function actionName(action: string) {
   const names: Record<string, string> = {
-    RELEASE: t("放行", "放行", "Released"),
-    RECEIVE: t("收货", "收貨", "Received"),
-    CREATE_PO: t("创建采购单", "建立採購單", "Created PO"),
-    MANUAL_MR: t("手工建单", "手工建單", "Manual MR"),
-    DEMAND: t("物料需求", "物料需求", "Demand"),
+    CREATE: t("建立 MR", "建立 MR", "Create MR"),
+    MANUAL_MR: t("建立 MR", "建立 MR", "Create MR"),
+    DEMAND: t("新增物料需求", "新增物料需求", "Add material demand"),
+    PAIR: t("绑定物料", "綁定物料", "Link material"),
+    RESERVE: t("预留库存", "預留庫存", "Reserve stock"),
+    CREATE_PO: t("转采购", "轉採購", "Create PO"),
+    RECEIVE: t("收货入库", "收貨入庫", "Receive into stock"),
+    RELEASE: t("阶段放行", "階段放行", "Release stage"),
+    ISSUE: t("领料出库", "領料出庫", "Issue materials"),
+    RETURN: t("退料入库", "退料入庫", "Return materials"),
+    STOCK: t("库存调整", "庫存調整", "Stock adjustment"),
+    UPDATE: t("资料更新", "資料更新", "Update"),
+    DELETE: t("删除价目", "刪除價目", "Delete price"),
   };
-  return names[action] || action;
+  return names[action] || t("其他操作", "其他操作", "Other action");
 }
 function state(s: string) {
   if (s === "PARTIAL_RELEASED") return t("部分放行");
@@ -277,7 +289,18 @@ async function open(id: number) {
     api<Detail>("mrs/" + id),
     loadStock(),
   ]);
-  selected.value = [];
+  let dispatches: DispatchTask[] = [];
+  workOrderDispatchesReadable.value = true;
+  if (detail.workOrders.length) {
+    try {
+      dispatches = await api<DispatchTask[]>("dispatches");
+    } catch {
+      workOrderDispatchesReadable.value = false;
+    }
+  }
+  workOrderDispatches.value = dispatches.filter((task) =>
+    detail.workOrders.some((order) => order.id === task.orderId),
+  );
   quantities.value = {};
   recipient.value = undefined;
   recipients.value = [];
@@ -344,10 +367,35 @@ function gap(l: Demand) {
 }
 function material(id: number) {
   const l = mr.value?.mrLines.find((i) => i.id === id);
-  return l?.skuCode + " · " + l?.itemName;
+  return l ? l.skuCode + " · " + l.itemName : "—";
 }
 function phase(id: number) {
   return mr.value?.stages.find((s) => s.id === id)?.name;
+}
+function dispatchesFor(orderId: number) {
+  return workOrderDispatches.value.filter((task) => task.orderId === orderId);
+}
+function dispatchStatusName(status: string) {
+  const names: Record<string, string> = {
+    ASSIGNED: t("已派工", "已派工", "Assigned"),
+    STARTED: t("已开工", "已開工", "Started"),
+    BLOCKED_REQUEUE: t("待回排", "待回排", "Needs reschedule"),
+  };
+  return names[status] || t("其他狀態", "其他狀態", "Other status");
+}
+function scheduleRange(startAt?: string, endAt?: string) {
+  if (!startAt) return t("未排期", "未排期", "Not scheduled");
+  const from = startAt.slice(0, 16).replace("T", " ");
+  const to = endAt?.slice(0, 16).replace("T", " ") || "—";
+  return from + " – " + to;
+}
+function warehouseLabel(code?: string) {
+  if (!code) return "—";
+  const names: Record<string, string> = {
+    "HK-MAIN": t("香港主仓", "香港主倉", "Hong Kong main warehouse"),
+    RETURN: t("退料仓", "退料倉", "Returns warehouse"),
+  };
+  return names[code] ? code + " · " + names[code] : code;
 }
 const available = computed(() =>
   stock.value.filter(
@@ -505,8 +553,7 @@ function stageRecipients(stageId: number) {
 function activeStageRecipients(stageId: number) {
   return stageRecipients(stageId).filter((person) => person.assigned);
 }
-const selected = ref<string[]>([]),
-  quantities = ref<Record<string, number>>({}),
+const quantities = ref<Record<string, number>>({}),
   recipient = ref<number>();
 const mayPrepare = computed(
   () =>
@@ -522,7 +569,6 @@ function sources(stageId: number) {
       mrLineId: r.mrLineId,
       sourceId: r.id,
       sourceType: "STOCK",
-      label: t("旧货预留", "舊貨預留") + " #" + r.id,
       qty: r.qty,
       locked: false,
     })),
@@ -531,7 +577,6 @@ function sources(stageId: number) {
         mrLineId: l.mrLineId,
         sourceId: p.id,
         sourceType: "PO",
-        label: p.poNo + " · " + p.progress,
         qty: l.orderedQty,
         locked: p.status !== "COMPLETED",
       })),
@@ -553,17 +598,156 @@ function sources(stageId: number) {
         .reduce((n, l) => n + l.releasedQty, 0);
       return {
         ...s,
-        key: [s.sourceType, s.sourceId, s.mrLineId].join("-"),
         qty: round(s.qty - used),
       };
     })
     .filter((s) => s.qty > 0);
 }
+function releasedQty(mrLineId: number) {
+  return round(
+    (mr.value?.releases || [])
+      .flatMap((batch) => batch.lines)
+      .filter((line) => line.mrLineId === mrLineId)
+      .reduce((sum, line) => sum + line.releasedQty, 0),
+  );
+}
+function stageReadiness(stageId: number) {
+  const detail = mr.value;
+  const demands = (detail?.mrLines || []).filter(
+    (demand) => demand.stageId === stageId,
+  );
+  const stageSources = sources(stageId);
+  const items: {
+    mrLineId: number;
+    sourceType: "STOCK" | "PO";
+    sourceId: number;
+    qty: number;
+  }[] = [];
+  const lines = demands.map((demand) => {
+    const released = releasedQty(demand.id);
+    const remaining = round(Math.max(0, demand.requiredQty - released));
+    const availableSources = stageSources.filter(
+      (source) => source.mrLineId === demand.id && !source.locked,
+    );
+    const lockedSources = stageSources.filter(
+      (source) => source.mrLineId === demand.id && source.locked,
+    );
+    const availableQty = round(
+      availableSources.reduce((sum, source) => sum + source.qty, 0),
+    );
+    const lockedQty = round(
+      lockedSources.reduce((sum, source) => sum + source.qty, 0),
+    );
+    const needsStockCheck =
+      gap(demand) > 0 &&
+      stock.value.some(
+        (balance) =>
+          balance.skuCode === demand.skuCode && balance.availableQty > 0,
+      );
+    let remainingToRelease = remaining;
+    for (const source of availableSources) {
+      const qty = round(Math.min(remainingToRelease, source.qty));
+      if (qty > 0) {
+        items.push({
+          mrLineId: demand.id,
+          sourceType: source.sourceType as "STOCK" | "PO",
+          sourceId: source.sourceId,
+          qty,
+        });
+        remainingToRelease = round(remainingToRelease - qty);
+      }
+    }
+    return {
+      demand,
+      released,
+      remaining,
+      availableQty,
+      lockedQty,
+      ready: remaining <= availableQty,
+      stateCode:
+        remaining === 0
+          ? "RELEASED"
+          : remaining <= availableQty
+            ? "READY"
+            : needsStockCheck
+              ? "CHECK"
+              : "PURCHASE",
+      stateName:
+        remaining === 0
+          ? t("已放行", "已放行", "Released")
+          : remaining <= availableQty
+            ? t("可放行", "可放行", "Ready to release")
+            : needsStockCheck
+              ? t("待核庫", "待核庫", "Check stock")
+              : t("待採購", "待採購", "Purchase required"),
+    };
+  });
+  const requiredQty = round(
+    demands.reduce((sum, demand) => sum + demand.requiredQty, 0),
+  );
+  const totalReleased = round(lines.reduce((sum, line) => sum + line.released, 0));
+  const complete = lines.length > 0 && lines.every((line) => line.remaining === 0);
+  const ready =
+    lines.length > 0 && !complete && lines.every((line) => line.ready);
+  const needsStockCheck = lines.some((line) => line.stateCode === "CHECK");
+  const lockedQty = round(lines.reduce((sum, line) => sum + line.lockedQty, 0));
+  const stateCode = !lines.length
+    ? "EMPTY"
+    : complete
+      ? "RELEASED"
+      : ready
+        ? "READY"
+        : needsStockCheck
+          ? "CHECK"
+          : "PURCHASE";
+  const stateName: Record<string, string> = {
+    EMPTY: t("無物料需求", "無物料需求", "No material demand"),
+    RELEASED: t("已放行", "已放行", "Released"),
+    READY: t("可放行", "可放行", "Ready to release"),
+    CHECK: t("待核庫", "待核庫", "Check stock"),
+    PURCHASE: t("待採購", "待採購", "Purchase required"),
+  };
+  const reason = needsStockCheck
+    ? t(
+        "仍有未預留需求；請先到需求與預留頁核庫並預留可用庫存。",
+        "仍有未預留需求；請先到需求與預留頁核庫並預留可用庫存。",
+        "Unreserved demand remains. Check stock and reserve available quantities first.",
+      )
+    : lockedQty > 0
+      ? t(
+          "采购单尚未到齐，整单锁定；收货后再放行。",
+          "採購單尚未到齊，整單鎖定；收貨後再放行。",
+          "A purchase order is still incomplete and locked. Receive it before release.",
+        )
+      : stateCode === "PURCHASE"
+        ? t(
+            "物料未齐套；请先将缺口转采购并完成收货。",
+            "物料未齊套；請先將缺口轉採購並完成收貨。",
+            "Materials are incomplete. Order and receive the shortage first.",
+          )
+        : "";
+  return {
+    stateCode,
+    stateName: stateName[stateCode],
+    requiredQty,
+    totalReleased,
+    complete,
+    ready,
+    reason,
+    items,
+    lines,
+  };
+}
+const releaseStages = computed(() =>
+  (mr.value?.stages || []).map((stage) => ({
+    ...stage,
+    ...stageReadiness(stage.id),
+  })),
+);
 function postLedger(path: string, body: unknown) {
   run(async () => {
     const id = mr.value!.id;
     await api(path, "POST", body, crypto.randomUUID());
-    selected.value = [];
     quantities.value = {};
     recipient.value = undefined;
     ElMessage.success(t("已保存", "已儲存"));
@@ -573,18 +757,11 @@ function postLedger(path: string, body: unknown) {
     await refreshNotices();
   });
 }
-function release(id: number) {
-  const items = sources(id)
-    .filter((s) => !s.locked && selected.value.includes(s.key))
-    .map(({ mrLineId, sourceType, sourceId, qty }) => ({
-      mrLineId,
-      sourceType,
-      sourceId,
-      qty,
-    }));
-  if (items.length)
+function releaseStage(id: number) {
+  const plan = stageReadiness(id);
+  if (plan.ready && plan.items.length)
     postLedger("stages/" + id + "/releases", {
-      items,
+      items: plan.items,
       scopeNote: notes.value[id],
     });
 }
@@ -597,7 +774,6 @@ import {
   Box,
   Finished,
   Search,
-  Refresh,
 } from "@element-plus/icons-vue";
 const panel = ref(""),
   tab = ref("lines"),
@@ -997,7 +1173,7 @@ async function loadKitAssignments(rows: KitRow[]) {
       } catch {
         kitAssignedByStage.value = {
           ...kitAssignedByStage.value,
-          [stageId]: false,
+          [stageId]: null,
         };
       } finally {
         pendingKitAssignments.delete(stageId);
@@ -1244,7 +1420,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         {{ product(supplierInfo.skuCode)?.itemName }}
       </h3>
       <p>{{ supplierInfo.contact }} · {{ supplierInfo.phone }}</p>
-      <p>{{ money(supplierInfo.unitPrice, "HKD ") }}</p>
+      <p>{{ money(supplierInfo.unitPrice) }}</p>
       <el-button
         @click="
           price = { ...supplierInfo };
@@ -1270,7 +1446,9 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
           poInfo = undefined;
         "
         >{{ poInfo.mrNo }}</el-button><el-table :data="poInfo.lines"
-        ><el-table-column prop="itemName" :label="t('物料')" min-width="220" /><el-table-column
+        ><el-table-column :label="t('物料')" min-width="240"
+          ><template #default="{ row }">{{ material(row.mrLineId) }}</template>
+        </el-table-column><el-table-column
           prop="orderedQty"
           :label="t('订购', '訂購', 'Ordered')" width="100" /><el-table-column
           prop="receivedQty"
@@ -1560,7 +1738,10 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
                 t("退料", "退料", "Return")
               }}</el-button>
             </div>
-            <small v-if="kitAssignedByStage[row.stageId] === false" class="warehouse-kit-dispatch-hint">
+            <small
+              v-if="kitAssignedByStage[row.stageId] === false && row.issuedQty === 0 && row.returnedQty === 0"
+              class="warehouse-kit-dispatch-hint"
+            >
               工單尚未分派師傅，待主管派工後方可領料出庫
             </small>
           </div>
@@ -1715,7 +1896,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
           ><dt>{{ t(name) }}</dt>
           <dd>{{
             ["salesPrice", "referenceCost"].includes(String(key))
-              ? money(Number(selectedStock[key]), "HKD ")
+              ? money(Number(selectedStock[key]))
               : selectedStock[key] ?? "—"
           }}</dd></template
         >
@@ -1736,8 +1917,9 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         prop="createdAt"
         :formatter="formatTime"
         :label="t('时间', '時間')" width="150" /><el-table-column
-        prop="location"
-        :label="t('库位', '庫位', 'Location')" min-width="130" /><el-table-column
+        :label="t('库位', '庫位', 'Location')" min-width="175"
+        ><template #default="{ row }">{{ warehouseLabel(row.location) }}</template>
+      </el-table-column><el-table-column
         prop="kind"
         :formatter="(_r: any, _c: any, v: string) => methodName(v)"
         :label="t('方式')" min-width="120" /><el-table-column
@@ -1839,7 +2021,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
                 v-for="b in stock"
                 :key="b.id"
                 :value="b.skuCode"
-                :label="b.skuCode + ' · ' + b.itemName + ' · ' + b.warehouseCode + ' · ' + t('可用量') + ' ' + b.availableQty"
+                :label="b.skuCode + ' · ' + b.itemName + ' · ' + warehouseLabel(b.warehouseCode) + ' · ' + t('可用量') + ' ' + b.availableQty"
               />
             </el-select>
           </el-form-item>
@@ -2147,14 +2329,14 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
       ><el-table-column
         :label="t('销售单价', '銷售單價', 'Sale price')"
         width="130"
-        ><template #default="{ row }">{{ money(row.salesPrice, "HKD ") }}</template></el-table-column
+        ><template #default="{ row }">{{ money(row.salesPrice) }}</template></el-table-column
       >
       <el-table-column
         fixed="left"
-        prop="warehouseCode"
         :label="t('库位', '庫位')"
-        min-width="120"
-      /><el-table-column prop="skuCode" label="SKU" min-width="130" /><el-table-column
+        min-width="175"
+        ><template #default="{ row }">{{ warehouseLabel(row.warehouseCode) }}</template>
+      </el-table-column><el-table-column prop="skuCode" label="SKU" min-width="130" /><el-table-column
         prop="itemName"
         :label="t('物料名称', '物料名稱')"
         min-width="220"
@@ -2191,7 +2373,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         align="right"
         :label="t('参考成本', '參考成本')"
         width="130"
-        ><template #default="{ row }">{{ money(row.referenceCost, "HKD ") }}</template>
+        ><template #default="{ row }">{{ money(row.referenceCost) }}</template>
       </el-table-column><el-table-column :label="t('安全库存', '安全庫存')" min-width="120"
         ><template #default="{ row }"
           >{{ row.safetyQty }}
@@ -2319,6 +2501,24 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
       {{ mr.stages.map((s) => s.name).join(" / ") }}
       <el-tabs v-model="tab">
         <el-tab-pane name="lines" :label="t('需求与预留', '需求與預留')">
+          <div class="warehouse-mr-demand-toolbar">
+            <p>
+              {{
+                t(
+                  "先核对可用库存并按需求预留；剩余缺口可转采购。",
+                  "先核對可用庫存並按需求預留；剩餘缺口可轉採購。",
+                  "Check and reserve available stock first. Convert remaining shortages to a PO.",
+                )
+              }}
+            </p>
+            <el-button
+              v-if="mayPrepare && pending.length"
+              type="primary"
+              :disabled="busy"
+              @click="start('pos')"
+              >{{ t("缺料转采购 · 新建 PO", "缺料轉採購 · 新建 PO", "Order shortage") }}</el-button
+            >
+          </div>
           <el-table :data="mr.mrLines" show-overflow-tooltip>
             <el-table-column :label="t('阶段', '階段')"
               min-width="130"
@@ -2328,7 +2528,8 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
             >
             <el-table-column
               :label="t('物料 / 型号 / SKU', '物料 / 型號 / SKU')"
-              min-width="220"
+              min-width="300"
+              class-name="mr-sku-column"
               ><template #default="{ row }"
                 ><b>{{ row.itemName }}</b>
                 <div>
@@ -2369,22 +2570,16 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
                 gap(row as Demand)
               }}</template></el-table-column
             >
-            <el-table-column fixed="right" width="120" :label="t('操作')" v-if="mayPrepare"
+            <el-table-column fixed="right" width="160" :label="t('操作')" v-if="mayPrepare"
               ><template #default="{ row }">
                 <div class="ec-table-actions">
                   <el-button
                     link
                     type="primary"
                     class="ec-act-primary"
-                    :disabled="
-                      busy ||
-                      gap(row as Demand) <= 0 ||
-                      !stock.some(
-                        (b) => b.skuCode === row.skuCode && b.availableQty > 0,
-                      )
-                    "
+                    :disabled="busy || gap(row as Demand) <= 0"
                     @click="start('reserve', undefined, row as Demand)"
-                    >{{ t("预留", "預留", "Reserve") }}</el-button>
+                    >{{ t("核库 / 预留", "核庫 / 預留", "Check / reserve") }}</el-button>
                 </div>
               </template></el-table-column
             >
@@ -2473,41 +2668,84 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
           name="release"
           :label="t('阶段放行', '階段放行')"
         >
-          <section v-if="write">
-            <h3>{{ t("按阶段放行", "按階段放行") }}</h3>
-            <template v-for="s in mr.stages" :key="s.id">
-              <article v-if="sources(s.id).length">
-                <strong>{{ s.name }}</strong>
-                <el-checkbox-group v-model="selected">
-                  <el-checkbox
-                    v-for="a in sources(s.id)"
-                    :key="a.key"
-                    :value="a.key"
-                    :disabled="busy || a.locked"
-                  >
-                    {{ a.label }} · {{ material(a.mrLineId) }} × {{ a.qty }}
-                    <StatusTag v-if="a.locked" status="LOCKED">{{
-                      t("未到齐，整单锁定", "未到齊，整單鎖定")
-                    }}</StatusTag>
-                  </el-checkbox> </el-checkbox-group
-                ><el-input
-                  v-model="notes[s.id]"
-                  :placeholder="t('施工范围备注', '施工范圍備註')"
-                />
-                <el-button
-                  type="primary"
-                  :loading="busy"
-                  :disabled="
-                    !sources(s.id).some(
-                      (a) => selected.includes(a.key) && !a.locked,
-                    )
-                  "
-                  @click="release(s.id)"
-                  >{{ t("确认放行", "確認放行") }}</el-button
+          <el-empty
+            v-if="!releaseStages.length"
+            :description="t('此 MR 没有施工阶段', '此 MR 沒有施工階段', 'No stages')"
+          />
+          <div v-else class="warehouse-release-stages">
+            <el-card
+              v-for="stage in releaseStages"
+              :key="stage.id"
+              class="warehouse-release-card"
+            >
+              <div class="warehouse-release-head">
+                <div>
+                  <h3>{{ stage.name }}</h3>
+                  <p class="summary">
+                    {{ t('物料齐套进度', '物料齊套進度', 'Material coverage') }} ·
+                    {{ stage.totalReleased }} / {{ stage.requiredQty }}
+                    {{ t('已放行', '已放行', 'released') }}
+                  </p>
+                </div>
+                <el-tag
+                  :type="stage.stateCode === 'RELEASED' ? 'success' : stage.ready ? 'primary' : stage.stateCode === 'EMPTY' ? 'info' : 'warning'"
+                >{{ stage.stateName }}</el-tag>
+              </div>
+              <el-empty
+                v-if="!stage.lines.length"
+                :description="t('此阶段没有物料需求', '此階段沒有物料需求', 'No material demand for this stage')"
+              />
+              <div v-else class="warehouse-release-lines">
+                <article
+                  v-for="item in stage.lines"
+                  :key="item.demand.id"
+                  class="warehouse-release-line"
                 >
-              </article>
-            </template>
-          </section> </el-tab-pane
+                  <div class="warehouse-release-material">
+                    <strong>{{ item.demand.itemName }}</strong>
+                    <span>SKU {{ item.demand.skuCode }}</span>
+                  </div>
+                  <div>
+                    {{ t('已放行', '已放行', 'Released') }}
+                    {{ item.released }} / {{ item.demand.requiredQty }}
+                  </div>
+                  <div>
+                    {{ t('可放行', '可放行', 'Available to release') }}
+                    {{ item.availableQty }}
+                  </div>
+                  <div v-if="item.lockedQty > 0">
+                    {{ t('待收货', '待收貨', 'Awaiting receipt') }}
+                    {{ item.lockedQty }}
+                  </div>
+                  <el-tag
+                    :type="item.stateCode === 'RELEASED' ? 'success' : item.stateCode === 'READY' ? 'primary' : 'warning'"
+                  >{{ item.stateName }}</el-tag>
+                </article>
+              </div>
+              <p v-if="stage.reason" class="warehouse-release-reason">
+                {{ stage.reason }}
+              </p>
+              <el-input
+                v-if="stage.lines.length && !stage.complete"
+                v-model="notes[stage.id]"
+                :placeholder="t('施工范围备注', '施工範圍備註', 'Work scope note')"
+              />
+              <el-button
+                class="warehouse-release-button"
+                type="primary"
+                :loading="busy"
+                :disabled="busy || !stage.ready"
+                @click="releaseStage(stage.id)"
+                >{{
+                  stage.complete
+                    ? t('已放行', '已放行', 'Released')
+                    : stage.lines.length
+                      ? t('确认放行', '確認放行', 'Release stage')
+                      : t('无需放行', '無需放行', 'No release needed')
+                }}</el-button
+              >
+            </el-card>
+          </div> </el-tab-pane
         ><el-tab-pane name="issue" :label="t('领料与退库', '領料與退庫')">
           <el-empty
             v-if="!mr.releases.length"
@@ -2522,7 +2760,10 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
                 }}</strong
               >
               · {{ b.releasedAt.replace("T", " ").slice(0, 16) }}
-              <p v-if="write && !activeStageRecipients(b.stageId).length" class="warehouse-kit-dispatch-hint">
+              <p
+                v-if="write && !activeStageRecipients(b.stageId).length && !b.lines.some((line) => line.issues.length > 0)"
+                class="warehouse-kit-dispatch-hint"
+              >
                 {{ t("此阶段尚未分派有效师傅，暂不可领料。", "此階段尚未分派有效師傅，暫不可領料。", "No active technician is assigned to this stage.") }}
               </p>
               <el-select
@@ -2614,10 +2855,67 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         ><el-tab-pane
           name="orders"
           :label="t('关联工单与派工', '關聯工單與派工', 'Work orders')"
-          ><p v-for="o in mr.workOrders" :key="o.id">
-            <EntityLink module="dispatch" :id="o.id" :number="o.orderNo" /> ·
-            {{ orderStatusLabel(o.status, simple) }} · {{ o.technicians || "—" }}
-          </p></el-tab-pane
+        >
+          <el-empty
+            v-if="!mr.workOrders.length"
+            :description="t('暂无关联工单', '暫無關聯工單', 'No linked work orders')"
+          />
+          <div v-else class="warehouse-work-orders">
+            <el-card
+              v-for="order in mr.workOrders"
+              :key="order.id"
+              class="warehouse-work-order-card"
+            >
+              <div class="warehouse-work-order-head">
+                <EntityLink
+                  module="dispatch"
+                  :id="order.id"
+                  :number="order.orderNo"
+                />
+                <StatusTag :status="order.status">{{
+                  orderStatusLabel(order.status, simple)
+                }}</StatusTag>
+              </div>
+              <p v-if="!workOrderDispatchesReadable" class="summary">
+                {{
+                  t(
+                    '派工排期详情不可读取；关联师傅：',
+                    '派工排期詳情不可讀取；關聯師傅：',
+                    'Dispatch details unavailable. Linked technicians:',
+                  )
+                }}
+                {{ order.technicians || '—' }}
+              </p>
+              <p v-else-if="!dispatchesFor(order.id).length" class="summary">
+                {{ t('暂无有效派工', '暫無有效派工', 'No active assignment') }}
+                · {{ order.technicians || '—' }}
+              </p>
+              <div v-else class="warehouse-work-order-dispatches">
+                <article
+                  v-for="task in dispatchesFor(order.id)"
+                  :key="task.id"
+                  class="warehouse-work-order-dispatch"
+                >
+                  <div>
+                    <span>{{ t('阶段', '階段', 'Stage') }}</span>
+                    <strong>{{ task.stageName || t('未分阶段', '未分階段', 'No stage') }}</strong>
+                  </div>
+                  <div>
+                    <span>{{ t('师傅', '師傅', 'Technician') }}</span>
+                    <strong>{{ task.technicianName || '—' }}</strong>
+                  </div>
+                  <div>
+                    <span>{{ t('排期时间', '排期時間', 'Schedule') }}</span>
+                    <strong>{{ scheduleRange(task.startAt, task.endAt) }}</strong>
+                  </div>
+                  <el-tag :type="task.status === 'BLOCKED_REQUEUE' ? 'warning' : 'success'">
+                    {{ dispatchStatusName(task.status) }}
+                  </el-tag>
+                </article>
+              </div>
+            </el-card>
+          </div>
+        </el-tab-pane
         >
         <el-tab-pane
           name="cost"
@@ -2653,14 +2951,6 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
           :disabled="busy || !pending.length"
           @click="start('pos')"
           >{{ titles.pos }}</el-button
-        >
-        <el-button
-          v-else
-          type="primary"
-          :icon="Refresh"
-          :loading="busy"
-          @click="run(() => open(mr!.id))"
-          >{{ t("刷新详情", "重新整理詳情") }}</el-button
         ></template
       ></template
     >
@@ -2757,14 +3047,25 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         </el-form-item>
       </div>
       <div v-else-if="mode === 'reserve'" class="warehouse-material-grid">
-        <el-form-item required :label="t('庫位 / 可用量', '庫位 / 可用量', 'Location / available')">
-          <el-select v-model="balanceId" style="width: 100%">
-            <el-option v-for="b in available" :key="b.id" :value="b.id" :label="b.warehouseCode + ' / ' + b.availableQty" />
-          </el-select>
-        </el-form-item>
-        <el-form-item required :label="t('預留數量', '預留數量', 'Reserve quantity')">
-          <el-input-number v-model="qty" :min="0.001" :max="maximum" :precision="3" style="width: 100%" />
-        </el-form-item>
+        <el-empty
+          v-if="!available.length"
+          :description="t('目前没有可用库存，请将缺口转采购。', '目前沒有可用庫存，請將缺口轉採購。', 'No stock is available. Convert the shortage to a PO.')"
+        />
+        <template v-else>
+        <el-form-item required :label="t('库位 / 可用量', '庫位 / 可用量', 'Location / available')">
+            <el-select v-model="balanceId" style="width: 100%">
+              <el-option
+                v-for="b in available"
+                :key="b.id"
+                :value="b.id"
+                :label="warehouseLabel(b.warehouseCode) + ' / ' + b.availableQty"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item required :label="t('预留数量', '預留數量', 'Reserve quantity')">
+            <el-input-number v-model="qty" :min="0.001" :max="maximum" :precision="3" style="width: 100%" />
+          </el-form-item>
+        </template>
       </div>
       <div v-else-if="mode === 'stock' && stockId && !editing" class="warehouse-material-grid">
         <el-form-item required :label="t('調整方式', '調整方式', 'Adjustment type')">
@@ -2832,6 +3133,11 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
     </el-form>
     <template #footer>
       <el-button :disabled="busy" @click="mode = ''">{{ t("取消", "取消", "Cancel") }}</el-button>
+      <el-button
+        v-if="mode === 'reserve' && !available.length && pending.length"
+        :disabled="busy"
+        @click="start('pos')"
+      >{{ t("缺料转采购 · 新建 PO", "缺料轉採購 · 新建 PO", "Order shortage") }}</el-button>
       <el-button
         type="primary"
         native-type="submit"
@@ -3000,6 +3306,93 @@ section,
   color: var(--ec-ink);
   font-size: 15px;
 }
+.warehouse-mr-demand-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ec-border);
+  border-radius: 8px;
+  background: var(--ec-canvas);
+}
+.warehouse-mr-demand-toolbar p {
+  margin: 0;
+  color: var(--ec-muted);
+}
+:deep(.mr-sku-column .cell) {
+  white-space: nowrap;
+}
+.warehouse-release-stages,
+.warehouse-work-orders {
+  display: grid;
+  gap: 12px;
+}
+:deep(.warehouse-release-card .el-card__body),
+:deep(.warehouse-work-order-card .el-card__body) {
+  display: grid;
+  gap: 12px;
+}
+.warehouse-release-head,
+.warehouse-work-order-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.warehouse-release-head h3 {
+  margin: 0;
+}
+.warehouse-release-head .summary {
+  margin: 4px 0 0;
+}
+.warehouse-release-lines,
+.warehouse-work-order-dispatches {
+  display: grid;
+  gap: 8px;
+}
+.warehouse-release-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(100px, auto)) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ec-border);
+  border-radius: 8px;
+}
+.warehouse-release-material {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.warehouse-release-material span,
+.warehouse-work-order-dispatch span {
+  color: var(--ec-muted);
+  font-size: 12px;
+}
+.warehouse-release-reason {
+  margin: 0;
+  color: #b45309;
+  font-size: 13px;
+}
+.warehouse-release-button {
+  justify-self: end;
+}
+.warehouse-work-order-dispatch {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) minmax(120px, 1fr) minmax(220px, 2fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ec-border);
+  border-radius: 8px;
+}
+.warehouse-work-order-dispatch > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
 .warehouse-mr-add-stage {
   align-self: start;
   justify-self: start;
@@ -3097,12 +3490,23 @@ article {
   }
 }
 @media (max-width: 720px) {
+  .warehouse-mr-demand-toolbar,
+  .warehouse-release-head,
+  .warehouse-work-order-head {
+    align-items: stretch;
+    flex-direction: column;
+  }
   .warehouse-mr-head,
   .warehouse-mr-stage-grid,
   .warehouse-material-grid,
   .warehouse-mr-item,
-  .warehouse-po-line {
+  .warehouse-po-line,
+  .warehouse-release-line,
+  .warehouse-work-order-dispatch {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .warehouse-release-button {
+    justify-self: stretch;
   }
   .warehouse-mr-item-action {
     padding: 0 0 14px;
