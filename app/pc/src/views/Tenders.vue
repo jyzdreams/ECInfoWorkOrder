@@ -690,6 +690,11 @@ const filtered = computed(() =>
       </div>
     </div>
     <div class="work-tools">
+      <el-input
+        v-model="q"
+        clearable
+        :placeholder="t('标书编号、标题或客户', '標書編號、標題或客戶', 'Tender no., title or customer')"
+      />
       <el-select
         v-model="owner"
         clearable
@@ -708,11 +713,6 @@ const filtered = computed(() =>
           :value="x.itemCode"
           :label="t(x.nameCn, x.nameHk, x.itemCode)"
       /></el-select>
-      <el-input
-        v-model="q"
-        clearable
-        :placeholder="t('标书编号、标题或客户', '標書編號、標題或客戶', 'Tender no., title or customer')"
-      />
       <el-select
         clearable
         v-model="kind"
@@ -1269,7 +1269,6 @@ const filtered = computed(() =>
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button :disabled="busy" @click="resultDialog = false">{{ t("取消", "取消", "Cancel") }}</el-button>
       <el-button
         type="primary"
         :disabled="!outcome || (outcome === 'WON' && !active?.tenderCategory && !category)"
@@ -1299,37 +1298,39 @@ const filtered = computed(() =>
       label-position="top"
       @submit.prevent="submitMr"
     >
-      <el-alert
-        v-if="active"
-        type="info"
-        :closable="false"
-        :title="t('为中标标书填写施工阶段与物料需求。', '為中標標書填寫施工階段與物料需求。', 'Enter work stages and required materials for the won tender.')"
-      />
-      <el-form-item :label="t('标书通用备注', '標書通用備註', 'Tender notes')">
+      <el-card v-if="active" shadow="never" class="tender-mr-summary">
+        <template #header>{{ t("标书基础信息", "標書基本資料", "Tender details") }}</template>
+        <el-descriptions :column="2" border size="small">
+          <el-descriptions-item :label="t('标书编号', '標書編號', 'Tender no.')">{{ active.tenderNo }}</el-descriptions-item>
+          <el-descriptions-item :label="t('客户与合同', '客戶與合約', 'Customer & contract')">
+            {{ active.customerName }} · {{ active.contractNo || t("未绑定合同", "未綁定合約", "No contract") }}
+          </el-descriptions-item>
+          <el-descriptions-item :label="t('标题', '標題', 'Title')" :span="2">{{ active.title }}</el-descriptions-item>
+        </el-descriptions>
+      </el-card>
+      <el-form-item class="tender-mr-note" :label="t('MR 备注（选填）', 'MR 備註（選填）', 'MR note (optional)')">
         <el-input
           v-model.trim="mrRemark"
-          type="textarea"
-          :rows="3"
-          maxlength="1000"
-          :placeholder="t('备注将写入标书通用备注字段', '備註將寫入標書通用備註欄位', 'Saved to the tender’s shared notes field')"
+          maxlength="200"
+          :placeholder="t('填写简短备注', '填寫簡短備註', 'Add a short note')"
         />
+        <small>{{ t("保存到标书通用备注字段", "儲存至標書通用備註欄位", "Saved to the tender shared notes field") }}</small>
       </el-form-item>
       <section class="tender-mr-section">
         <div class="tender-mr-section-heading">
           <div>
             <h3>{{ t("施工阶段", "施工階段", "Work stages") }}</h3>
-            <p>{{ t("按实际施工顺序添加阶段", "按實際施工順序新增階段", "Add stages in work order") }}</p>
+            <p>{{ t("按阶段备料放行，可按需新增阶段", "按階段備料放行，可按需新增階段", "Release materials by stage; add stages as needed") }}</p>
           </div>
           <el-button @click="mrStages.push('')">+ {{ t("新增阶段", "新增階段", "Add stage") }}</el-button>
         </div>
-        <div v-for="(stage, index) in mrStages" :key="'mr-stage-' + index" class="tender-mr-stage-row">
-          <el-form-item required :label="t('阶段名称', '階段名稱', 'Stage name') + ' ' + (index + 1)">
-            <el-input v-model.trim="mrStages[index]" maxlength="120" :placeholder="t('例如：施工', '例如：施工', 'e.g. Installation')" />
-          </el-form-item>
+        <div v-for="(_, index) in mrStages" :key="'mr-stage-' + index" class="tender-mr-stage-row">
+          <span class="tender-mr-stage-number">{{ index + 1 }}</span>
+          <el-input v-model.trim="mrStages[index]" maxlength="120" :placeholder="t('阶段名称', '階段名稱', 'Stage name')" />
           <el-button
             v-if="mrStages.length > 1"
+            link
             type="danger"
-            plain
             @click="mrStages.splice(index, 1)"
           >{{ t("移除", "移除", "Remove") }}</el-button>
         </div>
@@ -1342,29 +1343,30 @@ const filtered = computed(() =>
           </div>
           <el-button @click="mrMaterials.push({ itemName: '', model: '', skuCode: '', qty: 1 })">+ {{ t("新增物料", "新增物料", "Add item") }}</el-button>
         </div>
-        <div v-for="(item, index) in mrMaterials" :key="'mr-item-' + index" class="tender-mr-material-card">
-          <div class="tender-mr-material-grid">
-            <el-form-item required :label="t('品名', '品名', 'Item name')">
-              <el-input v-model.trim="item.itemName" maxlength="200" />
-            </el-form-item>
-            <el-form-item :label="t('规格型号', '規格型號', 'Model')">
-              <el-input v-model.trim="item.model" maxlength="120" />
-            </el-form-item>
-            <el-form-item :label="t('SKU（选填）', 'SKU（選填）', 'SKU (optional)')">
-              <el-input v-model.trim="item.skuCode" maxlength="80" />
-            </el-form-item>
-            <el-form-item required :label="t('需求数量', '需求數量', 'Quantity')">
-              <el-input-number v-model="item.qty" :min="0.001" :precision="3" :controls="false" />
-            </el-form-item>
-          </div>
-          <el-button v-if="mrMaterials.length > 1" type="danger" plain @click="mrMaterials.splice(index, 1)">
-            {{ t("移除物料", "移除物料", "Remove item") }}
-          </el-button>
-        </div>
+        <el-table :data="mrMaterials" border size="small" class="tender-mr-materials">
+          <el-table-column :label="t('品名 *', '品名 *', 'Item name *')" min-width="180">
+            <template #default="{ row }"><el-input v-model.trim="row.itemName" maxlength="200" /></template>
+          </el-table-column>
+          <el-table-column :label="t('规格型号', '規格型號', 'Model')" min-width="150">
+            <template #default="{ row }"><el-input v-model.trim="row.model" maxlength="120" /></template>
+          </el-table-column>
+          <el-table-column :label="t('SKU（选填）', 'SKU（選填）', 'SKU (optional)')" min-width="130">
+            <template #default="{ row }"><el-input v-model.trim="row.skuCode" maxlength="80" /></template>
+          </el-table-column>
+          <el-table-column :label="t('需求数量 *', '需求數量 *', 'Required qty *')" width="150">
+            <template #default="{ row }"><el-input-number v-model="row.qty" :min="0.001" :precision="3" :controls="false" /></template>
+          </el-table-column>
+          <el-table-column :label="t('操作', '操作', 'Action')" width="100" align="center">
+            <template #default="{ $index }">
+              <el-button link type="danger" :disabled="mrMaterials.length < 2" @click="mrMaterials.splice($index, 1)">
+                {{ t("移除", "移除", "Remove") }}
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
       </section>
     </el-form>
     <template #footer>
-      <el-button :disabled="busy" @click="mrDialog = false">{{ t("取消", "取消", "Cancel") }}</el-button>
       <el-button
         type="primary"
         native-type="submit"
@@ -1414,7 +1416,6 @@ const filtered = computed(() =>
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button :disabled="busy" @click="bidding = false">{{ t("取消", "取消", "Cancel") }}</el-button>
       <el-button type="primary" native-type="submit" form="tender-bid-form" :loading="busy">
         {{ t("确认回标", "確認回標", "Confirm bid") }}
       </el-button>
@@ -1585,9 +1586,6 @@ const filtered = computed(() =>
       </el-card></el-form
     >
     <template #footer
-      ><el-button :disabled="busy" @click="editing = false">{{
-        t("取消")
-      }}</el-button
       ><el-button
         type="primary"
         :loading="busy"
@@ -1847,38 +1845,48 @@ const filtered = computed(() =>
 }
 .tender-mr-form {
   display: grid;
-  gap: 18px;
+  gap: 14px;
+}
+.tender-mr-summary { margin-bottom: 2px; }
+.tender-mr-note { margin: 0; }
+.tender-mr-note small {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  color: var(--ec-muted);
+  font-size: 12px;
 }
 .tender-mr-section {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 .tender-mr-stage-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 10px;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
 }
-.tender-mr-stage-row .el-form-item,
-.tender-mr-material-grid .el-form-item {
-  min-width: 0;
-  margin: 0;
-}
-.tender-mr-material-card {
+.tender-mr-stage-number {
   display: grid;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--ec-border);
-  border-radius: 8px;
-  background: var(--ec-surface);
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--ec-brand-soft);
+  color: var(--ec-brand-text);
+  font-size: 12px;
+  font-weight: 600;
 }
-.tender-mr-material-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 18px;
-}
-.tender-mr-material-grid .el-input-number {
+.tender-mr-materials { width: 100%; }
+.tender-mr-materials :deep(.el-input-number) {
   width: 100%;
+}
+.tender-mr-materials :deep(.el-input__wrapper),
+.tender-mr-materials :deep(.el-input-number .el-input__wrapper) {
+  min-height: 32px;
+}
+.tender-mr-stage-row > .el-input {
+  min-width: 0;
 }
 .tender-mr-dialog :deep(.el-dialog__body) {
   max-height: min(68vh, 680px);
@@ -1948,9 +1956,7 @@ p {
     align-items: flex-start;
     flex-direction: column;
   }
-  .tender-mr-material-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  .tender-mr-stage-row { grid-template-columns: 28px minmax(0, 1fr) auto; }
   .tender-bid-form,
   .tender-inline-edit-grid {
     grid-template-columns: minmax(0, 1fr);

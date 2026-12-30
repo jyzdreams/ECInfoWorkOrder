@@ -24,6 +24,13 @@ public class ContractController {
     return Result.ok(service.search(q, before, includeDisabled));
   }
 
+  // [F02] 只读返回合同审计记录，供合同详情查看。
+  @GetMapping("/{id}/history")
+  @Permission("contracts.read")
+  public Result<List<OperationHistoryVO>> history(@PathVariable long id) {
+    return Result.ok(service.history(id));
+  }
+
   // [F02] 校验建档字段，返回合同编号。
   @PostMapping
   @Permission("contracts.write")

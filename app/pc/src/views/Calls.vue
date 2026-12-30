@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
+import OperationLog from "../components/OperationLog.vue";
 import {
   route as currentRoute,
   syncDrawer,
@@ -133,14 +134,6 @@ async function follow(file?: { raw?: File }) {
     busy.value = false;
   }
 }
-const actions = computed<Record<string, string>>(() => ({
-  NOTE: t("跟进备注", "跟進備註", "Follow-up"),
-  CREATE: t("建单", "建單"),
-  UPDATE: t("编辑", "編輯"),
-  ROUTE: t("分流"),
-  CANCEL: t("取消"),
-  ATTACH: t("附件"),
-}));
 const statuses = computed<Record<string, string>>(() => ({
   CANCELLED: t("已取消", "已取消", "Cancelled"),
   PENDING_ROUTE: t("待分流"),
@@ -1251,26 +1244,7 @@ watch([manager, size], () => (pageNo.value = 1));
                   t("追加", "追加", "Add")
                 }}</el-button></template
               ></el-input
-            ><el-table :data="target.history"
-              ><el-table-column
-                prop="createdAt"
-                :label="t('时间', '時間', 'Time')"
-                :formatter="(row) => formatDateTime(row.createdAt)" min-width="150"/><el-table-column
-                prop="actor"
-                :label="t('操作人')" min-width="120"/><el-table-column
-                :formatter="(r) => actions[r.action] || r.action"
-                :label="t('操作')" width="130" fixed="right" min-width="130"/><el-table-column
-                :formatter="
-                  (r) =>
-                    (
-                      ({
-                        QUOTE_POOL: t('转报价公共池', '轉報價公共池'),
-                        DISPATCH: t('指派主管上门', '指派主管上門'),
-                        CLOSED_ON_SPOT: statuses.CLOSED_ON_SPOT,
-                      }) as Record<string, string>
-                    )[r.note] || r.note
-                "
-                :label="t('备注', '備註')" min-width="120"/></el-table></el-tab-pane
+            ><OperationLog :rows="target.history || []" /></el-tab-pane
           ><el-tab-pane
             name="quote"
             :label="t('关联报价', '關聯報價', 'Linked quote')"
@@ -1352,7 +1326,9 @@ watch([manager, size], () => (pageNo.value = 1));
         </div>
       </template
     ></el-form>
-    <template #footer
+    <template
+      v-if="!target || (writable && target.status === 'PENDING_ROUTE')"
+      #footer
       ><template
         v-if="
           target && writable && !editing && target.status === 'PENDING_ROUTE'
@@ -1367,11 +1343,7 @@ watch([manager, size], () => (pageNo.value = 1));
           @click="cancelCall(target)"
           >{{ t("取消 CALL", "取消 CALL", "Cancel CALL") }}</el-button
         ></template
-      ><el-button :disabled="busy" @click="dialog = false">{{
-        t("取消")
-      }}</el-button
       ><el-button
-        v-if="!target || (writable && target.status === 'PENDING_ROUTE')"
         type="primary"
         :loading="busy || !!uploading"
         @click="submit"

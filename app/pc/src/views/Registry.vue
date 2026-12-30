@@ -18,6 +18,8 @@ import {
   ElForm,
   ElFormItem,
   ElEmpty,
+  ElAlert,
+  ElSkeleton,
 } from "element-plus";
 import { api, type Customer, type Contract } from "../../../shared/api";
 import type { Order } from "../../../shared/field";
@@ -38,6 +40,7 @@ import CustomerEditor from "../components/CustomerEditor.vue";
 import DetailDrawerHeader, {
   type DrawerSizeMode,
 } from "../components/DetailDrawerHeader.vue";
+import OperationLog, { type OperationLogRow } from "../components/OperationLog.vue";
 const props = defineProps<{
   write: boolean;
   canImport: boolean;
@@ -57,6 +60,10 @@ const areas = computed(() =>
 );
 const category = ref(""),
   detailTab = ref("info"),
+  customerHistory = ref<OperationLogRow[]>([]),
+  contractHistory = ref<OperationLogRow[]>([]),
+  customerHistoryState = ref<"idle" | "loading" | "ready" | "error">("idle"),
+  contractHistoryState = ref<"idle" | "loading" | "ready" | "error">("idle"),
   contactDialog = ref(false),
   contactEditing = ref(false),
   contactDraft = ref({
@@ -338,6 +345,44 @@ function inspect(id: number) {
   selected.value = id;
   panel.value = true;
 }
+let customerHistoryRequest = 0;
+async function loadCustomerHistory(id: number) {
+  const request = ++customerHistoryRequest;
+  customerHistoryState.value = "loading";
+  try {
+    const rows = await api<OperationLogRow[]>("customers/" + id + "/history");
+    if (request === customerHistoryRequest && selected.value === id)
+      customerHistory.value = rows;
+    if (request === customerHistoryRequest) customerHistoryState.value = "ready";
+  } catch {
+    if (request === customerHistoryRequest) customerHistoryState.value = "error";
+  }
+}
+let contractHistoryRequest = 0;
+async function loadContractHistory(id: number) {
+  const request = ++contractHistoryRequest;
+  contractHistoryState.value = "loading";
+  try {
+    const rows = await api<OperationLogRow[]>("contracts/" + id + "/history");
+    if (request === contractHistoryRequest && activeContract.value?.id === id)
+      contractHistory.value = rows;
+    if (request === contractHistoryRequest) contractHistoryState.value = "ready";
+  } catch {
+    if (request === contractHistoryRequest) contractHistoryState.value = "error";
+  }
+}
+watch([panel, selected, detailTab], () => {
+  if (panel.value && selected.value && detailTab.value === "history")
+    void loadCustomerHistory(selected.value);
+});
+watch([contractDialog, activeContract, contractTab], () => {
+  if (
+    contractDialog.value &&
+    activeContract.value &&
+    contractTab.value === "history"
+  )
+    void loadContractHistory(activeContract.value.id);
+});
 function loadContractAssociations(row: Contract) {
   contractRelated.value = [];
   contractOrders.value = [];
@@ -417,6 +462,10 @@ async function change(action: () => Promise<unknown>): Promise<boolean> {
   try {
     await action();
     await reload();
+    if (panel.value && selected.value && detailTab.value === "history")
+      void loadCustomerHistory(selected.value);
+    if (contractDialog.value && activeContract.value && contractTab.value === "history")
+      void loadContractHistory(activeContract.value.id);
     ElMessage.success(t("已保存", "已儲存"));
     return true;
   } catch (e) {
@@ -872,9 +921,6 @@ const addressNames = computed<Record<string, string>>(() => ({
       </el-form>
       <template #footer>
         <div class="contract-create-actions">
-          <el-button :disabled="busy" @click="closeContractEditor">{{
-            t("取消", "取消", "Cancel")
-          }}</el-button>
           <el-button
             type="primary"
             native-type="submit"
@@ -1218,17 +1264,28 @@ const addressNames = computed<Record<string, string>>(() => ({
           ></el-table
         >
       </el-tab-pane>
+      <el-tab-pane
+        name="history"
+        :label="t('操作日志', '操作日誌', 'Operation log')"
+      >
+        <el-skeleton v-if="customerHistoryState === 'idle' || customerHistoryState === 'loading'" :rows="3" animated />
+        <el-alert
+          v-else-if="customerHistoryState === 'error'"
+          type="error"
+          :closable="false"
+          :title="t('操作记录暂时无法加载', '操作記錄暫時無法載入', 'Operation history is unavailable')"
+        />
+        <OperationLog v-else :rows="customerHistory" />
+      </el-tab-pane>
     </el-tabs>
-    <template #footer
+    <template v-if="write && detailTab === 'info'" #footer
       ><div class="line">
         <el-button
-          v-if="write && detailTab === 'info'"
           plain
           type="danger"
           @click="remove('customers', selected!)"
           >{{ t("删除", "刪除") }}</el-button><span
-          ><el-button @click="panel = false">{{ t("关闭", "關閉") }}</el-button
-          ><el-button v-if="write && detailTab === 'info'" type="primary" @click="edit(selected)">{{
+          ><el-button type="primary" @click="edit(selected)">{{
             t("编辑", "編輯")
           }}</el-button></span
         >
@@ -1274,7 +1331,6 @@ const addressNames = computed<Record<string, string>>(() => ({
     </el-form>
     <template #footer>
       <div class="contract-create-actions">
-        <el-button :disabled="busy" @click="contactDialog = false">{{ t("取消", "取消", "Cancel") }}</el-button>
         <el-button type="primary" native-type="submit" form="customer-contact-form" :loading="busy">{{ t("保存", "儲存", "Save") }}</el-button>
       </div>
     </template>
@@ -1457,20 +1513,26 @@ const addressNames = computed<Record<string, string>>(() => ({
           "
         />
       </el-tab-pane>
+      <el-tab-pane
+        name="history"
+        :label="t('操作日志', '操作日誌', 'Operation log')"
+      >
+        <el-skeleton v-if="contractHistoryState === 'idle' || contractHistoryState === 'loading'" :rows="3" animated />
+        <el-alert
+          v-else-if="contractHistoryState === 'error'"
+          type="error"
+          :closable="false"
+          :title="t('操作记录暂时无法加载', '操作記錄暫時無法載入', 'Operation history is unavailable')"
+        />
+        <OperationLog v-else :rows="contractHistory" />
+      </el-tab-pane>
     </el-tabs>
-    <template #footer>
+    <template v-if="write" #footer>
       <div class="line contract-detail-actions">
-        <el-button
-          v-if="write"
-          plain
-          type="danger"
-          :disabled="busy"
-          @click="removeActiveContract"
-        >{{ t('删除', '刪除', 'Delete') }}</el-button>
+        <el-button plain type="danger" :disabled="busy" @click="removeActiveContract">{{ t('删除', '刪除', 'Delete') }}</el-button>
         <span class="contract-detail-actions__end">
-          <el-button @click="contractDialog = false">{{ t('关闭', '關閉', 'Close') }}</el-button>
           <el-button
-            v-if="write && activeContract"
+            v-if="activeContract"
             type="primary"
             @click="openContractEditor(activeContract.customer_id, activeContract)"
           >{{ t('编辑', '編輯', 'Edit') }}</el-button>

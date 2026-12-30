@@ -159,6 +159,11 @@ public class CustomerService {
         .toList();
   }
 
+  // [F01] 读取客户自身的追加式审计记录。
+  public List<OperationHistoryVO> history(long id) {
+    return mapper.history(id);
+  }
+
   public List<CustomerPickerVO> picker(String query) {
     return mapper.picker(query == null ? "" : query.strip());
   }

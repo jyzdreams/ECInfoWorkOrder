@@ -269,9 +269,6 @@ watch(
         {{ t("个客户", "個客戶", "customers") }}
       </div>
     </div>
-    <template #footer>
-      <el-button @click="close">{{ t("取消", "取消", "Cancel") }}</el-button>
-    </template>
   </el-dialog>
   <el-dialog v-else
     :model-value="modelValue"
@@ -314,9 +311,6 @@ watch(
         :description="t('没有匹配的客户合约', '沒有匹配的客戶合約', 'No matching customer contracts')"
       />
     </div>
-    <template #footer>
-      <el-button @click="emit('update:modelValue', false)">{{ t('取消', '取消', 'Cancel') }}</el-button>
-    </template>
   </el-dialog>
 
 </template>
