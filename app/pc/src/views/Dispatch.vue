@@ -1003,7 +1003,9 @@ watch(mainRows, (rows) => {
     {{ technician?.skills || "—" }}</el-drawer
   >
   <section class="work-list">
+    <div class="dispatch-tab-row">
     <el-tabs
+      class="dispatch-tabs"
       :model-value="metric || 'all'"
       @tab-change="
         (n) => {
@@ -1015,7 +1017,38 @@ watch(mainRows, (rows) => {
         v-for="c in cards"
         :name="c.code || 'all'"
         :label="c.title + ' (' + c.count + ')'"
-    /></el-tabs>
+      />
+    </el-tabs>
+        <div class="work-actions dispatch-actions">
+          <CsvExport
+            name="排期派工"
+            :rows="exportRows"
+            columns="工单号=orderNo 客户=customerName 合同=contractNo 类型=orderType 状态=status 建单人=operatorName"
+          />
+          <CmDirect
+            v-if="write"
+            ref="cm"
+            :techs="techs"
+            :show-trigger="false"
+            @saved="
+              (day: string) => {
+                date = day;
+                metric = '';
+                query = '';
+                panel = false;
+                refresh();
+              }
+            "
+          />
+          <el-button v-if="write" @click="cm?.open()">{{ t("CM 急派", "CM 急派", "CM dispatch") }}</el-button>
+          <el-button
+            v-if="write"
+            type="primary"
+            @click="openDirectAssignment"
+            >{{ t("新增分派", "新增分派", "New assignment") }}</el-button
+          >
+        </div>
+    </div>
     <div class="work-tools dispatch-tools">
       <div class="dispatch-filters">
       <el-select
@@ -1094,35 +1127,6 @@ watch(mainRows, (rows) => {
           page = 1;
         "
       >{{ t("重置", "重置", "Reset") }}</el-button>
-      <div class="work-actions dispatch-actions">
-        <CsvExport
-          name="排期派工"
-          :rows="exportRows"
-          columns="工单号=orderNo 客户=customerName 合同=contractNo 类型=orderType 状态=status 建单人=operatorName"
-        />
-        <CmDirect
-          v-if="write"
-          ref="cm"
-          :techs="techs"
-          :show-trigger="false"
-          @saved="
-            (day: string) => {
-              date = day;
-              metric = '';
-              query = '';
-              panel = false;
-              refresh();
-            }
-          "
-        />
-        <el-button v-if="write" @click="cm?.open()">{{ t("CM 急派", "CM 急派", "CM dispatch") }}</el-button>
-        <el-button
-          v-if="write"
-          type="primary"
-          @click="openDirectAssignment"
-          >{{ t("新增分派", "新增分派", "New assignment") }}</el-button
-        >
-      </div>
     </div>
     <p role="alert" v-if="error">{{ label(error, simple) }}</p>
     <p role="status" v-if="notice">
@@ -1136,6 +1140,17 @@ watch(mainRows, (rows) => {
       :data="pageRows"
       @row-click="openMainRow"
     >
+      <el-table-column width="115" :label="t('状态', '狀態')"
+        ><template #default="{ row }"
+          ><StatusTag :status="row.kind === 'source' ? 'PENDING_ROUTE' : row.order.status">{{
+            row.kind === 'source'
+              ? t("待处理", "待處理", "Pending")
+              : match(row.order, "pending")
+                ? t("待派工")
+                : label(row.order.status, simple)
+          }}</StatusTag></template
+        ></el-table-column
+      >
       <el-table-column
         min-width="165"
         :label="t('工单号', '工單號')"
@@ -1224,17 +1239,6 @@ watch(mainRows, (rows) => {
             ? "—"
             : history(row.order.id).at(-1)?.technicianName || "—"
         }}</template></el-table-column
-      >
-      <el-table-column width="115" :label="t('状态', '狀態')"
-        ><template #default="{ row }"
-          ><StatusTag :status="row.kind === 'source' ? 'PENDING_ROUTE' : row.order.status">{{
-            row.kind === "source"
-              ? t("待处理", "待處理", "Pending")
-              : match(row.order, "pending")
-                ? t("待派工")
-                : label(row.order.status, simple)
-          }}</StatusTag></template
-        ></el-table-column
       >
       <el-table-column width="180" align="right" fixed="right" :label="t('操作')"
         ><template #default="{ row }">
@@ -1515,6 +1519,13 @@ watch(mainRows, (rows) => {
           class="dispatch-technician-table"
           :empty-text="t('暫無可用師傅', '暫無可用師傅', 'No technicians available')"
         >
+          <el-table-column :label="t('狀態', '狀態', 'Status')" width="155">
+            <template #default="{ row }">
+              <el-tag v-if="availabilityOf(row as Tech) === 'busy'" type="warning">{{ t("時段撞期", "時段撞期", "Schedule conflict") }}</el-tag>
+              <el-tag v-else-if="availabilityOf(row as Tech) === 'leave'" type="info">{{ availabilityLabels.leave }}</el-tag>
+              <el-tag v-else type="success">{{ availabilityLabels.free }}</el-tag>
+            </template>
+          </el-table-column>
           <el-table-column :label="t('師傅', '師傅', 'Technician')" min-width="180">
             <template #default="{ row }"><el-button link class="ec-act-muted" @click="technician = row as Tech">{{ row.displayName }}</el-button></template>
           </el-table-column>
@@ -1523,13 +1534,6 @@ watch(mainRows, (rows) => {
             <template #default="{ row }">{{ regionChineseName(row.regionCode) }}</template>
           </el-table-column>
           <el-table-column prop="todayCount" :label="t('今日負載', '今日負載', 'Today')" width="115" />
-          <el-table-column :label="t('狀態', '狀態', 'Status')" width="155">
-            <template #default="{ row }">
-              <el-tag v-if="availabilityOf(row as Tech) === 'busy'" type="warning">{{ t("時段撞期", "時段撞期", "Schedule conflict") }}</el-tag>
-              <el-tag v-else-if="availabilityOf(row as Tech) === 'leave'" type="info">{{ availabilityLabels.leave }}</el-tag>
-              <el-tag v-else type="success">{{ availabilityLabels.free }}</el-tag>
-            </template>
-          </el-table-column>
           <el-table-column :label="t('操作', '操作', 'Action')" width="110" align="right" fixed="right">
             <template #default="{ row }">
               <div class="ec-table-actions">
@@ -1754,12 +1758,12 @@ watch(mainRows, (rows) => {
             <section class="dispatch-detail-subsection">
               <h4>{{ t("施工階段", "施工階段", "Work stages") }}</h4>
               <el-table v-if="dispatchSummary.stages.length" :data="dispatchSummary.stages">
-                <el-table-column prop="name" :label="t('階段名稱', '階段名稱', 'Stage')" min-width="180" />
                 <el-table-column :label="t('狀態', '狀態', 'Status')" width="115">
                   <template #default="{ row }">
                     <StatusTag :status="row.status">{{ label(row.status, simple) }}</StatusTag>
                   </template>
                 </el-table-column>
+                <el-table-column prop="name" :label="t('階段名稱', '階段名稱', 'Stage')" min-width="180" />
               </el-table>
               <el-empty
                 v-else
@@ -1801,6 +1805,9 @@ watch(mainRows, (rows) => {
             >{{ t("回排", "回排", "Reschedule") }}</el-button>
           </div>
           <el-table v-if="visible.length" :data="visible" class="dispatch-history-table">
+            <el-table-column :label="t('狀態', '狀態', 'Status')" width="120">
+              <template #default="{ row }"><StatusTag :status="row.status">{{ label(row.status, simple) }}</StatusTag></template>
+            </el-table-column>
             <el-table-column :label="t('排期時間', '排期時間', 'Schedule')" min-width="190">
               <template #default="{ row }">{{ (row.startAt || "").slice(0, 16).replace("T", " ") }}<br />{{ (row.endAt || "").slice(0, 16).replace("T", " ") }}</template>
             </el-table-column>
@@ -1808,9 +1815,6 @@ watch(mainRows, (rows) => {
               <template #default="{ row }">{{ row.orderNo }}<span v-if="row.stageName"> · {{ row.stageName }}</span></template>
             </el-table-column>
             <el-table-column prop="technicianName" :label="t('師傅', '師傅', 'Technician')" min-width="150" />
-            <el-table-column :label="t('狀態', '狀態', 'Status')" width="120">
-              <template #default="{ row }"><StatusTag :status="row.status">{{ label(row.status, simple) }}</StatusTag></template>
-            </el-table-column>
             <el-table-column :label="t('任務內容', '任務內容', 'Task')" min-width="190" show-overflow-tooltip>
               <template #default="{ row }"><StatusTag v-if="row.priority === 'URGENT'" status="URGENT">{{ t("緊急", "緊急") }}</StatusTag> {{ row.problem || row.blockedReason || "—" }}</template>
             </el-table-column>
@@ -2001,6 +2005,25 @@ label {
   align-items: center;
   overflow: visible;
   gap: 6px;
+}
+.dispatch-tab-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.dispatch-tab-row > .dispatch-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.dispatch-tab-row :deep(.el-tabs__header) {
+  margin: 0;
+}
+.dispatch-tab-row :deep(.el-tabs__content) {
+  display: none;
+}
+.dispatch-tab-row .dispatch-actions {
+  margin-left: 0;
 }
 :deep(.work-tools .el-button) {
   height: 32px;

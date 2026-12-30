@@ -1654,6 +1654,20 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
     :data="paged(poRows)"
     @row-click="inspectPo"
   >
+    <el-table-column
+      :label="t('状态', '狀態')"
+      width="115"
+      ><template #default="{ row }"
+        ><StatusTag :status="row.status">{{
+          row.status === "COMPLETED"
+            ? t("已到齐", "已到齊", "Received")
+            : row.status === "PARTIAL_LOCKED"
+              ? t("部分到货", "部分到貨", "Partial")
+              : t("待到货", "待到貨", "Pending")
+        }}</StatusTag>
+        · {{ row.receivedLines }}/{{ row.totalLines }}</template
+      ></el-table-column
+    >
     <el-table-column prop="poNo" label="PO" min-width="175" /><el-table-column
       prop="mrNo"
       label="MR"
@@ -1672,19 +1686,6 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
       width="115"
     /><el-table-column label="HK$" width="130"
       ><template #default="{ row }">{{ money(row.totalAmount) }}</template></el-table-column
-    ><el-table-column
-      :label="t('状态', '狀態')"
-      width="115"
-      ><template #default="{ row }"
-        ><StatusTag :status="row.status">{{
-          row.status === "COMPLETED"
-            ? t("已到齐", "已到齊", "Received")
-            : row.status === "PARTIAL_LOCKED"
-              ? t("部分到货", "部分到貨", "Partial")
-              : t("待到货", "待到貨", "Pending")
-        }}</StatusTag>
-        · {{ row.receivedLines }}/{{ row.totalLines }}</template
-      ></el-table-column
     >
     <el-table-column label="GRN" min-width="160"
       ><template #default="{ row }">{{
@@ -2207,6 +2208,13 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         @row-click="inspect"
         highlight-current-row
       >
+        <el-table-column :label="t('状态', '狀態')" min-width="110"
+          ><template #default="{ row }"
+            ><StatusTag :status="row.status">{{
+              state(row.status)
+            }}</StatusTag></template
+          ></el-table-column
+        >
         <el-table-column
           prop="mrNo"
           min-width="175"
@@ -2260,13 +2268,6 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
             (row.createdAt || "—").replace("T", " ").slice(0, 16)
           }}</template></el-table-column
         >
-        <el-table-column :label="t('状态', '狀態')" min-width="110"
-          ><template #default="{ row }"
-            ><StatusTag :status="row.status">{{
-              state(row.status)
-            }}</StatusTag></template
-          ></el-table-column
-        >
         <el-table-column align="right" fixed="right" width="120" :label="t('操作')"
           ><template #default="{ row }">
             <div class="ec-table-actions">
@@ -2281,7 +2282,6 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         ></el-table
       >
       <div class="summary">
-        {{ t("指标按已加载的搜索结果统计", "指標按已載入的搜尋結果統計") }} ·
         {{ visible.length }} / {{ mrs.length }}
         <el-button v-if="more" :loading="busy" @click="run(() => list(true))">{{
           t("加载更多", "載入更多")
@@ -2332,7 +2332,6 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         ><template #default="{ row }">{{ money(row.salesPrice) }}</template></el-table-column
       >
       <el-table-column
-        fixed="left"
         :label="t('库位', '庫位')"
         min-width="175"
         ><template #default="{ row }">{{ warehouseLabel(row.warehouseCode) }}</template>

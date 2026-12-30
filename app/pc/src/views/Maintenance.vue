@@ -601,6 +601,16 @@ const page = ref(1);
       @row-click="show"
     >
       <el-table-column
+        :label="t('保养状态', '保養狀態')"
+        min-width="180"
+        show-overflow-tooltip
+        ><template #default="{ row }"
+          ><StatusTag :status="row.status">{{
+            states[row.status]
+          }}</StatusTag></template
+        ></el-table-column
+      >
+      <el-table-column
         prop="planNo"
         :label="t('计划编号', '計劃編號')"
         min-width="165"
@@ -642,16 +652,6 @@ const page = ref(1);
       <el-table-column :label="t('已完成')" width="100"
         ><template #default="{ row }"
           ><b>{{ row.completedVisits }}/{{ row.totalVisits }}</b></template
-        ></el-table-column
-      >
-      <el-table-column
-        :label="t('保养状态', '保養狀態')"
-        min-width="180"
-        show-overflow-tooltip
-        ><template #default="{ row }"
-          ><StatusTag :status="row.status">{{
-            states[row.status]
-          }}</StatusTag></template
         ></el-table-column
       >
       <el-table-column fixed="right" width="110" align="right" :label="t('操作')"
