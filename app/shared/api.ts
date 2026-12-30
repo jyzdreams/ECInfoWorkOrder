@@ -67,8 +67,11 @@ export const pendingRequests = ref(0);
 export const requestLoading = ref(false);
 
 let loadingTimer: ReturnType<typeof setTimeout> | undefined;
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
 function beginRequest() {
+  clearTimeout(idleTimer);
+  idleTimer = undefined;
   if (pendingRequests.value === 0) {
     clearTimeout(loadingTimer);
     loadingTimer = setTimeout(() => {
@@ -83,8 +86,22 @@ function endRequest() {
   if (pendingRequests.value === 0) {
     clearTimeout(loadingTimer);
     loadingTimer = undefined;
-    requestLoading.value = false;
+    idleTimer = setTimeout(() => {
+      idleTimer = undefined;
+      if (pendingRequests.value === 0) requestLoading.value = false;
+    }, 180);
   }
+}
+
+export interface ApiOptions {
+  silent?: boolean;
+}
+
+function isSilentRequest(path: string, method: string, options?: ApiOptions) {
+  if (options?.silent) return true;
+  if (method.toUpperCase() !== "GET") return false;
+  const resource = path.split("?")[0].replace(/^\/+|\/+$/g, "");
+  return resource === "notifications" || resource === "notices";
 }
 
 export function api<T = void>(
@@ -92,14 +109,17 @@ export function api<T = void>(
   method?: string,
   body?: unknown,
   key?: string,
+  options?: ApiOptions,
 ): Promise<T>;
 export async function api(
   path: string,
   method = "GET",
   body?: unknown,
   key?: string,
+  options?: ApiOptions,
 ): Promise<unknown> {
-  beginRequest();
+  const silent = isSilentRequest(path, method, options);
+  if (!silent) beginRequest();
   try {
     const response = await fetch("/api/v1/" + path, {
       method,
@@ -123,6 +143,6 @@ export async function api(
     const text = await response.text();
     return text ? JSON.parse(text).data : undefined;
   } finally {
-    endRequest();
+    if (!silent) endRequest();
   }
 }

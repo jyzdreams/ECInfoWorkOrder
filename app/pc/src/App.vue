@@ -25,7 +25,7 @@ import Inbox from "./components/Inbox.vue";
 import Dashboard from "./views/Dashboard.vue";
 import Tenders from "./views/Tenders.vue";
 import Calls from "./views/Calls.vue";
-import { api, requestLoading } from "../../shared/api";
+import { api, pendingRequests, requestLoading } from "../../shared/api";
 
 import Registry from "./views/Registry.vue";
 import { simple, t } from "./language";
@@ -50,6 +50,72 @@ const access = ref<Access>(),
   ready = ref(false);
 const vLoading = ElLoading.directive;
 const { login, password, active, failed, busy, submit, logout } = useSession();
+const routeLoading = ref(false);
+let routeLoadingShowTimer: ReturnType<typeof setTimeout> | undefined;
+let routeLoadingIdleTimer: ReturnType<typeof setTimeout> | undefined;
+let routeLoadingActive = false;
+function clearRouteLoadingTimers() {
+  clearTimeout(routeLoadingShowTimer);
+  clearTimeout(routeLoadingIdleTimer);
+  routeLoadingShowTimer = undefined;
+  routeLoadingIdleTimer = undefined;
+}
+function stopRouteLoading() {
+  clearRouteLoadingTimers();
+  routeLoadingActive = false;
+  routeLoading.value = false;
+}
+function showRouteLoadingAfterDelay() {
+  if (!routeLoadingActive || routeLoading.value || routeLoadingShowTimer) return;
+  routeLoadingShowTimer = setTimeout(() => {
+    routeLoadingShowTimer = undefined;
+    if (routeLoadingActive && pendingRequests.value > 0)
+      routeLoading.value = true;
+  }, 120);
+}
+function stopRouteLoadingAfterIdle() {
+  clearTimeout(routeLoadingIdleTimer);
+  routeLoadingIdleTimer = setTimeout(stopRouteLoading, 180);
+}
+function startRouteLoading() {
+  const wasVisible = routeLoading.value;
+  clearRouteLoadingTimers();
+  routeLoadingActive = true;
+  routeLoading.value = wasVisible;
+  if (pendingRequests.value > 0) showRouteLoadingAfterDelay();
+  else {
+    routeLoadingIdleTimer = setTimeout(() => {
+      routeLoadingIdleTimer = undefined;
+      if (!routeLoadingActive) return;
+      if (pendingRequests.value > 0) showRouteLoadingAfterDelay();
+      else stopRouteLoading();
+    }, 0);
+  }
+}
+watch(
+  [active, ready, page],
+  ([logged, initialized, currentPage], [wasLogged, wasInitialized, previousPage]) => {
+    if (!logged || !initialized || !currentPage) {
+      stopRouteLoading();
+      return;
+    }
+    if (!wasLogged || !wasInitialized || currentPage !== previousPage)
+      startRouteLoading();
+  },
+  { flush: "post" },
+);
+watch(pendingRequests, (count) => {
+  if (!routeLoadingActive) return;
+  if (count > 0) {
+    clearTimeout(routeLoadingIdleTimer);
+    routeLoadingIdleTimer = undefined;
+    showRouteLoadingAfterDelay();
+  } else {
+    clearTimeout(routeLoadingShowTimer);
+    routeLoadingShowTimer = undefined;
+    stopRouteLoadingAfterIdle();
+  }
+});
 const initializing = ref(false),
   restoring = ref(false),
   restoreFailed = ref(false);
@@ -448,7 +514,10 @@ onMounted(async () => {
   window.addEventListener("hashchange", sync);
   await restoreSession();
 });
-onUnmounted(() => window.removeEventListener("hashchange", sync));
+onUnmounted(() => {
+  window.removeEventListener("hashchange", sync);
+  stopRouteLoading();
+});
 watch(active, (v) => {
   if (!v) {
     profile.value = undefined;
@@ -715,11 +784,11 @@ watch(
         >
       </header>
       <div
-        v-loading="active && requestLoading"
+        v-loading="active && routeLoading"
         :class="active ? 'workspace-content' : 'welcome-content'"
         element-loading-custom-class="ec-page-loading"
         :element-loading-text="t('页面加载中', '頁面載入中', 'Loading page')"
-        :aria-busy="active && requestLoading"
+        :aria-busy="active && routeLoading"
       >
       <p v-if="failed && active" role="alert">
         {{ t("操作失败，请重试", "操作失敗，請重試") }}
