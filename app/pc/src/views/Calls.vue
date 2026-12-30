@@ -18,6 +18,7 @@ import { Search } from "@element-plus/icons-vue";
 import CallImportModal from "../components/CallImportModal.vue";
 import CustomerPickerModal from "../components/CustomerPickerModal.vue";
 import DetailDrawerHeader, {
+  drawerWidthOf,
   type DrawerSizeMode,
 } from "../components/DetailDrawerHeader.vue";
 import { ref, computed, onMounted, reactive } from "vue";
@@ -261,11 +262,7 @@ const pageNo = ref(1),
   added = ref<(Attachment & { size: number })[]>([]),
   uploading = ref(0);
 const callDrawerSize = computed(() =>
-  detailSize.value === "full"
-    ? "100vw"
-    : detailSize.value === "threeQuarter"
-      ? "min(675px,75vw)"
-      : "min(900px,96vw)",
+  drawerWidthOf(detailSize.value, "min(900px,96vw)"),
 );
 function cycleDetailSize() {
   detailSize.value =

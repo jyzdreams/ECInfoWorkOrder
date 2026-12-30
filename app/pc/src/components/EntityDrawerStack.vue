@@ -11,7 +11,10 @@ import {
 } from "element-plus";
 import { api } from "../../../shared/api";
 import EntityLink from "./EntityLink.vue";
-import DetailDrawerHeader, { type DrawerSizeMode } from "./DetailDrawerHeader.vue";
+import DetailDrawerHeader, {
+  drawerWidthOf,
+  type DrawerSizeMode,
+} from "./DetailDrawerHeader.vue";
 import { t } from "../language";
 
 type EntityRef = { module: string; id: number; tab?: string };
@@ -197,16 +200,10 @@ function related(item: StackItem) {
   return [...found.values()];
 }
 function width(item: StackItem, index: number): string {
-  const pixels = widthPixels(item, index);
-  if (item.sizeMode === "full") return "100vw";
-  const minimum = index && item.sizeMode === "threeQuarter" ? 480 : 0;
-  return `min(${Math.max(minimum, Math.round(pixels))}px, ${index ? "92vw" : "96vw"})`;
-}
-function widthPixels(item: StackItem, index: number): number {
-  const parent = index ? widthPixels(stack.value[index - 1], index - 1) : 860;
-  if (item.sizeMode === "full") return window.innerWidth;
-  if (item.sizeMode === "threeQuarter") return index ? Math.max(480, parent * 0.75) : Math.min(645, window.innerWidth * 0.75);
-  return index ? parent : Math.min(860, window.innerWidth * 0.96);
+  return drawerWidthOf(
+    item.sizeMode,
+    index ? "min(860px,92vw)" : "min(860px,96vw)",
+  );
 }
 function cycle(item: StackItem) {
   item.sizeMode = item.sizeMode === "default" ? "threeQuarter" : item.sizeMode === "threeQuarter" ? "full" : "default";

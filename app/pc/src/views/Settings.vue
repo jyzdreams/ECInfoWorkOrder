@@ -23,6 +23,7 @@ import { api } from "../../../shared/api";
 import { t } from "../language";
 import CsvExport from "../components/CsvExport.vue";
 import DetailDrawerHeader, {
+  drawerWidthOf,
   type DrawerSizeMode,
 } from "../components/DetailDrawerHeader.vue";
 const props = defineProps<{ actor: number }>();
@@ -259,18 +260,10 @@ const dictPage = ref(1),
   dictDrawerSize = ref<DrawerSizeMode>("default"),
   userDrawerSize = ref<DrawerSizeMode>("default");
 const dictDrawerWidth = computed(() =>
-  dictDrawerSize.value === "full"
-    ? "100vw"
-    : dictDrawerSize.value === "threeQuarter"
-      ? "min(760px,75vw)"
-      : "min(450px,96vw)",
+  drawerWidthOf(dictDrawerSize.value, "min(450px,96vw)"),
 );
 const userDrawerWidth = computed(() =>
-  userDrawerSize.value === "full"
-    ? "100vw"
-    : userDrawerSize.value === "threeQuarter"
-      ? "min(760px,75vw)"
-      : "min(460px,96vw)",
+  drawerWidthOf(userDrawerSize.value, "min(460px,96vw)"),
 );
 function nextDrawerSize(size: DrawerSizeMode): DrawerSizeMode {
   return size === "default"

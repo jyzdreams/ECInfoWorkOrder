@@ -14,6 +14,7 @@ import Metrics from "../components/Metrics.vue";
 import CmDirect from "../components/CmDirect.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 import DetailDrawerHeader, {
+  drawerWidthOf,
   type DrawerSizeMode,
 } from "../components/DetailDrawerHeader.vue";
 import {
@@ -175,11 +176,7 @@ const creating = ref(false),
   active = ref<number>(),
   query = ref("");
 const orderDrawerSize = computed(() =>
-  detailSize.value === "full"
-    ? "100vw"
-    : detailSize.value === "threeQuarter"
-      ? "min(810px,75vw)"
-      : "min(1080px,96vw)",
+  drawerWidthOf(detailSize.value, "min(1080px,96vw)"),
 );
 function cycleDetailSize() {
   detailSize.value =
