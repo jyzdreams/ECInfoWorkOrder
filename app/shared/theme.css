@@ -17,8 +17,10 @@
   /* 中性画布与白卡 */
   --ec-canvas: #f4f7f9;
   --ec-surface: #ffffff;
+  --ec-surface-2: #f8fafc;
   --ec-border: #e2e8f0;
   --ec-ink: #0f172a;
+  --ec-text: #0f172a;
   --ec-muted: #64748b;
   --ec-text-2: #475569;
   --ec-radius: 10px;
@@ -178,12 +180,22 @@ section,
 .work-tools .el-date-editor,
 .work-tools .el-input-number {
   height: 32px;
+  margin: 0;
+  vertical-align: middle;
+  box-sizing: border-box;
 }
 .work-tools .el-input__wrapper,
 .work-tools .el-select__wrapper,
 .work-tools .el-input-number .el-input__wrapper {
   min-height: 32px;
   height: 32px;
+  box-sizing: border-box;
+}
+.work-tools .el-input__inner,
+.work-tools .el-select__selected-item,
+.work-tools .el-input-number .el-input__inner,
+.work-tools .el-date-editor .el-range-input {
+  line-height: 30px;
 }
 .work-tools .el-button {
   min-height: 32px;
@@ -321,8 +333,10 @@ section,
 }
 html.dark {
   --ec-surface: #192731;
+  --ec-surface-2: #223541;
   --ec-canvas: #101a22;
   --ec-ink: #e4edf5;
+  --ec-text: #e4edf5;
   --ec-muted: #aabfce;
   --ec-text-2: #cbd5e1;
   --ec-border: #344653;
@@ -366,7 +380,9 @@ html[data-theme="warm"] {
   --ec-brand-text: #7c480e;
   --ec-canvas: #f6f1e7;
   --ec-surface: #fffdf9;
+  --ec-surface-2: #faf6ef;
   --ec-ink: #2b241c;
+  --ec-text: #2b241c;
   --ec-border: #e5dccb;
 }
 html[data-theme="dark"] {
@@ -376,7 +392,9 @@ html[data-theme="dark"] {
   --ec-brand-text: #2dd4bf;
   --ec-canvas: #111922;
   --ec-surface: #18232e;
+  --ec-surface-2: #202e3a;
   --ec-ink: #e2e8f0;
+  --ec-text: #e2e8f0;
   --ec-text-2: #cbd5e1;
   --el-color-primary: #2dd4bf;
 }
