@@ -921,14 +921,14 @@ const addressNames = computed<Record<string, string>>(() => ({
       :data="filtered.slice((page - 1) * size, page * size)"
       @row-click="(row) => inspect(row.clientId)"
     >
-      <el-table-column :label="number()" min-width="145"
+      <el-table-column :label="number()" min-width="170"
         ><template #default="{ row }"
           ><el-button link type="primary" @click.stop="inspect(row.clientId)">{{
             row.contract_no || "—"
           }}</el-button></template
         ></el-table-column
       >
-      <el-table-column :label="t('客户名称', '客戶名稱')" min-width="145"
+      <el-table-column :label="t('客户名称', '客戶名稱')" min-width="200"
         ><template #default="{ row }"
           ><b>{{ row.name }}</b
           ><small>{{ ids.get(row.clientId)?.name_en }}</small></template
@@ -939,13 +939,13 @@ const addressNames = computed<Record<string, string>>(() => ({
           :label="t('客户类型', '客戶類型')"
           prop="typeName"
           width="100"
-        />
+        min-width="120" />
         <el-table-column
           :label="t('类别', '類別', 'Category')"
           prop="business_category"
           width="85"
-        />
-        <el-table-column :label="t('区域', '區域')" min-width="88"
+        min-width="110" />
+        <el-table-column :label="t('区域', '區域')" min-width="110"
           ><template #default="{ row }">{{
             regionName(row.region || "—")
           }}</template></el-table-column
@@ -953,14 +953,14 @@ const addressNames = computed<Record<string, string>>(() => ({
         <el-table-column
           :label="t('联系人', '聯絡人')"
           prop="contact"
-          min-width="88"
+          min-width="120"
         />
         <el-table-column
           :label="t('电话', '電話')"
           prop="phone"
           min-width="138"
         /><el-table-column :label="t('状态', '狀態')" width="96"
-          ><template #default="{ row }"
+          min-width="105" ><template #default="{ row }"
             ><el-tag :type="row.enabled ? 'success' : 'info'">{{
               row.enabled ? t("启用", "啟用") : t("停用")
             }}</el-tag></template
@@ -972,21 +972,21 @@ const addressNames = computed<Record<string, string>>(() => ({
           :label="t('类别', '類別', 'Category')"
           prop="categoryText"
           width="85"
-        /><el-table-column
+        min-width="110" /><el-table-column
           :label="t('区域', '區域')"
           prop="regionText"
-          min-width="88"
+          min-width="110"
         /><el-table-column
           :label="t('客户类型', '客戶類型')"
           prop="typeName"
           width="100"
-        /><el-table-column
+        min-width="120" /><el-table-column
           :label="t('政府号', '政府號')"
-          ><template #default="{ row }">{{ row.customer_type === 'GOVERNMENT' ? row.eca_code || '—' : '—' }}</template></el-table-column
+          min-width="170" ><template #default="{ row }">{{ row.customer_type === 'GOVERNMENT' ? row.eca_code || '—' : '—' }}</template></el-table-column
         /><el-table-column
           :label="t('历史纸单号', '歷史紙單號')"
           prop="legacy_no"
-        /><el-table-column
+        min-width="170" /><el-table-column
           :label="t('合同联系人', '合約聯絡人')"
           prop="contact"
           min-width="130"
@@ -996,7 +996,7 @@ const addressNames = computed<Record<string, string>>(() => ({
           min-width="130"
       /></template>
       <el-table-column :label="t('操作')" width="150" align="right"
-        ><template #default="{ row }"
+        fixed="right" min-width="150"><template #default="{ row }"
           ><el-button
             link
             type="primary"
@@ -1125,13 +1125,13 @@ const addressNames = computed<Record<string, string>>(() => ({
           <el-table-column :label="t('电邮', '電郵', 'Email')" prop="email" min-width="160" />
           <el-table-column :label="t('职位', '職位')" prop="position" min-width="120" />
           <el-table-column :label="t('备注', '備註')" prop="notes" min-width="150" show-overflow-tooltip />
-          <el-table-column :label="t('默认联系人', '預設聯絡人')" width="115">
+          <el-table-column :label="t('默认联系人', '預設聯絡人')" width="115" min-width="120">
             <template #default="{ row }">
               <el-tag v-if="row.default_contact || row.primary" type="success">{{ t("默认", "預設", "Default") }}</el-tag>
               <span v-else>—</span>
             </template>
           </el-table-column>
-          <el-table-column v-if="write" :label="t('操作')" width="130" align="right">
+          <el-table-column v-if="write" :label="t('操作')" width="130" align="right" fixed="right" min-width="130">
             <template #default="{ row }">
               <el-button link type="primary" @click="openContactEditor(row)">{{ t("编辑", "編輯") }}</el-button>
               <el-button link type="danger" @click="removeContact(row)">{{ t("删除", "刪除") }}</el-button>
@@ -1150,13 +1150,13 @@ const addressNames = computed<Record<string, string>>(() => ({
           </el-button>
         </div>
         <el-table :data="linked">
-          <el-table-column :label="number()" prop="contract_no" min-width="160" />
-          <el-table-column v-if="c.customer_type === 'GOVERNMENT'" :label="t('政府号', '政府號')" prop="eca_code" min-width="150" />
-          <el-table-column :label="t('历史纸单号', '歷史紙單號')" prop="legacy_no" min-width="140" />
+          <el-table-column :label="number()" prop="contract_no" min-width="170" />
+          <el-table-column v-if="c.customer_type === 'GOVERNMENT'" :label="t('政府号', '政府號')" prop="eca_code" min-width="170" />
+          <el-table-column :label="t('历史纸单号', '歷史紙單號')" prop="legacy_no" min-width="170" />
           <el-table-column :label="t('合同联系人', '合約聯絡人')" prop="contact" min-width="140" />
           <el-table-column :label="t('电话', '電話')" prop="phone" min-width="140" />
-          <el-table-column :label="t('操作')" width="190" align="right"
-            ><template #default="{ row }">
+          <el-table-column :label="t('操作')" width="160" align="right"
+            fixed="right" min-width="160"><template #default="{ row }">
               <el-button link type="primary" @click="showContract(row.id)">{{ t("详情", "詳情", "Details") }}</el-button>
               <el-button v-if="write" link @click="openContractEditor(selected, row as Contract)">{{ t("编辑", "編輯") }}</el-button>
               <el-button v-if="write" type="danger" link @click="remove('contracts', row.id)">{{ t("删除", "刪除") }}</el-button>
@@ -1274,7 +1274,7 @@ const addressNames = computed<Record<string, string>>(() => ({
           <el-table-column
             prop="number"
             :label="t('CALL 编号', 'CALL 編號', 'CALL no.')"
-            min-width="160"
+            min-width="170"
           />
           <el-table-column
             prop="summary"
@@ -1282,15 +1282,15 @@ const addressNames = computed<Record<string, string>>(() => ({
             min-width="240"
             show-overflow-tooltip
           />
-          <el-table-column :label="t('建立时间', '建立時間', 'Created')" width="160">
+          <el-table-column :label="t('建立时间', '建立時間', 'Created')" width="160" min-width="160">
             <template #default="{ row }">{{ date(row.createdAt) }}</template>
           </el-table-column>
-          <el-table-column :label="t('状态', '狀態', 'Status')" width="130">
+          <el-table-column :label="t('状态', '狀態', 'Status')" width="130" min-width="130">
             <template #default="{ row }">
               <StatusTag :status="row.status">{{ states[row.status] || row.status }}</StatusTag>
             </template>
           </el-table-column>
-          <el-table-column :label="t('操作')" width="90">
+          <el-table-column :label="t('操作')" width="110" fixed="right" min-width="110">
             <template #default="{ row }">
               <el-button link type="primary" @click="openEntity(row.module, row.id)">{{ t("查看") }}</el-button>
             </template>
@@ -1315,22 +1315,22 @@ const addressNames = computed<Record<string, string>>(() => ({
           <el-table-column
             prop="number"
             :label="t('报价编号', '報價編號', 'Quote no.')"
-            min-width="160"
+            min-width="170"
           />
           <el-table-column
             prop="summary"
             :label="t('类别', '類別', 'Category')"
             min-width="180"
           />
-          <el-table-column :label="t('建立时间', '建立時間', 'Created')" width="160">
+          <el-table-column :label="t('建立时间', '建立時間', 'Created')" width="160" min-width="160">
             <template #default="{ row }">{{ date(row.createdAt) }}</template>
           </el-table-column>
-          <el-table-column :label="t('状态', '狀態', 'Status')" width="130">
+          <el-table-column :label="t('状态', '狀態', 'Status')" width="130" min-width="130">
             <template #default="{ row }">
               <StatusTag :status="row.status">{{ states[row.status] || row.status }}</StatusTag>
             </template>
           </el-table-column>
-          <el-table-column :label="t('操作')" width="90">
+          <el-table-column :label="t('操作')" width="110" fixed="right" min-width="110">
             <template #default="{ row }">
               <el-button link type="primary" @click="openEntity(row.module, row.id)">{{ t("查看") }}</el-button>
             </template>
@@ -1355,16 +1355,16 @@ const addressNames = computed<Record<string, string>>(() => ({
           <el-table-column
             prop="orderNo"
             :label="t('工单号', '工單號', 'Order no.')"
-            min-width="155"
+            min-width="170"
           />
-          <el-table-column prop="orderType" :label="t('类型', '類型', 'Type')" width="130" />
+          <el-table-column prop="orderType" :label="t('类型', '類型', 'Type')" width="130" min-width="130"/>
           <el-table-column
             prop="problem"
             :label="t('问题摘要', '問題摘要', 'Summary')"
             min-width="240"
             show-overflow-tooltip
           />
-          <el-table-column :label="t('状态', '狀態', 'Status')" width="130">
+          <el-table-column :label="t('状态', '狀態', 'Status')" width="130" min-width="130">
             <template #default="{ row }">
               <StatusTag :status="row.status">{{ states[row.status] || row.status }}</StatusTag>
             </template>
@@ -1374,7 +1374,7 @@ const addressNames = computed<Record<string, string>>(() => ({
             :label="t('建立人', '建立人', 'Created by')"
             min-width="130"
           />
-          <el-table-column :label="t('操作')" width="90">
+          <el-table-column :label="t('操作')" width="110" fixed="right" min-width="110">
             <template #default="{ row }">
               <el-button link type="primary" @click="openEntity('dispatch', row.id)">{{ t("查看") }}</el-button>
             </template>

@@ -1303,23 +1303,23 @@ watch(
       </div>
       <el-table :data="drafts"
         ><el-table-column :label="t('来源', '來源', 'Source')"
-          ><template #default="{ row }"
+          min-width="120" ><template #default="{ row }"
             >{{ pi(row.p) }} · {{ row.p.customerName }}<br />{{
               row.p.serviceStart || row.p.number
             }}
             · HK$ {{ fmt(row.p.remaining) }}</template
           ></el-table-column
         ><el-table-column
-          ><template #header
+          min-width="120" ><template #header
             >{{ t("发票号", "發票號") }} <span class="required-mark">*</span></template
           ><template #default="{ row }"
             ><el-input v-model="row.invoiceNo" /></template></el-table-column
         ><el-table-column
-          ><template #header>HK$ <span class="required-mark">*</span></template
+          min-width="120" ><template #header>HK$ <span class="required-mark">*</span></template
           ><template #default="{ row }"
             ><el-input v-model="row.amount" placeholder="0.00" /></template></el-table-column
         ><el-table-column :label="t('操作')"
-          ><template #default="{ row, $index }"
+          width="130" fixed="right" min-width="130"><template #default="{ row, $index }"
             ><el-button link @click="copy(row as Draft)">{{
               t("复制", "複製", "Copy")
             }}</el-button
@@ -1454,28 +1454,28 @@ watch(
         <el-table :data="instant"
           ><el-table-column
             prop="customerName"
-            :label="t('客户', '客戶', 'Customer')" /><el-table-column
+            :label="t('客户', '客戶', 'Customer')" min-width="200"/><el-table-column
             prop="paymentNote"
             :label="
               t('收据备注', '收據備註', 'Receipt note')
-            " /><el-table-column
+            " min-width="120"/><el-table-column
             prop="orderNo"
-            :label="t('工单', '工單')" /><el-table-column
+            :label="t('工单', '工單')" min-width="170"/><el-table-column
             prop="contractNo"
-            :label="t('合同')" /><el-table-column
+            :label="t('合同')" min-width="170"/><el-table-column
             :label="t('收款方式', '收款方式', 'Method')"
-            ><template #default="{ row }">{{
+            min-width="120" ><template #default="{ row }">{{
               names[row.paymentMethod] || row.paymentMethod
             }}</template></el-table-column
           ><el-table-column
             :label="t('现场收款', '現場收款', 'Paid') + ' HK$'"
-            ><template #default="{ row }">{{ money(row.paymentAmount) }}</template></el-table-column
+            min-width="135" ><template #default="{ row }">{{ money(row.paymentAmount) }}</template></el-table-column
           ><el-table-column
             prop="quoteNo"
             :label="
               t('后补报价', '後補報價', 'Follow-up quote')
-            " /><el-table-column :label="t('合计', '合計') + ' HK$'"
-            ><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column
+            " min-width="170"/><el-table-column :label="t('合计', '合計') + ' HK$'"
+            min-width="135" ><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column
         /></el-table>
         <el-button v-if="more" @click="reconcile(instant.at(-1)?.reportId)">{{
           t("更多")
@@ -1808,14 +1808,14 @@ watch(
         ><el-table-column
           prop="name"
           :label="t('客户', '客戶')"
-        /><el-table-column label="Customer ID / Bill To"
-          ><template #default="{ row }"
+        min-width="200" /><el-table-column label="Customer ID / Bill To"
+          min-width="200" ><template #default="{ row }"
             >{{ row.customerCode || row.id }} · {{ row.billTo }}<br />{{
               row.billingPhone
             }}</template
           ></el-table-column
         ><el-table-column label="Billing Address / Attn"
-          ><template #default="{ row }"
+          min-width="120" ><template #default="{ row }"
             >{{ row.billingAddress }} · {{ row.recipient }}
             {{ row.deliveryMethod
             }}<el-button
@@ -1831,10 +1831,10 @@ watch(
         ><el-table-column
           prop="paymentTerms"
           :label="t('默认数期', '預設數期')"
-        /><el-table-column
+        min-width="120" /><el-table-column
           prop="billingContact"
           :label="t('联系人', '聯絡人')"
-        /><el-table-column
+        min-width="120" /><el-table-column
           v-for="(n, k) in {
             invoiced: t('开票净额', '開票淨額'),
             received: t('已收净额', '已收淨額'),
@@ -1842,11 +1842,11 @@ watch(
           }"
           :label="n + ' (HK$)'"
           align="right"
-          ><template #default="{ row }">{{
+          min-width="135" ><template #default="{ row }">{{
             money(row[k])
           }}</template></el-table-column
-        ><el-table-column :label="t('操作')" width="100" align="right"
-          ><template #default
+        ><el-table-column :label="t('操作')" width="110" align="right"
+          fixed="right" min-width="110"><template #default
             ><el-button link type="primary">{{
               write ? t("编辑档案", "編輯檔案") : t("查看", "查看")
             }}</el-button></template
@@ -1913,30 +1913,30 @@ watch(
           ><el-table-column
             prop="contractNo"
             label="Job Code"
-          /><el-table-column
+          min-width="170" /><el-table-column
             prop="name"
             :label="t('客户', '客戶', 'Customer')"
-          /><el-table-column
+          min-width="200" /><el-table-column
             prop="planNo"
             :label="t('计划', '計劃', 'Plan')"
-          /><el-table-column
+          min-width="120" /><el-table-column
             prop="planStart"
             :label="t('开始', '開始', 'Start')"
-          /><el-table-column
+          min-width="120" /><el-table-column
             prop="planEnd"
             :label="t('结束', '結束', 'End')"
-          /><el-table-column
+          min-width="120" /><el-table-column
             prop="frequency"
             :label="t('开单频率', '開單頻率', 'Frequency')"
-          /><el-table-column :label="t('保养期次', '保養期次', 'Visits')"
-            ><template #default="{ row }"
+          min-width="120" /><el-table-column :label="t('保养期次', '保養期次', 'Visits')"
+            min-width="95" ><template #default="{ row }"
               >{{ row.completedVisits }} / {{ row.totalVisits }}</template
             ></el-table-column
           ><el-table-column
             prop="latestSr"
             :label="t('最新 SR', '最新 SR', 'Latest SR')"
-          /><el-table-column :label="t('状态', '狀態', 'Status')"
-            ><template #default="{ row }">{{
+          min-width="120" /><el-table-column :label="t('状态', '狀態', 'Status')"
+            min-width="105" ><template #default="{ row }">{{
               row.planEnd < today()
                 ? t("已过期", "已過期", "Expired")
                 : row.planStart > today()
@@ -1948,7 +1948,7 @@ watch(
             :label="t('操作')"
             width="152"
             align="right"
-            ><template #default="{ row }"
+            fixed="right" min-width="152"><template #default="{ row }"
               ><template v-if="!row.invoiceNo"
                 ><el-button link @click.stop="period = { ...row } as Period">{{
                   row.id
@@ -1979,7 +1979,7 @@ watch(
           type="selection"
           width="42"
           reserve-selection
-        />
+        min-width="42" />
         <el-table-column
           :label="t('工单 / 报价', '工單 / 報價')"
           min-width="148"
@@ -1991,8 +1991,8 @@ watch(
         <el-table-column
           :label="t('合同')"
           prop="contractNo"
-          min-width="120"
-        /><el-table-column :label="t('客户名称', '客戶名稱')" min-width="106"
+          min-width="170"
+        /><el-table-column :label="t('客户名称', '客戶名稱')" min-width="200"
           ><template #default="{ row }"
             >{{ row.customerName }} ·
             {{
@@ -2001,7 +2001,7 @@ watch(
             }}<br />{{ row.terms }}</template
           ></el-table-column
         >
-        <el-table-column :label="t('来源', '來源')" min-width="118"
+        <el-table-column :label="t('来源', '來源')" min-width="120"
           ><template #default="{ row }"
             >{{
               row.periodId
@@ -2024,12 +2024,12 @@ watch(
           :key="k"
           :label="title + ' (HK$)'"
           align="right"
-          min-width="118"
+          min-width="135"
           ><template #default="{ row }">{{
             fmt(row[k])
           }}</template></el-table-column
         >
-        <el-table-column :label="t('单证', '單證')" min-width="112"
+        <el-table-column :label="t('单证', '單證')" min-width="120"
           ><template #default="{ row }"
             ><el-button
               v-if="row.missingDocs"
@@ -2046,7 +2046,7 @@ watch(
           fixed="right"
           width="129"
           :label="t('操作')"
-          ><template #default="{ row }"
+          min-width="129" ><template #default="{ row }"
             ><el-button
               type="primary"
               link
@@ -2104,7 +2104,7 @@ watch(
           v-if="tab === 'INVOICE'"
           prop="original.customerName"
           :label="t('客户名称', '客戶名稱')"
-          min-width="112"
+          min-width="200"
         />
         <el-table-column
           :label="
@@ -2112,7 +2112,7 @@ watch(
               ? t('开票 / 到期', '開票 / 到期')
               : t('收款时间', '收款時間')
           "
-          min-width="122"
+          min-width="150"
           ><template #default="{ row }"
             ><template v-if="tab === 'INVOICE'"
               >{{ row.original.invoiceDate }}<br />{{
@@ -2126,7 +2126,7 @@ watch(
         <el-table-column
           :label="t('原额 (HK$)', '原額 (HK$)')"
           align="right"
-          min-width="108"
+          min-width="135"
           ><template #default="{ row }">{{
             money(row.original.amount)
           }}</template></el-table-column
@@ -2134,7 +2134,7 @@ watch(
         <el-table-column
           :label="t('净额 (HK$)', '淨額 (HK$)')"
           align="right"
-          min-width="108"
+          min-width="135"
           ><template #default="{ row }">{{
             money(row.totals.net)
           }}</template></el-table-column
@@ -2142,7 +2142,7 @@ watch(
         <el-table-column
           :label="t('净分摊 (HK$)', '淨分攤 (HK$)')"
           align="right"
-          min-width="108"
+          min-width="135"
           ><template #default="{ row }">{{
             money(row.totals.allocated)
           }}</template></el-table-column
@@ -2154,7 +2154,7 @@ watch(
               : t('可分摊 (HK$)', '可分攤 (HK$)')
           "
           align="right"
-          min-width="122"
+          min-width="135"
           ><template #default="{ row }"
             ><b>{{ money(row.totals.balance) }}</b></template
           ></el-table-column
@@ -2163,7 +2163,7 @@ watch(
           v-if="tab === 'PAYMENT'"
           :label="t('交款状态', '交款狀態')"
           width="112"
-          ><template #default="{ row }"
+          min-width="112" ><template #default="{ row }"
             ><StatusTag :status="row.original.handoverStatus">{{
               names[row.original.handoverStatus] || "—"
             }}</StatusTag></template
@@ -2175,7 +2175,7 @@ watch(
           "
           width="116"
           align="center"
-          ><template #default="{ row }"
+          min-width="116" ><template #default="{ row }"
             ><StatusTag :status="row.totals.status">{{
               tab === "PAYMENT" && row.totals.status !== "REVERSED"
                 ? splitState[row.totals.status]
@@ -2185,10 +2185,10 @@ watch(
         >
         <el-table-column
           fixed="right"
-          width="94"
+          width="110"
           align="right"
           :label="t('操作')"
-          ><template #default="{ row }"
+          min-width="110" ><template #default="{ row }"
             ><el-button
               link
               type="primary"
@@ -2218,7 +2218,7 @@ watch(
           :label="t('红字金额 (HK$)', '紅字金額 (HK$)')"
           align="right"
           width="150"
-          ><template #default="{ row }"
+          min-width="150" ><template #default="{ row }"
             ><b class="negative">−{{ money(row.amount) }}</b></template
           ></el-table-column
         >
@@ -2230,9 +2230,9 @@ watch(
           prop="operatorName"
           :label="t('经办人', '經辦人')"
           width="115"
-        />
+        min-width="120" />
         <el-table-column :label="t('时间', '時間')" width="175"
-          ><template #default="{ row }">{{
+          min-width="175" ><template #default="{ row }">{{
             time(row.createdAt)
           }}</template></el-table-column
         ><el-table-column
@@ -2240,7 +2240,7 @@ watch(
           fixed="right"
           align="right"
           :label="t('操作')"
-          ><template #default="{ row }"
+          min-width="116" ><template #default="{ row }"
             ><el-button
               type="primary"
               link
@@ -2286,17 +2286,17 @@ watch(
               prop="seq"
               :label="t('期次')"
               width="75"
-            /><el-table-column
+            min-width="95" /><el-table-column
               prop="startDate"
               :label="t('开始', '開始')"
-            /><el-table-column
+            min-width="115" /><el-table-column
               prop="endDate"
               :label="t('结束', '結束')"
-            /><el-table-column
+            min-width="115" /><el-table-column
               prop="dueDate"
               :label="t('到期日')"
-            /><el-table-column label="HK$"
-              ><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column
+            min-width="115" /><el-table-column label="HK$"
+              min-width="135" ><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column
             ><el-table-column
               :label="names.INVOICE"
               min-width="180"
@@ -2323,13 +2323,13 @@ watch(
           ><el-table :data="planInvoices"
             ><el-table-column
               prop="original.invoiceNo"
-              :label="names.INVOICE" /><el-table-column
+              :label="names.INVOICE" min-width="120"/><el-table-column
               :label="t('净额', '淨額') + ' (HK$)'"
-              ><template #default="{ row }">{{ money(row.totals.net) }}</template></el-table-column
+              min-width="135" ><template #default="{ row }">{{ money(row.totals.net) }}</template></el-table-column
             ><el-table-column :label="t('已收', '已收', 'Received') + ' (HK$)'"
-              ><template #default="{ row }">{{ money(row.totals.allocated) }}</template></el-table-column
+              min-width="135" ><template #default="{ row }">{{ money(row.totals.allocated) }}</template></el-table-column
             ><el-table-column :label="t('余额', '餘額') + ' (HK$)'"
-              ><template #default="{ row }">{{ money(row.totals.balance) }}</template></el-table-column
+              min-width="135" ><template #default="{ row }">{{ money(row.totals.balance) }}</template></el-table-column
             ></el-table></el-tab-pane></el-tabs>
       <template #footer>
         <el-button @click="planId = undefined">{{ t("关闭", "關閉", "Close") }}</el-button>
@@ -2623,13 +2623,13 @@ watch(
           <el-table v-if="pane === 'red'" :data="relatedRed"
             ><el-table-column
               prop="createdAt"
-              :label="t('时间', '時間')" /><el-table-column
+              :label="t('时间', '時間')" min-width="150"/><el-table-column
               prop="operatorName"
-              :label="t('经办人', '經辦人')" /><el-table-column
+              :label="t('经办人', '經辦人')" min-width="120"/><el-table-column
               label="HK$"
-              ><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column
+              min-width="135" ><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column
             ><el-table-column prop="reason" :label="t('原因')"
-          /></el-table>
+          min-width="120" /></el-table>
           <template v-if="pane === 'basic'">
             <p v-if="type === 'PAYMENT'">
               {{ time(focus.original.receivedAt) }} ·
@@ -2686,18 +2686,18 @@ watch(
               ><el-table-column
                 prop="name"
                 :label="t('名称', '名稱')"
-              /><el-table-column
+              min-width="120" /><el-table-column
                 prop="model"
                 :label="t('型号', '型號')"
-              /><el-table-column
+              min-width="120" /><el-table-column
                 prop="qty"
                 :label="t('数量', '數量')"
-              /><el-table-column
+              min-width="95" /><el-table-column
                 prop="unitPrice"
                 :label="t('单价 (HK$)', '單價 (HK$)')"
-                ><template #default="{ row }">{{ money(row.unitPrice) }}</template></el-table-column
+                min-width="135" ><template #default="{ row }">{{ money(row.unitPrice) }}</template></el-table-column
               /><el-table-column :label="t('小计 (HK$)', '小計 (HK$)')"
-                ><template #default="{ row }">{{
+                min-width="135" ><template #default="{ row }">{{
                   money(decimal(subtotal(row as Line)))
                 }}</template></el-table-column
               ></el-table
@@ -2710,7 +2710,7 @@ watch(
                 label="ID"
                 prop="original.id"
                 width="70"
-              /><el-table-column
+              min-width="120" /><el-table-column
                 :label="names[type === 'PAYMENT' ? 'INVOICE' : 'PAYMENT']"
                 min-width="175"
                 ><template #default="{ row }"
@@ -2733,19 +2733,19 @@ watch(
               <el-table-column
                 align="right"
                 :label="t('原额 (HK$)', '原額 (HK$)')"
-                ><template #default="{ row }">{{
+                min-width="135" ><template #default="{ row }">{{
                   money(row.original.amount)
                 }}</template></el-table-column
               >
               <el-table-column
                 align="right"
                 :label="t('净额 (HK$)', '淨額 (HK$)')"
-                ><template #default="{ row }">{{
+                min-width="135" ><template #default="{ row }">{{
                   money(row.totals.net)
                 }}</template></el-table-column
               >
-              <el-table-column v-if="write" width="85"
-                ><template #default="{ row }"
+              <el-table-column v-if="write" width="110"
+                :label="t('操作')" fixed="right" min-width="110"><template #default="{ row }"
                   ><el-button
                     link
                     type="danger"

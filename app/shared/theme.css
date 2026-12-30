@@ -102,6 +102,31 @@ section,
 .el-table th.el-table__cell {
   font-weight: 600;
 }
+.el-table th.el-table__cell .cell {
+  white-space: nowrap;
+}
+.el-table .el-table__body-wrapper {
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  scrollbar-color: #cbd5e1 #f8fafc;
+  scrollbar-width: thin;
+}
+.el-table .el-table__body-wrapper::-webkit-scrollbar {
+  height: 4px;
+}
+.el-table .el-table__body-wrapper::-webkit-scrollbar-track {
+  background: #f8fafc;
+}
+.el-table .el-table__body-wrapper::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+.el-table .el-scrollbar__bar.is-horizontal {
+  height: 4px;
+}
+.el-table .el-scrollbar__bar.is-horizontal > div {
+  background-color: #cbd5e1;
+}
 .el-dialog,
 .el-drawer {
   max-width: 100%;

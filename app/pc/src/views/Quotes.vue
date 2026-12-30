@@ -676,34 +676,34 @@ const filtered = computed(() =>
         <el-table-column
           prop="quoteNo"
           :label="t('报价号', '報價號')"
-          min-width="92"
+          min-width="170"
         />
         <el-table-column
           prop="contractNo"
           :label="t('合同号', '合同號')"
-          min-width="100"
+          min-width="170"
         />
         <el-table-column
           prop="title"
           :label="t('标题', '標題', 'Title')"
-          min-width="110"
+          min-width="200"
           show-overflow-tooltip
         /><el-table-column
           prop="customerName"
           :label="t('客户名称', '客戶名稱', 'Customer')"
-          min-width="94"
+          min-width="200"
           show-overflow-tooltip
         /><el-table-column
           prop="category"
           :label="t('类别', '類別', 'Type')"
           width="72"
-        /><el-table-column
+        min-width="110" /><el-table-column
           prop="latestAmount"
           :label="t('金额', '金額', 'Amount')"
-          min-width="130"
+          min-width="135"
           ><template #default="{ row }">{{ formatAmount(row.latestAmount) }}</template></el-table-column
         ><el-table-column label="CALL" width="190"
-          ><template #default="{ row }"
+          min-width="190" ><template #default="{ row }"
             ><el-button
               link
               v-if="row.sourceCallId"
@@ -714,7 +714,7 @@ const filtered = computed(() =>
         ><el-table-column
           :label="t('报价日期', '報價日期', 'Quote date')"
           :formatter="(r) => r.quoteDate || r.createdAt?.slice(0, 10)"
-        /><el-table-column
+        min-width="150" /><el-table-column
           :label="t('备货状态', '備貨狀態', 'Stock status')"
           min-width="164"
           ><template #default="{ row }">
@@ -728,16 +728,16 @@ const filtered = computed(() =>
               />
             </div>
           </template></el-table-column
-        ><el-table-column prop="ownerName" :label="t('接手人', '接手人')" />
+        ><el-table-column prop="ownerName" :label="t('接手人', '接手人')" min-width="120"/>
         <el-table-column fixed="right" :label="t('状态', '狀態')" width="102"
-          ><template #default="{ row }"
+          min-width="105" ><template #default="{ row }"
             ><StatusTag :status="row.status">{{
               states[row.status]
             }}</StatusTag></template
           ></el-table-column
         >
         <el-table-column fixed="right" width="110" align="right" :label="t('操作')"
-          ><template #default="{ row }"
+          min-width="110" ><template #default="{ row }"
             ><el-button link type="primary" @click.stop="open(row.id)">{{
               t("查看详情", "查看詳情")
             }}</el-button
@@ -976,17 +976,17 @@ const filtered = computed(() =>
                 ></el-table-column
               ><el-table-column
                 prop="model"
-                :label="t('型号', '型號')" /><el-table-column
+                :label="t('型号', '型號')" min-width="120"/><el-table-column
                 align="right"
                 prop="qty"
-                :label="t('数量', '數量')" /><el-table-column
+                :label="t('数量', '數量')" min-width="95"/><el-table-column
                 align="right"
                 prop="unitPrice"
-                :label="t('单价', '單價')" /><el-table-column
+                :label="t('单价', '單價')" min-width="135"/><el-table-column
                 align="right"
                 prop="discount"
                 :label="t('折扣')"
-            /></el-table>
+            min-width="135" /></el-table>
             <p>{{ v.remark }}</p>
             <a
               v-for="f in v.attachments"

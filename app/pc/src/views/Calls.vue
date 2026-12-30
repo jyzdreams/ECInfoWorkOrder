@@ -777,15 +777,15 @@ watch([manager, size], () => (pageNo.value = 1));
       :data="profiles.filter((x) => (x.name + x.phone).includes(clientQuery))"
       ><el-table-column
         prop="name"
-        :label="t('客户', '客戶')" /><el-table-column
+        :label="t('客户', '客戶')" min-width="200"/><el-table-column
         prop="contact"
-        :label="t('联系人', '聯絡人')" /><el-table-column
+        :label="t('联系人', '聯絡人')" min-width="120"/><el-table-column
         prop="phone"
-        :label="t('电话', '電話')" /><el-table-column
+        :label="t('电话', '電話')" min-width="120"/><el-table-column
         prop="region"
         :formatter="(r) => region(r.region)"
         :label="t('区域', '區域')"
-    /></el-table>
+    min-width="110" /></el-table>
   </template>
   <template v-else>
     <el-form class="work-tools" @submit.prevent="load()">
@@ -883,7 +883,7 @@ watch([manager, size], () => (pageNo.value = 1));
         prop="createdAt"
         :label="t('建立时间', '建立時間', 'Created')"
         width="143"
-        ><template #default="{ row }">{{
+        min-width="150" ><template #default="{ row }">{{
           formatDateTime(row.createdAt)
         }}</template></el-table-column
       >
@@ -891,7 +891,7 @@ watch([manager, size], () => (pageNo.value = 1));
         sortable="custom"
         prop="customerNameSnap"
         :label="t('客户与合约号', '客戶與合約號', 'Customer / contract')"
-        min-width="165"
+        min-width="200"
         ><template #default="{ row }"
           ><b>{{ row.customerNameSnap }}</b>
           <div class="number">{{ row.contractNo }}</div></template
@@ -901,7 +901,7 @@ watch([manager, size], () => (pageNo.value = 1));
         sortable="custom"
         prop="callType"
         :label="t('类型', '類型', 'Type')"
-        min-width="93"
+        min-width="110"
         ><template #default="{ row }">{{
           callTypeName(row.callType)
         }}</template></el-table-column
@@ -911,7 +911,7 @@ watch([manager, size], () => (pageNo.value = 1));
         prop="regionCode"
         :label="t('区域', '區域', 'Region')"
         width="86"
-        ><template #default="{ row }">{{
+        min-width="110" ><template #default="{ row }">{{
           region(row.regionCode || row.customerRegion)
         }}</template></el-table-column
       >
@@ -930,10 +930,10 @@ watch([manager, size], () => (pageNo.value = 1));
         sortable="custom"
         prop="supervisorName"
         :label="t('指派主管', '指派主管', 'Supervisor')"
-        min-width="110"
+        min-width="120"
       />
-      <el-table-column :label="t('操作')" width="90"
-        ><template #default
+      <el-table-column :label="t('操作')" width="110"
+        fixed="right" min-width="110"><template #default
           ><el-button link type="primary">{{
             t("详情", "詳情", "Details")
           }}</el-button></template
@@ -1224,18 +1224,18 @@ watch([manager, size], () => (pageNo.value = 1));
               ><el-table-column
                 prop="originalName"
                 :label="t('文件名', '檔案名', 'File')"
-              /><el-table-column
+              min-width="120" /><el-table-column
                 prop="mimeType"
                 :label="t('类型', '類型')"
-              /><el-table-column
+              min-width="120" /><el-table-column
                 prop="uploader"
                 :label="t('上传人', '上傳人', 'Uploader')"
-              /><el-table-column
+              min-width="120" /><el-table-column
                 prop="createdAt"
                 :label="t('时间', '時間', 'Time')"
                 :formatter="(row) => formatDateTime(row.createdAt)"
-              /><el-table-column :label="t('操作')"
-                ><template #default="{ row }"
+              min-width="150" /><el-table-column :label="t('操作')"
+                width="130" fixed="right" min-width="130"><template #default="{ row }"
                   ><a :href="'/api/v1/files/' + row.id" download>{{
                     t("下载", "下載")
                   }}</a></template
@@ -1261,11 +1261,11 @@ watch([manager, size], () => (pageNo.value = 1));
               ><el-table-column
                 prop="createdAt"
                 :label="t('时间', '時間', 'Time')"
-                :formatter="(row) => formatDateTime(row.createdAt)" /><el-table-column
+                :formatter="(row) => formatDateTime(row.createdAt)" min-width="150"/><el-table-column
                 prop="actor"
-                :label="t('操作人')" /><el-table-column
+                :label="t('操作人')" min-width="120"/><el-table-column
                 :formatter="(r) => actions[r.action] || r.action"
-                :label="t('操作')" /><el-table-column
+                :label="t('操作')" width="130" fixed="right" min-width="130"/><el-table-column
                 :formatter="
                   (r) =>
                     (
@@ -1276,7 +1276,7 @@ watch([manager, size], () => (pageNo.value = 1));
                       }) as Record<string, string>
                     )[r.note] || r.note
                 "
-                :label="t('备注', '備註')" /></el-table></el-tab-pane
+                :label="t('备注', '備註')" min-width="120"/></el-table></el-tab-pane
           ><el-tab-pane
             name="related"
             :label="
@@ -1288,7 +1288,7 @@ watch([manager, size], () => (pageNo.value = 1));
               <el-table
                 :data="(isQ ? target.quoteId : target.orderId) ? [target] : []"
                 ><el-table-column :label="t('编号', '編號', 'Number')"
-                  ><template #default="{ row }"
+                  min-width="170" ><template #default="{ row }"
                     ><EntityLink
                       :module="isQ ? 'quotes' : 'dispatch'"
                       :id="
@@ -1296,19 +1296,19 @@ watch([manager, size], () => (pageNo.value = 1));
                       " /></template></el-table-column
                 ><el-table-column
                   prop="customerNameSnap"
-                  :label="t('客户', '客戶')" /><el-table-column
+                  :label="t('客户', '客戶')" min-width="200"/><el-table-column
                   prop="contractNo"
-                  :label="t('合同')" /><el-table-column
+                  :label="t('合同')" min-width="170"/><el-table-column
                   prop="callNo"
-                  label="CALL" /><el-table-column
+                  label="CALL" min-width="170"/><el-table-column
                   :prop="isQ ? 'contactSnap' : 'technicianName'"
                   :label="
                     isQ ? t('联系人', '聯絡人') : t('师傅', '師傅')
-                  " /><el-table-column
+                  " min-width="120"/><el-table-column
                   :label="t('状态', '狀態')"
                   :formatter="
                     (r) => linked[isQ ? r.quoteStatus : r.orderStatus] || '—'
-                  " /></el-table></template></el-tab-pane
+                  " min-width="105"/></el-table></template></el-tab-pane
         ></el-tabs> </template
       ><template
         v-if="
