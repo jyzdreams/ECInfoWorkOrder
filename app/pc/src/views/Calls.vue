@@ -1197,7 +1197,11 @@ watch([manager, size], () => (pageNo.value = 1));
           ><el-tab-pane
             name="base"
             :label="t('基础资料', '基礎資料', 'Details')"
-            ><el-descriptions border :column="2"
+            ><el-descriptions
+              class="call-detail-descriptions"
+              border
+              :column="2"
+              label-width="96px"
               ><el-descriptions-item
                 v-for="(val, k) in detailFields"
                 :label="k"
@@ -1427,6 +1431,10 @@ watch([manager, size], () => (pageNo.value = 1));
 }
 .history li {
   color: var(--ec-muted);
+}
+.call-detail-descriptions :deep(.el-descriptions__label) {
+  min-width: 96px;
+  white-space: nowrap;
 }
 .history p {
   color: var(--ec-ink);

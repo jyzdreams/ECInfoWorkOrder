@@ -491,6 +491,17 @@ function formatAmount(value?: number) {
     }).format(value)
   );
 }
+const businessLinkStatus = computed<Record<string, string>>(() => ({
+  SCHEDULED: t("已排期", "已排期", "Scheduled"),
+  IN_PROGRESS: t("施工中", "施工中", "In progress"),
+  BLOCKED_REQUEUE: t("受阻待回排", "受阻待回排", "Blocked"),
+  COMPLETED: t("已完工", "已完工", "Completed"),
+  CANCELLED: t("已取消", "已取消", "Cancelled"),
+  UNPAID: t("未收", "未收", "Unpaid"),
+  PARTIAL: t("部分收款", "部分收款", "Partially paid"),
+  PAID: t("已结清", "已結清", "Paid"),
+  REVERSED: t("已红冲", "已紅沖", "Reversed"),
+}));
 
 watch([size, kind, area, q, status], () => (pageNo.value = 1));
 let queryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1152,6 +1163,8 @@ const filtered = computed(() =>
             :record="current"
             kind="orders"
             :path="'quotations/' + current.id"
+            :status-labels="businessLinkStatus"
+            :format-amount="formatAmount"
           /><el-form v-if="owner" :disabled="busy" @submit.prevent
             ><div
               class="bar"
@@ -1176,7 +1189,9 @@ const filtered = computed(() =>
           ><BusinessLinks
             :record="current"
             kind="invoices"
-            :path="'quotations/' + current.id" /></el-tab-pane
+            :path="'quotations/' + current.id"
+            :status-labels="businessLinkStatus"
+            :format-amount="formatAmount" /></el-tab-pane
         ><el-tab-pane
           name="history"
           :label="t('操作日志', '操作日誌', 'Operation log')"

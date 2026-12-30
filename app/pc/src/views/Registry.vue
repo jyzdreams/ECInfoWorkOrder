@@ -30,6 +30,7 @@ import {
   type Related,
 } from "../navigation";
 import { t } from "../language";
+import { regionLabel as regionName } from "../regionName";
 import CsvExport from "../components/CsvExport.vue";
 import ExcelImport from "../components/ExcelImport.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
@@ -139,8 +140,6 @@ const contractSelectableContacts = computed(() =>
 const number = t.bind(null, "EC 合约编号", "EC 合約編號", "EC Contract No");
 const typeName = (x?: string) => (x === "GOVERNMENT" ? t("政府") : t("私人"));
 const date = (s?: string) => s?.slice(0, 16).replace("T", " ") || "—";
-const regionName = (s: string) =>
-  /^[1-8]區$/.test(s) ? t(s.replace("區", "区"), s, "Area " + s[0]) : s;
 const ids = computed(() => new Map(clients.value.map((x) => [x.id, x])));
 type ListRow = Customer & {
   clientId: number;

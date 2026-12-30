@@ -13,6 +13,7 @@ import {
 } from "element-plus";
 import { api, type Customer } from "../../../shared/api";
 import { t } from "../language";
+import { regionLabel as regionName } from "../regionName";
 
 export type CustomerPickerChoice = {
   id: number;
@@ -97,12 +98,6 @@ function choose(row: unknown) {
 }
 function typeName(type?: string) {
   return type === "GOVERNMENT" ? t("政府") : t("私人");
-}
-function regionName(value?: string) {
-  if (!value) return "—";
-  return /^[1-8]區$/.test(value)
-    ? t(value[0] + "区", value, "Area " + value[0])
-    : value;
 }
 const query = ref("");
 const rows = ref<CustomerPickerChoice[]>([]);

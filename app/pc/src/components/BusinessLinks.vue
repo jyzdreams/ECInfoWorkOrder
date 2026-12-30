@@ -21,9 +21,17 @@ const props = defineProps<{
   record: object;
   path: string;
   kind: "history" | "files" | "orders" | "invoices";
+  statusLabels?: Record<string, string>;
+  formatAmount?: (value: number) => string;
 }>();
 const rows = ref<Row[]>([]),
   failed = ref(false);
+function statusLabel(status: string) {
+  return props.statusLabels?.[status] || status;
+}
+function amountLabel(amount: number) {
+  return props.formatAmount?.(amount) || `HK$ ${amount}`;
+}
 watch(
   () => props.record,
   async (record, _, cleanup) => {
@@ -68,8 +76,8 @@ watch(
         :id="r.id"
         :number="r.number"
       />
-      · {{ r.status }}
-      <b v-if="r.amount != null">HK$ {{ r.amount }}</b></template
+      · {{ statusLabel(r.status) }}
+      <b v-if="r.amount != null">{{ amountLabel(r.amount) }}</b></template
     >
   </p>
 </template>

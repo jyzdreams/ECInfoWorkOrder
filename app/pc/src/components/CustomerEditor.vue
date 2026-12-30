@@ -417,7 +417,7 @@ async function submit() {
     <el-form label-position="top" id="client-editor" @submit.prevent="submit">
       <section>
         <h3>{{ t("客户信息", "客戶資訊") }}</h3>
-        <el-form-item required
+        <el-form-item required class="customer-name-item"
           ><template #label
             ><div class="customer-name-label">
               <span>{{ t("客户名称（中文）", "客戶名稱（中文）", "Chinese name") }}</span>
@@ -851,6 +851,13 @@ h3 {
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 8px;
+}
+.customer-name-item :deep(.el-form-item__label) {
+  white-space: nowrap;
+}
+.customer-name-label > span:first-child {
+  flex: none;
+  white-space: nowrap;
 }
 .linked-badge {
   border-radius: 999px;

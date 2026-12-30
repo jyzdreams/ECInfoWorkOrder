@@ -74,7 +74,7 @@ const tracks = computed<Record<string, string>>(() => ({
 const rows = ref<Tender[]>([]),
   q = ref(""),
   status = ref(
-    /^[A-Z_]+$/.test(route().tab || "") ? route().tab! : "PENDING_BID",
+    /^[A-Z_]+$/.test(route().tab || "") ? route().tab! : "",
   ),
   more = ref(false),
   busy = ref(false),
@@ -95,8 +95,7 @@ const active = ref<TenderDetail>(),
   contracts = ref<Option[]>([]);
 const outcome = ref(""),
   category = ref(""),
-  reason = ref(""),
-  plan = ref("");
+  reason = ref("");
 const results = computed(() =>
   active.value?.status === "PENDING_BID"
     ? ["CANCELLED", "NO_BID"]
@@ -171,6 +170,15 @@ function money(value?: number | null) {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
         });
+}
+function quoteMoney(value?: number) {
+  return value == null || !Number.isFinite(value)
+    ? "—"
+    : "HK$ " +
+        new Intl.NumberFormat("en-HK", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        }).format(value);
 }
 function dateTime(value?: string) {
   return value ? value.replace("T", " ").slice(0, 16) : "—";
@@ -308,15 +316,25 @@ import { api } from "../../../shared/api";
 const owners = ref<Option[]>([]),
   ownerUserId = ref<number>(),
   tenderAmount = ref<number>();
-const materials = ref<
-  { itemName: string; model: string; skuCode: string; qty: number }[]
->([]);
-import { upload } from "../api/quotation";
+import { detail as quotationDetail, upload } from "../api/quotation";
 const tab = ref("base"),
   extra = ref<Partial<Tender>>({}),
   bid = ref<Partial<Tender>>({}),
   bidding = ref(false),
   attachments = ref<UploadUserFile[]>([]);
+type TenderMaterialDraft = {
+  itemName: string;
+  model: string;
+  skuCode: string;
+  qty: number;
+};
+type LinkedQuotation = TenderDetail["quotations"][number] & { amount?: number };
+const mrDialog = ref(false),
+  mrStages = ref<string[]>(["施工"]),
+  mrMaterials = ref<TenderMaterialDraft[]>([]),
+  linkedQuotes = ref<LinkedQuotation[]>([]),
+  quotesLoading = ref(false);
+let quoteLookup = 0;
 function bidForm(row: Tender) {
   bid.value = {
     submittedAmount: row.tenderAmount,
@@ -424,13 +442,14 @@ function edit(row?: Tender) {
 async function open(id: number, submitNow = false) {
   tab.value = "base";
   activeFiles.value = [];
+  linkedQuotes.value = [];
   filesError.value = false;
   busy.value = true;
   try {
     active.value = await detail(id);
     void loadTenderFiles(id);
-    materials.value = [];
-    outcome.value = category.value = reason.value = plan.value = "";
+    void loadLinkedQuotes(active.value);
+    outcome.value = category.value = reason.value = "";
     panel.value = true;
     if (submitNow) bidForm(active.value);
   } catch (e) {
@@ -438,6 +457,48 @@ async function open(id: number, submitNow = false) {
   } finally {
     busy.value = false;
   }
+}
+async function loadLinkedQuotes(row: TenderDetail) {
+  const request = ++quoteLookup;
+  if (!row.quotations.length) {
+    linkedQuotes.value = [];
+    quotesLoading.value = false;
+    return;
+  }
+  quotesLoading.value = true;
+  const quotes = await Promise.all(
+    row.quotations.map(async (quote) => {
+      try {
+        const full = await quotationDetail(quote.id);
+        const version =
+          full.versions.find((item) => item.id === full.acceptedVersionId) ||
+          full.versions.at(-1);
+        return { ...quote, amount: version?.totalAmount ?? full.latestAmount };
+      } catch {
+        return quote;
+      }
+    }),
+  );
+  if (request === quoteLookup && active.value?.id === row.id) {
+    linkedQuotes.value = quotes;
+    quotesLoading.value = false;
+  }
+}
+function openMrDialog() {
+  mrStages.value = ["施工"];
+  mrMaterials.value = [{ itemName: "", model: "", skuCode: "", qty: 1 }];
+  mrDialog.value = true;
+}
+function submitMr() {
+  act("mr", {
+    items: mrMaterials.value.map((item) => ({
+      ...item,
+      itemName: item.itemName.trim(),
+      model: item.model.trim() || undefined,
+      skuCode: item.skuCode.trim() || undefined,
+    })),
+    stages: mrStages.value.map((stage) => stage.trim()),
+  });
 }
 async function loadTenderFiles(id: number) {
   const seq = ++fileSequence;
@@ -476,7 +537,7 @@ async function act(action: string, body?: unknown) {
     if (id) {
       active.value = await detail(id);
       void loadTenderFiles(id);
-      materials.value = [];
+      if (action === "mr") mrDialog.value = false;
       if (
         action === "decide" &&
         outcome.value === "WON" &&
@@ -500,6 +561,7 @@ async function act(action: string, body?: unknown) {
         }
       }
       outcome.value = category.value = reason.value = "";
+      await loadLinkedQuotes(active.value);
     }
   } catch (e) {
     report(e);
@@ -526,12 +588,6 @@ function submit() {
     tenderAmount: tenderAmount.value,
   });
 }
-const names = computed(() =>
-  plan.value
-    .split("\n")
-    .map((x) => x.trim())
-    .filter(Boolean),
-);
 watch([size, source, owner, kind, area, q, status], () => (pageNo.value = 1));
 let queryTimer: ReturnType<typeof setTimeout> | undefined;
 watch(q, () => {
@@ -748,17 +804,22 @@ const filtered = computed(() =>
       }
     "
   >
-    <template v-if="active"
-      ><el-button v-if="write" @click="book()">{{
-        t("标书排程预约", "標書排程預約", "Schedule tender")
-      }}</el-button
-      ><el-tabs v-model="tab"
+    <template #header>
+      <div class="tender-drawer-header">
+        <strong class="tender-drawer-title">{{ active?.tenderNo }}</strong>
+        <el-button v-if="write && active" type="primary" plain @click="book()">
+          {{ t("标书排程预约", "標書排程預約", "Schedule tender") }}
+        </el-button>
+      </div>
+    </template>
+    <template v-if="active">
+      <el-tabs v-model="tab"
         ><el-tab-pane name="base" :label="t('基本信息', '基本資訊', 'Overview')"
           ><el-card
             shadow="never"
             class="tender-detail-card"
             :header="t('标书基本资料', '標書基本資料', 'Tender details')"
-            ><el-descriptions border :column="2"
+            ><el-descriptions border :column="2" label-width="100px"
               ><el-descriptions-item
                 v-for="item in detailItems"
                 :key="item.label"
@@ -857,127 +918,104 @@ const filtered = computed(() =>
           name="quotes"
           :label="t('关联报价', '關聯報價', 'Quotes')"
         >
-          <p v-for="quote in active.quotations" :key="quote.id">
-            <EntityLink
-              module="quotes"
-              :id="quote.id"
-              :number="quote.quoteNo"
+          <el-card shadow="never" class="tender-related-card">
+            <template #header>
+              <div class="tender-related-header">
+                <div>
+                  <h3>{{ t("关联报价", "關聯報價", "Linked quotes") }}</h3>
+                  <p>{{ t("报价编号、金额与处理状态", "報價編號、金額與處理狀態", "Quote number, amount, and status") }}</p>
+                </div>
+                <el-button
+                  v-if="write && active.status === 'WON'"
+                  type="primary"
+                  :loading="busy"
+                  :disabled="!active.contractId || active.quotations.some((x) => x.status === 'WON')"
+                  @click="act('quote')"
+                >+ {{ t("发起关联报价", "發起關聯報價", "Start linked quote") }}</el-button>
+              </div>
+            </template>
+            <el-table v-if="linkedQuotes.length" :data="linkedQuotes" row-key="id" stripe>
+              <el-table-column
+                prop="quoteNo"
+                :label="t('报价号', '報價號', 'Quote no.')"
+                min-width="170"
+              />
+              <el-table-column :label="t('金额', '金額', 'Amount')" width="150" align="right">
+                <template #default="{ row }"><span class="tender-amount">{{ quoteMoney(row.amount) }}</span></template>
+              </el-table-column>
+              <el-table-column :label="t('状态', '狀態', 'Status')" min-width="130">
+                <template #default="{ row }">
+                  <StatusTag :status="row.status">{{ tracks[row.status] || row.status }}</StatusTag>
+                </template>
+              </el-table-column>
+              <el-table-column :label="t('操作', '操作', 'Action')" width="110" align="right">
+                <template #default="{ row }">
+                  <el-button link type="primary" @click="openEntity('quotes', row.id)">{{ t("查看详情", "查看詳情", "View details") }}</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-empty
+              v-else-if="quotesLoading"
+              :image-size="72"
+              :description="t('正在读取关联报价…', '正在讀取關聯報價…', 'Loading linked quotes…')"
             />
-            <StatusTag :status="quote.status">{{
-              tracks[quote.status]
-            }}</StatusTag>
-          </p>
-          <template v-if="write && active.status === 'WON'">
-            <el-button
-              :loading="busy"
-              :disabled="
-                !active.contractId ||
-                active.quotations.some((x) => x.status === 'WON')
-              "
-              @click="act('quote')"
-              >{{ t("发起关联报价", "發起關聯報價") }}</el-button
-            >
-          </template></el-tab-pane
+            <el-empty
+              v-else
+              :image-size="72"
+              :description="active.status === 'WON'
+                ? t('尚未关联报价，可从右上角发起', '尚未關聯報價，可從右上角發起', 'No linked quote yet. Start one above.')
+                : t('标书中标后可发起关联报价', '標書中標後可發起關聯報價', 'A linked quote can be started after the tender is won.')"
+            />
+          </el-card>
+        </el-tab-pane
         ><el-tab-pane
           name="mr"
           :label="t('材料单 MR 与阶段', '材料單 MR 與階段', 'MR & stages')"
-          ><template v-if="active.status === 'WON'">
-            <h4>
-              {{ t("中标类别", "中標類別") }} ·
-              {{ active.winCategory === "MP" ? "M+P" : active.winCategory }}
-            </h4>
-            <EntityLink
-              v-if="active.mrNo"
-              module="warehouse"
-              :id="active.mrId"
-              :number="active.mrNo"
-            /><el-alert
-              v-if="active.mrNo && active.reused"
-              type="success"
-              :closable="false"
-              :title="
-                (active.reused ? t('已复用原 MR', '已復用原 MR') : 'MR') +
-                ' ' +
-                active.mrNo
-              "
-            />
-            <p v-for="s in active.stages" :key="s.id">
-              {{ s.name }}
-              <StatusTag :status="s.status">{{ tracks[s.status] }}</StatusTag>
-            </p>
-            <template v-if="write">
-              <el-input
-                v-if="!active.mrNo"
-                type="textarea"
-                v-model="plan"
-                :placeholder="
-                  t(
-                    '计划阶段，每行一个，默认为施工',
-                    '計劃階段，每行一個，預設為施工',
-                  )
-                "
-              />
-              <template v-if="!active.mrNo"
-                ><div class="material" v-for="(line, i) in materials" :key="i">
-                  <el-input
-                    v-model="line.itemName"
-                    maxlength="200"
-                    :placeholder="t('物料名称', '物料名稱')"
-                  />
-                  <el-input
-                    v-model="line.model"
-                    maxlength="120"
-                    :placeholder="t('型号', '型號')"
-                  /><el-input
-                    v-model="line.skuCode"
-                    maxlength="80"
-                    placeholder="SKU"
-                  />
-                  <el-input-number
-                    v-model="line.qty"
-                    :min="0.001"
-                    :precision="3"
-                    :controls="false"
-                  /><el-button @click="materials.splice(i, 1)">−</el-button>
+        >
+          <el-card shadow="never" class="tender-related-card">
+            <template #header>
+              <div class="tender-related-header">
+                <div>
+                  <h3>{{ t("材料单 MR 与阶段", "材料單 MR 與階段", "Material requests & stages") }}</h3>
+                  <p>
+                    {{ t("中标类别", "中標類別") }} ·
+                    {{ active.winCategory === "MP" ? "M+P" : active.winCategory || "—" }}
+                  </p>
                 </div>
                 <el-button
-                  @click="
-                    materials.push({
-                      itemName: '',
-                      model: '',
-                      skuCode: '',
-                      qty: 1,
-                    })
-                  "
-                  >{{ t("添加物料", "新增物料") }}</el-button
-                ></template
-              >
-              <p v-if="!active.contractId">
-                {{
-                  t(
-                    "发起报价或建工单前请先补绑合同",
-                    "發起報價或建工單前請先補綁合同",
-                  )
-                }}
-              </p>
-              <el-button
-                v-if="!active.mrNo"
-                type="primary"
-                :loading="busy"
-                :disabled="
-                  !materials.length ||
-                  materials.some((l) => !l.itemName.trim() || !(l.qty > 0))
-                "
-                @click="
-                  act('mr', {
-                    items: materials,
-                    stages: names.length ? names : ['施工'],
-                  })
-                "
-                >{{ t("直申材料单 MR", "直申材料單 MR") }}</el-button
-              >
+                  v-if="write && active.status === 'WON' && !active.mrNo"
+                  type="primary"
+                  @click="openMrDialog"
+                >+ {{ t("申请材料单 MR", "申請材料單 MR", "Apply for material request") }}</el-button>
+              </div>
             </template>
-          </template> </el-tab-pane
+            <div v-if="active.status === 'WON' && active.mrNo" class="tender-mr-list">
+              <el-card shadow="never" class="tender-mr-card">
+                <div class="tender-mr-card-head">
+                  <div>
+                    <small>{{ t("已关联材料单", "已關聯材料單", "Linked material request") }}</small>
+                    <EntityLink module="warehouse" :id="active.mrId" :number="active.mrNo" />
+                  </div>
+                  <el-tag v-if="active.reused" type="success">{{ t("已复用原 MR", "已復用原 MR", "Reused existing MR") }}</el-tag>
+                </div>
+                <div v-if="active.stages?.length" class="tender-stage-list">
+                  <div v-for="stage in active.stages" :key="stage.id" class="tender-stage-row">
+                    <span>{{ stage.name }}</span>
+                    <StatusTag :status="stage.status">{{ tracks[stage.status] || stage.status }}</StatusTag>
+                  </div>
+                </div>
+                <el-empty v-else :image-size="56" :description="t('尚未建立施工阶段', '尚未建立施工階段', 'No stages yet')" />
+              </el-card>
+            </div>
+            <el-empty
+              v-else
+              :image-size="72"
+              :description="active.status === 'WON'
+                ? t('尚未关联 MR。点击右上角按钮，按施工阶段填写物料后提交。', '尚未關聯 MR。點擊右上角按鈕，按施工階段填寫物料後提交。', 'No MR linked yet. Use the button above to enter stages and materials.')
+                : t('标书中标后可申请材料单 MR', '標書中標後可申請材料單 MR', 'An MR can be requested after the tender is won.')"
+            />
+          </el-card>
+        </el-tab-pane
         ><el-tab-pane name="orders" :label="t('关联工单', '關聯工單', 'Orders')"
           ><BusinessLinks
             :record="active"
@@ -991,6 +1029,89 @@ const filtered = computed(() =>
             kind="history"
             :path="'tenders/' + active.id" /></el-tab-pane></el-tabs></template
   ></el-drawer>
+  <el-dialog
+    v-model="mrDialog"
+    class="ec-dialog-lg tender-mr-dialog"
+    append-to-body
+    destroy-on-close
+    top="4vh"
+    :title="t('申请材料单 MR', '申請材料單 MR', 'Apply for material request')"
+    :close-on-click-modal="!busy"
+    :close-on-press-escape="!busy"
+    :show-close="!busy"
+  >
+    <el-form
+      id="tender-mr-form"
+      class="tender-mr-form"
+      label-position="top"
+      @submit.prevent="submitMr"
+    >
+      <el-alert
+        v-if="active"
+        type="info"
+        :closable="false"
+        :title="t('为中标标书填写施工阶段与物料需求。', '為中標標書填寫施工階段與物料需求。', 'Enter work stages and required materials for the won tender.')"
+      />
+      <section class="tender-mr-section">
+        <div class="tender-mr-section-heading">
+          <div>
+            <h3>{{ t("施工阶段", "施工階段", "Work stages") }}</h3>
+            <p>{{ t("按实际施工顺序添加阶段", "按實際施工順序新增階段", "Add stages in work order") }}</p>
+          </div>
+          <el-button @click="mrStages.push('')">+ {{ t("新增阶段", "新增階段", "Add stage") }}</el-button>
+        </div>
+        <div v-for="(stage, index) in mrStages" :key="'mr-stage-' + index" class="tender-mr-stage-row">
+          <el-form-item required :label="t('阶段名称', '階段名稱', 'Stage name') + ' ' + (index + 1)">
+            <el-input v-model.trim="mrStages[index]" maxlength="120" :placeholder="t('例如：施工', '例如：施工', 'e.g. Installation')" />
+          </el-form-item>
+          <el-button
+            v-if="mrStages.length > 1"
+            type="danger"
+            plain
+            @click="mrStages.splice(index, 1)"
+          >{{ t("移除", "移除", "Remove") }}</el-button>
+        </div>
+      </section>
+      <section class="tender-mr-section">
+        <div class="tender-mr-section-heading">
+          <div>
+            <h3>{{ t("需求物料", "需求物料", "Required materials") }}</h3>
+            <p>{{ t("填写品名、型号、SKU 与数量", "填寫品名、型號、SKU 與數量", "Enter item, model, SKU, and quantity") }}</p>
+          </div>
+          <el-button @click="mrMaterials.push({ itemName: '', model: '', skuCode: '', qty: 1 })">+ {{ t("新增物料", "新增物料", "Add item") }}</el-button>
+        </div>
+        <div v-for="(item, index) in mrMaterials" :key="'mr-item-' + index" class="tender-mr-material-card">
+          <div class="tender-mr-material-grid">
+            <el-form-item required :label="t('品名', '品名', 'Item name')">
+              <el-input v-model.trim="item.itemName" maxlength="200" />
+            </el-form-item>
+            <el-form-item :label="t('规格型号', '規格型號', 'Model')">
+              <el-input v-model.trim="item.model" maxlength="120" />
+            </el-form-item>
+            <el-form-item :label="t('SKU（选填）', 'SKU（選填）', 'SKU (optional)')">
+              <el-input v-model.trim="item.skuCode" maxlength="80" />
+            </el-form-item>
+            <el-form-item required :label="t('需求数量', '需求數量', 'Quantity')">
+              <el-input-number v-model="item.qty" :min="0.001" :precision="3" :controls="false" />
+            </el-form-item>
+          </div>
+          <el-button v-if="mrMaterials.length > 1" type="danger" plain @click="mrMaterials.splice(index, 1)">
+            {{ t("移除物料", "移除物料", "Remove item") }}
+          </el-button>
+        </div>
+      </section>
+    </el-form>
+    <template #footer>
+      <el-button :disabled="busy" @click="mrDialog = false">{{ t("取消", "取消", "Cancel") }}</el-button>
+      <el-button
+        type="primary"
+        native-type="submit"
+        form="tender-mr-form"
+        :loading="busy"
+        :disabled="!mrStages.length || mrStages.some((stage) => !stage.trim()) || !mrMaterials.length || mrMaterials.some((item) => !item.itemName.trim() || !(item.qty > 0))"
+      >{{ t("提交材料单 MR", "提交材料單 MR", "Submit MR") }}</el-button>
+    </template>
+  </el-dialog>
   <el-dialog
     v-model="bidding"
     class="ec-dialog-md"
@@ -1297,8 +1418,130 @@ const filtered = computed(() =>
 .tender-detail-card {
   margin: 12px 0;
 }
+.tender-detail-card :deep(.el-descriptions__label) {
+  min-width: 100px;
+  white-space: nowrap;
+}
 .tender-detail-card :deep(.el-descriptions__content) {
   overflow-wrap: anywhere;
+}
+.tender-drawer-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+}
+.tender-drawer-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tender-drawer-header .el-button {
+  flex: none;
+  margin-left: auto;
+}
+.tender-related-card {
+  margin: 8px 0 16px;
+  background: var(--ec-surface);
+}
+.tender-related-header,
+.tender-mr-section-heading,
+.tender-mr-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.tender-related-header h3,
+.tender-mr-section-heading h3 {
+  margin: 0;
+  color: var(--ec-ink);
+  font-size: 15px;
+}
+.tender-related-header p,
+.tender-mr-section-heading p {
+  margin: 4px 0 0;
+  color: var(--ec-muted);
+  font-size: 12px;
+}
+.tender-related-card :deep(.el-card__body) {
+  padding-top: 8px;
+}
+.tender-mr-list {
+  display: grid;
+  gap: 12px;
+}
+.tender-mr-card {
+  border-color: var(--ec-border);
+  background: var(--ec-surface);
+}
+.tender-mr-card-head small {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--ec-muted);
+  font-size: 12px;
+}
+.tender-stage-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.tender-stage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ec-border);
+  border-radius: 8px;
+  background: var(--ec-canvas);
+}
+.tender-mr-form {
+  display: grid;
+  gap: 18px;
+}
+.tender-mr-section {
+  display: grid;
+  gap: 10px;
+}
+.tender-mr-stage-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+.tender-mr-stage-row .el-form-item,
+.tender-mr-material-grid .el-form-item {
+  min-width: 0;
+  margin: 0;
+}
+.tender-mr-material-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--ec-border);
+  border-radius: 8px;
+  background: var(--ec-surface);
+}
+.tender-mr-material-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+}
+.tender-mr-material-grid .el-input-number {
+  width: 100%;
+}
+.tender-mr-dialog :deep(.el-dialog__body) {
+  max-height: min(68vh, 680px);
+  overflow-y: auto;
+}
+.tender-mr-dialog :deep(.el-dialog__footer) {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--ec-surface);
 }
 .tender-amount {
   white-space: nowrap;
@@ -1306,15 +1549,6 @@ const filtered = computed(() =>
 }
 .tender-edit .el-radio {
   margin-right: 8px;
-}
-.material {
-  display: grid;
-  grid-template-columns: 2fr 1fr 1fr 1fr auto;
-  gap: 8px;
-  margin: 12px 0;
-}
-.material :deep(.el-input-number) {
-  width: 100%;
 }
 .tools {
   display: flex;
@@ -1349,6 +1583,20 @@ p {
 }
 @media (max-width: 760px) {
   .tender-edit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tender-drawer-header {
+    gap: 8px;
+  }
+  .tender-drawer-header .el-button {
+    padding-inline: 8px;
+  }
+  .tender-related-header,
+  .tender-mr-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .tender-mr-material-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
