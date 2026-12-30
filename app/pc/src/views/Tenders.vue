@@ -86,6 +86,7 @@ const active = ref<TenderDetail>(),
   filesError = ref(false),
   panel = ref(false),
   editing = ref(false),
+  inlineEditing = ref(false),
   customerPickerVisible = ref(false),
   customer = ref<number>(),
   contract = ref<number>(),
@@ -139,16 +140,7 @@ const dict = ref<Record<string, Dict[]>>({}),
   source = ref(""),
   owner = ref(""),
   ocr = ref(false),
-  hint = ref(""),
-  booking = ref(false),
-  techs = ref<Option[]>([]),
-  schedules = ref<object[]>([]),
-  schedule = ref({
-    firstDate: today(),
-    endDate: today(),
-    frequency: "ONCE",
-    technicianId: undefined as number | undefined,
-  });
+  hint = ref("");
 function dictionaryText(group: string, value?: string) {
   if (!value) return "—";
   const item = (dict.value[group] || []).find(
@@ -183,42 +175,6 @@ function dateTime(value?: string) {
 }
 function date(value?: string) {
   return value ? value.slice(0, 10) : "—";
-}
-const cycles = computed<Record<string, string>>(() => ({
-  ONCE: t("单次", "單次", "Once"),
-  DAILY: t("每天", "每天", "Daily"),
-  WEEKLY: t("每周", "每週", "Weekly"),
-  MONTHLY: t("每月", "每月", "Monthly"),
-  BIMONTHLY: t("每两月", "每兩月", "Every two months"),
-}));
-async function book(save = false) {
-  if (!active.value) return;
-  busy.value = true;
-  const url = "tenders/" + active.value.id;
-  try {
-    if (!save) {
-      techs.value = await api(url + "/technicians");
-      schedule.value = {
-        firstDate: today(),
-        endDate: today(),
-        frequency: "ONCE",
-        technicianId: undefined,
-      };
-    }
-    if (schedule.value.frequency === "ONCE")
-      schedule.value.endDate = schedule.value.firstDate;
-    schedules.value = await api(
-      url + "/schedule",
-      save ? "POST" : "GET",
-      save ? schedule.value : undefined,
-    );
-    booking.value = true;
-    if (save) ElMessage.success(t("已保存", "已儲存"));
-  } catch (e) {
-    report(e);
-  } finally {
-    busy.value = false;
-  }
 }
 function matchCustomer() {
   extra.value.regionCode = customers.value.find(
@@ -409,11 +365,14 @@ const detailItems = computed(() => {
       : []),
   ];
 });
-function edit(row?: Tender) {
+function prepareEditDraft(row?: Tender) {
   attachments.value = [];
   hint.value = "";
   extra.value = {
-    tenderCategory: row?.tenderCategory || "P",
+    isGovernment: row?.isGovernment ?? false,
+    tenderCategory: row
+      ? row.tenderCategory || row.winCategory
+      : "P",
     bidDate: row?.bidDate,
     revealDate: row?.revealDate,
     competitorCount: row?.competitorCount,
@@ -438,9 +397,17 @@ function edit(row?: Tender) {
   deadline.value = row?.deadlineAt ?? "";
   customers.value = row ? [{ id: row.customerId, name: row.customerName }] : [];
   contracts.value = [];
+}
+function edit(row?: Tender) {
+  prepareEditDraft(row);
   editing.value = true;
   if (!row) active.value = undefined;
-  find("", !!row);
+}
+function startInlineEdit() {
+  if (!active.value) return;
+  prepareEditDraft(active.value);
+  tab.value = "base";
+  inlineEditing.value = true;
 }
 async function open(id: number) {
   tab.value = "base";
@@ -530,7 +497,7 @@ async function act(action: string, body?: unknown) {
       body = { ...extra.value, ...(body as object), fileIds };
     }
     const result = await save(id, action, body);
-    editing.value = bidding.value = resultDialog.value = false;
+    editing.value = bidding.value = resultDialog.value = inlineEditing.value = false;
     ElMessage.success(
       result.reused
         ? t("已复用原 MR", "已復用原 MR") + " " + result.mrNo
@@ -581,6 +548,7 @@ function submit() {
     customerId: active.value ? undefined : customer.value,
     contractId: contract.value,
     title: title.value.trim(),
+    isGovernment: extra.value.isGovernment,
 
     deadlineAt: deadline.value,
     ...(active.value
@@ -814,9 +782,6 @@ const filtered = computed(() =>
     <template #header>
       <div class="tender-drawer-header">
         <strong class="tender-drawer-title">{{ active?.tenderNo }}</strong>
-        <el-button v-if="write && active" type="primary" plain @click="book()">
-          {{ t("标书排程预约", "標書排程預約", "Schedule tender") }}
-        </el-button>
       </div>
     </template>
     <template v-if="active">
@@ -826,35 +791,130 @@ const filtered = computed(() =>
             shadow="never"
             class="tender-detail-card"
             :header="t('标书基本资料', '標書基本資料', 'Tender details')"
-            ><el-descriptions border :column="2" label-width="100px"
-              ><el-descriptions-item
-                v-for="item in detailItems"
-                :key="item.label"
-                :label="item.label"
-                :span="item.span || 1"
-                ><span :class="{ 'tender-amount': item.label === t('标书金额', '標書金額', 'Tender amount') || item.label === t('回标金额', '回標金額', 'Submitted amount') }">{{ item.value || "—" }}</span></el-descriptions-item
-              ><el-descriptions-item
-                :label="t('附件列表', '附件列表', 'Attachments')"
-                :span="2"
-                ><span v-if="filesLoading">{{ t("加载中…", "載入中…", "Loading…") }}</span>
-                <el-alert
-                  v-else-if="filesError"
-                  type="error"
-                  :closable="false"
-                  :title="t('附件读取失败', '附件讀取失敗', 'Could not load attachments')"
-                />
-                <el-empty
-                  v-else-if="!activeFiles.length"
-                  :image-size="48"
-                  :description="t('暂无附件', '暫無附件', 'No attachments')"
-                />
-                <div v-else class="tender-file-list">
-                  <p v-for="file in activeFiles" :key="file.id">
-                    <a :href="'/api/v1/files/' + file.id" download>{{ file.originalName }}</a>
-                  </p>
-                </div></el-descriptions-item
-              ></el-descriptions
-            ></el-card
+          >
+            <template v-if="inlineEditing">
+              <el-descriptions border :column="2" label-width="100px" class="tender-locked-details">
+                <el-descriptions-item :label="t('标书编号', '標書編號', 'Tender no.')">{{ active.tenderNo }}</el-descriptions-item>
+                <el-descriptions-item :label="t('状态', '狀態', 'Status')">{{ labels[active.status] || active.status }}</el-descriptions-item>
+                <el-descriptions-item :label="t('客户与合同', '客戶與合約', 'Customer & contract')" :span="2">
+                  {{ active.customerName }} · {{ active.contractNo || t("未绑定合同", "未綁定合約", "No contract") }}
+                </el-descriptions-item>
+              </el-descriptions>
+              <el-form
+                id="tender-inline-edit-form"
+                class="tender-inline-edit"
+                label-position="top"
+                @submit.prevent="submit"
+              >
+                <div class="tender-inline-edit-grid">
+                  <el-form-item required :label="t('标题', '標題', 'Title')" class="tender-inline-span-2">
+                    <el-input v-model.trim="title" maxlength="200" />
+                  </el-form-item>
+                  <el-form-item required :label="t('项目类型', '項目類型', 'Project type')">
+                    <el-select v-model="extra.isGovernment" style="width: 100%">
+                      <el-option :value="false" :label="t('非政府项目', '非政府項目', 'Private')" />
+                      <el-option :value="true" :label="t('政府项目', '政府項目', 'Government')" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item :label="t('类别', '類別', 'Category')">
+                    <el-select v-model="extra.tenderCategory" style="width: 100%">
+                      <el-option v-for="value in ['M', 'P', 'MP']" :key="value" :value="value" :label="categoryText(value)" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item :label="t('区域', '區域', 'Region')">
+                    <el-select v-model="extra.regionCode" clearable style="width: 100%" @change="ownerUserId = undefined">
+                      <el-option
+                        v-if="extra.regionCode && !(dict.REGION || []).some((item) => item.itemCode === extra.regionCode || item.nameHk === extra.regionCode)"
+                        :value="extra.regionCode"
+                        :label="dictionaryText('REGION', extra.regionCode)"
+                      />
+                      <el-option
+                        v-for="item in dict.REGION || []"
+                        :key="item.itemCode"
+                        :value="extra.regionCode === item.itemCode ? item.itemCode : item.nameHk"
+                        :label="t(item.nameCn, item.nameHk, item.itemCode)"
+                      />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item :label="t('接标日期', '接標日期', 'Received date')">
+                    <el-date-picker v-model="extra.receivedDate" value-format="YYYY-MM-DD" style="width: 100%" />
+                  </el-form-item>
+                  <el-form-item required :label="t('截标时间（香港）', '截標時間（香港）', 'Deadline (Hong Kong)')">
+                    <el-date-picker
+                      v-model="deadline"
+                      type="datetime"
+                      value-format="YYYY-MM-DDTHH:mm:ss"
+                      :default-time="new Date(2000, 0, 1, 17)"
+                      style="width: 100%"
+                    />
+                  </el-form-item>
+                  <el-form-item :label="t('标书金额 HK$', '標書金額 HK$', 'Tender amount HK$')">
+                    <el-input-number v-model="tenderAmount" :min="0" :precision="2" :controls="false" style="width: 100%" />
+                  </el-form-item>
+                  <el-form-item :label="t('投标日期', '投標日期', 'Bid date')">
+                    <el-date-picker v-model="extra.bidDate" value-format="YYYY-MM-DD" style="width: 100%" />
+                  </el-form-item>
+                  <el-form-item :label="t('揭晓日期', '揭曉日期', 'Reveal date')">
+                    <el-date-picker v-model="extra.revealDate" value-format="YYYY-MM-DD" style="width: 100%" />
+                  </el-form-item>
+                  <el-form-item :label="t('竞争对手数', '競爭對手數', 'Competitor count')">
+                    <el-input-number v-model="extra.competitorCount" :min="0" :max="2147483647" :precision="0" :controls="false" style="width: 100%" />
+                  </el-form-item>
+                  <el-form-item :label="t('回标方式', '回標方式', 'Reply method')">
+                    <el-select v-model="extra.replyMethod" clearable style="width: 100%">
+                      <el-option v-for="item in dict.REPLY_METHOD || []" :key="item.itemCode" :value="item.itemCode" :label="t(item.nameCn, item.nameHk, item.itemCode)" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item :label="t('EC 负责人', 'EC 負責人', 'EC owner')">
+                    <el-select v-model="ownerUserId" clearable filterable style="width: 100%">
+                      <el-option
+                        v-for="person in owners.filter((item) => !extra.regionCode || item.region === extra.regionCode || item.id === ownerUserId)"
+                        :key="person.id"
+                        :value="person.id"
+                        :label="person.name"
+                      />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item :label="t('来源', '來源', 'Source')">
+                    <el-select v-model="extra.tenderSource" clearable style="width: 100%">
+                      <el-option v-for="item in dict.TENDER_SOURCE || []" :key="item.itemCode" :value="item.itemCode" :label="t(item.nameCn, item.nameHk, item.itemCode)" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item :label="t('项目描述', '項目描述', 'Project description')" class="tender-inline-span-2">
+                    <el-input v-model.trim="extra.projectDescription" type="textarea" :rows="3" maxlength="2000" />
+                  </el-form-item>
+                  <el-form-item :label="t('备注', '備註', 'Notes')" class="tender-inline-span-2">
+                    <el-input v-model.trim="extra.remark" type="textarea" :rows="3" maxlength="1000" />
+                  </el-form-item>
+                </div>
+              </el-form>
+            </template>
+            <template v-else>
+              <el-descriptions border :column="2" label-width="100px">
+                <el-descriptions-item
+                  v-for="item in detailItems"
+                  :key="item.label"
+                  :label="item.label"
+                  :span="item.span || 1"
+                ><span :class="{ 'tender-amount': item.label === t('标书金额', '標書金額', 'Tender amount') || item.label === t('回标金额', '回標金額', 'Submitted amount') }">{{ item.value || "—" }}</span></el-descriptions-item>
+                <el-descriptions-item :label="t('附件列表', '附件列表', 'Attachments')" :span="2">
+                  <span v-if="filesLoading">{{ t("加载中…", "載入中…", "Loading…") }}</span>
+                  <el-alert
+                    v-else-if="filesError"
+                    type="error"
+                    :closable="false"
+                    :title="t('附件读取失败', '附件讀取失敗', 'Could not load attachments')"
+                  />
+                  <el-empty v-else-if="!activeFiles.length" :image-size="48" :description="t('暂无附件', '暫無附件', 'No attachments')" />
+                  <div v-else class="tender-file-list">
+                    <p v-for="file in activeFiles" :key="file.id">
+                      <a :href="'/api/v1/files/' + file.id" download>{{ file.originalName }}</a>
+                    </p>
+                  </div>
+                </el-descriptions-item>
+              </el-descriptions>
+            </template>
+          </el-card
           >
         </el-tab-pane
         ><el-tab-pane
@@ -951,19 +1011,35 @@ const filtered = computed(() =>
               </el-card>
             </div>
             <el-empty
-              v-else
+              v-else-if="active.status === 'WON'"
               :image-size="72"
-              :description="active.status === 'WON'
-                ? t('尚未关联 MR。点击右上角按钮，按施工阶段填写物料后提交。', '尚未關聯 MR。點擊右上角按鈕，按施工階段填寫物料後提交。', 'No MR linked yet. Use the button above to enter stages and materials.')
-                : t('标书中标后可申请材料单 MR', '標書中標後可申請材料單 MR', 'An MR can be requested after the tender is won.')"
+              :description="t('尚未关联 MR。点击右上角按钮，按施工阶段填写物料后提交。', '尚未關聯 MR。點擊右上角按鈕，按施工階段填寫物料後提交。', 'No MR linked yet. Use the button above to enter stages and materials.')"
+            />
+            <el-alert
+              v-else
+              class="tender-gated-hint"
+              type="info"
+              :closable="false"
+              :title="t('标书中标后方可发起备料与后续交付', '標書中標後方可發起備料與後續交付', 'Material preparation and follow-up delivery can start after the tender is won.')"
             />
           </el-card>
         </el-tab-pane
         ><el-tab-pane name="orders" :label="t('关联工单', '關聯工單', 'Orders')"
-          ><BusinessLinks
-            :record="active"
-            kind="orders"
-            :path="'tenders/' + active.id" /></el-tab-pane
+          ><div class="tender-orders-tab">
+            <el-alert
+              v-if="active.status !== 'WON'"
+              class="tender-gated-hint"
+              type="info"
+              :closable="false"
+              :title="t('标书中标后方可发起备料与后续交付', '標書中標後方可發起備料與後續交付', 'Material preparation and follow-up delivery can start after the tender is won.')"
+            />
+            <BusinessLinks
+              :record="active"
+              kind="orders"
+              :path="'tenders/' + active.id"
+            />
+          </div>
+        </el-tab-pane
         ><el-tab-pane
           name="history"
           :label="t('操作日志', '操作日誌', 'History')"
@@ -976,25 +1052,33 @@ const filtered = computed(() =>
         v-if="active && write && ['PENDING_BID', 'SUBMITTED', 'WON'].includes(active.status)"
         class="tender-drawer-footer"
       >
-        <el-button
-          v-if="['PENDING_BID', 'SUBMITTED', 'WON'].includes(active.status)"
-          :disabled="busy"
-          @click="edit(active)"
-        >{{ t("编辑", "編輯", "Edit") }}</el-button>
-        <div class="tender-drawer-footer-main">
+        <template v-if="inlineEditing">
+          <el-button :disabled="busy" @click="inlineEditing = false">{{ t("取消", "取消", "Cancel") }}</el-button>
           <el-button
-            v-if="write && active.status === 'PENDING_BID'"
+            class="tender-drawer-save"
             type="primary"
-            :disabled="busy"
-            @click="bidForm(active)"
-          >{{ t("回标", "回標", "Submit bid") }}</el-button>
-          <el-button
-            v-else-if="write && active.status === 'SUBMITTED'"
-            type="primary"
-            :disabled="busy"
-            @click="openResultDialog"
-          >{{ t("登记结果", "登記結果", "Register result") }}</el-button>
-        </div>
+            :loading="busy"
+            :disabled="!title.trim() || !deadline"
+            @click="submit"
+          >{{ t("保存", "儲存", "Save") }}</el-button>
+        </template>
+        <template v-else>
+          <el-button :disabled="busy" @click="startInlineEdit">{{ t("编辑", "編輯", "Edit") }}</el-button>
+          <div class="tender-drawer-footer-main">
+            <el-button
+              v-if="active.status === 'PENDING_BID'"
+              type="primary"
+              :disabled="busy"
+              @click="bidForm(active)"
+            >{{ t("回标", "回標", "Submit bid") }}</el-button>
+            <el-button
+              v-else-if="active.status === 'SUBMITTED'"
+              type="primary"
+              :disabled="busy"
+              @click="openResultDialog"
+            >{{ t("登记结果", "登記結果", "Register result") }}</el-button>
+          </div>
+        </template>
       </div>
     </template>
   </el-drawer>
@@ -1380,58 +1464,6 @@ const filtered = computed(() =>
       }}</el-upload
     ></el-dialog
   >
-  <el-dialog
-    v-model="booking"
-    class="ec-dialog-md tender-booking-dialog"
-    append-to-body
-    destroy-on-close
-    top="6vh"
-    :title="t('标书排程预约', '標書排程預約', 'Schedule tender')"
-    :close-on-click-modal="!busy"
-    :close-on-press-escape="!busy"
-    :show-close="!busy"
-  >
-    <el-form id="tender-booking-form" class="tender-booking-form" label-position="top" @submit.prevent="book(true)">
-      <div class="tender-booking-grid">
-        <el-form-item required :label="t('预约类型', '預約類型', 'Appointment type')">
-          <el-select v-model="schedule.frequency" style="width: 100%">
-            <el-option v-for="(label, key) in cycles" :key="key" :value="key" :label="label" />
-          </el-select>
-        </el-form-item>
-        <el-form-item required :label="t('负责人', '負責人', 'Owner')">
-          <el-select v-model="schedule.technicianId" filterable style="width: 100%">
-            <el-option v-for="tech in techs" :key="tech.id" :label="tech.name" :value="tech.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item required :label="t('首次预约日期', '首次預約日期', 'First appointment date')">
-          <el-date-picker v-model="schedule.firstDate" value-format="YYYY-MM-DD" style="width: 100%" />
-        </el-form-item>
-        <el-form-item
-          v-if="schedule.frequency !== 'ONCE'"
-          required
-          :label="t('结束日期', '結束日期', 'End date')"
-        >
-          <el-date-picker v-model="schedule.endDate" value-format="YYYY-MM-DD" style="width: 100%" />
-        </el-form-item>
-      </div>
-      <el-table :data="schedules" size="small" stripe>
-        <el-table-column prop="firstDate" :label="t('首次日期', '首次日期', 'Start')" min-width="118" />
-        <el-table-column prop="endDate" :label="t('结束日期', '結束日期', 'End')" min-width="118" />
-        <el-table-column :formatter="(row) => cycles[row.frequency] || row.frequency" :label="t('预约类型', '預約類型', 'Type')" min-width="120" />
-        <el-table-column prop="technician" :label="t('负责人', '負責人', 'Owner')" min-width="120" />
-      </el-table>
-    </el-form>
-    <template #footer>
-      <el-button :disabled="busy" @click="booking = false">{{ t("取消", "取消", "Cancel") }}</el-button>
-      <el-button
-        type="primary"
-        native-type="submit"
-        form="tender-booking-form"
-        :loading="busy"
-        :disabled="!schedule.firstDate || !schedule.technicianId || (schedule.frequency !== 'ONCE' && !schedule.endDate) || (schedule.frequency !== 'ONCE' && schedule.endDate < schedule.firstDate)"
-      >{{ t("确认预约", "確認預約", "Confirm appointment") }}</el-button>
-    </template>
-  </el-dialog>
   <CustomerPickerModal
     v-model="customerPickerVisible"
     :customers="pickerCustomers"
@@ -1484,10 +1516,6 @@ const filtered = computed(() =>
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tender-drawer-header .el-button {
-  flex: none;
-  margin-left: auto;
-}
 .tender-drawer-footer {
   display: flex;
   align-items: center;
@@ -1499,6 +1527,31 @@ const filtered = computed(() =>
   display: flex;
   gap: 8px;
   margin-left: auto;
+}
+.tender-locked-details {
+  margin-bottom: 14px;
+}
+.tender-inline-edit {
+  margin-top: 16px;
+}
+.tender-inline-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+.tender-inline-edit-grid .el-form-item {
+  min-width: 0;
+}
+.tender-inline-span-2 {
+  grid-column: 1 / -1;
+}
+.tender-gated-hint {
+  border-color: color-mix(in srgb, var(--el-color-info) 20%, white);
+  background: color-mix(in srgb, var(--el-color-info) 7%, white);
+}
+.tender-orders-tab {
+  display: grid;
+  gap: 12px;
 }
 .tender-bid-summary {
   margin-bottom: 16px;
@@ -1513,25 +1566,16 @@ const filtered = computed(() =>
 .tender-bid-summary :deep(.el-descriptions__label) {
   white-space: nowrap;
 }
-.tender-bid-form,
-.tender-booking-grid {
+.tender-bid-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 16px;
 }
-.tender-bid-form .el-form-item,
-.tender-booking-grid .el-form-item {
+.tender-bid-form .el-form-item {
   min-width: 0;
 }
 .tender-bid-note {
   grid-column: 1 / -1;
-}
-.tender-booking-dialog :deep(.el-dialog__footer) {
-  border-top: 1px solid var(--ec-border);
-  background: var(--ec-surface);
-}
-.tender-booking-dialog :deep(.el-table) {
-  margin-top: 12px;
 }
 .tender-related-card {
   margin: 8px 0 16px;
@@ -1679,9 +1723,6 @@ p {
   .tender-drawer-header {
     gap: 8px;
   }
-  .tender-drawer-header .el-button {
-    padding-inline: 8px;
-  }
   .tender-related-header,
   .tender-mr-section-heading {
     align-items: flex-start;
@@ -1691,10 +1732,13 @@ p {
     grid-template-columns: minmax(0, 1fr);
   }
   .tender-bid-form,
-  .tender-booking-grid {
+  .tender-inline-edit-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   .tender-bid-note {
+    grid-column: auto;
+  }
+  .tender-inline-span-2 {
     grid-column: auto;
   }
 }
