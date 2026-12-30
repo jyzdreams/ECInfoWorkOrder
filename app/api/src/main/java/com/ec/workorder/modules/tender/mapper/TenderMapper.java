@@ -37,6 +37,13 @@ public interface TenderMapper extends BaseMapper<Tender> {
   @Update("update tenders set owner_id=#{owner},tender_amount=#{amount} where id=#{id}")
   void assign(long id, Long owner, java.math.BigDecimal amount);
 
+  default void updateDetails(Tender patch, boolean clearDate, boolean clearCount) {
+    update(patch, com.baomidou.mybatisplus.core.toolkit.Wrappers.lambdaUpdate(Tender.class)
+        .eq(Tender::getId, patch.getId())
+        .set(clearDate, Tender::getRevealDate, null)
+        .set(clearCount, Tender::getCompetitorCount, null));
+  }
+
   String VIEW =
       """
 select t.*,(select id from quotations where source_tender_id=t.id order by id desc limit 1) linked_quote_id,(select quote_no from quotations where source_tender_id=t.id order by id desc limit 1) quote_no,u.display_name owner_name,c.name customer_name,k.contract_no,m.mr_no,m.id linked_mr_id from tenders t left join users u on u.id=t.owner_id

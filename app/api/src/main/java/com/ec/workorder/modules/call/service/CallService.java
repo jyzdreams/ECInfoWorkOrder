@@ -25,8 +25,16 @@ public class CallService {
   private final com.ec.workorder.modules.notice.service.NoticeService notices;
 
   // [F03] 按实时授权显示写操作。
+  private final com.ec.workorder.modules.field.mapper.DispatchMapper roles;
+
   public boolean canWrite(long actor) {
-    return auth.granted(actor, "calls.write");
+    return auth.granted(actor, "calls.write") || roles.role(actor, "CR")
+        || roles.role(actor, "SUPERVISOR");
+  }
+
+  private void requireFollowUp(long actor, long id) {
+    if (!canWrite(actor) || calls.visible(actor, id) == null)
+      throw new BizException(FORBIDDEN, "FORBIDDEN");
   }
 
   // [F03] 转义搜索通配符。
@@ -171,6 +179,9 @@ public class CallService {
 
   // [F04] 重放须优先于终态判断。
   public CallEntity route(long actor, long id, String key, RouteRequest input) {
+    if (!auth.granted(actor, "calls.write") && !"QUOTE_POOL".equals(input.routeType()))
+      throw new BizException(FORBIDDEN, "FORBIDDEN");
+    requireFollowUp(actor, id);
     return replay.once(
         actor,
         "CALL_ROUTE",
@@ -184,6 +195,7 @@ public class CallService {
   private CallEntity advance(long actor, long id, RouteRequest input) {
     var before = calls.lock(id);
     if (before == null) throw new BizException(NOT_FOUND, "CALL_NOT_FOUND");
+    requireFollowUp(actor, id);
     if (!"PENDING_ROUTE".equals(before.getStatus()))
       throw new BizException(CONFLICT, "CALL_CLOSED");
     var patch = new CallEntity();
@@ -220,8 +232,8 @@ public class CallService {
   }
 
   public void note(long actor, long id, String note) {
-    if (calls.visible(actor, id) == null) throw new BizException(FORBIDDEN, "FORBIDDEN");
     calls.lock(id);
+    requireFollowUp(actor, id);
     audit.append(actor, "NOTE", "calls", id, null, java.util.Map.of("note", note.strip()));
   }
 }

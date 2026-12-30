@@ -25,7 +25,8 @@ public interface StoredFileMapper extends BaseMapper<StoredFile> {
   boolean tenderFile(long id);
 
   @Select(
-      "select exists(select 1 from file_links l join calls c on c.id=l.entity_id where"
+      "select exists(select 1 from file_links l join calls c on c.id=l.entity_id"
+          + " join contracts k on k.id=c.contract_id join customers b on b.id=k.customer_id where"
           + " l.entity_type='calls' and l.file_id=#{id} and "
           + com.ec.workorder.modules.call.mapper.CallMapper.VISIBLE
           + ")")

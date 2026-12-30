@@ -97,7 +97,7 @@ public class CallController {
 
   // [门禁2] 三向分流。
   @PostMapping("/calls/{id}/route")
-  @Permission("calls.write")
+  @Permission("calls.read")
   public Result<CallEntity> route(
       @RequestAttribute long actor,
       @PathVariable long id,
@@ -111,7 +111,7 @@ public class CallController {
           String note) {}
 
   @PostMapping("/calls/{id}/notes")
-  @Permission("calls.write")
+  @Permission("calls.read")
   public Result<?> note(
       @RequestAttribute long actor, @PathVariable long id, @Valid @RequestBody Note body) {
     service.note(actor, id, body.note());

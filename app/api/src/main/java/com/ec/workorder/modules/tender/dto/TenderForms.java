@@ -18,6 +18,8 @@ public final class TenderForms {
       @Pattern(regexp = "M|P|MP") String tenderCategory,
       java.time.LocalDate receivedDate,
       java.time.LocalDate bidDate,
+      java.time.LocalDate revealDate,
+      @PositiveOrZero Integer competitorCount,
       @Size(max = 2000) String projectDescription,
       @Size(max = 64) String tenderSource,
       @Size(max = 64) String replyMethod,
@@ -36,6 +38,8 @@ public final class TenderForms {
       @Pattern(regexp = "M|P|MP") String tenderCategory,
       java.time.LocalDate receivedDate,
       java.time.LocalDate bidDate,
+      java.time.LocalDate revealDate,
+      @PositiveOrZero Integer competitorCount,
       @Size(max = 2000) String projectDescription,
       @Size(max = 64) String tenderSource,
       @Size(max = 64) String replyMethod,
@@ -44,6 +48,8 @@ public final class TenderForms {
       @Size(max = 30) List<@NotNull Long> fileIds,
       @Size(max = 500) String submissionNote,
       boolean clearOwner,
+      boolean clearRevealDate,
+      boolean clearCompetitorCount,
       boolean clearAmount) {}
 
   public record Submission(

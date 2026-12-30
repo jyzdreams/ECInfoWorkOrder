@@ -141,6 +141,7 @@ public class FinanceService {
                 || f.orderId() != null
                 || f.quotationId() != null) throw conflict("INVALID_PERIOD");
           }
+          Long orderId = f.orderId();
           if (f.periodId() == null && f.fromPending()) {
             var source =
                 invoices.pending().stream()
@@ -148,16 +149,19 @@ public class FinanceService {
                         p ->
                             Objects.equals(p.periodId(), f.periodId())
                                 && Objects.equals(p.quotationId(), f.quotationId())
-                                && Objects.equals(p.orderId(), f.orderId())
+                                && (Objects.equals(p.orderId(), f.orderId())
+                                    || (f.quotationId() != null && f.orderId() == null))
                                 && p.contractId() == f.contractId())
                     .findFirst()
                     .orElseThrow(() -> conflict("INVALID_SOURCE"));
+            // Older quote-only requests omit the order now created on win.
+            orderId = source.orderId();
             if (source.missingDocs() && !f.missingDocs())
               throw new BizException(BAD_REQUEST, "WAIVER_REQUIRED");
             if (source.remaining() != null && source.remaining().compareTo(f.amount()) < 0)
               throw conflict("INVOICE_LIMIT");
           }
-          boolean exempt = f.orderId() != null && query.paid(f.contractId(), f.orderId());
+          boolean exempt = orderId != null && query.paid(f.contractId(), orderId);
           var i = new Invoice();
           i.setContractId(f.contractId());
           i.setJobCode(f.jobCode());
@@ -166,7 +170,7 @@ public class FinanceService {
           i.setDeliveryMethod(f.deliveryMethod());
           i.setInvoiceNote(f.invoiceNote());
           i.setShortReason(f.shortReason());
-          i.setOrderId(f.orderId());
+          i.setOrderId(orderId);
           i.setQuotationId(f.quotationId());
           i.setInvoiceDate(
               f.invoiceDate() == null

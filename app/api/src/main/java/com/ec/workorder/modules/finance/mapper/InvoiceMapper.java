@@ -36,7 +36,7 @@ with sources as (
 select q.contract_id,q.id quotation_id,o.id order_id,q.quote_no number,q.category source,v.total_amount ref,v.items_json
 from quotations q join quotation_versions v on v.id=q.won_version_id
 left join material_requests m on m.quotation_id=q.id
-left join work_orders o on o.mr_id=m.id and o.order_type='P_NORMAL'
+left join work_orders o on (o.quotation_id=q.id or (o.quotation_id is null and o.mr_id=m.id)) and o.order_type='P_NORMAL'
 where q.status='WON' and q.category in ('P','MP')
 union all
 select o.contract_id,null,o.id,o.order_no,o.order_type,coalesce(a.amount,s.payment_amount,t.tender_amount),null
@@ -44,8 +44,8 @@ from work_orders o left join material_requests m on m.id=o.mr_id
 left join tenders t on t.id=m.tender_id
 left join dispatches d on d.order_id=o.id and d.status='SUBMITTED' and o.order_type='P_INSTANT'
 left join service_reports s on s.dispatch_id=d.id left join instant_quotes a on a.report_id=s.id
-where o.status='COMPLETED' and (m.quotation_id is null or not exists(
-select 1 from quotations q where q.id=m.quotation_id and q.status='WON' and q.category in ('P','MP')))
+where o.status='COMPLETED' and not exists(
+select 1 from quotations q where q.id=coalesce(o.quotation_id,m.quotation_id) and q.status='WON' and q.category in ('P','MP'))
 ), sums as (
 select x.*,coalesce((select sum(i.amount-coalesce(r.reversed,0)) from invoices i
 left join finance_offsets r on r.target_type='INVOICE' and r.target_id=i.id

@@ -15,6 +15,7 @@ public class WorkOrder {
   private Long parentOrderId;
   private Long callId;
   private Long mrId;
+  private Long quotationId;
   private Long createdBy;
   private String orderNo;
   private String groupId;

@@ -104,6 +104,8 @@ public class TenderService {
     row.setReplyMethod(f.replyMethod());
     row.setReceivedDate(f.receivedDate());
     row.setBidDate(f.bidDate());
+    row.setRevealDate(f.revealDate());
+    row.setCompetitorCount(f.competitorCount());
     row.setProjectDescription(f.projectDescription());
     row.setRegionCode(f.regionCode());
     row.setRemark(f.remark());
@@ -124,6 +126,10 @@ public class TenderService {
   private Tender save(long actor, Tender before, Tender patch, String action) {
     patch.setId(before.getId());
     mapper.updateById(patch);
+    return audited(actor, before, action);
+  }
+
+  private Tender audited(long actor, Tender before, String action) {
     var after = mapper.selectById(before.getId());
     audit.append(actor, action, "tenders", before.getId(), before, after);
     return after;
@@ -151,6 +157,8 @@ public class TenderService {
             && f.replyMethod() == null
             && f.receivedDate() == null
             && f.bidDate() == null
+            && f.revealDate() == null && f.competitorCount() == null
+            && !f.clearRevealDate() && !f.clearCompetitorCount()
             && f.projectDescription() == null
             && f.regionCode() == null
             && f.remark() == null
@@ -172,6 +180,8 @@ public class TenderService {
     patch.setReplyMethod(f.replyMethod());
     patch.setReceivedDate(f.receivedDate());
     patch.setBidDate(f.bidDate());
+    if (!f.clearRevealDate()) patch.setRevealDate(f.revealDate());
+    if (!f.clearCompetitorCount()) patch.setCompetitorCount(f.competitorCount());
     patch.setProjectDescription(f.projectDescription());
     patch.setRegionCode(f.regionCode());
     patch.setRemark(f.remark());
@@ -179,7 +189,9 @@ public class TenderService {
     patch.setTitle(f.title() == null ? null : f.title().strip());
     patch.setDeadlineAt(f.deadlineAt());
     patch.setIsGovernment(f.isGovernment());
-    return save(actor, row, patch, "EDIT");
+    patch.setId(id);
+    mapper.updateDetails(patch, f.clearRevealDate(), f.clearCompetitorCount());
+    return audited(actor, row, "EDIT");
   }
 
   // [F20] 投标时间取香港时间。

@@ -48,7 +48,10 @@ import {
 import StatusTag from "../../../shared/StatusTag.vue";
 import { t } from "../language";
 import { detail, list, options, save } from "../api/tender";
-import type { Option, Tender, TenderDetail } from "../types/tender";
+import type { Option, Tender as BaseTender, TenderDetail as BaseDetail } from "../types/tender";
+type Results = { revealDate?: string; competitorCount?: number };
+type Tender = BaseTender & Results;
+type TenderDetail = BaseDetail & Results;
 import type { Customer } from "../../../shared/api";
 const props = defineProps<{ write: boolean }>();
 const labels = computed<Record<string, string>>(() => ({
@@ -336,10 +339,6 @@ function deadlineDistance(value?: string) {
 const detailItems = computed(() => {
   const row = active.value;
   if (!row) return [];
-  const extended = row as Tender & {
-    revealDate?: string;
-    competitorCount?: number;
-  };
   return [
     { label: t("标书编号", "標書編號", "Tender no."), value: row.tenderNo },
     { label: t("标题", "標題", "Title"), value: row.title, span: 2 },
@@ -370,10 +369,10 @@ const detailItems = computed(() => {
     { label: t("EC 负责人", "EC 負責人", "EC owner"), value: row.ownerName || t("未指定", "未指定", "Unassigned") },
     { label: t("来源", "來源", "Source"), value: dictionaryText("TENDER_SOURCE", row.tenderSource) },
     { label: t("投标日期", "投標日期", "Bid date"), value: date(row.bidDate) },
-    { label: t("揭晓日期", "揭曉日期", "Reveal date"), value: date(extended.revealDate) },
+    { label: t("揭晓日期", "揭曉日期", "Reveal date"), value: date(row.revealDate) },
     {
       label: t("竞争对手数", "競爭對手數", "Competitor count"),
-      value: extended.competitorCount == null ? "—" : String(extended.competitorCount),
+      value: row.competitorCount == null ? "—" : String(row.competitorCount),
     },
     { label: t("回标时间", "回標時間", "Submitted at"), value: dateTime(row.submittedAt) },
     {
@@ -395,6 +394,8 @@ function edit(row?: Tender) {
   extra.value = {
     tenderCategory: row?.tenderCategory || "P",
     bidDate: row?.bidDate,
+    revealDate: row?.revealDate,
+    competitorCount: row?.competitorCount,
     projectDescription: row?.projectDescription,
     regionCode: row?.regionCode,
     receivedDate: row?.receivedDate,
@@ -517,6 +518,8 @@ function submit() {
       ? {
           clearOwner: !ownerUserId.value,
           clearAmount: tenderAmount.value == null,
+          clearRevealDate: !extra.value.revealDate,
+          clearCompetitorCount: extra.value.competitorCount == null,
         }
       : {}),
     ownerUserId: ownerUserId.value,
@@ -1127,7 +1130,13 @@ const filtered = computed(() =>
         <el-form-item :label="t('投标日期', '投標日期', 'Bid date')"
           ><el-date-picker
             value-format="YYYY-MM-DD"
-            v-model="extra.bidDate" /></el-form-item></el-card
+            v-model="extra.bidDate" /></el-form-item>
+        <el-form-item :label="t('揭晓日期', '揭曉日期', 'Reveal date')">
+          <el-date-picker v-model="extra.revealDate" value-format="YYYY-MM-DD" />
+        </el-form-item>
+        <el-form-item :label="t('竞争对手数', '競爭對手數', 'Competitor count')">
+          <el-input-number v-model="extra.competitorCount" :min="0" :max="2147483647" :precision="0" />
+        </el-form-item></el-card
       ><el-card
         shadow="never"
         :header="t('关联信息', '關聯資訊', 'Related information')"

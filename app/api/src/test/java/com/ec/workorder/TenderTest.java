@@ -84,7 +84,7 @@ class TenderTest {
   @org.junit.jupiter.api.BeforeEach
   void setup() throws Exception {
     login("cs");
-    customer = create("/customers", Map.of("name", "标书客户"));
+    customer = create("/customers", Map.of("name", "标书客户", "region", "HK"));
     contract =
         create("/contracts", Map.of("customer_id", customer, "contract_no", "TD" + customer));
     mvc.perform(write("/tenders", form())).andExpect(status().isForbidden());
@@ -110,6 +110,23 @@ class TenderTest {
 
   JsonNode view(String path) throws Exception {
     return data(get(API + path).session(session));
+  }
+
+  @Test
+  void revealAndCompetition() throws Exception {
+    var created = data(write("/tenders", Map.of("customerId", customer, "title", "Test",
+        "deadlineAt", "2027-01-01T17:00:00", "revealDate", "2027-02-01", "competitorCount", 0)));
+    String path = "/tenders/" + created.get("id").asLong();
+    assertEquals("2027-02-01", view(path).required("revealDate").asText());
+    assertTrue(view(path).required("competitorCount").isInt());
+    assertEquals(0, view(path).required("competitorCount").intValue());
+    mvc.perform(put(API + path).session(session).header("X-EC-Request", "1")
+        .contentType("application/json").content("{\"competitorCount\":-1}"))
+        .andExpect(status().isBadRequest());
+    data(put(API + path).session(session).header("X-EC-Request", "1")
+        .contentType("application/json").content("{\"clearRevealDate\":true,\"clearCompetitorCount\":true}"));
+    assertTrue(view(path).path("competitorCount").isNull());
+    assertTrue(view(path).path("revealDate").isNull());
   }
 
   @Test
@@ -218,7 +235,7 @@ class TenderTest {
     assertEquals("布线", detail.get("stages").get(0).get("name").asText());
     login("sup_hk");
     var src = Map.of("mrId", mr);
-    long order = create("/work-orders", src);
+    long order = db.queryForObject("select id from work_orders where mr_id=?", Long.class, mr);
     conflict("/work-orders", src, "ORDER_EXISTS");
     var dispatch =
         Map.of(

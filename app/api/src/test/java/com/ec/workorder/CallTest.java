@@ -77,6 +77,30 @@ class CallTest {
   }
 
   @Test
+  void scopedFollowUp() throws Exception {
+    login("cs");
+    long customer = create("/customers", Map.of("name", "Follow", "region", "HK"));
+    long contract = create("/contracts", Map.of("customer_id", customer, "contract_no", "FOLLOW"));
+    for (String actor : java.util.List.of("cr1", "sup_hk")) {
+      login("cs");
+      long id = create("/calls", Map.of("contractId", contract, "description", "Follow"));
+      String path = "/calls/" + id;
+      var note = Map.of("note", "Follow up");
+      var route = Map.of("routeType", "QUOTE_POOL");
+      login("sup_kln");
+      mvc.perform(write(path + "/notes", note)).andExpect(status().isForbidden());
+      mvc.perform(write(path + "/route", route)).andExpect(status().isForbidden());
+      login(actor);
+      data(write(path + "/notes", note));
+      mvc.perform(write(path + "/cancel", Map.of("reason", "no"))).andExpect(status().isForbidden());
+      mvc.perform(write(path + "/route", Map.of("routeType", "CLOSED_ON_SPOT", "closeResult", "no")))
+          .andExpect(status().isForbidden());
+      data(write(path + "/route", route));
+      assertEquals(1, db.queryForObject("select count(*) from quotations where source_call_id=?", Integer.class, id));
+    }
+  }
+
+  @Test
   void threeRoutes() throws Exception {
     login("cs");
     mvc.perform(get(API + "/calls/can-write").session(session))
@@ -149,7 +173,7 @@ class CallTest {
             a));
     login("sup_kln");
     mvc.perform(get(API + "/calls/can-write").session(session))
-        .andExpect(jsonPath("$.data").value(false));
+        .andExpect(jsonPath("$.data").value(true));
     mvc.perform(get(API + "/supervisors?q=HK").session(session))
         .andExpect(jsonPath("$.data[0].id").value(hk))
         .andExpect(jsonPath("$.data[0].length()").value(3));

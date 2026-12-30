@@ -91,7 +91,7 @@ class QuotationTest {
   @org.springframework.transaction.annotation.Transactional
   void lifecycle() throws Exception {
     login("cs");
-    long customer = create("/customers", Map.of("name", "报价测试"));
+    long customer = create("/customers", Map.of("name", "报价测试", "region", "HK"));
     long contract = create("/contracts", Map.of("customer_id", customer, "contract_no", "PR03"));
     long call = create("/calls", Map.of("contractId", contract, "description", "维修"));
     data(write("/calls/" + call + "/route", Map.of("routeType", "QUOTE_POOL")));
@@ -175,7 +175,12 @@ class QuotationTest {
             id));
     long mrId = won.get("mrId").asLong();
     login("sup_hk");
-    long workOrder = create("/work-orders", Map.of("mrId", mrId));
+    long workOrder = db.queryForObject(
+        "select id from work_orders where quotation_id=? and contract_id=? and mr_id=?"
+            + " and status='SCHEDULED' and region_code='HK' and order_type='P_NORMAL'",
+        Long.class, id, contract, mrId);
+    assertTrue(data(get(API + "/work-orders").session(session)).findValuesAsText("id")
+        .contains(String.valueOf(workOrder)));
     assertEquals(
         1,
         db.queryForObject(
@@ -295,6 +300,12 @@ class QuotationTest {
             .isNull());
     var detail = data(get(API + p).session(session));
     assertEquals("WON", detail.path("status").asText());
+    assertEquals(1, db.queryForObject("select count(*) from work_orders where quotation_id=? and mr_id is null", Integer.class, id));
+    db.update("update work_orders set status='COMPLETED' where quotation_id=?", id);
+    login("finance1");
+    var pending = data(get(API + "/finance/pending").session(session));
+    assertEquals(1, java.util.stream.StreamSupport.stream(pending.spliterator(), false)
+        .filter(x -> x.path("contractId").asLong() == k).count());
     assertEquals(file, detail.at("/versions/0/attachments/0/id").asLong());
     assertEquals(
         0,

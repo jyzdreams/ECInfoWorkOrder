@@ -11,7 +11,8 @@ public class Tender {
   private Long id;
 
   private String tenderCategory, tenderSource, replyMethod, regionCode, receiptNo, remark;
-  private java.time.LocalDate receivedDate, bidDate;
+  private java.time.LocalDate receivedDate, bidDate, revealDate;
+  private Integer competitorCount;
   private String projectDescription;
 
   @TableField(exist = false)

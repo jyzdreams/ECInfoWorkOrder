@@ -18,7 +18,7 @@ public interface CallMapper extends BaseMapper<CallEntity> {
 
   @Select(
       """
-SELECT c.customer_type,c.name AS customer_name_snap,c.address AS address_snap,
+SELECT c.region AS region_code,c.customer_type,c.name AS customer_name_snap,c.address AS address_snap,
        COALESCE(NULLIF(bound.phone,''),NULLIF(def.phone,''),c.phone) AS phone_snap,
        COALESCE(NULLIF(bound.name,''),NULLIF(def.name,''),c.contact) AS contact_snap
 FROM contracts k JOIN customers c ON c.id=k.customer_id
@@ -58,7 +58,7 @@ where a.entity='calls' and a.entity_id=#{id} order by a.id
       (EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
         JOIN users u ON u.id=ur.user_id WHERE u.id=#{actor} AND
         (r.code IN ('ADMIN','CS','CR','BOSS') OR (r.code='SUPERVISOR' AND
-         (c.supervisor_id=u.id OR c.region_code=u.region_code)))))
+         (c.supervisor_id=u.id OR coalesce(c.region_code,b.region)=u.region_code)))))
       """;
 
   String BASE =

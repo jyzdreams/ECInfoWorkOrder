@@ -5,6 +5,8 @@ import static org.springframework.http.HttpStatus.*;
 
 import com.ec.workorder.common.*;
 import com.ec.workorder.modules.auth.AuthMapper;
+import com.ec.workorder.modules.field.entity.WorkOrder;
+import com.ec.workorder.modules.field.mapper.WorkOrderMapper;
 import com.ec.workorder.modules.call.service.ReplayService;
 import com.ec.workorder.modules.quotation.dto.Forms.*;
 import com.ec.workorder.modules.quotation.entity.*;
@@ -424,13 +426,45 @@ public class QuotationService {
                     + " – "
                     + Objects.toString(row.getContractEnd(), ""),
                 id);
-          if (materials.isEmpty()) return new Won(id, null, null, false);
+          if (materials.isEmpty()) {
+            ensureOrder(a, row, null);
+            return new Won(id, null, null, false);
+          }
           var result = material(a, source, id, input.versionId(), input.stages());
           if (!result.reused() || lines.emptyPending(result.mrId()))
             for (var item : materials)
               demand(result.mrId(), item.itemName(), item.model(), item.skuCode(), item.qty());
+          ensureOrder(a, row, result.mrId());
           return result;
         });
+  }
+
+  private final WorkOrderMapper orders;
+
+  // The quotation and any reused tender MR are already locked by win().
+  private void ensureOrder(long actor, Quotation quote, Long mrId) {
+    if (mrId != null) {
+      var existing = orders.selectOne(lambdaQuery(WorkOrder.class)
+          .eq(WorkOrder::getMrId, mrId)
+          .isNull(WorkOrder::getParentOrderId)
+          .last("FOR UPDATE"));
+      if (existing != null) {
+        existing.setQuotationId(quote.getId());
+        orders.updateById(existing);
+        return;
+      }
+    }
+    var order = new WorkOrder();
+    order.setContractId(quote.getContractId());
+    order.setQuotationId(quote.getId());
+    order.setMrId(mrId);
+    order.setRegionCode(orders.contractRegion(quote.getContractId()));
+    order.setOrderType("M".equals(quote.getCategory()) ? "M" : "P_NORMAL");
+    order.setStatus("SCHEDULED");
+    order.setCreatedBy(actor);
+    order.setOrderNo(number("WO"));
+    orders.insert(order);
+    audit.append(actor, "ORDER_CREATE", "work_orders", order.getId(), null, order);
   }
 
   // [F21] 由已上锁、已中标并绑约的标书进入公共池。

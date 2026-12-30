@@ -8,6 +8,9 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface WorkOrderMapper extends BaseMapper<WorkOrder> {
+  @Select("select c.region from contracts k join customers c on c.id=k.customer_id where k.id=#{id}")
+  String contractRegion(long id);
+
   @Select("select exists(select 1 from maintenance_plans where work_order_id=#{id})")
   boolean planned(long id);
 
