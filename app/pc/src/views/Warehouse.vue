@@ -37,6 +37,8 @@ import {
   ElTableColumn,
   ElTabs,
   ElTabPane,
+  ElSteps,
+  ElStep,
   ElTag,
   ElTooltip,
   ElForm,
@@ -656,15 +658,15 @@ function sources(stageId: number) {
       sourceId: r.id,
       sourceType: "STOCK",
       qty: r.qty,
-      locked: false,
+      lockedQty: 0,
     })),
     ...d.pos.flatMap((p) =>
       p.lines.map((l) => ({
         mrLineId: l.mrLineId,
         sourceId: p.id,
         sourceType: "PO",
-        qty: l.orderedQty,
-        locked: p.status !== "COMPLETED",
+        qty: l.receivedQty,
+        lockedQty: round(Math.max(0, l.orderedQty - l.receivedQty)),
       })),
     ),
   ];
@@ -684,10 +686,10 @@ function sources(stageId: number) {
         .reduce((n, l) => n + l.releasedQty, 0);
       return {
         ...s,
-        qty: round(s.qty - used),
+        qty: round(Math.max(0, s.qty - used)),
       };
     })
-    .filter((s) => s.qty > 0);
+    .filter((s) => s.qty > 0 || s.lockedQty > 0);
 }
 function releasedQty(mrLineId: number) {
   return round(
@@ -713,16 +715,16 @@ function stageReadiness(stageId: number) {
     const released = releasedQty(demand.id);
     const remaining = round(Math.max(0, demand.requiredQty - released));
     const availableSources = stageSources.filter(
-      (source) => source.mrLineId === demand.id && !source.locked,
+      (source) => source.mrLineId === demand.id && source.qty > 0,
     );
     const lockedSources = stageSources.filter(
-      (source) => source.mrLineId === demand.id && source.locked,
+      (source) => source.mrLineId === demand.id && source.lockedQty > 0,
     );
     const availableQty = round(
       availableSources.reduce((sum, source) => sum + source.qty, 0),
     );
     const lockedQty = round(
-      lockedSources.reduce((sum, source) => sum + source.qty, 0),
+      lockedSources.reduce((sum, source) => sum + source.lockedQty, 0),
     );
     const needsStockCheck =
       gap(demand) > 0 &&
@@ -800,11 +802,13 @@ function stageReadiness(stageId: number) {
         "Unreserved demand remains. Check stock and reserve available quantities first.",
       )
     : lockedQty > 0
-      ? t(
-          "采购单尚未到齐，整单锁定；收货后再放行。",
-          "採購單尚未到齊，整單鎖定；收貨後再放行。",
-          "A purchase order is still incomplete and locked. Receive it before release.",
-        )
+      ? !ready
+        ? t(
+            "本阶段仍有采购数量未到；已预留及已收货数量已计入覆盖，补齐剩余需求后即可放行。",
+            "本階段仍有採購數量未到；已預留及已收貨數量已計入覆蓋，補齊剩餘需求後即可放行。",
+            "Some quantities for this stage are still in transit. Reserved and received quantities count toward coverage; release when the remaining demand is covered.",
+          )
+        : ""
       : stateCode === "PURCHASE"
         ? t(
             "物料未齐套；请先将缺口转采购并完成收货。",
@@ -841,6 +845,10 @@ const workflowNext = computed(() => {
   const detail = mr.value;
   if (!detail) return { step: 1, action: "none" as const };
 
+  const readyStage = releaseStages.value.find((stage) => stage.ready);
+  if (readyStage)
+    return { step: 4, action: "release" as const, stageId: readyStage.id };
+
   const availableDemand = detail.mrLines.find(
     (demand) =>
       gap(demand) > 0 &&
@@ -861,10 +869,6 @@ const workflowNext = computed(() => {
     return { step: 3, action: "receive" as const, poId: receivablePo.id };
 
   if (pending.value.length) return { step: 2, action: "purchase" as const };
-
-  const readyStage = releaseStages.value.find((stage) => stage.ready);
-  if (readyStage)
-    return { step: 4, action: "release" as const, stageId: readyStage.id };
 
   const activeRelease = detail.releases.find((batch) =>
     batch.lines.some((line) => line.remainingQty > 0),
@@ -1139,6 +1143,17 @@ const regularSkuOptions = computed(() => {
   }
   return [...bySku.values()];
 });
+const selectedDemandSku = computed(() =>
+  regularSkuOptions.value.find((balance) => balance.skuCode === sku.value),
+);
+function selectDemandSku(value: unknown) {
+  const selectedSku = typeof value === "string" ? value : "";
+  const selected = regularSkuOptions.value.find(
+    (balance) => balance.skuCode === selectedSku,
+  );
+  name.value = selected?.itemName || "";
+  model.value = selected?.model || "";
+}
 const regularItems = computed(() =>
   regularPurchaseLines.value
     .filter((line) => line.skuCode.trim() && line.itemName.trim() && line.warehouseCode.trim() && line.orderedQty > 0)
@@ -1278,6 +1293,11 @@ function receiveAll(p: Detail["pos"][number]) {
           ),
       ).padStart(3, "0");
   });
+}
+function showPoReceipts(poId: number) {
+  document
+    .getElementById(`warehouse-po-receipts-${poId}`)
+    ?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 function inspectPo(row: PO) {
   run(async () => {
@@ -1554,13 +1574,15 @@ function stockTabChanged(name: string | number) {
     });
 }
 function lotSourceName(sourceType: string) {
-  return sourceType === "PO"
-    ? t("採購入庫", "採購入庫", "Purchase receipt")
-    : sourceType === "RETURN"
-      ? t("退倉入庫", "退倉入庫", "Return")
-      : sourceType === "STOCK"
-        ? t("期初庫存", "期初庫存", "Opening stock")
-        : sourceType;
+  const names: Record<string, string> = {
+    OPENING: t("期初入库", "期初入庫", "Opening stock"),
+    GRN: t("采购入库", "採購入庫", "Purchase receipt"),
+    RETURN: t("退料入库", "退料入庫", "Return"),
+    ADJUST: t("盘盈入库", "盤盈入庫", "Adjustment"),
+    PO: t("采购入库", "採購入庫", "Purchase receipt"),
+    STOCK: t("期初入库", "期初入庫", "Opening stock"),
+  };
+  return names[sourceType] || sourceType;
 }
 function submitKitAction() {
   run(async () => {
@@ -3377,20 +3399,14 @@ function cycleStockFlowDetailSize() {
       </div>
       <div class="warehouse-mr-workflow" :aria-label="t('MR流程进度', 'MR 流程進度', 'MR workflow progress')">
         <div class="warehouse-mr-workflow-steps">
-          <template v-for="(label, index) in workflowSteps" :key="label">
-            <div
-              class="warehouse-mr-workflow-step"
-              :class="{
-                'is-current': workflowNext.step === index + 1,
-                'is-complete': workflowNext.step > index + 1,
-              }"
-              :aria-current="workflowNext.step === index + 1 ? 'step' : undefined"
-            >
-              <span class="warehouse-mr-workflow-number">{{ index + 1 }}</span>
-              <span class="warehouse-mr-workflow-label">{{ label }}</span>
-            </div>
-            <span v-if="index < workflowSteps.length - 1" class="warehouse-mr-workflow-arrow">→</span>
-          </template>
+          <el-steps
+            :active="workflowNext.step - 1"
+            finish-status="success"
+            process-status="process"
+            align-center
+          >
+            <el-step v-for="label in workflowSteps" :key="label" :title="label" />
+          </el-steps>
         </div>
         <el-button
           v-if="workflowNext.action !== 'none'"
@@ -3412,16 +3428,7 @@ function cycleStockFlowDetailSize() {
       </div>
       <el-tabs v-model="tab">
         <el-tab-pane name="lines" :label="t('需求与预留', '需求與預留')">
-          <div class="warehouse-mr-demand-toolbar">
-            <p>
-              {{
-                t(
-                  "先核对可用库存并按需求预留；剩余缺口可转采购。",
-                  "先核對可用庫存並按需求預留；剩餘缺口可轉採購。",
-                  "Check and reserve available stock first. Convert remaining shortages to a PO.",
-                )
-              }}
-            </p>
+          <div class="warehouse-mr-demand-actions">
             <el-button
               v-if="mayPrepare && pending.length"
               type="primary"
@@ -3506,75 +3513,98 @@ function cycleStockFlowDetailSize() {
             v-if="!mr.pos.length"
             :description="t('暂无采购单', '暫無採購單')"
           />
-          <section v-for="p in mr.pos" :key="p.id" :class="{ 'warehouse-workflow-target': isWorkflowTarget('po', p.id) }">
-            <article>
-              <strong>{{ p.poNo }}</strong>{{ p.supplierName }} ·
-              {{ p.expectedDate }}
-              {{ p.clientPoRef }}
-              <StatusTag :status="p.status">{{
-                p.status === "COMPLETED"
-                  ? t("已到齐", "已到齊")
-                  : p.status === "PARTIAL_LOCKED"
-                    ? t("部分到货（锁定 ", "部分到貨（鎖定 ") +
-                      p.progress +
-                      "）"
-                    : t("待到货", "待到貨")
-              }}</StatusTag>
-            </article>
-            <el-button
-              v-if="write && p.status !== 'COMPLETED'"
-              :class="{ 'warehouse-workflow-action': isWorkflowTarget('po', p.id) }"
-              @click="receiveAll(p)"
-              >{{ t("整单收货", "整單收貨", "Receive") }}</el-button
-            >
-            <p v-for="r in p.receipts" :key="r.id">
-              {{ r.grn }} · {{ r.receivedAt?.replace("T", " ").slice(0, 19) }} ·
-              {{
-                  p.lines.find((l) => l.id === r.poLineId)?.itemName || material(p.lines.find((l) => l.id === r.poLineId)?.mrLineId)
-              }}
-              × {{ r.receivedQty }} {{ r.remark }}
-            </p>
-            <el-table :data="p.lines"
-              ><el-table-column :label="t('物料')" min-width="220"
-                ><template #default="{ row }">{{
-                  row.itemName || material(row.mrLineId)
-                }}</template></el-table-column
-              ><el-table-column
-                align="right"
-                label="HK$"
-                width="130"
-              ><template #default="{ row }">{{ money(row.unitPrice) }}</template>
-              </el-table-column><el-table-column
-                prop="orderedQty"
-                :label="t('应到', '應到')"
-                width="100"
-              /><el-table-column
-                align="right"
-                prop="receivedQty"
-                :label="t('已到')"
-                width="100"
-              /><el-table-column v-if="write" fixed="right" width="120" :label="t('操作')"
-                ><template #default="{ row }">
-                  <div class="ec-table-actions">
-                    <el-button
-                      link
-                      type="primary"
-                      class="ec-act-primary"
-                      :disabled="busy || row.receivedQty >= row.orderedQty"
-                      @click="
-                        start(
-                          'receipts',
-                          undefined,
-                          undefined,
-                          p.id,
-                          row as PoLine,
-                        )
-                      "
+          <section
+            v-for="p in mr.pos"
+            :key="p.id"
+            class="warehouse-mr-po-card"
+            :class="{ 'warehouse-workflow-target': isWorkflowTarget('po', p.id) }"
+          >
+            <header class="warehouse-mr-po-head">
+              <div class="warehouse-mr-po-summary">
+                <div class="warehouse-mr-po-title">
+                  <strong>{{ p.poNo }}</strong>
+                  <StatusTag :status="p.status">{{
+                    p.status === "COMPLETED"
+                      ? t("已到齐", "已到齊")
+                      : p.status === "PARTIAL_LOCKED"
+                        ? t("部分到货", "部分到貨") + " · " + p.progress
+                        : t("待到货", "待到貨")
+                  }}</StatusTag>
+                </div>
+                <div class="warehouse-mr-po-meta">
+                  <span><b>{{ t("供应商", "供應商") }}</b>{{ p.supplierName || "—" }}</span>
+                  <span><b>{{ t("预计到货", "預計到貨") }}</b>{{ p.expectedDate || "—" }}</span>
+                  <span v-if="p.clientPoRef"><b>{{ t("客户 PO", "客戶 PO") }}</b>{{ p.clientPoRef }}</span>
+                </div>
+              </div>
+              <el-button
+                v-if="write && p.status !== 'COMPLETED'"
+                type="primary"
+                :class="{ 'warehouse-workflow-action': isWorkflowTarget('po', p.id) }"
+                @click="receiveAll(p)"
+              >{{ t("整单收货", "整單收貨", "Receive all") }}</el-button>
+              <el-button
+                v-else-if="write"
+                type="primary"
+                plain
+                @click="showPoReceipts(p.id)"
+              >{{ t("查看收货记录", "查看收貨記錄", "View receipts") }}</el-button>
+            </header>
+            <div class="warehouse-mr-po-section-head">
+              <h4>{{ t("采购明细", "採購明細", "Purchase details") }}</h4>
+            </div>
+            <div class="warehouse-po-table-scroll">
+              <el-table class="warehouse-po-detail-table" :data="p.lines">
+                <el-table-column :label="t('物料')" min-width="220">
+                  <template #default="{ row }">{{ row.itemName || material(row.mrLineId) }}</template>
+                </el-table-column>
+                <el-table-column align="right" label="HK$" width="130">
+                  <template #default="{ row }">{{ money(row.unitPrice) }}</template>
+                </el-table-column>
+                <el-table-column prop="orderedQty" :label="t('应到', '應到')" width="100" />
+                <el-table-column align="right" prop="receivedQty" :label="t('已到')" width="100" />
+                <el-table-column v-if="write" fixed="right" width="120" :label="t('操作')">
+                  <template #default="{ row }">
+                    <div class="ec-table-actions">
+                      <el-button
+                        link
+                        type="primary"
+                        class="ec-act-primary"
+                        :disabled="busy || row.receivedQty >= row.orderedQty"
+                        @click="start('receipts', undefined, undefined, p.id, row as PoLine)"
                       >{{ t("收货", "收貨", "Receive") }}</el-button>
-                  </div>
-                </template></el-table-column
-              ></el-table
+                    </div>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+            <div
+              :id="'warehouse-po-receipts-' + p.id"
+              class="warehouse-mr-po-section-head warehouse-mr-po-receipts-head"
             >
+              <h4>{{ t("收货记录", "收貨記錄", "Receipt records") }}</h4>
+            </div>
+            <div v-if="p.receipts.length" class="warehouse-po-table-scroll">
+              <el-table class="warehouse-po-receipts-table" :data="p.receipts">
+                <el-table-column prop="grn" label="GRN" min-width="150" />
+                <el-table-column :label="t('收货时间', '收貨時間', 'Received at')" min-width="170">
+                  <template #default="{ row }">{{ (row.receivedAt || '').replace('T', ' ').slice(0, 19) }}</template>
+                </el-table-column>
+                <el-table-column :label="t('物料', '物料', 'Material')" min-width="190">
+                  <template #default="{ row }">{{
+                    p.lines.find((purchaseLine) => purchaseLine.id === row.poLineId)?.itemName ||
+                    material(p.lines.find((purchaseLine) => purchaseLine.id === row.poLineId)?.mrLineId)
+                  }}</template>
+                </el-table-column>
+                <el-table-column align="right" prop="receivedQty" :label="t('收货数量', '收貨數量', 'Received qty')" width="110" />
+                <el-table-column prop="remark" :label="t('备注', '備註', 'Remark')" min-width="160" show-overflow-tooltip />
+              </el-table>
+            </div>
+            <el-empty
+              v-else
+              :image-size="48"
+              :description="t('暂无收货记录', '暫無收貨記錄', 'No receipt records')"
+            />
           </section> </el-tab-pane
         ><el-tab-pane
           v-if="write"
@@ -3950,14 +3980,29 @@ function cycleStockFlowDetailSize() {
             <el-option v-for="s in mr?.stages" :key="s.id" :value="s.id" :label="s.name" />
           </el-select>
         </el-form-item>
-        <el-form-item label="SKU">
-          <el-input v-model.trim="sku" maxlength="80" />
+        <el-form-item required :label="t('SKU', 'SKU', 'SKU')">
+          <el-select
+            v-model="sku"
+            filterable
+            allow-create
+            default-first-option
+            reserve-keyword
+            style="width: 100%"
+            @change="selectDemandSku"
+          >
+            <el-option
+              v-for="balance in regularSkuOptions"
+              :key="balance.skuCode"
+              :value="balance.skuCode"
+              :label="balance.skuCode + ' · ' + balance.itemName + (balance.model ? ' · ' + balance.model : '')"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item required :label="t('物料名稱', '物料名稱', 'Material name')">
-          <el-input v-model.trim="name" maxlength="200" />
+          <el-input v-model.trim="name" :disabled="!!selectedDemandSku" maxlength="200" />
         </el-form-item>
         <el-form-item :label="t('規格型號（選填）', '規格型號（選填）', 'Model (optional)')">
-          <el-input v-model.trim="model" maxlength="120" />
+          <el-input v-model.trim="model" :disabled="!!selectedDemandSku" maxlength="120" />
         </el-form-item>
       </div>
       <div v-else-if="mode === 'reserve'" class="warehouse-material-grid">
@@ -4246,20 +4291,67 @@ section,
   color: var(--ec-ink);
   font-size: 15px;
 }
-.warehouse-mr-demand-toolbar {
+.warehouse-mr-demand-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+.warehouse-mr-po-card {
+  padding: 14px;
+  border: 1px solid var(--ec-border);
+  border-radius: 9px;
+  background: var(--ec-surface);
+}
+.warehouse-mr-po-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--ec-border);
-  border-radius: 8px;
-  background: var(--ec-canvas);
+  gap: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--ec-border);
 }
-.warehouse-mr-demand-toolbar p {
-  margin: 0;
+.warehouse-mr-po-summary {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.warehouse-mr-po-title,
+.warehouse-mr-po-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.warehouse-mr-po-title strong {
+  font-size: 15px;
+}
+.warehouse-mr-po-meta {
+  color: var(--ec-ink);
+  font-size: 13px;
+}
+.warehouse-mr-po-meta span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.warehouse-mr-po-meta b {
   color: var(--ec-muted);
+  font-weight: 500;
+}
+.warehouse-mr-po-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0 8px;
+}
+.warehouse-mr-po-section-head h4 {
+  margin: 0;
+  color: var(--ec-ink);
+  font-size: 13px;
+}
+.warehouse-mr-po-receipts-head {
+  margin-top: 16px;
 }
 :deep(.mr-sku-column .cell) {
   white-space: nowrap;
@@ -4510,51 +4602,18 @@ section,
   background: var(--ec-surface);
 }
 .warehouse-mr-workflow-steps {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  width: 100%;
   min-width: 0;
-  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
-.warehouse-mr-workflow-step {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  gap: 6px;
-  color: var(--ec-muted);
+.warehouse-mr-workflow-steps :deep(.el-steps) {
+  min-width: 590px;
+}
+.warehouse-mr-workflow-steps :deep(.el-step__title) {
   font-size: 12px;
+  line-height: 1.3;
   white-space: nowrap;
-}
-.warehouse-mr-workflow-number {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 23px;
-  height: 23px;
-  border: 1px solid var(--ec-border);
-  border-radius: 50%;
-  background: var(--ec-canvas);
-  color: var(--ec-muted);
-  font-size: 11px;
-  font-weight: 700;
-}
-.warehouse-mr-workflow-step.is-current {
-  color: var(--ec-brand-text);
-  font-weight: 700;
-}
-.warehouse-mr-workflow-step.is-current .warehouse-mr-workflow-number {
-  border-color: var(--ec-brand);
-  background: var(--ec-brand);
-  color: white;
-}
-.warehouse-mr-workflow-step.is-complete .warehouse-mr-workflow-number {
-  border-color: var(--ec-brand);
-  color: var(--ec-brand-text);
-}
-.warehouse-mr-workflow-arrow {
-  flex: none;
-  color: var(--ec-muted);
-  font-size: 12px;
 }
 .warehouse-mr-workflow-next {
   white-space: nowrap;
@@ -4647,7 +4706,8 @@ article {
   }
 }
 @media (max-width: 720px) {
-  .warehouse-mr-demand-toolbar,
+  .warehouse-mr-demand-actions,
+  .warehouse-mr-po-head,
   .warehouse-release-head,
   .warehouse-work-order-head {
     align-items: stretch;
@@ -4657,11 +4717,10 @@ article {
     grid-template-columns: minmax(0, 1fr);
   }
   .warehouse-mr-workflow-steps {
-    justify-content: flex-start;
-    flex-wrap: wrap;
+    padding-bottom: 2px;
   }
   .warehouse-mr-workflow-next {
-    justify-self: start;
+    justify-self: end;
   }
   .warehouse-mr-head,
   .warehouse-material-grid,
