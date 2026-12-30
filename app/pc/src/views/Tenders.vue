@@ -767,9 +767,6 @@ const filtered = computed(() =>
       v-model:page-size="size"
       :page-sizes="[5, 10, 20]"
     />
-    <p class="work-note">
-      {{ t("指标按已加载的筛选结果统计", "指標按已載入的篩選結果統計") }}
-    </p>
     <el-button v-if="more" :loading="loading" @click="load(true)">{{
       t("加载更多", "載入更多")
     }}</el-button>

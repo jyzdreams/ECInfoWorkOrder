@@ -44,9 +44,7 @@ import { directory, listCalls, register, routeCall } from "../api/calls";
 import type { Supervisor, CallRow } from "../types";
 import { useSearch } from "../../../shared/useSearch";
 const props = defineProps<{ writable: boolean }>();
-const view = ref("calls"),
-  clientQuery = ref(""),
-  manager = ref(""),
+const manager = ref(""),
   managers = ref<Supervisor[]>([]),
   size = ref(10),
   prefix = ref("+852"),
@@ -239,8 +237,16 @@ function options(group: string): Record<string, string> {
 const channels = computed(() => options("CHANNEL")),
   kinds = computed(() => options("CALL_TYPE"));
 const callTypeFilters = computed(() => ({
-  ...kinds.value,
-  REPAIR: t("维修", "維修", "Repair"),
+  M: t("M（保养）", "M（保養）", "M (Maintenance)"),
+  P: t("P（维修）", "P（維修）", "P (Repair)"),
+  "M+P": t("M+P（保养+维修）", "M+P（保養+維修）", "M+P (Maintenance + Repair)"),
+}));
+const callStatusFilters = computed(() => ({
+  PENDING_ROUTE: t("待处理", "待處理", "Pending"),
+  ROUTED_QUOTE: t("已转报价", "已轉報價", "Routed to quote"),
+  ROUTED_DISPATCH: t("已转分派", "已轉分派", "Routed to dispatch"),
+  CLOSED_ON_SPOT: t("已解决", "已解決", "Resolved"),
+  CANCELLED: t("已取消", "已取消", "Cancelled"),
 }));
 const callTypeOptions = computed(() => ({
   M: "M",
@@ -537,9 +543,7 @@ async function load(append = false) {
 import { api, type Contract, type Customer } from "../../../shared/api";
 import type { UserProfile } from "../../../shared/useSession";
 onPageRefresh(async () => {
-  if (view.value === "clients")
-    profiles.value = await api<Customer[]>("customers");
-  else await load();
+  await load();
 });
 onMounted(async () => {
   load();
@@ -757,37 +761,6 @@ watch([manager, size], () => (pageNo.value = 1));
 </script>
 <template>
   <section class="work-list">
-    <el-tabs v-model="view"
-    ><el-tab-pane
-      name="calls"
-      :label="t('CALL视图', 'CALL視圖', 'Calls')" /><el-tab-pane
-      name="clients"
-      :label="t('客户视图', '客戶視圖', 'Customers')"
-  /></el-tabs>
-  <template v-if="view === 'clients'">
-    <div class="work-tools">
-      <el-input
-        v-model="clientQuery"
-        clearable
-        :placeholder="t('客户 / 电话', '客戶 / 電話', 'Customer / phone')"
-      />
-      <el-button @click="clientQuery = ''">{{ t("重置", "重設", "Reset") }}</el-button>
-    </div>
-    <el-table
-      :data="profiles.filter((x) => (x.name + x.phone).includes(clientQuery))"
-      ><el-table-column
-        prop="name"
-        :label="t('客户', '客戶')" min-width="200"/><el-table-column
-        prop="contact"
-        :label="t('联系人', '聯絡人')" min-width="120"/><el-table-column
-        prop="phone"
-        :label="t('电话', '電話')" min-width="120"/><el-table-column
-        prop="region"
-        :formatter="(r) => region(r.region)"
-        :label="t('区域', '區域')"
-    min-width="110" /></el-table>
-  </template>
-  <template v-else>
     <el-form class="work-tools" @submit.prevent="load()">
       <el-input
         v-model="filters.q"
@@ -800,7 +773,7 @@ watch([manager, size], () => (pageNo.value = 1));
         :placeholder="t('全部状态', '全部狀態')"
         @change="load()"
         ><el-option
-          v-for="(label, value) in statuses"
+          v-for="(label, value) in callStatusFilters"
           :key="value"
           :value="value"
           :label="label"
@@ -947,13 +920,9 @@ watch([manager, size], () => (pageNo.value = 1));
       :total="ordered.length"
       layout="total,sizes,prev,pager,next"
     />
-    <p class="work-note">
-      {{ t("指标按已加载的筛选结果统计", "指標按已載入的篩選結果統計") }}
-    </p>
     <el-button v-if="more" :loading="loading" @click="load(true)">{{
       t("加载更多", "載入更多")
     }}</el-button>
-  </template>
   </section>
   <component
     :is="target ? ElDrawer : ElDialog"
