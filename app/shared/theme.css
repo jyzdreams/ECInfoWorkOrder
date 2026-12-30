@@ -19,6 +19,7 @@
   --ec-border: #e2e8f0;
   --ec-ink: #0f172a;
   --ec-muted: #64748b;
+  --ec-text-2: #475569;
   --ec-radius: 10px;
 
   /* 覆写 Element Plus 全局主色（告别默认亮蓝） */
@@ -127,6 +128,50 @@ section,
 .el-table .el-scrollbar__bar.is-horizontal > div {
   background-color: #cbd5e1;
 }
+.ec-table-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.ec-table-actions .el-button {
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: 3px 6px;
+  border-radius: 4px;
+  line-height: 1.5;
+}
+.ec-table-actions .el-button--primary.is-link {
+  font-weight: 600;
+}
+.ec-table-actions .el-button--primary.is-link:hover {
+  background: var(--ec-brand-soft);
+}
+.ec-table-actions .el-button.ec-act-muted {
+  color: var(--ec-text-2);
+  font-weight: 500;
+}
+.ec-table-actions .el-button.ec-act-muted:hover {
+  color: var(--ec-text-2);
+  background: #f1f5f9;
+}
+.ec-table-actions .el-button--danger.is-link:hover {
+  background: #fef2f2;
+}
+.ec-table-actions .el-dropdown {
+  display: inline-flex;
+}
+.el-dropdown-menu__item.ec-act-danger {
+  color: var(--ec-danger);
+}
+.el-dropdown-menu__item.ec-act-danger:hover {
+  color: var(--ec-danger);
+  background: #fef2f2;
+}
+.work-tools .el-button:not(.el-button--primary) {
+  background: var(--ec-surface);
+}
 .el-dialog,
 .el-drawer {
   max-width: 100%;
@@ -188,6 +233,7 @@ html.dark {
   --ec-canvas: #101a22;
   --ec-ink: #e4edf5;
   --ec-muted: #aabfce;
+  --ec-text-2: #cbd5e1;
   --ec-border: #344653;
   --ec-brand-text: #77dfc5;
   --ec-brand-soft: #153a37;
@@ -202,6 +248,12 @@ html.dark .el-table {
 html.dark .el-button--primary:not(.is-link, .is-text) {
   --el-button-bg-color: #0f6b5e;
   --el-button-text-color: white;
+}
+html.dark .ec-table-actions .el-button.ec-act-muted:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+html.dark .el-dropdown-menu__item.ec-act-danger:hover {
+  background: rgba(220, 38, 38, 0.14);
 }
 html[data-theme="teal"] {
   --ec-brand: #0f6b5e;
@@ -229,11 +281,19 @@ html[data-theme="warm"] {
 html[data-theme="dark"] {
   --ec-sidebar-bg: #0b1117;
   --ec-brand: #0f6b5e;
+  --ec-brand-soft: #153a37;
   --ec-brand-text: #2dd4bf;
   --ec-canvas: #111922;
   --ec-surface: #18232e;
   --ec-ink: #e2e8f0;
+  --ec-text-2: #cbd5e1;
   --el-color-primary: #2dd4bf;
+}
+html[data-theme="dark"] .ec-table-actions .el-button.ec-act-muted:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+html[data-theme="dark"] .el-dropdown-menu__item.ec-act-danger:hover {
+  background: rgba(220, 38, 38, 0.14);
 }
 html[data-theme]:not(.dark) {
   --el-color-primary: var(--ec-brand);

@@ -1320,12 +1320,14 @@ watch(
             ><el-input v-model="row.amount" placeholder="0.00" /></template></el-table-column
         ><el-table-column :label="t('操作')"
           width="130" fixed="right" min-width="130"><template #default="{ row, $index }"
-            ><el-button link @click="copy(row as Draft)">{{
-              t("复制", "複製", "Copy")
-            }}</el-button
-            ><el-button link @click="drafts.splice($index, 1)">{{
-              t("移除", "移除", "Remove")
-            }}</el-button></template
+            ><div class="ec-table-actions">
+              <el-button link type="primary" @click="copy(row as Draft)">{{
+                t("复制", "複製", "Copy")
+              }}</el-button
+              ><el-button link type="danger" @click="drafts.splice($index, 1)">{{
+                t("移除", "移除", "Remove")
+              }}</el-button>
+            </div></template
           ></el-table-column
         ></el-table
       >
@@ -1651,12 +1653,11 @@ watch(
           columns="类型=targetType 单据=number 金额=amount 原因=reason 经办人=operatorName 时间=createdAt"
           v-if="tab === 'RED'"
         />
-          <el-button v-if="write && tab === 'PROFILE'" @click="addProfile = true">{{
+          <el-button v-if="write && tab === 'PROFILE'" type="primary" @click="addProfile = true">{{
             t("新增会计客户", "新增會計客戶", "Add billing profile")
           }}</el-button>
           <el-button
             v-if="write && tab === 'PENDING'"
-            type="primary"
             :disabled="!selected.length"
             @click="batch(selected)"
             >{{ t("批量开票", "批量開票", "Issue batch") }} ({{
@@ -1817,16 +1818,7 @@ watch(
         ><el-table-column label="Billing Address / Attn"
           min-width="120" ><template #default="{ row }"
             >{{ row.billingAddress }} · {{ row.recipient }}
-            {{ row.deliveryMethod
-            }}<el-button
-              link
-              v-if="write && row.profileId"
-              type="danger"
-              @click.stop="removeProfile(row as Profile)"
-              >{{
-                t("删除会计档案", "刪除會計檔案", "Remove profile")
-              }}</el-button
-            ></template
+            {{ row.deliveryMethod }}</template
           ></el-table-column
         ><el-table-column
           prop="paymentTerms"
@@ -1845,11 +1837,19 @@ watch(
           min-width="135" ><template #default="{ row }">{{
             money(row[k])
           }}</template></el-table-column
-        ><el-table-column :label="t('操作')" width="110" align="right"
-          fixed="right" min-width="110"><template #default
-            ><el-button link type="primary">{{
-              write ? t("编辑档案", "編輯檔案") : t("查看", "查看")
-            }}</el-button></template
+        ><el-table-column :label="t('操作')" width="150" align="right"
+          fixed="right" min-width="150"><template #default="{ row }"
+            ><div class="ec-table-actions">
+              <el-button link type="primary" @click.stop="editProfile(row as Profile)">{{
+                write ? t("编辑", "編輯", "Edit") : t("详情", "詳情", "Details")
+              }}</el-button>
+              <el-button
+                v-if="write && row.profileId"
+                link
+                type="danger"
+                @click.stop="removeProfile(row as Profile)"
+                >{{ t("删除", "刪除", "Delete") }}</el-button
+            ></div></template
           ></el-table-column
         ></el-table
       >
@@ -1949,20 +1949,17 @@ watch(
             width="152"
             align="right"
             fixed="right" min-width="152"><template #default="{ row }"
-              ><template v-if="!row.invoiceNo"
-                ><el-button link @click.stop="period = { ...row } as Period">{{
-                  row.id
-                    ? t("变更合约", "變更合約", "Revise billing")
-                    : t("生成账期", "生成帳期")
+              ><div v-if="!row.invoiceNo" class="ec-table-actions">
+                <el-button link type="primary" @click.stop="period = { ...row } as Period">{{
+                  row.id ? t("变更", "變更", "Edit") : t("生成", "生成", "Create")
                 }}</el-button
                 ><el-button
+                  v-if="row.id"
                   link
                   type="primary"
-                  v-if="row.id"
                   @click.stop="issuePeriod(row as Period)"
-                  >{{ t("一键开票", "一鍵開票") }}</el-button
-                ></template
-              ></template
+                  >{{ t("开票", "開票", "Issue") }}</el-button>
+              </div></template
             ></el-table-column
           ></el-table
         ></template
@@ -2031,14 +2028,14 @@ watch(
         >
         <el-table-column :label="t('单证', '單證')" min-width="120"
           ><template #default="{ row }"
-            ><el-button
-              v-if="row.missingDocs"
-              link
-              type="warning"
-              :aria-label="t('欠件，查看关联工单与附件', '欠件，查看關聯工單與附件')"
-              @click.stop="showPending(row as Pending)"
-              >{{ t("欠件 · 跟进", "欠件 · 跟進") }}</el-button
-            ><el-tag v-else type="success">{{ t("已交单", "已交單") }}</el-tag></template
+            ><div v-if="row.missingDocs" class="ec-table-actions">
+              <el-button
+                link
+                type="primary"
+                :aria-label="t('欠件，查看关联工单与附件', '欠件，查看關聯工單與附件')"
+                @click.stop="showPending(row as Pending)"
+                >{{ t("跟进", "跟進", "Follow up") }}</el-button>
+            </div><el-tag v-else type="success">{{ t("已交单", "已交單") }}</el-tag></template
           ></el-table-column
         >
         <el-table-column
@@ -2047,14 +2044,16 @@ watch(
           width="129"
           :label="t('操作')"
           min-width="129" ><template #default="{ row }"
-            ><el-button
+            ><div class="ec-table-actions">
+              <el-button
               type="primary"
               link
               @click.stop="issue(row as Pending)"
-              >{{ t("一键开票", "一鍵開票") }}</el-button
-            ><el-button link @click.stop="batch([row as Pending], true)">{{
+              >{{ t("开票", "開票", "Issue") }}</el-button
+            ><el-button link class="ec-act-muted" @click.stop="batch([row as Pending], true)">{{
               t("分拆", "分拆", "Split")
-            }}</el-button></template
+            }}</el-button>
+            </div></template
           ></el-table-column
         ></el-table
       >
@@ -2189,12 +2188,11 @@ watch(
           align="right"
           :label="t('操作')"
           min-width="110" ><template #default="{ row }"
-            ><el-button
-              link
-              type="primary"
-              @click.stop="inspect(row as Entry)"
-              >{{ t("查看详情", "查看詳情") }}</el-button
-            ></template
+            ><div class="ec-table-actions">
+              <el-button link type="primary" @click.stop="inspect(row as Entry)">{{
+                t("详情", "詳情", "Details")
+              }}</el-button>
+            </div></template
           ></el-table-column
         ></el-table
       >
@@ -2241,15 +2239,16 @@ watch(
           align="right"
           :label="t('操作')"
           min-width="116" ><template #default="{ row }"
-            ><el-button
-              type="primary"
-              link
-              @click="
-                reversal = row as Ledger['reversals'][number];
-                showReversal = true;
-              "
-              >{{ t("查看详情", "查看詳情") }}</el-button
-            ></template
+            ><div class="ec-table-actions">
+              <el-button
+                type="primary"
+                link
+                @click="
+                  reversal = row as Ledger['reversals'][number];
+                  showReversal = true;
+                "
+                >{{ t("详情", "詳情", "Details") }}</el-button
+            ></div></template
           ></el-table-column
         ></el-table
       >
@@ -2301,19 +2300,18 @@ watch(
               :label="names.INVOICE"
               min-width="180"
               ><template #default="{ row }"
-                >{{ row.invoiceNo
-                }}<template v-if="write && !row.invoiceNo"
-                  ><el-button link @click="period = { ...row } as Period">{{
-                    row.id ? t("修改") : t("生成账期", "生成帳期")
+                ><span>{{ row.invoiceNo }}</span>
+                <div v-if="write && !row.invoiceNo" class="ec-table-actions">
+                  <el-button link type="primary" @click="period = { ...row } as Period">{{
+                    row.id ? t("变更", "變更", "Edit") : t("生成", "生成", "Create")
                   }}</el-button
                   ><el-button
                     link
                     type="primary"
                     v-if="row.id"
                     @click="issuePeriod(row as Period)"
-                    >{{ t("一键开票", "一鍵開票") }}</el-button
-                  ></template
-                ></template
+                    >{{ t("开票", "開票", "Issue") }}</el-button>
+                </div></template
               ></el-table-column
             ></el-table
           ></el-tab-pane
@@ -2746,13 +2744,13 @@ watch(
               >
               <el-table-column v-if="write" width="110"
                 :label="t('操作')" fixed="right" min-width="110"><template #default="{ row }"
-                  ><el-button
-                    link
-                    type="danger"
-                    v-if="cents(row.totals.net) > 0n"
-                    @click="reverse('ALLOCATION', row as Entry)"
-                    >{{ t("红冲", "紅沖") }}</el-button
-                  ></template
+                  ><div v-if="cents(row.totals.net) > 0n" class="ec-table-actions">
+                    <el-button
+                      link
+                      type="danger"
+                      @click="reverse('ALLOCATION', row as Entry)"
+                      >{{ t("红冲", "紅沖") }}</el-button>
+                  </div></template
                 ></el-table-column
               ></el-table
             >

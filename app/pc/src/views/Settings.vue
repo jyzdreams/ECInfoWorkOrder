@@ -439,12 +439,11 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
                 " /></template></el-table-column
           ><el-table-column :label="t('操作')" align="right" width="110"
             fixed="right" min-width="110"><template #default="{ row }"
-              ><el-button
-                type="primary"
-                link
-                @click="dict = { ...row } as Dict"
-                >{{ t("编辑", "編輯") }}</el-button
-              ></template
+              ><div class="ec-table-actions">
+                <el-button type="primary" link @click="dict = { ...row } as Dict">{{
+                  t("编辑", "編輯")
+                }}</el-button>
+              </div></template
             ></el-table-column
           ></el-table
         ><el-pagination
@@ -546,9 +545,11 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
           :label="t('最后登录', '最後登錄', 'Last login')"
         min-width="155" /><el-table-column align="right" :label="t('操作')"
           width="130" fixed="right" min-width="130"><template #default="{ row }"
-            ><el-button link type="primary" @click.stop="openUser(row as User)">{{
-              t("详情", "詳情", "Details")
-            }}</el-button></template
+            ><div class="ec-table-actions">
+              <el-button link type="primary" @click.stop="openUser(row as User)">{{
+                t("详情", "詳情", "Details")
+              }}</el-button>
+            </div></template
           ></el-table-column
         ></el-table
       ><el-pagination

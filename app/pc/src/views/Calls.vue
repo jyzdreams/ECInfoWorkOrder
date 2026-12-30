@@ -934,9 +934,9 @@ watch([manager, size], () => (pageNo.value = 1));
       />
       <el-table-column :label="t('操作')" width="110"
         fixed="right" min-width="110"><template #default
-          ><el-button link type="primary">{{
-            t("详情", "詳情", "Details")
-          }}</el-button></template
+          ><div class="ec-table-actions">
+            <el-button link type="primary">{{ t("详情", "詳情", "Details") }}</el-button>
+          </div></template
         ></el-table-column
       ></el-table
     >
@@ -1236,9 +1236,11 @@ watch([manager, size], () => (pageNo.value = 1));
                 :formatter="(row) => formatDateTime(row.createdAt)"
               min-width="150" /><el-table-column :label="t('操作')"
                 width="130" fixed="right" min-width="130"><template #default="{ row }"
-                  ><a :href="'/api/v1/files/' + row.id" download>{{
-                    t("下载", "下載")
-                  }}</a></template
+                  ><div class="ec-table-actions">
+                    <el-button link type="primary" tag="a" :href="'/api/v1/files/' + row.id" download>{{
+                      t("下载", "下載", "Download")
+                    }}</el-button>
+                  </div></template
                 ></el-table-column
               ></el-table
             ></el-tab-pane

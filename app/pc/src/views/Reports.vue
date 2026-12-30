@@ -857,12 +857,11 @@ async function save() {
           ></el-table-column
         ><el-table-column width="110" :label="t('操作')"
           fixed="right" min-width="110"><template #default="{ row }"
-            ><el-button
-              link
-              type="primary"
-              @click.stop="inspect(row as Change)"
-              >{{ t("查看", "查看") }}</el-button
-            ></template
+            ><div class="ec-table-actions">
+              <el-button link type="primary" @click.stop="inspect(row as Change)">{{
+                t("详情", "詳情", "Details")
+              }}</el-button>
+            </div></template
           ></el-table-column
         ></el-table
       >

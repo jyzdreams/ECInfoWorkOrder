@@ -18,6 +18,9 @@ import {
   ElForm,
   ElFormItem,
   ElEmpty,
+  ElDropdown,
+  ElDropdownMenu,
+  ElDropdownItem,
 } from "element-plus";
 import { api, type Customer, type Contract } from "../../../shared/api";
 import type { Order } from "../../../shared/field";
@@ -995,28 +998,37 @@ const addressNames = computed<Record<string, string>>(() => ({
           prop="phone"
           min-width="130"
       /></template>
-      <el-table-column :label="t('操作')" width="150" align="right"
-        fixed="right" min-width="150"><template #default="{ row }"
-          ><el-button
-            link
-            type="primary"
-            @click.stop="mode === 'contracts' ? showContract(row.id) : inspect(row.clientId)"
-            >{{
-            t("详情", "詳情", "Details")
-          }}</el-button
-          ><el-button
-            v-if="write"
-            link
-            type="primary"
-            @click.stop="mode === 'contracts' ? openContractEditor(row.clientId, row as Contract) : edit(row.clientId)"
-            >{{ t("编辑", "編輯") }}</el-button
-          ><el-button
-            v-if="write && mode === 'contracts'"
-            link
-            type="danger"
-            @click.stop="remove('contracts', row.id)"
-            >{{ t("删除", "刪除") }}</el-button
-          ></template
+      <el-table-column :label="t('操作')" width="190" align="right"
+        fixed="right" min-width="190"><template #default="{ row }"
+          ><div class="ec-table-actions">
+            <el-button
+              link
+              :type="write ? undefined : 'primary'"
+              :class="{ 'ec-act-muted': write }"
+              @click.stop="mode === 'contracts' ? showContract(row.id) : inspect(row.clientId)"
+              >{{ t("详情", "詳情", "Details") }}</el-button
+            ><el-button
+              v-if="write"
+              link
+              type="primary"
+              @click.stop="mode === 'contracts' ? openContractEditor(row.clientId, row as Contract) : edit(row.clientId)"
+              >{{ t("编辑", "編輯") }}</el-button
+            ><el-dropdown
+              v-if="write && mode === 'contracts'"
+              trigger="click"
+              @command="remove('contracts', row.id)"
+              ><el-button link class="ec-act-muted">{{
+                t("更多 ▾", "更多 ▾", "More ▾")
+              }}</el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="delete" class="ec-act-danger">{{
+                    t("删除", "刪除", "Delete")
+                  }}</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div></template
         ></el-table-column
       >
     </el-table>
@@ -1133,8 +1145,10 @@ const addressNames = computed<Record<string, string>>(() => ({
           </el-table-column>
           <el-table-column v-if="write" :label="t('操作')" width="130" align="right" fixed="right" min-width="130">
             <template #default="{ row }">
-              <el-button link type="primary" @click="openContactEditor(row)">{{ t("编辑", "編輯") }}</el-button>
-              <el-button link type="danger" @click="removeContact(row)">{{ t("删除", "刪除") }}</el-button>
+              <div class="ec-table-actions">
+                <el-button link type="primary" @click="openContactEditor(row)">{{ t("编辑", "編輯") }}</el-button>
+                <el-button link type="danger" @click="removeContact(row)">{{ t("删除", "刪除") }}</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -1155,11 +1169,20 @@ const addressNames = computed<Record<string, string>>(() => ({
           <el-table-column :label="t('历史纸单号', '歷史紙單號')" prop="legacy_no" min-width="170" />
           <el-table-column :label="t('合同联系人', '合約聯絡人')" prop="contact" min-width="140" />
           <el-table-column :label="t('电话', '電話')" prop="phone" min-width="140" />
-          <el-table-column :label="t('操作')" width="160" align="right"
-            fixed="right" min-width="160"><template #default="{ row }">
-              <el-button link type="primary" @click="showContract(row.id)">{{ t("详情", "詳情", "Details") }}</el-button>
-              <el-button v-if="write" link @click="openContractEditor(selected, row as Contract)">{{ t("编辑", "編輯") }}</el-button>
-              <el-button v-if="write" type="danger" link @click="remove('contracts', row.id)">{{ t("删除", "刪除") }}</el-button>
+          <el-table-column :label="t('操作')" width="190" align="right"
+            fixed="right" min-width="190"><template #default="{ row }">
+              <div class="ec-table-actions">
+                <el-button link :type="write ? undefined : 'primary'" :class="{ 'ec-act-muted': write }" @click="showContract(row.id)">{{ t("详情", "詳情", "Details") }}</el-button>
+                <el-button v-if="write" link type="primary" @click="openContractEditor(selected, row as Contract)">{{ t("编辑", "編輯") }}</el-button>
+                <el-dropdown v-if="write" trigger="click" @command="remove('contracts', row.id)">
+                  <el-button link class="ec-act-muted">{{ t("更多 ▾", "更多 ▾", "More ▾") }}</el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="delete" class="ec-act-danger">{{ t("删除", "刪除", "Delete") }}</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </div>
             </template
             ></el-table-column
           ></el-table
@@ -1292,7 +1315,9 @@ const addressNames = computed<Record<string, string>>(() => ({
           </el-table-column>
           <el-table-column :label="t('操作')" width="110" fixed="right" min-width="110">
             <template #default="{ row }">
-              <el-button link type="primary" @click="openEntity(row.module, row.id)">{{ t("查看") }}</el-button>
+              <div class="ec-table-actions">
+                <el-button link type="primary" @click="openEntity(row.module, row.id)">{{ t("详情", "詳情", "Details") }}</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -1332,7 +1357,9 @@ const addressNames = computed<Record<string, string>>(() => ({
           </el-table-column>
           <el-table-column :label="t('操作')" width="110" fixed="right" min-width="110">
             <template #default="{ row }">
-              <el-button link type="primary" @click="openEntity(row.module, row.id)">{{ t("查看") }}</el-button>
+              <div class="ec-table-actions">
+                <el-button link type="primary" @click="openEntity(row.module, row.id)">{{ t("详情", "詳情", "Details") }}</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -1376,7 +1403,9 @@ const addressNames = computed<Record<string, string>>(() => ({
           />
           <el-table-column :label="t('操作')" width="110" fixed="right" min-width="110">
             <template #default="{ row }">
-              <el-button link type="primary" @click="openEntity('dispatch', row.id)">{{ t("查看") }}</el-button>
+              <div class="ec-table-actions">
+                <el-button link type="primary" @click="openEntity('dispatch', row.id)">{{ t("详情", "詳情", "Details") }}</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
