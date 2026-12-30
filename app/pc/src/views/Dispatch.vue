@@ -133,7 +133,12 @@ type DispatchPlanDetail = {
     paperId?: number;
   };
 };
-type MrReadiness = { status?: string };
+type MrDetails = {
+  status?: string;
+  quotationId?: number | null;
+  tenderId?: number | null;
+  manualContractId?: number | null;
+};
 const props = defineProps<{ write: boolean; completion: boolean }>();
 const cm = ref<InstanceType<typeof CmDirect>>();
 const sources = ref<Source[]>([]),
@@ -204,6 +209,7 @@ const combinedRepairSummary = ref<DispatchOrderSummary>(),
   combinedRepairSummaryOrderId = ref<number>();
 let combinedRepairSummaryRequest = 0;
 const mrReadiness = ref<Record<number, string>>({});
+const mrDetails = ref<Record<number, MrDetails>>({});
 const pendingMrReadiness = new Set<number>();
 const dispatchDocuments = computed(() =>
   dispatchSummary.value
@@ -371,8 +377,9 @@ async function loadMrReadiness(rows: DispatchMainRow[]) {
   const ids = [
     ...new Set(
       rows
-        .filter((row): row is Extract<DispatchMainRow, { kind: "order" }> => row.kind === "order")
-        .map((row) => row.order.mrId)
+        .map((row) =>
+          row.kind === "order" ? row.order.mrId : row.source.mrId,
+        )
         .filter((id): id is number => !!id),
     ),
   ].filter((id) => !(id in mrReadiness.value) && !pendingMrReadiness.has(id));
@@ -380,9 +387,11 @@ async function loadMrReadiness(rows: DispatchMainRow[]) {
     ids.map(async (id) => {
       pendingMrReadiness.add(id);
       try {
-        const result = await api<MrReadiness>("mrs/" + id);
+        const result = await api<MrDetails>("mrs/" + id);
+        mrDetails.value = { ...mrDetails.value, [id]: result };
         mrReadiness.value = { ...mrReadiness.value, [id]: result.status || "UNKNOWN" };
       } catch {
+        mrDetails.value = { ...mrDetails.value, [id]: {} };
         mrReadiness.value = { ...mrReadiness.value, [id]: "UNKNOWN" };
       } finally {
         pendingMrReadiness.delete(id);
@@ -496,6 +505,7 @@ function openTaskProcessing(order: Order, row?: Task, asRequeue = false) {
   error.value = "";
   active.value = order.id;
   processingOrder.value = order;
+  void loadMrReadiness([{ kind: "order", key: `order:${order.id}`, order }]);
   void loadOverviewContract(order);
   choice.value = key(row?.orderId ?? order.id, row?.stageId ?? order.stageId);
   editing.value = row && !asRequeue ? row.id : undefined;
@@ -699,7 +709,7 @@ const matches = computed(() =>
         origin.value ===
           (o.callId ? "CALL" : o.mrId ? "MR" : o.planId ? "M" : "DIRECT")) &&
       (!region.value || region.value === o.regionCode) &&
-      (!kind.value || kind.value === o.orderType) &&
+      (!kind.value || kind.value === orderDispatchType(o)) &&
       (!worker.value ||
         history(o.id).some((r) => r.technicianId === worker.value)) &&
       (!date.value ||
@@ -738,6 +748,7 @@ const pendingSources = computed(() =>
         : undefined;
       return (
         (!origin.value || origin.value === (s.callId ? "CALL" : "MR")) &&
+        (!kind.value || kind.value === sourceDispatchType(call)) &&
         [s.sourceNo, s.contractNo, call?.customerNameSnap, call?.description]
           .join(" ")
           .toLowerCase()
@@ -745,16 +756,13 @@ const pendingSources = computed(() =>
         !worker.value &&
         !operator.value &&
         !date.value &&
-        !region.value &&
-        !kind.value
+        !region.value
       );
     },
   ),
 );
-async function loadPendingCallDetails(sourceRows: Source[]) {
-  const callIds = new Set(
-    sourceRows.map((row) => row.callId).filter((id): id is number => !!id),
-  );
+async function loadRoutedCallDetails(callIdList: number[]) {
+  const callIds = new Set(callIdList);
   if (!callIds.size) return [];
   const found: CallRow[] = [];
   let before = "9223372036854775807";
@@ -798,7 +806,7 @@ const exportRows = computed(() =>
           orderNo: row.call?.callNo || row.source.sourceNo,
           customerName: row.call?.customerNameSnap || "—",
           contractNo: row.source.contractNo,
-          orderType: row.call?.callType || (row.source.mrId ? "MR" : "CALL"),
+          orderType: sourceDispatchType(row.call),
           status: "PENDING_ROUTE",
           operatorName: "—",
         }
@@ -806,29 +814,53 @@ const exportRows = computed(() =>
           orderNo: row.order.orderNo,
           customerName: row.order.customerName,
           contractNo: row.order.contractNo,
-          orderType: row.order.orderType,
+          orderType: orderDispatchType(row.order),
           status: row.order.status,
           operatorName: row.order.operatorName,
         },
   ),
 );
-function callTypeLabel(value?: string) {
-  return (
-    ({
-      M: t("维修", "維修", "Repair"),
-      P: t("保养", "保養", "Maintenance"),
-      "M+P": t("保养及维修", "保養及維修", "Repair & maintenance"),
-    }) as Record<string, string>
-  )[value || ""] || value || "—";
+function normalizeDispatchType(value?: string): "M" | "P" | "M+P" {
+  const normalized = (value || "").trim().toUpperCase().replace(/\s/g, "");
+  if (["M", "PM", "MAINTENANCE"].includes(normalized)) return "M";
+  if (["M+P", "MP", "M/P", "M_P", "MAINTENANCE+REPAIR"].includes(normalized))
+    return "M+P";
+  return "P";
+}
+function dispatchTypeLabel(value: string) {
+  const labels: Record<string, string> = {
+    M: t("M（保养）", "M（保養）", "M (Maintenance)"),
+    P: t("P（维修）", "P（維修）", "P (Repair)"),
+    "M+P": t("M+P（保养+维修）", "M+P（保養+維修）", "M+P (Maintenance + Repair)"),
+  };
+  return labels[value] || value;
+}
+function orderDispatchType(order: Order) {
+  const call = order.callId
+    ? callDetails.value.find((item) => item.id === order.callId)
+    : undefined;
+  return normalizeDispatchType(call?.callType || order.orderType);
+}
+function sourceDispatchType(call?: CallRow) {
+  return normalizeDispatchType(call?.callType || "P_NORMAL");
+}
+function mrSourceLabel(id?: number | null) {
+  const details = id ? mrDetails.value[id] : undefined;
+  if (details?.tenderId) return t("标书", "標書", "Tender");
+  if (details?.quotationId) return t("报价", "報價", "Quotation");
+  if (details?.manualContractId) return t("自主分派", "自主分派", "Direct");
+  return "MR";
+}
+function sourceSourceLabel(source: Source) {
+  if (source.callId) return "CALL";
+  return source.mrId ? mrSourceLabel(source.mrId) : "—";
 }
 function orderSourceLabel(order: Order) {
-  if (order.orderType === "INSPECTION")
-    return t("自主分派", "自主分派", "Direct");
-  if (order.orderType === "CM") return "CM";
-  if (order.planId) return t("保养", "保養", "PM");
   if (order.callId) return "CALL";
-  if (order.mrId) return "MR";
-  return order.orderType;
+  if (order.mrId) return mrSourceLabel(order.mrId);
+  if (order.orderType === "CM") return "CM";
+  if (order.planId) return t("保养计划", "保養計劃", "Maintenance plan");
+  return t("自主分派", "自主分派", "Direct");
 }
 function processSource(row: DispatchMainRow) {
   if (row.kind !== "source" || busy.value) return;
@@ -859,6 +891,7 @@ const filtered = computed(() =>
 function inspect(o: Order) {
   if (busy.value && !creating.value) return;
   active.value = o.id;
+  void loadMrReadiness([{ kind: "order", key: `order:${o.id}`, order: o }]);
   maintenancePlan.value = undefined;
   maintenancePlanId.value = undefined;
   void loadOverviewContract(o);
@@ -936,9 +969,6 @@ async function refresh(action?: "create" | "schedule") {
         api<Order[]>("work-orders"),
         api<Tech[]>("technicians"),
       ]);
-      callDetails.value = await loadPendingCallDetails(sources.value).catch(
-        () => [],
-      );
       const first = orders.value.find((o) => o.id === created);
       if (first) {
         creating.value = false;
@@ -946,6 +976,11 @@ async function refresh(action?: "create" | "schedule") {
       }
     }
     if (!props.write) orders.value = await api<Order[]>("work-orders");
+    const callIds = [
+      ...(props.write ? sources.value.map((row) => row.callId) : []),
+      ...orders.value.map((row) => row.callId),
+    ].filter((id): id is number => !!id);
+    callDetails.value = await loadRoutedCallDetails(callIds).catch(() => []);
     rows.value = await api<Task[]>("dispatches");
   } catch (e) {
     if (e === "cancel" || e === "close") return;
@@ -1068,9 +1103,9 @@ watch(mainRows, (rows) => {
         v-model="kind"
         :placeholder="t('类型', '類型')"
         ><el-option
-          v-for="z in [...new Set(all.map((o) => o.orderType))]"
+          v-for="z in ['M', 'P', 'M+P']"
           :value="z"
-          :label="label(z, simple)"
+          :label="dispatchTypeLabel(z)"
       /></el-select>
       <el-select
         class="dispatch-worker-filter"
@@ -1164,11 +1199,7 @@ watch(mainRows, (rows) => {
         ><template #default="{ row }"
           ><el-tag>{{
             row.kind === "source"
-              ? row.source.callId
-                ? "CALL"
-                : row.source.mrId
-                  ? "MR"
-                  : "—"
+              ? sourceSourceLabel(row.source)
               : orderSourceLabel(row.order)
           }}</el-tag></template
         ></el-table-column
@@ -1212,10 +1243,8 @@ watch(mainRows, (rows) => {
         ><template #default="{ row }"
           >{{
             row.kind === "source"
-              ? row.source.callId
-                ? callTypeLabel(row.call?.callType)
-                : "—"
-              : label(row.order.orderType, simple)
+              ? dispatchTypeLabel(sourceDispatchType(row.call))
+              : dispatchTypeLabel(orderDispatchType(row.order))
           }}
           <StatusTag
             v-if="row.kind === 'order' && history(row.order.id).some((r) => r.priority === 'URGENT')"
@@ -1438,7 +1467,7 @@ watch(mainRows, (rows) => {
       <dl class="dispatch-task-summary-grid">
         <div>
           <dt>{{ t("來源", "來源", "Source") }}</dt>
-          <dd>{{ processingOrder.callId ? "CALL" : processingOrder.mrId ? "MR" : processingOrder.planId ? t("保養計劃", "保養計劃", "Maintenance plan") : processingOrder.orderType === "CM" ? "CM" : t("自主分派", "自主分派", "Direct") }}</dd>
+          <dd>{{ orderSourceLabel(processingOrder) }}</dd>
         </div>
         <div>
           <dt>{{ t("客戶名稱", "客戶名稱", "Customer") }}</dt>
@@ -1489,7 +1518,7 @@ watch(mainRows, (rows) => {
                 :key="key(o.id, o.stageId)"
                 :value="key(o.id, o.stageId)"
                 :disabled="o.orderType === 'CM' || o.status === 'COMPLETED' || o.stageStatus === 'DONE'"
-                :label="[o.orderNo, o.contractNo, o.stageName, label(o.stageStatus || o.orderType, simple)].filter(Boolean).join(' · ')"
+                :label="[o.orderNo, o.contractNo, o.stageName, o.stageStatus ? label(o.stageStatus, simple) : dispatchTypeLabel(orderDispatchType(o))].filter(Boolean).join(' · ')"
               />
             </el-select>
           </el-form-item>
@@ -1588,7 +1617,8 @@ watch(mainRows, (rows) => {
                   </template>
                   <template v-if="phases[0].mrId">
                     <span v-if="phases[0].callId"> · </span>
-                    MR <EntityLink module="warehouse" :id="phases[0].mrId" />
+                    {{ mrSourceLabel(phases[0].mrId) }}
+                    <EntityLink module="warehouse" :id="phases[0].mrId" />
                   </template>
                   <template v-if="phases[0].planId">
                     <span v-if="phases[0].callId || phases[0].mrId"> · </span>
@@ -1605,7 +1635,7 @@ watch(mainRows, (rows) => {
               </div>
               <div>
                 <dt>{{ t("類型", "類型", "Type") }}</dt>
-                <dd>{{ label(phases[0].orderType, simple) }}</dd>
+                <dd>{{ dispatchTypeLabel(orderDispatchType(phases[0])) }}</dd>
               </div>
             </dl>
           </section>
