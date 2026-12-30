@@ -37,6 +37,8 @@ public class ReleaseService {
     return value;
   }
 
+  private record AutoSourceKey(long mrLineId, String sourceType, long sourceId) {}
+
   // [F12] 只读通知直接取自已提交的放行批。
   public List<Notice> notices() {
     return batches.notices();
@@ -90,6 +92,37 @@ public class ReleaseService {
   public long release(long actor, long stage, ReleaseForm form, String key) {
     return replay.once(
         actor, "RELEASE", key, List.of(stage, form), Long.class, () -> create(actor, stage, form));
+  }
+
+  // [F12] 预留或收货后仅放行该来源尚未放行的到位数量；保留原手动接口作为兼容入口。
+  public void autoRelease(long actor, long mrId, List<Source> candidates, String scopeNote) {
+    if (candidates == null || candidates.isEmpty()) return;
+    var unique = new LinkedHashMap<AutoSourceKey, Source>();
+    for (var candidate : candidates) {
+      var key =
+          new AutoSourceKey(
+              candidate.mrLineId(), candidate.sourceType(), candidate.sourceId());
+      unique.putIfAbsent(key, candidate);
+    }
+
+    var byStage = new TreeMap<Long, List<Source>>();
+    for (var candidate : unique.values()) {
+      var demand = require(demands.selectById(candidate.mrLineId()));
+      if (!Objects.equals(demand.getMrId(), mrId))
+        throw new BizException(BAD_REQUEST, "INVALID_LINE");
+      BigDecimal available = capacity(candidate, mrId).subtract(batches.used(candidate));
+      if (available.signum() <= 0) continue;
+      byStage
+          .computeIfAbsent(demand.getStageId(), ignored -> new ArrayList<>())
+          .add(
+              new Source(
+                  candidate.mrLineId(),
+                  candidate.sourceType(),
+                  candidate.sourceId(),
+                  available));
+    }
+    byStage.forEach(
+        (stageId, items) -> create(actor, stageId, new ReleaseForm(items, scopeNote)));
   }
 
   // [门禁5] 来源编号为预留记录或整张采购单，采购额度按单个需求行的实收量计算。
