@@ -338,6 +338,17 @@ const page = ref(1);
       :data="filtered.slice((page - 1) * 10, page * 10)"
       class="field-report-table"
       @row-click="(r) => (active = r)"
+      ><el-table-column :label="t('工单状态', '工單狀態', 'Status')" min-width="115"
+        ><template #default="{ row }">{{
+          label(row.orderStatus, simple)
+        }}</template></el-table-column
+      ><el-table-column :label="t('签署状态', '簽署狀態')" min-width="180"
+        ><template #default="{ row }"
+          ><el-tag :type="row.reason ? 'danger' : 'success'">{{
+            signs[row.signature]
+          }}</el-tag>
+          <div>{{ row.reason }}</div></template
+        ></el-table-column
       ><el-table-column
         :label="t('报告 / 纸单号', '報告 / 紙單號')"
         min-width="185"
@@ -376,14 +387,7 @@ const page = ref(1);
         "
         width="158"
         :label="t('提交时间', '提交時間')"
-      /><el-table-column :label="t('签署状态', '簽署狀態')" min-width="180"
-        ><template #default="{ row }"
-          ><el-tag :type="row.reason ? 'danger' : 'success'">{{
-            signs[row.signature]
-          }}</el-tag>
-          <div>{{ row.reason }}</div></template
-        ></el-table-column
-      ><el-table-column
+      /><el-table-column
         prop="region"
         :label="t('区域', '區域', 'Region')"
         min-width="120"
@@ -399,10 +403,6 @@ const page = ref(1);
       ><el-table-column :label="t('保养类型', '保養類型', 'Type')" min-width="120"
         ><template #default="{ row }">{{
           label(row.orderType, simple)
-        }}</template></el-table-column
-      ><el-table-column :label="t('工单状态', '工單狀態', 'Status')" min-width="115"
-        ><template #default="{ row }">{{
-          label(row.orderStatus, simple)
         }}</template></el-table-column
       ><el-table-column :label="t('操作')" align="right" fixed="right" width="110"
         ><template #default="{ row }">
