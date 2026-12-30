@@ -625,7 +625,6 @@ function save() {
     }
     mode.value = "";
     await extras();
-    ElMessage.success(t("已保存", "已儲存"));
     if (action === "stock") {
       const editedId = stockId.value;
       stock.value = await loadStock();
@@ -637,10 +636,14 @@ function save() {
       stockDetailEditing.value = false;
       editing.value = false;
     } else if (mr.value) {
-      await open(mr.value.id);
-      const row = mrs.value.find((m) => m.id === mr.value?.id);
+      const currentMrId = mr.value.id;
+      await open(currentMrId);
+      if (action === "reserve" || action === "receipts")
+        await autoReleaseReadyStages();
+      const row = mrs.value.find((m) => m.id === currentMrId);
       if (row) row.status = mr.value.status;
     } else stock.value = await loadStock();
+    ElMessage.success(t("已保存", "已儲存"));
   });
 }
 const notices = ref<Notice[]>([]),
@@ -846,20 +849,38 @@ const releaseStages = computed(() =>
     ...stageReadiness(stage.id),
   })),
 );
+async function autoReleaseReadyStages() {
+  const id = mr.value?.id;
+  if (!id) return;
+  const ready = releaseStages.value.filter(
+    (stage) => stage.ready && stage.items.length > 0,
+  );
+  if (!ready.length) return;
+  for (const stage of ready) {
+    await api(
+      "stages/" + stage.id + "/releases",
+      "POST",
+      { items: stage.items },
+      crypto.randomUUID(),
+    );
+  }
+  await open(id);
+}
 const workflowSteps = computed(() => [
   t("核库预留", "核庫預留", "Check & reserve"),
   t("缺料采购", "缺料採購", "Purchase shortage"),
-  t("到货收货", "到貨收貨", "Receive goods"),
-  t("阶段放行", "階段放行", "Release stage"),
+  t("到货入库", "到貨入庫", "Receive goods"),
   t("领料出库", "領料出庫", "Issue materials"),
 ]);
 const workflowNext = computed(() => {
   const detail = mr.value;
   if (!detail) return { step: 1, action: "none" as const };
 
-  const readyStage = releaseStages.value.find((stage) => stage.ready);
-  if (readyStage)
-    return { step: 4, action: "release" as const, stageId: readyStage.id };
+  const activeRelease = detail.releases.find((batch) =>
+    batch.lines.some((line) => line.remainingQty > 0),
+  );
+  if (activeRelease)
+    return { step: 4, action: "issue" as const, batchId: activeRelease.id };
 
   const availableDemand = detail.mrLines.find(
     (demand) =>
@@ -882,29 +903,22 @@ const workflowNext = computed(() => {
 
   if (pending.value.length) return { step: 2, action: "purchase" as const };
 
-  const activeRelease = detail.releases.find((batch) =>
-    batch.lines.some((line) => line.remainingQty > 0),
-  );
-  if (activeRelease)
-    return { step: 5, action: "issue" as const, batchId: activeRelease.id };
-
-  if (detail.releases.length)
-    return { step: 5, action: "issue" as const, batchId: detail.releases[0].id };
+  if (detail.releases.length) return { step: 4, action: "none" as const };
 
   return { step: 1, action: "none" as const };
 });
 const workflowTarget = ref<
-  { tab: "po" | "release" | "issue"; id: number } | undefined
+  { tab: "po" | "issue"; id: number } | undefined
 >();
 let workflowHighlightToken = 0;
-function highlightWorkflowTarget(tabName: "po" | "release" | "issue", id: number) {
+function highlightWorkflowTarget(tabName: "po" | "issue", id: number) {
   const token = ++workflowHighlightToken;
   workflowTarget.value = { tab: tabName, id };
   window.setTimeout(() => {
     if (token === workflowHighlightToken) workflowTarget.value = undefined;
   }, 4000);
 }
-function isWorkflowTarget(tabName: "po" | "release" | "issue", id: number) {
+function isWorkflowTarget(tabName: "po" | "issue", id: number) {
   return workflowTarget.value?.tab === tabName && workflowTarget.value.id === id;
 }
 function goToWorkflowNext() {
@@ -917,9 +931,6 @@ function goToWorkflowNext() {
   } else if (next.action === "receive") {
     tab.value = "po";
     highlightWorkflowTarget("po", next.poId);
-  } else if (next.action === "release") {
-    tab.value = "release";
-    highlightWorkflowTarget("release", next.stageId);
   } else if (next.action === "issue") {
     tab.value = "issue";
     highlightWorkflowTarget("issue", next.batchId);
@@ -937,14 +948,6 @@ function postLedger(path: string, body: unknown) {
     if (row) row.status = mr.value!.status;
     await refreshNotices();
   });
-}
-function releaseStage(id: number) {
-  const plan = stageReadiness(id);
-  if (plan.ready && plan.items.length)
-    postLedger("stages/" + id + "/releases", {
-      items: plan.items,
-      scopeNote: notes.value[id],
-    });
 }
 function refundable(i: Issue) {
   return round(i.issuedQty - i.returns.reduce((n, r) => n + r.returnedQty, 0));
@@ -1051,7 +1054,6 @@ const page = ref(
     )[route().tab || ""] || "mr",
   ),
   low = ref(route().tab === "low"),
-  notes = ref<Record<number, string>>({}),
   extra = ref({
     origin: "",
     salesPrice: 0,
@@ -1531,7 +1533,10 @@ function receiveBatch() {
     arrival.value = undefined;
     await extras();
     stock.value = await loadStock();
-    if (mrId) await open(mrId);
+    if (mrId) {
+      await open(mrId);
+      await autoReleaseReadyStages();
+    }
     ElMessage.success(t("已保存", "已儲存"));
   });
 }
@@ -3773,9 +3778,7 @@ function cycleStockFlowDetailSize() {
               ? t('缺料转采购 · 新建 PO', '缺料轉採購 · 新建 PO', 'Order shortage')
               : workflowNext.action === 'receive'
                 ? t('去收货', '去收貨', 'Go to receiving')
-                : workflowNext.action === 'release'
-                  ? t('去阶段放行', '去階段放行', 'Go to stage release')
-                  : t('去领料出库', '去領料出庫', 'Go to issue')
+                : t('去领料与退库', '去領料與退庫', 'Go to issue & return')
         }}</el-button>
       </div>
       <el-tabs v-model="tab">
@@ -3958,90 +3961,6 @@ function cycleStockFlowDetailSize() {
               :description="t('暂无收货记录', '暫無收貨記錄', 'No receipt records')"
             />
           </section> </el-tab-pane
-        ><el-tab-pane
-          v-if="write"
-          name="release"
-          :label="t('阶段放行', '階段放行')"
-        >
-          <el-empty
-            v-if="!releaseStages.length"
-            :description="t('此 MR 没有施工阶段', '此 MR 沒有施工階段', 'No stages')"
-          />
-          <div v-else class="warehouse-release-stages">
-            <el-card
-              v-for="stage in releaseStages"
-              :key="stage.id"
-              class="warehouse-release-card"
-              :class="{ 'warehouse-workflow-target': isWorkflowTarget('release', stage.id) }"
-            >
-              <div class="warehouse-release-head">
-                <div>
-                  <h3>{{ stage.name }}</h3>
-                  <p class="summary">
-                    {{ t('物料齐套进度', '物料齊套進度', 'Material coverage') }} ·
-                    {{ stage.totalReleased }} / {{ stage.requiredQty }}
-                    {{ t('已放行', '已放行', 'released') }}
-                  </p>
-                </div>
-                <el-tag
-                  :type="stage.stateCode === 'RELEASED' ? 'success' : stage.ready ? 'primary' : stage.stateCode === 'EMPTY' ? 'info' : 'warning'"
-                >{{ stage.stateName }}</el-tag>
-              </div>
-              <el-empty
-                v-if="!stage.lines.length"
-                :description="t('此阶段没有物料需求', '此階段沒有物料需求', 'No material demand for this stage')"
-              />
-              <div v-else class="warehouse-release-lines">
-                <article
-                  v-for="item in stage.lines"
-                  :key="item.demand.id"
-                  class="warehouse-release-line"
-                >
-                  <div class="warehouse-release-material">
-                    <strong>{{ item.demand.itemName }}</strong>
-                    <span>SKU {{ item.demand.skuCode }}</span>
-                  </div>
-                  <div>
-                    {{ t('已放行', '已放行', 'Released') }}
-                    {{ item.released }} / {{ item.demand.requiredQty }}
-                  </div>
-                  <div>
-                    {{ t('可放行', '可放行', 'Available to release') }}
-                    {{ item.availableQty }}
-                  </div>
-                  <div v-if="item.lockedQty > 0">
-                    {{ t('待收货', '待收貨', 'Awaiting receipt') }}
-                    {{ item.lockedQty }}
-                  </div>
-                  <el-tag
-                    :type="item.stateCode === 'RELEASED' ? 'success' : item.stateCode === 'READY' ? 'primary' : 'warning'"
-                  >{{ item.stateName }}</el-tag>
-                </article>
-              </div>
-              <p v-if="stage.reason" class="warehouse-release-reason">
-                {{ stage.reason }}
-              </p>
-              <el-input
-                v-if="stage.lines.length && !stage.complete"
-                v-model="notes[stage.id]"
-                :placeholder="t('施工范围备注', '施工範圍備註', 'Work scope note')"
-              />
-              <el-button
-                class="warehouse-release-button"
-                type="primary"
-                :loading="busy"
-                :disabled="busy || !stage.ready"
-                @click="releaseStage(stage.id)"
-                >{{
-                  stage.complete
-                    ? t('已放行', '已放行', 'Released')
-                    : stage.lines.length
-                      ? t('确认放行', '確認放行', 'Release stage')
-                      : t('无需放行', '無需放行', 'No release needed')
-                }}</el-button
-              >
-            </el-card>
-          </div> </el-tab-pane
         ><el-tab-pane name="issue" :label="t('领料与退库', '領料與退庫')">
           <el-empty
             v-if="!mr.releases.length"
