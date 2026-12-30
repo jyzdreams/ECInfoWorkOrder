@@ -5,6 +5,7 @@
   --ec-brand-active: #08443b;
   --ec-brand-soft: #e6f4f1;
   --ec-brand-text: #0d574c;
+  --ec-accent: var(--ec-brand);
 
   /* 沉稳深色左侧栏（PC 管理端） */
   --ec-sidebar-bg: #111c24;
@@ -171,6 +172,48 @@ section,
 }
 .work-tools .el-button:not(.el-button--primary) {
   background: var(--ec-surface);
+}
+.work-actions .el-button--primary:not(.is-link):not(.is-text) {
+  color: #fff;
+  background: var(--ec-accent);
+  border-color: var(--ec-accent);
+}
+.work-actions .el-button--primary:not(.is-link):not(.is-text):hover {
+  color: #fff;
+  background: var(--ec-brand-hover, var(--ec-accent));
+  border-color: var(--ec-brand-hover, var(--ec-accent));
+}
+.work-actions .el-button:not(.el-button--primary):not(.is-link):not(.is-text) {
+  color: var(--ec-brand-text);
+  background: var(--ec-brand-soft);
+  border-color: color-mix(in srgb, var(--ec-accent) 32%, var(--ec-border));
+}
+.work-actions .el-button:not(.el-button--primary):not(.is-link):not(.is-text):hover {
+  color: var(--ec-brand-text);
+  background: color-mix(in srgb, var(--ec-accent) 14%, var(--ec-surface));
+  border-color: var(--ec-accent);
+}
+.ec-drawer-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+.ec-drawer-heading__title {
+  min-width: 0;
+  margin: 0;
+  color: var(--ec-ink);
+  font-size: 18px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.ec-drawer-heading__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
 }
 .el-dialog,
 .el-drawer {

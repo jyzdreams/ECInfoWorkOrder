@@ -25,8 +25,6 @@ import CustomerPickerModal from "./CustomerPickerModal.vue";
 
 type EditorContractDraft = {
   contract_no: string;
-  eca_code: string;
-  legacy_no: string;
   contact_id?: number;
   use_default_contact: boolean;
   new_contact?: {
@@ -152,13 +150,21 @@ const contractNewContact = ref(false);
 const contractNewContactDraft = ref<NonNullable<EditorContractDraft["new_contact"]>>({
   name: "",
 });
-const contractEcaCode = ref("");
-const contractLegacyNo = ref("");
 const pickerContacts = computed(() =>
   (c.value.contacts_json || []).filter(
     (contact) => contact.id && !contact.primary && !contact.default_contact,
   ),
 );
+const selectedContractContact = computed(() =>
+  pickerContacts.value.find((contact) => contact.id === contractContactId.value),
+);
+const selectedContractContactChanged = computed(() => {
+  const selected = selectedContractContact.value;
+  if (!selected) return false;
+  return (["name", "phone", "whatsapp", "email", "position", "notes"] as const).some(
+    (key) => (contractNewContactDraft.value[key] || "") !== (selected[key] || ""),
+  );
+});
 const emptyAddress = () => ({
   defaultTl: "",
   region: "",
@@ -227,8 +233,6 @@ function chooseLinkedCustomer(customer: Customer) {
   contractContactId.value = -1;
   contractNewContact.value = false;
   contractNewContactDraft.value = { name: "" };
-  contractEcaCode.value = "";
-  contractLegacyNo.value = "";
 }
 function clearLinkedCustomer() {
   c.value = makeCustomer();
@@ -240,8 +244,19 @@ function clearLinkedCustomer() {
   contractContactId.value = -1;
   contractNewContact.value = false;
   contractNewContactDraft.value = { name: "" };
-  contractEcaCode.value = "";
-  contractLegacyNo.value = "";
+}
+function fillSelectedContractContact(id: number) {
+  const contact = pickerContacts.value.find((item) => item.id === id);
+  contractNewContactDraft.value = contact
+    ? {
+        name: contact.name || "",
+        phone: contact.phone || "",
+        whatsapp: contact.whatsapp || "",
+        email: contact.email || "",
+        position: contact.position || "",
+        notes: contact.notes || "",
+      }
+    : { name: "" };
 }
 const locations: Record<string, string[][]> = {
   HK: [
@@ -320,7 +335,7 @@ async function submit() {
     contacts.value.some((x) => !x.name?.trim()) ||
     (props.contractMode &&
       c.value.id > 0 &&
-      contractNewContact.value &&
+      (contractNewContact.value || selectedContractContactChanged.value) &&
       !contractNewContactDraft.value.name.trim())
   ) {
     expanded.value = true;
@@ -376,19 +391,21 @@ async function submit() {
         throw new Error("Contract creation is unavailable");
       id = await props.createContract(data as Customer, {
         contract_no: preview.value,
-        eca_code: government.value ? contractEcaCode.value.trim() : "",
-        legacy_no: contractLegacyNo.value.trim(),
         contact_id:
           c.value.id > 0 &&
           !contractNewContact.value &&
+          !selectedContractContactChanged.value &&
           contractContactId.value > 0
             ? contractContactId.value
             : undefined,
         use_default_contact:
           c.value.id <= 0 ||
-          (!contractNewContact.value && contractContactId.value <= 0),
+          (!contractNewContact.value &&
+            !selectedContractContactChanged.value &&
+            contractContactId.value <= 0),
         new_contact:
-          c.value.id > 0 && contractNewContact.value
+          c.value.id > 0 &&
+          (contractNewContact.value || selectedContractContactChanged.value)
             ? { ...contractNewContactDraft.value }
             : undefined,
       });
@@ -599,7 +616,12 @@ async function submit() {
           class="wide contract-contact-picker"
           :label="t('本次合约联系人', '本次合約聯絡人', 'Contract contact')"
         >
-          <el-select v-if="!contractNewContact" v-model="contractContactId" filterable>
+          <el-select
+            v-if="!contractNewContact"
+            v-model="contractContactId"
+            filterable
+            @change="fillSelectedContractContact"
+          >
             <el-option
               :value="-1"
               :label="t('使用默认联系人', '使用預設聯絡人', 'Use default contact') + (c.contact ? ' · ' + c.contact : '')"
@@ -611,7 +633,7 @@ async function submit() {
               :label="[contact.name, contact.phone].filter(Boolean).join(' · ')"
             />
           </el-select>
-          <div v-else class="contract-new-contact">
+          <div v-if="contractNewContact || selectedContractContact" class="contract-new-contact">
             <el-input v-model.trim="contractNewContactDraft.name" required maxlength="100" :placeholder="t('姓名')" />
             <el-input v-model="contractNewContactDraft.phone" maxlength="40" :placeholder="t('电话', '電話')" />
             <el-input v-model="contractNewContactDraft.whatsapp" maxlength="40" placeholder="WhatsApp" />
@@ -623,21 +645,7 @@ async function submit() {
             {{ contractNewContact ? t("选择历史联系人", "選擇歷史聯絡人", "Choose saved contact") : "+ " + t("手填新联系人", "手填新聯絡人", "Enter a new contact") }}
           </el-button>
         </el-form-item>
-        <el-form-item
-          v-if="contractMode && government"
-          class="wide"
-          :label="t('政府 ECA / ECB')"
-        >
-          <el-input v-model.trim="contractEcaCode" maxlength="128" />
-        </el-form-item>
-        <el-form-item
-          v-if="contractMode"
-          class="wide"
-          :label="t('历史纸单编号', '歷史紙單編號')"
-        >
-          <el-input v-model.trim="contractLegacyNo" maxlength="128" />
-        </el-form-item>
-        <fieldset :disabled="customerLocked" class="customer-fields">
+        <fieldset class="customer-fields">
         <el-form-item required
           ><template #label
             >{{ t("主联系人", "主聯絡人", "Main contact") }}</template
@@ -728,7 +736,7 @@ async function submit() {
       </section>
       <section>
         <h3>{{ t("地址与其他", "地址與其他", "Addresses & restrictions") }}</h3>
-        <fieldset :disabled="customerLocked" class="customer-fields">
+        <fieldset class="customer-fields">
         <el-form-item class="wide" required
           ><template #label
             >{{ t("楼宇地址", "樓宇地址", "Building address") }}</template
@@ -781,7 +789,7 @@ async function submit() {
             </div>
           </template></template
         >
-        <div class="wide">
+        <div v-if="!customerLocked || addresses.length > 1" class="wide">
           <el-button link type="primary" @click="expanded = !expanded"
             >{{ expanded ? "▾" : "▸" }}
             {{ t("更多地址", "更多地址", "More addresses") }} ({{
