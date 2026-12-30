@@ -52,6 +52,9 @@ const bugs=fs.readFileSync(path.join(root,'HUB-BUGS.md'),'utf8').split(/\r?\n/)
     if(record){
       if(id!==sourceId || review!=='Dot 已核原记录' || status!=='已报告／待同版复测' || verified!=='无' || retest!=='未复测')
         throw Error('原始报告状态或编号异常：'+id);
+    } else if(review==='PM 实测登记'){
+      if([source,sourceId,version,status].some(v=>/^(无|未记录|待核)$/.test(v)))
+        throw Error('PM 实测登记缺陷字段不完整：'+id);
     } else
     if(module!=='Hub' && (review!=='已核证并去重' || [source,sourceId,version,status].some(v=>/^(无|未记录|待核)$/.test(v)) ||
       !photos.some(p=>p.files.length || p.links.length))) throw Error('工单缺陷尚缺核证、去重或附件依据：'+id);

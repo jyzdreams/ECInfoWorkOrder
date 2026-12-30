@@ -1,8 +1,8 @@
 {
-  "updatedAt": "2026-12-27",
+  "updatedAt": "2026-12-30",
   "decisions": [
-    "审项 1（Project Hub 终版封壳）与审项 2（5 份 ADD/SDD）已于 2026-12-27 获 Michael 审核通过并合入 main @ 921a6fa。",
-    "正式系统一期原型 1:1 全量终版（origin/work/dev-xiaoliu-prototype-v1 @ e6bd8526，含 PR01～PR18 + PR19 10 项实拍精修 + PR20 右上角头像/默认繁體三语/4 主题）已完工：38/38 洁净后端测试 + Win-QA + PM 预审全过，已热更至本机 5173/5174/8080，待 Michael 终审采纳。"
+    "审项 1（Project Hub 终版封壳）与审项 2（5 份 ADD/SDD）已获 Michael 审核通过并合入 main @ 921a6fa。",
+    "7 业务闭环 1:1 原型深度对齐推进中（空库 10 链路 E2E 已 10/10 PASS，t3/ec-working @ 0ec402f，Flyway V30）；本轮查出 13 项实测 Bug 正由小刘 PR63 + 小王 PR-W15/PR-W16 并行返修，均标「修复中/待PM复验」。"
   ],
   "pendingReviews": [
     {
@@ -43,21 +43,21 @@
     {
       "id": "review-app-prototype",
       "indexLabel": "审项 3",
-      "title": "正式系统一期原型 1:1 全量终版（PR01～PR20 · e6bd8526 · 含 10 项实拍精修 + 头像/默认繁體三语/4 主题）",
-      "status": "now",
-      "statusLabel": "现在可审",
+      "title": "7 业务闭环 1:1 原型深度对齐（空库 10 链路 E2E 10/10 PASS · 13 项实测 Bug 返修中）",
+      "status": "soon",
+      "statusLabel": "返修中",
       "criteria": [
-        "候选 origin/work/dev-xiaoliu-prototype-v1 @ e6bd8526：Flyway V1～V16，洁净 MySQL 8.4.13 (utf8mb4_0900_ai_ci) + JDK 21 38/38 全过",
-        "已含 PR19 10 项实拍精修与 PR20 右上角钉钉头像卡 / 默认繁體三语切换 / 4 套主题色板（对齐 SDD-04 v2.2.0）",
-        "Win-QA 双端 PASS + PM 全 14 屏实拍预审通过（0 横向溢出 / 0 JS 报错 / 0 裸 CP）",
-        "已热更至本机隔离演示端：PC http://localhost:5173 / 手机 http://localhost:5174 / API :8080（统一演示密码 ec_local_dev_2026）",
-        "当前仍严格隔离在工作树、不碰 main（内部预审通过 ≠ 客户正式签批），待 Michael 终审采纳"
+        "空库 10 链路 E2E 实测 10/10 PASS（t3/ec-working @ 0ec402f，Flyway V30）",
+        "闭环 1（客户/合约→CALL）5 项细项（BUG-REG-01～05）+ 全站按钮统一（BUG-UI-06）由小刘 PR62/PR63 + 小王 PR-W15 返修中",
+        "闭环 2（标书→报价→中单分流）已完 PR49–52/55/57–60 + 全站表格规范 PR61/PR-W14，待复核",
+        "闭环 3（仓库备料 MR→PO→GRN→放行→领退）7 项实拍 Bug（BUG-WH-01～07）正由小王 PR-W16 修复中",
+        "闭环 4～7（分派/手机端/保养M+P/会计统计）待依次深度对比并全量复验，不碰 main"
       ],
       "actions": [
         { "label": "查看大推进追踪 ↓", "focus": "initiatives" },
-        { "label": "参考当前原型 ↗", "href": "../prototype/index.html" }
+        { "label": "查看 13 项 Bug 台账 →", "view": "qa" }
       ],
-      "approvalPhrase": "正式系统一期 PR01～PR20 (e6bd8526) 终审 PASS，转入部署与客户签批准备"
+      "approvalPhrase": "7 闭环深度对齐与 13 项 Bug 复验 PASS 后提交终审"
     },
     {
       "id": "review-hk-client",
@@ -90,19 +90,20 @@
   "initiatives": [
     {
       "id": "init-phase1-dev",
-      "phaseTag": "原型 1:1 全量对齐完工 · 38/38 洁净后端 + Win-QA + PM 14 屏预审全过 · 待 Michael 终审",
-      "title": "一期 · 正式工程开发（PR01～PR18 · 原型 1:1 全量对齐完工）",
+      "phaseTag": "7 闭环深度对齐推进中 · 空库 10 链路 E2E 10/10 PASS · 13 项 Bug 返修中",
+      "title": "一期 · 7 业务闭环 1:1 原型深度对齐与全站精修（t3/ec-working @ 0ec402f）",
       "status": "active",
-      "date": "2026-12-27",
-      "progressText": "18 / 18 PR",
-      "progressPercent": 100,
-      "summary": "最新候选 origin/work/dev-xiaoliu-prototype-v1 @ e6bd8526 已完成一期原型 1:1 全量对齐（含 PR01～PR18 + PR19 10 项实拍精修 + PR20 右上角钉钉头像卡 / 默认繁體三语 / 4 套主题）：Flyway V1～V16、洁净 MySQL 8.4.13 (utf8mb4_0900_ai_ci) + JDK 21 38/38 后端全测通过、Win-QA 双端 PASS、PM 预审通过，已热更至本机演示端 5173/5174/8080，待 Michael 终审采纳。",
+      "date": "2026-12-30",
+      "progressText": "闭环 1～3 推进中 · 13 Bug 修复中",
+      "progressPercent": 50,
+      "summary": "空库 10 链路 E2E 已 10/10 PASS（t3/ec-working @ 0ec402f，Flyway V30）。当前 7 业务闭环 1:1 原型深度对齐：闭环 1 返修中（PR63）、闭环 2 待复核（PR49–61/PR-W14）、全站按钮统一进行中（PR62/63 + PR-W15）、闭环 3 仓库 7 项 Bug 修复中（PR-W16）、闭环 4～7 待对比；本轮 13 项实测 Bug 已全部登记至「06 测试管理 → Bug 列表」（均为修复中/待PM复验）。",
       "deliverables": [
-        "Batch 1～3（PR01～PR12 @ df84cddc → e6bd8526）：全 9 大业务模块 + Flyway V1～V16 + 38/38 洁净后端全测通过",
-        "Batch 4（PR13～PR18）：工作台骨架、核心业务表单抽屉、仓库 5 子页、会计/保养/报告、基础设置与 Excel/CSV 导入导出 1:1 对齐完工",
-        "最新精修（PR19～PR20 @ e6bd8526）：10 项实拍精修 + 右上角钉钉头像卡 / 默认繁體三语 / 4 套主题色板（对齐 SDD-04 v2.2.0）"
+        "空库 10 链路 E2E 实测：10/10 PASS（t3/ec-working @ 0ec402f，Flyway V30）",
+        "闭环 1～3 + 全站按钮：PR44–61/PR-W14 已上线，本轮 13 项实测 Bug（BUG-REG-01～05、BUG-UI-06、BUG-WH-01～07）正由小刘 PR63 + 小王 PR-W15/W16 返修",
+        "闭环 4～7（分派中心 / 手机端现场执行 / 保养与 M+P / 会计开票红冲与统计审计）：待依次深度对比"
       ],
       "links": [
+        { "label": "查看 13 项 Bug 台账 →", "view": "qa" },
         { "label": "ADD / SDD 设计 →", "view": "dev-docs" },
         { "label": "当前原型 ↗", "href": "../prototype/index.html" }
       ],
@@ -223,6 +224,93 @@
     ]
   ],
   "batches": [
+    {
+      "label": "7 闭环深度对齐 (当前)",
+      "items": [
+        {
+          "id": "E2E-10",
+          "title": "空库 10 链路 E2E 实测（Flyway V30）",
+          "devCheck": "PASS",
+          "macQa": "PASS",
+          "winQa": "PASS",
+          "reviewStatus": "10/10 PASS",
+          "branch": "t3/ec-working",
+          "sha": "0ec402f"
+        },
+        {
+          "id": "闭环 1",
+          "title": "客户与合约 → CALL 受理与分流（PR44–48/PR58；5 项细项由小刘 PR63 返修）",
+          "devCheck": "返修中",
+          "macQa": "待PM复验",
+          "winQa": "待PM复验",
+          "reviewStatus": "返修中（BUG-REG-01～05）",
+          "branch": "t3/ec-working",
+          "sha": "PR63"
+        },
+        {
+          "id": "闭环 2",
+          "title": "标书 → 报价 → 中单分流（PR49–52/55/57–60；全站表格规范 PR61+PR-W14 已上线）",
+          "devCheck": "PASS",
+          "macQa": "待复核",
+          "winQa": "待复核",
+          "reviewStatus": "待复核",
+          "branch": "t3/ec-working",
+          "sha": "0ec402f"
+        },
+        {
+          "id": "全站按钮",
+          "title": "全站按钮统一（文案精简 + 样式 + 页头配色；小刘 PR62/63 + 小王 PR-W15 并行）",
+          "devCheck": "进行中",
+          "macQa": "待PM复验",
+          "winQa": "待PM复验",
+          "reviewStatus": "进行中（BUG-UI-06）",
+          "branch": "t3/ec-working",
+          "sha": "PR62/W15"
+        },
+        {
+          "id": "闭环 3",
+          "title": "仓库备料（MR→PO→GRN→放行→领退；PM 全页签实拍 7 项 Bug 由小王 PR-W16 修复）",
+          "devCheck": "修复中",
+          "macQa": "待PM复验",
+          "winQa": "待PM复验",
+          "reviewStatus": "修复中（BUG-WH-01～07）",
+          "branch": "t3/ec-working",
+          "sha": "PR-W16"
+        },
+        {
+          "id": "闭环 4",
+          "title": "分派中心排期与派工",
+          "devCheck": "待对比",
+          "macQa": "待测",
+          "winQa": "待测",
+          "reviewStatus": "待对比"
+        },
+        {
+          "id": "闭环 5",
+          "title": "手机端现场执行（师傅 / 主管 / CR）",
+          "devCheck": "待对比",
+          "macQa": "待测",
+          "winQa": "待测",
+          "reviewStatus": "待对比"
+        },
+        {
+          "id": "闭环 6",
+          "title": "保养与 M+P 组合单",
+          "devCheck": "待对比",
+          "macQa": "待测",
+          "winQa": "待测",
+          "reviewStatus": "待对比"
+        },
+        {
+          "id": "闭环 7",
+          "title": "会计开票收款红冲 + 统计审计",
+          "devCheck": "待对比",
+          "macQa": "待测",
+          "winQa": "待测",
+          "reviewStatus": "待对比"
+        }
+      ]
+    },
     {
       "label": "第 1 批 (PR01～07)",
       "items": [
