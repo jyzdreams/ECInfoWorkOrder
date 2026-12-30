@@ -4,11 +4,15 @@ import EntityLink from "../components/EntityLink.vue";
 import DetailDrawerHeader, {
   type DrawerSizeMode,
 } from "../components/DetailDrawerHeader.vue";
+import SupplierPickerModal, {
+  type SupplierPickerChoice,
+} from "../components/SupplierPickerModal.vue";
 import {
   route,
   openEntity,
   syncDrawer,
   onPageRefresh,
+  warehouseMrApplicationTitle,
   type Related,
 } from "../navigation";
 import StatusTag from "../../../shared/StatusTag.vue";
@@ -103,7 +107,11 @@ const warehouse = ref(""),
   model = ref(""),
   stage = ref<number>(),
   supplier = ref(""),
-  clientRef = ref("");
+  clientRef = ref(""),
+  purchaseSupplierContact = ref(""),
+  purchaseSupplierPhone = ref(""),
+  supplierPickerOpen = ref(false),
+  supplierPickerTarget = ref<"price" | "purchase">("price");
 const orderQty = ref<Record<number, number>>({});
 const canEdit = computed(
   () =>
@@ -476,6 +484,8 @@ function start(
         ? round(r.orderedQty - r.receivedQty)
         : 1);
   supplier.value = "";
+  purchaseSupplierContact.value = "";
+  purchaseSupplierPhone.value = "";
   clientRef.value = "";
   orderQty.value = {};
 }
@@ -784,6 +794,85 @@ const releaseStages = computed(() =>
     ...stageReadiness(stage.id),
   })),
 );
+const workflowSteps = computed(() => [
+  t("核库预留", "核庫預留", "Check & reserve"),
+  t("缺料采购", "缺料採購", "Purchase shortage"),
+  t("到货收货", "到貨收貨", "Receive goods"),
+  t("阶段放行", "階段放行", "Release stage"),
+  t("领料出库", "領料出庫", "Issue materials"),
+]);
+const workflowNext = computed(() => {
+  const detail = mr.value;
+  if (!detail) return { step: 1, action: "none" as const };
+
+  const availableDemand = detail.mrLines.find(
+    (demand) =>
+      gap(demand) > 0 &&
+      stock.value.some(
+        (balance) =>
+          balance.skuCode === demand.skuCode && balance.availableQty > 0,
+      ),
+  );
+  if (availableDemand)
+    return { step: 1, action: "reserve" as const, demandId: availableDemand.id };
+
+  const receivablePo = detail.pos.find(
+    (po) =>
+      po.status !== "COMPLETED" &&
+      po.lines.some((line) => line.receivedQty < line.orderedQty),
+  );
+  if (receivablePo)
+    return { step: 3, action: "receive" as const, poId: receivablePo.id };
+
+  if (pending.value.length) return { step: 2, action: "purchase" as const };
+
+  const readyStage = releaseStages.value.find((stage) => stage.ready);
+  if (readyStage)
+    return { step: 4, action: "release" as const, stageId: readyStage.id };
+
+  const activeRelease = detail.releases.find((batch) =>
+    batch.lines.some((line) => line.remainingQty > 0),
+  );
+  if (activeRelease)
+    return { step: 5, action: "issue" as const, batchId: activeRelease.id };
+
+  if (detail.releases.length)
+    return { step: 5, action: "issue" as const, batchId: detail.releases[0].id };
+
+  return { step: 1, action: "none" as const };
+});
+const workflowTarget = ref<
+  { tab: "po" | "release" | "issue"; id: number } | undefined
+>();
+let workflowHighlightToken = 0;
+function highlightWorkflowTarget(tabName: "po" | "release" | "issue", id: number) {
+  const token = ++workflowHighlightToken;
+  workflowTarget.value = { tab: tabName, id };
+  window.setTimeout(() => {
+    if (token === workflowHighlightToken) workflowTarget.value = undefined;
+  }, 4000);
+}
+function isWorkflowTarget(tabName: "po" | "release" | "issue", id: number) {
+  return workflowTarget.value?.tab === tabName && workflowTarget.value.id === id;
+}
+function goToWorkflowNext() {
+  const next = workflowNext.value;
+  if (next.action === "reserve") {
+    const demand = mr.value?.mrLines.find((line) => line.id === next.demandId);
+    if (demand) start("reserve", undefined, demand);
+  } else if (next.action === "purchase") {
+    start("pos");
+  } else if (next.action === "receive") {
+    tab.value = "po";
+    highlightWorkflowTarget("po", next.poId);
+  } else if (next.action === "release") {
+    tab.value = "release";
+    highlightWorkflowTarget("release", next.stageId);
+  } else if (next.action === "issue") {
+    tab.value = "issue";
+    highlightWorkflowTarget("issue", next.batchId);
+  }
+}
 function postLedger(path: string, body: unknown) {
   run(async () => {
     const id = mr.value!.id;
@@ -848,7 +937,7 @@ const states = [
 ];
 const metrics = computed(() =>
   [
-    { code: "", title: t("全部材料单", "全部材料單"), icon: List },
+    { code: "", title: warehouseMrApplicationTitle(), icon: List },
     { code: states[0], title: state(states[0]), icon: Timer },
     { code: states[1], title: state(states[1]), icon: Box },
     {
@@ -954,6 +1043,20 @@ const emptyPrice = () => ({
   stockId = ref<number>(),
   editing = ref(false),
   unitPrices = ref<Record<number, number>>({});
+const supplierPickerRows = computed<SupplierPickerChoice[]>(() => {
+  const byName = new Map<string, SupplierPickerChoice>();
+  for (const row of prices.value) {
+    const key = row.name.trim().toLocaleLowerCase();
+    if (!key) continue;
+    const current = byName.get(key);
+    byName.set(key, {
+      name: current?.name || row.name.trim(),
+      contact: current?.contact || row.contact || "",
+      phone: current?.phone || row.phone || "",
+    });
+  }
+  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
+});
 type PO = Detail["pos"][number] & {
   mrId?: number;
   mrNo?: string;
@@ -1108,7 +1211,7 @@ function newPurchase() {
 }
 let purchaseLoadVersion = 0;
 function defaultPurchaseSupplier() {
-  const names = [...new Set(prices.value.map((row) => row.name).filter(Boolean))];
+  const names = supplierPickerRows.value.map((row) => row.name);
   const coversAll = names.find((name) =>
     pending.value.every((line) =>
       prices.value.some((row) => row.name === name && row.skuCode === line.skuCode),
@@ -1125,8 +1228,11 @@ function defaultPurchaseSupplier() {
     ""
   );
 }
-function setPurchaseSupplier(name: string) {
+function setPurchaseSupplier(name: string, picked?: SupplierPickerChoice) {
   supplier.value = name;
+  const details = picked || supplierPickerRows.value.find((row) => row.name === name);
+  purchaseSupplierContact.value = details?.contact || "";
+  purchaseSupplierPhone.value = details?.phone || "";
   unitPrices.value = Object.fromEntries(
     pending.value.map((line) => [
       line.id,
@@ -1149,6 +1255,19 @@ async function loadPurchaseMr(id: number) {
 function selectPurchaseMr(id?: number) {
   if (!id) return;
   run(() => loadPurchaseMr(id));
+}
+function openSupplierPicker(target: "price" | "purchase") {
+  supplierPickerTarget.value = target;
+  supplierPickerOpen.value = true;
+}
+function chooseSupplier(choice: SupplierPickerChoice) {
+  if (supplierPickerTarget.value === "price") {
+    price.value.name = choice.name;
+    price.value.contact = choice.contact || "";
+    price.value.phone = choice.phone || "";
+    return;
+  }
+  setPurchaseSupplier(choice.name, choice);
 }
 function receiveBatch() {
   run(async () => {
@@ -1382,11 +1501,11 @@ watch(supplier, () => {
     ]),
   );
 });
-function historyOf(b: Balance) {
+function historyOf(b: Balance, initialTab: "basic" | "flow" = "basic") {
   run(async () => {
     flow.value = await api("stock/movements");
     selectedStock.value = b;
-    stockFlowTab.value = "basic";
+    stockFlowTab.value = initialTab;
     skuHistory.value = b.skuCode;
   });
 }
@@ -1434,9 +1553,8 @@ function savePrice() {
 }
 function fillPriceSupplier(name: string) {
   const existing = prices.value.find((row) => row.name === name);
-  if (!existing) return;
-  price.value.contact = existing.contact || "";
-  price.value.phone = existing.phone || "";
+  price.value.contact = existing?.contact || "";
+  price.value.phone = existing?.phone || "";
 }
 
 const pair = ref<Demand>(),
@@ -1779,17 +1897,26 @@ function cycleStockFlowDetailSize() {
           </el-select>
         </el-form-item>
         <el-form-item required :label="t('供應商', '供應商', 'Supplier')">
-          <el-select
-            :model-value="supplier"
-            filterable
-            allow-create
-            :disabled="busy || !purchaseDetailReady"
-            :placeholder="t('選擇或輸入供應商', '選擇或輸入供應商', 'Select or enter a supplier')"
-            style="width: 100%"
-            @change="setPurchaseSupplier"
-          >
-            <el-option v-for="name in new Set(prices.map((row) => row.name))" :key="name" :value="name" />
-          </el-select>
+          <div class="warehouse-supplier-control">
+            <el-select
+              :model-value="supplier"
+              filterable
+              allow-create
+              :disabled="busy || !purchaseDetailReady"
+              :placeholder="t('選擇或輸入供應商', '選擇或輸入供應商', 'Select or enter a supplier')"
+              style="width: 100%"
+              @change="setPurchaseSupplier"
+            >
+              <el-option v-for="option in supplierPickerRows" :key="option.name" :value="option.name" :label="option.name" />
+            </el-select>
+            <el-button link type="primary" :disabled="busy || !purchaseDetailReady" @click="openSupplierPicker('purchase')">🔍 {{ t("选择供应商", "選擇供應商", "Find supplier") }}</el-button>
+          </div>
+        </el-form-item>
+        <el-form-item :label="t('联系人', '聯絡人', 'Contact')">
+          <el-input v-model.trim="purchaseSupplierContact" :disabled="busy || !purchaseDetailReady" maxlength="120" />
+        </el-form-item>
+        <el-form-item :label="t('电话', '電話', 'Phone')">
+          <el-input v-model.trim="purchaseSupplierPhone" :disabled="busy || !purchaseDetailReady" maxlength="80" />
         </el-form-item>
         <el-form-item required :label="t('預計到貨日', '預計到貨日', 'Expected arrival')">
           <el-date-picker
@@ -2474,21 +2601,24 @@ function cycleStockFlowDetailSize() {
         @submit.prevent="savePrice"
       >
         <el-form-item :label="t('供应商', '供應商', 'Supplier')" required>
-          <el-select
-            v-model="price.name"
-            filterable
-            allow-create
-            default-first-option
-            style="width: 100%"
-            @change="fillPriceSupplier"
-          >
-            <el-option
-              v-for="name in [...new Set(prices.map((row) => row.name).filter(Boolean))]"
-              :key="name"
-              :label="name"
-              :value="name"
-            />
-          </el-select>
+          <div class="warehouse-supplier-control">
+            <el-select
+              v-model="price.name"
+              filterable
+              allow-create
+              default-first-option
+              style="width: 100%"
+              @change="fillPriceSupplier"
+            >
+              <el-option
+                v-for="option in supplierPickerRows"
+                :key="option.name"
+                :label="option.name"
+                :value="option.name"
+              />
+            </el-select>
+            <el-button link type="primary" @click="openSupplierPicker('price')">🔍 {{ t("选择供应商", "選擇供應商", "Find supplier") }}</el-button>
+          </div>
         </el-form-item>
         <el-form-item :label="t('联系人', '聯絡人', 'Contact')">
           <el-input v-model.trim="price.contact" />
@@ -2624,7 +2754,7 @@ function cycleStockFlowDetailSize() {
         <el-button @click="resetFilters">{{ t("重置", "重置", "Reset") }}</el-button>
         <div class="work-actions">
           <CsvExport
-            name="材料单"
+            :name="warehouseMrApplicationTitle()"
             :rows="visible"
             columns="MR=mrNo 客户=customerName 合同=contractNo 项数=itemCount 工单=orderNos 来源报价=quotationId 标书=tenderId 手工类型=manualType 创建时间=createdAt 状态=status"
           />
@@ -2648,7 +2778,7 @@ function cycleStockFlowDetailSize() {
         <el-table-column
           prop="mrNo"
           min-width="175"
-          :label="t('材料需求单号', '材料需求單號')"
+          :label="t('MR申请单号', 'MR 申請單號', 'MR request No.')"
         />
         <el-table-column
           prop="customerName"
@@ -2755,7 +2885,7 @@ function cycleStockFlowDetailSize() {
         }}</el-button>
       </div>
     </div>
-    <el-table class="warehouse-stock-ledger-table" :data="paged(stockRows)" @row-click="historyOf">
+    <el-table class="warehouse-stock-ledger-table" :data="paged(stockRows)" @row-click="(row) => historyOf(row as Balance)">
       <el-table-column prop="skuCode" label="SKU" min-width="130" />
       <el-table-column prop="itemName" :label="t('物料名称', '物料名稱')" min-width="220" />
       <el-table-column prop="category" :label="t('分类', '分類')" min-width="120" />
@@ -2781,24 +2911,11 @@ function cycleStockFlowDetailSize() {
         <template #default="{ row }">{{ hkd(row.salesPrice) }}</template>
       </el-table-column>
       <el-table-column prop="unit" :label="t('单位', '單位')" width="90" />
-      <el-table-column fixed="right" :label="t('操作')" width="210" class-name="stock-actions">
+      <el-table-column fixed="right" :label="t('操作')" width="150" class-name="stock-actions">
         <template #default="{ row }">
           <div class="ec-table-actions">
-            <el-button link type="primary" class="ec-act-primary" @click.stop="historyOf(row as Balance)">{{ t("查看流水", "查看流水", "View movements") }}</el-button>
-            <el-button
-              v-if="write"
-              link
-              type="primary"
-              class="ec-act-primary"
-              @click.stop="start('stock', row as Balance); editing = true"
-            >{{ t("编辑", "編輯", "Edit") }}</el-button>
-            <el-button
-              v-if="write"
-              link
-              type="primary"
-              class="ec-act-primary"
-              @click.stop="start('stock', row as Balance)"
-            >{{ t("盤點調整", "盤點調整", "Count adjustment") }}</el-button>
+            <el-button link type="primary" class="ec-act-primary" @click.stop="historyOf(row as Balance, 'basic')">{{ t("详情", "詳情", "Details") }}</el-button>
+            <el-button link type="primary" class="ec-act-primary" @click.stop="historyOf(row as Balance, 'flow')">{{ t("流水", "流水", "Movements") }}</el-button>
           </div>
         </template>
       </el-table-column>
@@ -2877,6 +2994,41 @@ function cycleStockFlowDetailSize() {
         <span>{{ t("建立時間", "建立時間", "Created") }} · {{ mr.createdAt?.replace("T", " ").slice(0, 16) || "—" }}</span>
         <EntityLink v-if="mr.tenderId" module="tenders" :id="mr.tenderId" />
         <EntityLink v-if="mr.quotationId" module="quotes" :id="mr.quotationId" />
+      </div>
+      <div class="warehouse-mr-workflow" :aria-label="t('MR流程进度', 'MR 流程進度', 'MR workflow progress')">
+        <div class="warehouse-mr-workflow-steps">
+          <template v-for="(label, index) in workflowSteps" :key="label">
+            <div
+              class="warehouse-mr-workflow-step"
+              :class="{
+                'is-current': workflowNext.step === index + 1,
+                'is-complete': workflowNext.step > index + 1,
+              }"
+              :aria-current="workflowNext.step === index + 1 ? 'step' : undefined"
+            >
+              <span class="warehouse-mr-workflow-number">{{ index + 1 }}</span>
+              <span class="warehouse-mr-workflow-label">{{ label }}</span>
+            </div>
+            <span v-if="index < workflowSteps.length - 1" class="warehouse-mr-workflow-arrow">→</span>
+          </template>
+        </div>
+        <el-button
+          v-if="workflowNext.action !== 'none'"
+          class="warehouse-mr-workflow-next"
+          type="primary"
+          :disabled="busy"
+          @click="goToWorkflowNext"
+        >{{
+          workflowNext.action === 'reserve'
+            ? t('核库 / 预留', '核庫 / 預留', 'Check / reserve')
+            : workflowNext.action === 'purchase'
+              ? t('缺料转采购 · 新建 PO', '缺料轉採購 · 新建 PO', 'Order shortage')
+              : workflowNext.action === 'receive'
+                ? t('去收货', '去收貨', 'Go to receiving')
+                : workflowNext.action === 'release'
+                  ? t('去阶段放行', '去階段放行', 'Go to stage release')
+                  : t('去领料出库', '去領料出庫', 'Go to issue')
+        }}</el-button>
       </div>
       <el-tabs v-model="tab">
         <el-tab-pane name="lines" :label="t('需求与预留', '需求與預留')">
@@ -2974,7 +3126,7 @@ function cycleStockFlowDetailSize() {
             v-if="!mr.pos.length"
             :description="t('暂无采购单', '暫無採購單')"
           />
-          <section v-for="p in mr.pos" :key="p.id">
+          <section v-for="p in mr.pos" :key="p.id" :class="{ 'warehouse-workflow-target': isWorkflowTarget('po', p.id) }">
             <article>
               <strong>{{ p.poNo }}</strong>{{ p.supplierName }} ·
               {{ p.expectedDate }}
@@ -2991,6 +3143,7 @@ function cycleStockFlowDetailSize() {
             </article>
             <el-button
               v-if="write && p.status !== 'COMPLETED'"
+              :class="{ 'warehouse-workflow-action': isWorkflowTarget('po', p.id) }"
               @click="receiveAll(p)"
               >{{ t("整单收货", "整單收貨", "Receive") }}</el-button
             >
@@ -3059,6 +3212,7 @@ function cycleStockFlowDetailSize() {
               v-for="stage in releaseStages"
               :key="stage.id"
               class="warehouse-release-card"
+              :class="{ 'warehouse-workflow-target': isWorkflowTarget('release', stage.id) }"
             >
               <div class="warehouse-release-head">
                 <div>
@@ -3135,7 +3289,7 @@ function cycleStockFlowDetailSize() {
           />
           <section v-if="mr.releases.length">
             <h3>{{ t("放行与领退明细", "放行與領退明細") }}</h3>
-            <section v-for="b in mr.releases" :key="b.id">
+            <section v-for="b in mr.releases" :key="b.id" :class="{ 'warehouse-workflow-target': isWorkflowTarget('issue', b.id) }">
               <strong
                 >{{ phase(b.stageId) }} · {{ t("放行批次", "放行批次") }} #{{
                   b.batchNo
@@ -3535,6 +3689,11 @@ function cycleStockFlowDetailSize() {
       >{{ mode === 'pos' ? t("建立採購單", "建立採購單", "Create purchase order") : mode === 'receipts' ? t("確認收貨", "確認收貨", "Confirm receipt") : t("確認儲存", "確認儲存", "Save") }}</el-button>
     </template>
   </el-dialog>
+      <SupplierPickerModal
+        v-model="supplierPickerOpen"
+        :suppliers="supplierPickerRows"
+        @select="chooseSupplier"
+      />
       </section>
     </template>
 <style scoped>
@@ -3901,6 +4060,19 @@ section,
 .warehouse-price-form .el-form-item {
   min-width: 0;
 }
+.warehouse-supplier-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.warehouse-supplier-control > .el-select {
+  flex: 1;
+  min-width: 0;
+}
+.warehouse-supplier-control > .el-button {
+  flex: none;
+}
 .warehouse-dialog-footer {
   display: flex;
   justify-content: flex-end;
@@ -3913,6 +4085,83 @@ section,
   margin-bottom: 8px;
   color: var(--ec-muted);
   font-size: 13px;
+}
+.warehouse-mr-workflow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  margin: 12px 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--ec-border);
+  border-radius: 9px;
+  background: var(--ec-surface);
+}
+.warehouse-mr-workflow-steps {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 6px;
+}
+.warehouse-mr-workflow-step {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  color: var(--ec-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.warehouse-mr-workflow-number {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 23px;
+  height: 23px;
+  border: 1px solid var(--ec-border);
+  border-radius: 50%;
+  background: var(--ec-canvas);
+  color: var(--ec-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.warehouse-mr-workflow-step.is-current {
+  color: var(--ec-brand-text);
+  font-weight: 700;
+}
+.warehouse-mr-workflow-step.is-current .warehouse-mr-workflow-number {
+  border-color: var(--ec-brand);
+  background: var(--ec-brand);
+  color: white;
+}
+.warehouse-mr-workflow-step.is-complete .warehouse-mr-workflow-number {
+  border-color: var(--ec-brand);
+  color: var(--ec-brand-text);
+}
+.warehouse-mr-workflow-arrow {
+  flex: none;
+  color: var(--ec-muted);
+  font-size: 12px;
+}
+.warehouse-mr-workflow-next {
+  white-space: nowrap;
+}
+.warehouse-workflow-target {
+  border-radius: 8px;
+  outline: 2px solid var(--ec-brand);
+  outline-offset: 2px;
+  animation: warehouse-workflow-pulse 1.2s ease-in-out 3;
+}
+.warehouse-workflow-action {
+  outline: 3px solid color-mix(in srgb, var(--ec-brand) 45%, transparent);
+  outline-offset: 3px;
+  animation: warehouse-workflow-pulse 1.2s ease-in-out 3;
+}
+@keyframes warehouse-workflow-pulse {
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--ec-brand) 22%, transparent);
+  }
 }
 .warehouse-material-grid .el-input-number,
 .warehouse-material-grid .el-select,
@@ -3975,6 +4224,16 @@ article {
   .warehouse-work-order-head {
     align-items: stretch;
     flex-direction: column;
+  }
+  .warehouse-mr-workflow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .warehouse-mr-workflow-steps {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  .warehouse-mr-workflow-next {
+    justify-self: start;
   }
   .warehouse-mr-head,
   .warehouse-material-grid,

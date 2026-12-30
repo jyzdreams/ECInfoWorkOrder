@@ -17,6 +17,7 @@ import {
   openEntity,
   requestPageRefresh,
   route,
+  warehouseMrApplicationTitle,
   type Related,
 } from "./navigation";
 import Inbox from "./components/Inbox.vue";
@@ -385,7 +386,7 @@ const titles = computed<Record<string, string>>(() => ({
   sp: t("备货管理", "備貨管理", "Provisioning"),
   stock: t("库存台账", "庫存台賬", "Inventory"),
   prices: t("供应商价目", "供應商價目", "Supplier prices"),
-  mr: t("材料需求", "材料需求", "Materials"),
+  mr: warehouseMrApplicationTitle(),
   po: t("采购收货", "採購收貨", "Purchasing"),
   kit: t("备料领退", "備料領退", "Kitting & returns"),
   flow: t("出入库流水", "出入庫流水", "Movements"),
