@@ -939,8 +939,10 @@ function submitKitAction() {
     await extras();
   });
 }
-function matches(x: object) {
-  return Object.values(x)
+function matches(x: object, excludedFacet?: string) {
+  return Object.entries(x)
+    .filter(([key]) => key !== excludedFacet)
+    .map(([, value]) => value)
     .join(" ")
     .toLowerCase()
     .includes(keyword.value.trim().toLowerCase());
@@ -948,7 +950,7 @@ function matches(x: object) {
 const poRows = computed(() =>
   pos.value.filter(
     (x) =>
-      matches(x) &&
+      matches(x, "supplier") &&
       (!facet.value || x.supplier === facet.value) &&
       (!poStatus.value || x.status === poStatus.value),
   ),
@@ -958,12 +960,12 @@ const priceRows = computed(() =>
     (x) =>
       (!priceCategory.value ||
         product(x.skuCode)?.category === priceCategory.value) &&
-      matches(x) &&
+      matches(x, "name") &&
       (!facet.value || x.name === facet.value),
   ),
 );
-const kitRows = computed(() => kit.value.filter(matches)),
-  noticeRows = computed(() => notices.value.filter(matches));
+const kitRows = computed(() => kit.value.filter((row) => matches(row))),
+  noticeRows = computed(() => notices.value.filter((row) => matches(row)));
 const paged = <T,>(xs: T[]) =>
   xs.slice((pageNo.value - 1) * 10, pageNo.value * 10);
 const mrPageRows = computed(() => paged(visible.value));
@@ -1173,7 +1175,7 @@ const stockRows = computed(() =>
 const movementRows = computed(() =>
   flow.value.filter(
     (x) =>
-      matches(x) &&
+      matches(x, "kind") &&
       (!facet.value || x.kind === facet.value) &&
       (!date.value || x.createdAt.startsWith(date.value)) &&
       (route().tab !== "returns" || x.kind === "RETURN"),
@@ -1268,12 +1270,13 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
           poInfo = undefined;
         "
         >{{ poInfo.mrNo }}</el-button><el-table :data="poInfo.lines"
-        ><el-table-column prop="itemName" :label="t('物料')" /><el-table-column
+        ><el-table-column prop="itemName" :label="t('物料')" min-width="220" /><el-table-column
           prop="orderedQty"
-          :label="t('订购', '訂購', 'Ordered')" /><el-table-column
+          :label="t('订购', '訂購', 'Ordered')" width="100" /><el-table-column
           prop="receivedQty"
-          :label="t('已收')" /><el-table-column
+          :label="t('已收')" width="100" /><el-table-column
           label="HK$"
+          width="130"
         ><template #default="{ row }">{{ money(row.unitPrice) }}</template>
         </el-table-column></el-table>
       <section v-if="poInfo.receipts.length" class="po-receipt-history">
@@ -1346,8 +1349,9 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
       >{{ t("采购收货", "採購收貨", "Purchases") }}</el-button
     >
     <el-table :data="paged(provision)" @row-click="inspect"
-      ><el-table-column prop="mrNo" label="MR" /><el-table-column
+      ><el-table-column prop="mrNo" label="MR" min-width="175" /><el-table-column
         :label="t('来源', '來源', 'Source')"
+        min-width="150"
         ><template #default="{ row }"
           >{{
             row.quotationId
@@ -1356,7 +1360,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
           }}
           #{{ row.quotationId || row.tenderId }}</template
         ></el-table-column
-      ><el-table-column :label="t('备货进度', '備貨進度', 'Progress')"
+      ><el-table-column :label="t('备货进度', '備貨進度', 'Progress')" min-width="130"
         ><template #default="{ row }">{{
           row.status === "PENDING_CHECK"
             ? t("待备货", "待備貨", "Pending")
@@ -1472,22 +1476,27 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
     :data="paged(poRows)"
     @row-click="inspectPo"
   >
-    <el-table-column prop="poNo" label="PO" /><el-table-column
+    <el-table-column prop="poNo" label="PO" min-width="175" /><el-table-column
       prop="mrNo"
       label="MR"
+      min-width="175"
     /><el-table-column
       prop="supplier"
       :label="t('供应商', '供應商')"
+      min-width="180"
     /><el-table-column
       prop="clientPoRef"
       :label="t('客户参考', '客戶參考', 'Reference')"
+      min-width="200"
     /><el-table-column
       prop="expectedDate"
       :label="t('预计到货日', '預計到貨日')"
-    /><el-table-column label="HK$"
+      width="115"
+    /><el-table-column label="HK$" width="130"
       ><template #default="{ row }">{{ money(row.totalAmount) }}</template></el-table-column
     ><el-table-column
       :label="t('状态', '狀態')"
+      width="115"
       ><template #default="{ row }"
         ><StatusTag :status="row.status">{{
           row.status === "COMPLETED"
@@ -1499,12 +1508,12 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         · {{ row.receivedLines }}/{{ row.totalLines }}</template
       ></el-table-column
     >
-    <el-table-column label="GRN"
+    <el-table-column label="GRN" min-width="160"
       ><template #default="{ row }">{{
         [...new Set(row.receipts.map((r: { grn: string }) => r.grn))].join(", ")
       }}</template></el-table-column
     >
-    <el-table-column :label="t('操作')"
+    <el-table-column :label="t('操作')" fixed="right" width="165"
       ><template #default="{ row }"
         ><el-button
           v-if="row.status === 'COMPLETED'"
@@ -1526,18 +1535,19 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
     v-if="page === 'kit'"
     :data="kitPageRows"
     @row-click="(r) => inspect({ id: r.mrId } as Mr)"
-    ><el-table-column prop="mrNo" label="MR" /><el-table-column
+    ><el-table-column prop="mrNo" label="MR" min-width="175" /><el-table-column
       prop="batchNo"
-      :label="t('批次')" /><el-table-column
+      :label="t('批次')" min-width="130" /><el-table-column
       prop="stageName"
-      :label="t('阶段', '階段')" /><el-table-column
+      :label="t('阶段', '階段')" min-width="150" /><el-table-column
       prop="releasedQty"
-      :label="t('已放行')" /><el-table-column
+      :label="t('已放行')" width="100" /><el-table-column
       prop="issuedQty"
-      :label="t('已领', '已領')" /><el-table-column
+      :label="t('已领', '已領')" width="100" /><el-table-column
       prop="returnedQty"
       :label="t('已退仓', '已退倉')"
-      /><el-table-column v-if="write" fixed="right" width="340" :label="t('操作')">
+      width="100"
+      /><el-table-column v-if="write" fixed="right" width="190" :label="t('操作')">
         <template #default="{ row }">
           <div class="warehouse-kit-actions">
             <div>
@@ -1723,16 +1733,16 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
       ><el-table-column
         prop="createdAt"
         :formatter="formatTime"
-        :label="t('时间', '時間')" /><el-table-column
+        :label="t('时间', '時間')" width="150" /><el-table-column
         prop="location"
-        :label="t('库位', '庫位', 'Location')" /><el-table-column
+        :label="t('库位', '庫位', 'Location')" min-width="130" /><el-table-column
         prop="kind"
         :formatter="(_r: any, _c: any, v: string) => methodName(v)"
-        :label="t('方式')" /><el-table-column
+        :label="t('方式')" min-width="120" /><el-table-column
         prop="qty"
-        :label="t('数量', '數量')" /><el-table-column
+        :label="t('数量', '數量')" width="100" /><el-table-column
         prop="reason"
-        :label="t('原因')" /></el-table
+        :label="t('原因')" min-width="180" /></el-table
   ></el-drawer>
   <el-dialog
     :model-value="!!pair"
@@ -1900,6 +1910,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
       ><el-table-column
         prop="name"
         :label="t('供应商', '供應商')"
+        min-width="180"
       /><el-table-column
         v-for="(title, key) in {
           itemName: '貨品名稱',
@@ -1908,23 +1919,28 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
           category: '類型',
         }"
         :label="title"
+        :min-width="key === 'itemName' ? 220 : key === 'model' ? 150 : key === 'unit' ? 90 : 120"
         ><template #default="{ row }">{{
           product(row.skuCode)?.[key] || "—"
         }}</template></el-table-column
       ><el-table-column
         v-if="false"
         :label="t('供应商', '供應商')"
+        min-width="180"
       /><el-table-column
         prop="contact"
         :label="t('联系人', '聯繫人')"
+        min-width="150"
       /><el-table-column
         prop="phone"
         :label="t('电话', '電話')"
-      /><el-table-column prop="skuCode" label="SKU" /><el-table-column
+        min-width="140"
+      /><el-table-column prop="skuCode" label="SKU" min-width="130" /><el-table-column
         prop="unitPrice"
         :label="t('单价 HK$', '單價 HK$')"
+        width="130"
         :formatter="(_row: any, _column: any, value: number) => money(value)"
-      /><el-table-column :label="t('操作')"
+      /><el-table-column :label="t('操作')" fixed="right" width="120"
         ><template #default="{ row }"
           ><el-button type="danger" link @click.stop="removePrice(row.id)">{{
             t("删除", "刪除")
@@ -1946,6 +1962,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
       }"
       :label="t(n)"
       :prop="k"
+      :min-width="k === 'createdAt' ? 150 : k === 'reason' ? 180 : k === 'skuCode' ? 130 : 110"
       :formatter="
         k === 'createdAt'
           ? formatTime
@@ -2006,20 +2023,22 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
       >
         <el-table-column
           prop="mrNo"
-          min-width="195"
+          min-width="175"
           :label="t('材料需求单号', '材料需求單號')"
         />
         <el-table-column
           prop="customerName"
           :label="t('客户', '客戶')"
+          min-width="200"
         /><el-table-column
           prop="contractNo"
-          min-width="150"
+          min-width="165"
           class-name="mr-contract-column"
           :label="t('合同')"
         /><el-table-column
           prop="itemCount"
           :label="t('项数', '項數', 'Items')"
+          width="90"
         /><el-table-column
           prop="orderNos"
           min-width="210"
@@ -2050,7 +2069,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
               module="quotes"
               :id="row.quotationId" /></template
         ></el-table-column>
-        <el-table-column :label="t('创建时间', '建立時間')" min-width="170"
+        <el-table-column :label="t('创建时间', '建立時間')" width="150"
           ><template #default="{ row }">{{
             (row.createdAt || "—").replace("T", " ").slice(0, 16)
           }}</template></el-table-column
@@ -2062,7 +2081,7 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
             }}</StatusTag></template
           ></el-table-column
         >
-        <el-table-column align="right" width="128" :label="t('操作')"
+        <el-table-column align="right" fixed="right" width="140" :label="t('操作')"
           ><template #default="{ row }"
             ><el-button
               link
@@ -2122,43 +2141,53 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
     <el-table :data="paged(stockRows)" @row-click="historyOf"
       ><el-table-column
         :label="t('销售单价', '銷售單價', 'Sale price')"
+        width="130"
         ><template #default="{ row }">{{ money(row.salesPrice, "HKD ") }}</template></el-table-column
       >
       <el-table-column
         fixed="left"
         prop="warehouseCode"
         :label="t('库位', '庫位')"
-      /><el-table-column prop="skuCode" label="SKU" /><el-table-column
+        min-width="120"
+      /><el-table-column prop="skuCode" label="SKU" min-width="130" /><el-table-column
         prop="itemName"
         :label="t('物料名称', '物料名稱')"
+        min-width="220"
       />
       <el-table-column
         align="right"
         prop="onHandQty"
         :label="t('现有量', '現有量')"
+        width="110"
       /><el-table-column
         align="right"
         prop="reservedQty"
         :label="t('已预留', '已預留')"
+        width="110"
       /><el-table-column
         align="right"
         prop="availableQty"
         :label="t('可用量')"
+        width="110"
       />
       <el-table-column
         prop="category"
         :label="t('分类', '分類')"
+        min-width="120"
       /><el-table-column
         prop="model"
         :label="t('型号', '型號')"
-      /><el-table-column prop="brand" :label="t('品牌')" /><el-table-column
+        min-width="150"
+      /><el-table-column prop="brand" :label="t('品牌')" min-width="130" /><el-table-column
         prop="unit"
         :label="t('单位', '單位')"
+        width="90"
       /><el-table-column
         align="right"
         :label="t('参考成本', '參考成本')"
+        width="130"
         ><template #default="{ row }">{{ money(row.referenceCost, "HKD ") }}</template>
-      </el-table-column><el-table-column :label="t('安全库存', '安全庫存')"
+      </el-table-column><el-table-column :label="t('安全库存', '安全庫存')" min-width="120"
         ><template #default="{ row }"
           >{{ row.safetyQty }}
           <el-tag class="low-stock-tag" type="warning" v-if="row.availableQty < row.safetyQty">{{
@@ -2207,15 +2236,20 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
     <el-table :data="paged(noticeRows)"
       ><el-table-column
         prop="scopeNote"
+        min-width="220"
         :label="t('施工范围', '施工范圍')" /><el-table-column
         prop="mrNo"
+        min-width="175"
         :label="t('需求单号', '需求單號')" /><el-table-column
         prop="stageName"
+        min-width="150"
         :label="t('已放行阶段', '已放行階段')" /><el-table-column
         prop="batchNo"
+        min-width="130"
         :label="t('批次')" /><el-table-column
         prop="releasedAt"
         :formatter="formatTime"
+        width="150"
         :label="t('放行时间', '放行時間')"
     /></el-table>
   </div>
@@ -2267,13 +2301,14 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
         <el-tab-pane name="lines" :label="t('需求与预留', '需求與預留')">
           <el-table :data="mr.mrLines" show-overflow-tooltip>
             <el-table-column :label="t('阶段', '階段')"
+              min-width="130"
               ><template #default="{ row }">{{
                 phase(row.stageId)
               }}</template></el-table-column
             >
             <el-table-column
               :label="t('物料 / 型号 / SKU', '物料 / 型號 / SKU')"
-              min-width="175"
+              min-width="220"
               ><template #default="{ row }"
                 ><b>{{ row.itemName }}</b>
                 <div>
@@ -2296,23 +2331,24 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
               align="right"
               prop="requiredQty"
               :label="t('需求量')"
+              width="100"
             />
-            <el-table-column align="right" :label="t('已预留', '已預留')"
+            <el-table-column align="right" :label="t('已预留', '已預留')" width="100"
               ><template #default="{ row }">{{
                 reserved(row.id)
               }}</template></el-table-column
             >
-            <el-table-column align="right" :label="t('已订购', '已訂購')"
+            <el-table-column align="right" :label="t('已订购', '已訂購')" width="100"
               ><template #default="{ row }">{{
                 ordered(row.id)
               }}</template></el-table-column
             >
-            <el-table-column align="right" :label="t('缺口')"
+            <el-table-column align="right" :label="t('缺口')" width="100"
               ><template #default="{ row }">{{
                 gap(row as Demand)
               }}</template></el-table-column
             >
-            <el-table-column fixed="right" width="90" v-if="mayPrepare"
+            <el-table-column fixed="right" width="130" :label="t('操作')" v-if="mayPrepare"
               ><template #default="{ row }"
                 ><el-button
                   link
@@ -2368,22 +2404,25 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
               × {{ r.receivedQty }} {{ r.remark }}
             </p>
             <el-table :data="p.lines"
-              ><el-table-column :label="t('物料')"
+              ><el-table-column :label="t('物料')" min-width="220"
                 ><template #default="{ row }">{{
                   material(row.mrLineId)
                 }}</template></el-table-column
               ><el-table-column
                 align="right"
                 label="HK$"
+                width="130"
               ><template #default="{ row }">{{ money(row.unitPrice) }}</template>
               </el-table-column><el-table-column
                 prop="orderedQty"
                 :label="t('应到', '應到')"
+                width="100"
               /><el-table-column
                 align="right"
                 prop="receivedQty"
                 :label="t('已到')"
-              /><el-table-column v-if="write"
+                width="100"
+              /><el-table-column v-if="write" fixed="right" width="125" :label="t('操作')"
                 ><template #default="{ row }"
                   ><el-button
                     link
@@ -2786,6 +2825,12 @@ watch(page, (value) => emitSection("section", value), { immediate: true });
   </section>
 </template>
 <style scoped>
+:deep(.el-table__header .cell) {
+  white-space: nowrap;
+}
+:deep(.el-table__body-wrapper .el-scrollbar__wrap) {
+  scroll-behavior: smooth;
+}
 .product {
   display: grid;
   grid-template-columns: auto 1fr;

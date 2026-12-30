@@ -169,7 +169,7 @@ const filtered = computed(() =>
           ? r.kind === "SR" && r.missingSignature
           : metric.value === "CP"
             ? r.kind !== "SR"
-            : r.kind === "SR")) &&
+          : r.kind === "SR")) &&
       (!kind.value || kind.value === r.kind) &&
       (!sign.value || sign.value === r.signature) &&
       (!dates.value?.length ||
@@ -324,17 +324,6 @@ const page = ref(1);
         />
       </div>
       <div class="field-report-shortcuts">
-        <el-button
-          @click="
-            reset();
-            kind = 'SR';
-            sign = 'missing';
-          "
-          type="danger"
-          plain
-        >
-          {{ t("SR 欠签名", "SR 欠簽名") }}
-        </el-button>
         <el-button @click="reset">{{ t("重置") }}</el-button>
       </div>
       <div class="work-actions field-report-actions">
@@ -347,15 +336,16 @@ const page = ref(1);
     </div>
     <el-table
       :data="filtered.slice((page - 1) * 10, page * 10)"
+      class="field-report-table"
       @row-click="(r) => (active = r)"
       ><el-table-column
         :label="t('报告 / 纸单号', '報告 / 紙單號')"
-        min-width="124"
+        min-width="185"
         ><template #default="{ row }"
           ><b>{{ row.number }}</b
           ><br />{{ row.body.paperNo }}</template
         ></el-table-column
-      ><el-table-column :label="t('类型', '類型')" width="109"
+      ><el-table-column :label="t('类型', '類型')" width="110"
         ><template #default="{ row }">{{
           types[row.kind]
         }}</template></el-table-column
@@ -373,9 +363,11 @@ const page = ref(1);
       ><el-table-column
         prop="name"
         :label="t('客户', '客戶')"
+        min-width="200"
       /><el-table-column
         prop="technician"
         :label="t('师傅', '師傅')"
+        min-width="150"
       /><el-table-column
         prop="submittedAt"
         :formatter="
@@ -384,7 +376,7 @@ const page = ref(1);
         "
         width="158"
         :label="t('提交时间', '提交時間')"
-      /><el-table-column :label="t('签署状态', '簽署狀態')"
+      /><el-table-column :label="t('签署状态', '簽署狀態')" min-width="180"
         ><template #default="{ row }"
           ><el-tag :type="row.reason ? 'danger' : 'success'">{{
             signs[row.signature]
@@ -394,29 +386,31 @@ const page = ref(1);
       ><el-table-column
         prop="region"
         :label="t('区域', '區域', 'Region')"
+        min-width="120"
       /><el-table-column :label="t('系统', '系統', 'System')"
+        min-width="160"
         ><template #default="{ row }">{{
           String(row.body.systemTypes || "—")
         }}</template></el-table-column
-      ><el-table-column :label="t('工作目的', '工作目的', 'Objective')"
+      ><el-table-column :label="t('工作目的', '工作目的', 'Objective')" min-width="220"
         ><template #default="{ row }">{{
           String(row.body.workPurposes || "—")
         }}</template></el-table-column
-      ><el-table-column :label="t('保养类型', '保養類型', 'Type')"
+      ><el-table-column :label="t('保养类型', '保養類型', 'Type')" min-width="120"
         ><template #default="{ row }">{{
           label(row.orderType, simple)
         }}</template></el-table-column
-      ><el-table-column :label="t('工单状态', '工單狀態', 'Status')"
+      ><el-table-column :label="t('工单状态', '工單狀態', 'Status')" min-width="115"
         ><template #default="{ row }">{{
           label(row.orderStatus, simple)
         }}</template></el-table-column
-      ><el-table-column v-if="dispatch"
+      ><el-table-column v-if="dispatch" min-width="130"
         ><template #default="{ row }"
           ><el-button link @click.stop="openEntity('dispatch', row.orderId)">{{
             t("查看工单", "查看工單", "Order")
           }}</el-button></template
         ></el-table-column
-      ><el-table-column :label="t('操作')" align="right" width="110"
+      ><el-table-column :label="t('操作')" align="right" fixed="right" width="140"
         ><template #default="{ row }"
           ><el-button
             link
@@ -496,28 +490,42 @@ const page = ref(1);
           </el-button>
         </el-form>
         <h3>{{ t("发送日志", "發送日誌", "Delivery log") }}</h3>
-        <el-table :data="logs"
+        <el-table :data="logs" class="field-report-table"
           ><el-table-column
             prop="id"
-            :label="t('编号', '編號', 'ID')" /><el-table-column
+            :label="t('编号', '編號', 'ID')"
+            width="140"
+          /><el-table-column
             :label="t('报告号', '報告號', 'Report')"
+            min-width="175"
             ><template #default>{{ active.number }}</template></el-table-column
           ><el-table-column
             prop="customer"
-            :label="t('客户', '客戶', 'Customer')" /><el-table-column
+            :label="t('客户', '客戶', 'Customer')"
+            min-width="200"
+          /><el-table-column
             :label="t('渠道', '渠道', 'Channel')"
+            width="120"
             ><template #default="{ row }">{{
               row.channel === "EMAIL" ? "Email" : "WhatsApp"
             }}</template></el-table-column
           ><el-table-column
             prop="recipient"
-            :label="t('收件人')" /><el-table-column
+            :label="t('收件人')"
+            min-width="200"
+          /><el-table-column
             prop="operatorName"
-            :label="t('操作人')" /><el-table-column
+            :label="t('操作人')"
+            min-width="140"
+          /><el-table-column
             prop="sentAt"
-            :label="t('时间', '時間', 'Time')" /><el-table-column
+            :label="t('时间', '時間', 'Time')"
+            width="150"
+          /><el-table-column
             prop="remark"
-            :label="t('备注', '備註', 'Note')" />
+            :label="t('备注', '備註', 'Note')"
+            min-width="220"
+          />
         </el-table>
         <template #footer>
           <el-button :disabled="busy" @click="sending = false">
@@ -707,6 +715,12 @@ const page = ref(1);
   </el-dialog>
 </template>
 <style>
+.field-report-table .el-table__header .cell {
+  white-space: nowrap;
+}
+.field-report-table .el-table__body-wrapper .el-scrollbar__wrap {
+  scroll-behavior: smooth;
+}
 .field-reports-tools {
   flex-wrap: nowrap;
   gap: 6px;

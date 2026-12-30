@@ -315,7 +315,7 @@ const filtered = computed(() =>
         (r.endDate >= period.value[0] && r.startDate <= period.value[1])) &&
       (!kind.value || (r.groupId ? "MP" : "M") === kind.value) &&
       (!metric.value || metric.value === r.status) &&
-      [r.contractNo, r.planNo, r.orderNo, r.customerName]
+      [r.contractNo, r.planNo, r.orderNo]
         .join(" ")
         .toLowerCase()
         .includes(query.value.trim().toLowerCase()),
@@ -608,9 +608,9 @@ const page = ref(1);
       <el-table-column
         prop="customerName"
         :label="t('客户', '客戶')"
-        min-width="125"
-      /><el-table-column prop="contractNo" :label="t('合同')" min-width="120" />
-      <el-table-column :label="t('类型', '類型')" width="90"
+        min-width="200"
+      /><el-table-column prop="contractNo" :label="t('合同')" min-width="165" />
+      <el-table-column :label="t('类型', '類型')" width="100"
         ><template #default="{ row }">{{
           row.groupId ? "M+P" : "M"
         }}</template></el-table-column
@@ -620,12 +620,13 @@ const page = ref(1);
           >{{ row.startDate }} {{ t("至") }} {{ row.endDate }}</template
         ></el-table-column
       >
-      <el-table-column :label="t('区域', '區域', 'Region')" min-width="96">
+      <el-table-column :label="t('区域', '區域', 'Region')" min-width="120">
         <template #default="{ row }">{{ regionName(row.region) }}</template>
       </el-table-column>
       <el-table-column
         prop="latestSr"
         :label="t('最新 SR', '最新 SR', 'Latest SR')"
+        min-width="165"
       />
       <el-table-column
         :label="t('开单频率 / 金额', '開單頻率 / 金額', 'Billing')"
@@ -638,14 +639,14 @@ const page = ref(1);
           </div>
         </template>
       </el-table-column>
-      <el-table-column :label="t('已完成')" width="94"
+      <el-table-column :label="t('已完成')" width="100"
         ><template #default="{ row }"
           ><b>{{ row.completedVisits }}/{{ row.totalVisits }}</b></template
         ></el-table-column
       >
       <el-table-column
         :label="t('保养状态', '保養狀態')"
-        min-width="280"
+        min-width="180"
         show-overflow-tooltip
         ><template #default="{ row }"
           ><StatusTag :status="row.status">{{
@@ -653,7 +654,7 @@ const page = ref(1);
           }}</StatusTag></template
         ></el-table-column
       >
-      <el-table-column width="104" align="right" :label="t('操作')"
+      <el-table-column fixed="right" width="125" align="right" :label="t('操作')"
         ><template #default="{ row }"
           ><el-button link type="primary" @click.stop="show({ id: row.id })">{{
             t("详情", "詳情", "Details")
@@ -734,22 +735,22 @@ const page = ref(1);
           <el-button v-if="write" @click="batchStart">{{
             t("多期批量排程", "多期批量排程", "Batch schedule")
           }}</el-button><el-table :data="detail.visits"
-            ><el-table-column :label="t('欠签', '欠簽', 'Unsigned')"
+            ><el-table-column :label="t('欠签', '欠簽', 'Unsigned')" width="100"
               ><template #default="{ row }">{{
                 row.missingSignature ? "⚠ SR" : "—"
               }}</template></el-table-column
             ><el-table-column
               prop="visitNo"
               :label="t('期')"
-              width="52"
+              width="165"
             /><el-table-column
               prop="scheduledDate"
               :label="t('计划日期', '計劃日期')"
-              width="116"
+              width="115"
             />
             <el-table-column
               :label="t('派工时间 / 师傅', '派工時間 / 師傅')"
-              min-width="160"
+              min-width="165"
               ><template #default="{ row }"
                 >{{ time(row.startAt) }}<br />{{ row.technicianName }}
                 {{
@@ -761,7 +762,7 @@ const page = ref(1);
             >
             <el-table-column
               :label="t('实交 SR / 报价', '實交 SR / 報價')"
-              min-width="165"
+              min-width="180"
               ><template #default="{ row }"
                 >{{ time(row.submittedAt) }}<br /><el-button
                   link
@@ -778,7 +779,7 @@ const page = ref(1);
                   :id="row.quoteId"
                   :number="row.quoteNo" /></template
             ></el-table-column>
-            <el-table-column v-if="write" :label="t('操作')" width="126"
+            <el-table-column v-if="write" fixed="right" :label="t('操作')" width="190"
               ><template #default="{ row }"
                 ><el-button
                   link
@@ -826,13 +827,19 @@ const page = ref(1);
               }}
             </p>
             <el-table :data="material.mrLines"
-              ><el-table-column prop="skuCode" label="SKU" /><el-table-column
+              ><el-table-column prop="skuCode" label="SKU" min-width="130" /><el-table-column
                 prop="itemName"
-                :label="t('物料')" /><el-table-column
+                :label="t('物料')"
+                min-width="220"
+              /><el-table-column
                 prop="model"
-                :label="t('规格', '規格', 'Model')" /><el-table-column
+                :label="t('规格', '規格', 'Model')"
+                min-width="150"
+              /><el-table-column
                 prop="requiredQty"
-                :label="t('需求量')" /></el-table
+                :label="t('需求量')"
+                width="110"
+              /></el-table
           ></template>
           <p v-if="detail.repair">
             <EntityLink
@@ -854,16 +861,21 @@ const page = ref(1);
           ><el-table :data="detail.bills"
             ><el-table-column
               :label="t('服务期间', '服務期間', 'Service period')"
+              min-width="220"
               ><template #default="{ row }"
                 >{{ row.startDate }} – {{ row.endDate }}</template
               ></el-table-column
-            ><el-table-column prop="seq" :label="t('期')" /><el-table-column
+            ><el-table-column prop="seq" :label="t('期')" width="90" /><el-table-column
               prop="dueDate"
-              :label="t('到期日')" /><el-table-column
+              :label="t('到期日')" width="115" /><el-table-column
               prop="amount"
-              label="HK$" /><el-table-column
+              label="HK$"
+              width="130"
+            /><el-table-column
               prop="invoiceNo"
-              :label="t('发票', '發票', 'Invoice')" /></el-table
+              :label="t('发票', '發票', 'Invoice')"
+              min-width="175"
+            /></el-table
         ></el-tab-pane>
         <el-tab-pane :label="t('变更记录', '變更記錄', 'Changes')"
           ><p v-for="e in detail.history">
@@ -1136,6 +1148,12 @@ const page = ref(1);
   </el-dialog>
 </template>
 <style scoped>
+:deep(.el-table__header .cell) {
+  white-space: nowrap;
+}
+:deep(.el-table__body-wrapper .el-scrollbar__wrap) {
+  scroll-behavior: smooth;
+}
 .maintenance-tools {
   flex-wrap: nowrap;
   gap: 6px;
