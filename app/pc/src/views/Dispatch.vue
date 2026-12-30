@@ -1104,6 +1104,7 @@ watch(mainRows, (rows) => {
           v-if="write"
           ref="cm"
           :techs="techs"
+          :show-trigger="false"
           @saved="
             (day: string) => {
               date = day;
@@ -1114,6 +1115,7 @@ watch(mainRows, (rows) => {
             }
           "
         />
+        <el-button v-if="write" @click="cm?.open()">{{ t("CM 急派", "CM 急派", "CM dispatch") }}</el-button>
         <el-button
           v-if="write"
           type="primary"
@@ -1234,23 +1236,37 @@ watch(mainRows, (rows) => {
           }}</StatusTag></template
         ></el-table-column
       >
-      <el-table-column width="270" align="right" fixed="right" :label="t('操作')"
+      <el-table-column width="180" align="right" fixed="right" :label="t('操作')"
         ><template #default="{ row }">
-          <el-button
-            v-if="write && row.kind === 'order' && match(row.order, 'pending')"
-            type="primary"
-            @click.stop="openTaskProcessing(row.order)"
-          >{{ t("派工 / 處理", "派工 / 處理", "Assign / process") }}</el-button>
-          <el-button
-            link
-            type="primary"
-            :disabled="row.kind === 'source' && busy"
-            @click.stop="
-              row.kind === 'source'
-                ? processSource(row as DispatchMainRow)
-                : inspect(row.order)
-            "
-          >{{ row.kind === "source" ? t("处理", "處理", "Process") : t("查看詳情", "查看詳情", "Details") }}</el-button>
+          <div class="ec-table-actions">
+            <el-button
+              v-if="write && row.kind === 'order' && match(row.order, 'pending')"
+              link
+              type="primary"
+              class="ec-act-primary"
+              @click.stop="openTaskProcessing(row.order)"
+              >{{ t("派工", "派工", "Assign") }}</el-button
+            ><el-button
+              v-if="row.kind === 'source'"
+              link
+              type="primary"
+              class="ec-act-primary"
+              :disabled="busy"
+              @click.stop="processSource(row as DispatchMainRow)"
+              >{{ t("处理", "處理", "Process") }}</el-button
+            ><el-button
+              v-else-if="row.kind === 'order' && write && match(row.order, 'pending')"
+              link
+              class="ec-act-muted"
+              @click.stop="inspect(row.order)"
+              >{{ t("详情", "詳情", "Details") }}</el-button
+            ><el-button
+              v-else-if="row.kind === 'order'"
+              link
+              type="primary"
+              @click.stop="inspect(row.order)"
+              >{{ t("详情", "詳情", "Details") }}</el-button>
+          </div>
         </template></el-table-column
       >
     </el-table>
@@ -1500,7 +1516,7 @@ watch(mainRows, (rows) => {
           :empty-text="t('暫無可用師傅', '暫無可用師傅', 'No technicians available')"
         >
           <el-table-column :label="t('師傅', '師傅', 'Technician')" min-width="180">
-            <template #default="{ row }"><el-button link type="primary" @click="technician = row as Tech">{{ row.displayName }}</el-button></template>
+            <template #default="{ row }"><el-button link class="ec-act-muted" @click="technician = row as Tech">{{ row.displayName }}</el-button></template>
           </el-table-column>
           <el-table-column prop="skills" :label="t('技能', '技能', 'Skills')" min-width="170" show-overflow-tooltip />
           <el-table-column :label="t('區域', '區域', 'Region')" width="150">
@@ -1514,9 +1530,11 @@ watch(mainRows, (rows) => {
               <el-tag v-else type="success">{{ availabilityLabels.free }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column :label="t('操作', '操作', 'Action')" width="130" align="right" fixed="right">
+          <el-table-column :label="t('操作', '操作', 'Action')" width="110" align="right" fixed="right">
             <template #default="{ row }">
-              <el-button link type="primary" :disabled="availabilityOf(row as Tech) !== 'free'" @click="tech = row.id">{{ tech === row.id ? t("已選中", "已選中", "Selected") : t("選中", "選中", "Select") }}</el-button>
+              <div class="ec-table-actions">
+                <el-button link type="primary" class="ec-act-primary" :disabled="availabilityOf(row as Tech) !== 'free'" @click="tech = row.id">{{ tech === row.id ? t("已選", "已選", "Selected") : t("選中", "選中", "Select") }}</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -1780,7 +1798,7 @@ watch(mainRows, (rows) => {
               v-if="write && phases[0]?.orderType === 'CM' && phases[0].status === 'BLOCKED_REQUEUE' && !visible.some((row) => row.status === 'BLOCKED_REQUEUE')"
               type="primary"
               @click="cm?.open({ orderId: phases[0].id, orderNo: phases[0].orderNo, problem: phases[0].problem })"
-            >{{ t("發起回排", "發起回排", "Reschedule") }}</el-button>
+            >{{ t("回排", "回排", "Reschedule") }}</el-button>
           </div>
           <el-table v-if="visible.length" :data="visible" class="dispatch-history-table">
             <el-table-column :label="t('排期時間', '排期時間', 'Schedule')" min-width="190">
@@ -1796,11 +1814,13 @@ watch(mainRows, (rows) => {
             <el-table-column :label="t('任務內容', '任務內容', 'Task')" min-width="190" show-overflow-tooltip>
               <template #default="{ row }"><StatusTag v-if="row.priority === 'URGENT'" status="URGENT">{{ t("緊急", "緊急") }}</StatusTag> {{ row.problem || row.blockedReason || "—" }}</template>
             </el-table-column>
-            <el-table-column v-if="write" :label="t('操作', '操作', 'Actions')" width="200" fixed="right">
+            <el-table-column v-if="write" :label="t('操作', '操作', 'Actions')" width="165" fixed="right">
               <template #default="{ row }">
-                <el-button v-if="row.status === 'ASSIGNED' && row.orderStatus !== 'COMPLETED'" link type="primary" @click="edit(row as Task)">{{ t("改派 / 改期", "改派 / 改期", "Reschedule") }}</el-button>
-                <el-button v-if="row.status === 'ASSIGNED' && row.orderStatus !== 'COMPLETED'" link type="danger" @click="cancel(row as Task)">{{ t("取消", "取消", "Cancel") }}</el-button>
-                <el-button v-if="!row.visitId && row.status === 'BLOCKED_REQUEUE' && phases[0]?.status === 'BLOCKED_REQUEUE'" link type="primary" @click="requeue(row as Task)">{{ t("發起回排", "發起回排", "Reschedule") }}</el-button>
+                <div class="ec-table-actions">
+                  <el-button v-if="row.status === 'ASSIGNED' && row.orderStatus !== 'COMPLETED'" link type="primary" class="ec-act-primary" @click="edit(row as Task)">{{ t("改派", "改派", "Reschedule") }}</el-button>
+                  <el-button v-if="row.status === 'ASSIGNED' && row.orderStatus !== 'COMPLETED'" link type="danger" @click="cancel(row as Task)">{{ t("取消", "取消", "Cancel") }}</el-button>
+                  <el-button v-if="!row.visitId && row.status === 'BLOCKED_REQUEUE' && phases[0]?.status === 'BLOCKED_REQUEUE'" link type="primary" class="ec-act-primary" @click="requeue(row as Task)">{{ t("回排", "回排", "Reschedule") }}</el-button>
+                </div>
               </template>
             </el-table-column>
           </el-table>
@@ -1981,6 +2001,24 @@ label {
   align-items: center;
   overflow: visible;
   gap: 6px;
+}
+:deep(.work-tools .el-button) {
+  height: 32px;
+  min-height: 32px;
+  padding-block: 0;
+}
+.ec-table-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+  white-space: nowrap;
+}
+.ec-act-primary {
+  font-weight: 600;
+}
+.ec-act-muted {
+  color: var(--ec-muted) !important;
 }
 .dispatch-filters {
   display: flex;

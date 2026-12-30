@@ -354,7 +354,7 @@ const page = ref(1);
           ><el-button
             link
             v-if="dispatch"
-            type="primary"
+            class="ec-act-muted"
             @click.stop="openEntity('dispatch', row.orderId)"
             >{{ row.orderNo }}</el-button
           ><span v-else>{{ row.orderNo }}</span
@@ -404,24 +404,19 @@ const page = ref(1);
         ><template #default="{ row }">{{
           label(row.orderStatus, simple)
         }}</template></el-table-column
-      ><el-table-column v-if="dispatch" min-width="130"
-        ><template #default="{ row }"
-          ><el-button link @click.stop="openEntity('dispatch', row.orderId)">{{
-            t("查看工单", "查看工單", "Order")
-          }}</el-button></template
-        ></el-table-column
-      ><el-table-column :label="t('操作')" align="right" fixed="right" width="140"
-        ><template #default="{ row }"
-          ><el-button
-            link
-            type="primary"
-            @click.stop="
-              active = row as Row;
-              pane = 'body';
-            "
-            >{{
-            t("查看详情", "查看詳情")
-          }}</el-button></template
+      ><el-table-column :label="t('操作')" align="right" fixed="right" width="110"
+        ><template #default="{ row }">
+          <div class="ec-table-actions">
+            <el-button
+              link
+              type="primary"
+              @click.stop="
+                active = row as Row;
+                pane = 'body';
+              "
+              >{{ t("详情", "詳情", "Details") }}</el-button>
+          </div>
+        </template
         ></el-table-column
       ></el-table
     >
@@ -720,6 +715,24 @@ const page = ref(1);
 }
 .field-report-table .el-table__body-wrapper .el-scrollbar__wrap {
   scroll-behavior: smooth;
+}
+.work-list .work-tools .el-button {
+  height: 32px;
+  min-height: 32px;
+  padding-block: 0;
+}
+.work-list .ec-table-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+  white-space: nowrap;
+}
+.work-list .ec-act-primary {
+  font-weight: 600;
+}
+.work-list .ec-act-muted {
+  color: var(--ec-muted) !important;
 }
 .field-reports-tools {
   flex-wrap: nowrap;

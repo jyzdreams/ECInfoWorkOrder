@@ -654,11 +654,14 @@ const page = ref(1);
           }}</StatusTag></template
         ></el-table-column
       >
-      <el-table-column fixed="right" width="125" align="right" :label="t('操作')"
-        ><template #default="{ row }"
-          ><el-button link type="primary" @click.stop="show({ id: row.id })">{{
-            t("详情", "詳情", "Details")
-          }}</el-button></template
+      <el-table-column fixed="right" width="110" align="right" :label="t('操作')"
+        ><template #default="{ row }">
+          <div class="ec-table-actions">
+            <el-button link type="primary" @click.stop="show({ id: row.id })">{{
+              t("详情", "詳情", "Details")
+            }}</el-button>
+          </div>
+        </template
         ></el-table-column
       ></el-table
     >
@@ -766,7 +769,7 @@ const page = ref(1);
               ><template #default="{ row }"
                 >{{ time(row.submittedAt) }}<br /><el-button
                   link
-                  type="primary"
+                  class="ec-act-muted"
                   v-if="row.serviceReportId"
                   @click="
                     openEntity('field-reports', row.serviceReportId, 'SR')
@@ -779,33 +782,35 @@ const page = ref(1);
                   :id="row.quoteId"
                   :number="row.quoteNo" /></template
             ></el-table-column>
-            <el-table-column v-if="write" fixed="right" :label="t('操作')" width="190"
-              ><template #default="{ row }"
-                ><el-button
-                  link
-                  type="primary"
-                  v-if="row.status === 'PLANNED'"
-                  @click="
-                    changing = row as Period;
-                    newDate = row.scheduledDate;
-                  "
-                  >{{ t("改期") }}</el-button
-                ><el-button
-                  link
-                  type="primary"
-                  v-if="
-                    row.status === 'PLANNED' ||
-                    row.dispatchStatus === 'BLOCKED_REQUEUE'
-                  "
-                  @click="assign(row as Period)"
-                  >{{
-                    row.dispatchStatus
-                      ? t("回排", "回排", "Reschedule")
-                      : detail.plan.status === "EXPIRED_INCOMPLETE"
-                        ? t("补做派工", "補做派工")
-                        : "派工"
-                  }}</el-button
-                ></template
+            <el-table-column v-if="write" fixed="right" :label="t('操作')" width="160"
+              ><template #default="{ row }">
+                <div class="ec-table-actions">
+                  <el-button
+                    v-if="row.status === 'PLANNED'"
+                    link
+                    type="primary"
+                    class="ec-act-primary"
+                    @click="
+                      changing = row as Period;
+                      newDate = row.scheduledDate;
+                    "
+                    >{{ t("改期") }}</el-button
+                  ><el-button
+                    v-if="
+                      row.status === 'PLANNED' ||
+                      row.dispatchStatus === 'BLOCKED_REQUEUE'
+                    "
+                    link
+                    type="primary"
+                    class="ec-act-primary"
+                    @click="assign(row as Period)"
+                    >{{
+                      row.dispatchStatus
+                        ? t("回排", "回排", "Reschedule")
+                        : t("派工", "派工", "Assign")
+                    }}</el-button>
+                </div>
+              </template
               ></el-table-column
             ></el-table
           >
@@ -1159,6 +1164,24 @@ const page = ref(1);
   gap: 6px;
   overflow-x: auto;
   scrollbar-width: thin;
+}
+:deep(.work-tools .el-button) {
+  height: 32px;
+  min-height: 32px;
+  padding-block: 0;
+}
+.ec-table-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+  white-space: nowrap;
+}
+.ec-act-primary {
+  font-weight: 600;
+}
+.ec-act-muted {
+  color: var(--ec-muted) !important;
 }
 .maintenance-filters {
   display: flex;
