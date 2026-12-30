@@ -12,6 +12,11 @@ public class PoLine {
 
   private Long poId;
   private Long mrLineId;
+  private String skuCode;
+  private String itemName;
+  private String model;
+  private String unit;
+  private String warehouseCode;
   private java.math.BigDecimal orderedQty;
   private java.math.BigDecimal receivedQty;
 }

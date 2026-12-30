@@ -67,4 +67,15 @@ public interface BalanceMapper extends BaseMapper<Balance> {
       "SELECT * FROM stock_balances WHERE warehouse_code=#{warehouse} AND sku_code=#{sku} FOR"
           + " UPDATE")
   Balance byKey(String warehouse, String sku);
+
+  @Insert(
+      "INSERT INTO stock_balances(warehouse_code,sku_code,item_name,on_hand_qty,reserved_qty,model,unit)"
+          + " VALUES(#{warehouse},#{sku},#{itemName},0,0,#{model},#{unit}) ON DUPLICATE KEY UPDATE"
+          + " item_name=stock_balances.item_name,model=COALESCE(model,VALUES(model)),unit=COALESCE(unit,VALUES(unit))")
+  void ensurePurchaseStock(
+      @Param("warehouse") String warehouse,
+      @Param("sku") String sku,
+      @Param("itemName") String itemName,
+      @Param("model") String model,
+      @Param("unit") String unit);
 }

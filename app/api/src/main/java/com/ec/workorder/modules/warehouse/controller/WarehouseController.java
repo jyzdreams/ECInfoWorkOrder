@@ -45,6 +45,16 @@ public class WarehouseController {
     return Result.ok(service.pos(status, supplier, q));
   }
 
+  // [F10] 独立创建常规补货 PO，并将幂等键用于防止重复建单。
+  @PostMapping("/warehouse/pos")
+  @Permission("warehouse.write")
+  public Result<Long> standaloneOrder(
+      @RequestAttribute long actor,
+      @Valid @RequestBody StandaloneOrder form,
+      @RequestHeader(value = "X-Idempotency-Key", required = false) String key) {
+    return Result.ok(service.standaloneOrder(actor, form, key));
+  }
+
   @GetMapping("/warehouse/kitting")
   @Permission("warehouse.read")
   public Result<?> kitting() {

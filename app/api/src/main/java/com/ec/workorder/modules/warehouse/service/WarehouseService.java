@@ -74,7 +74,7 @@ public class WarehouseService {
         db.queryForList(
             """
 select p.id,p.po_no poNo,p.mr_id mrId,m.mr_no mrNo,p.supplier_name supplier,p.status,p.expected_date expectedDate,p.client_po_ref clientPoRef,coalesce(sum(l.ordered_qty*l.unit_price),0) totalAmount,sum(l.received_qty=l.ordered_qty) receivedLines,count(*) totalLines
-from purchase_orders p join material_requests m on m.id=p.mr_id join po_lines l on l.po_id=p.id
+from purchase_orders p left join material_requests m on m.id=p.mr_id join po_lines l on l.po_id=p.id
 where (?='' or p.status=?) and (?='' or p.supplier_name=?) and instr(concat_ws(' ',p.po_no,p.supplier_name,m.mr_no,p.client_po_ref),?)>0 group by p.id,m.id order by p.id desc
 """,
             status,
@@ -89,10 +89,10 @@ where (?='' or p.status=?) and (?='' or p.supplier_name=?) and instr(concat_ws('
     var linesByPo =
         named
             .queryForList(
-                "select p.po_id poId,p.id,p.mr_line_id mrLineId,p.ordered_qty"
-                    + " orderedQty,p.received_qty receivedQty,l.item_name itemName,p.unit_price"
-                    + " unitPrice from po_lines p join mr_lines l on l.id=p.mr_line_id where"
-                    + " p.po_id in (:ids) order by p.id",
+                "select p.po_id poId,p.id,p.mr_line_id mrLineId,p.sku_code skuCode,p.item_name"
+                    + " itemName,p.model,p.unit,p.warehouse_code warehouseCode,p.ordered_qty"
+                    + " orderedQty,p.received_qty receivedQty,p.unit_price unitPrice from po_lines p"
+                    + " where p.po_id in (:ids) order by p.id",
                 params)
             .stream()
             .collect(java.util.stream.Collectors.groupingBy(x -> x.get("poId")));
@@ -426,6 +426,58 @@ exists(select 1 from material_releases b join work_stages s on s.id=b.stage_id j
         actor, "CREATE_PO", key, List.of(id, input), Long.class, () -> create(actor, id, input));
   }
 
+  // [F10] 常规补货 PO 不依赖 MR，明细与目标库位随单保存。
+  public long standaloneOrder(long actor, StandaloneOrder input, String key) {
+    return replay.once(
+        actor,
+        "CREATE_STANDALONE_PO",
+        key,
+        input,
+        Long.class,
+        () -> createStandalone(actor, input));
+  }
+
+  private long createStandalone(long actor, StandaloneOrder input) {
+    var p = new PurchaseOrder();
+    String prefix =
+        "PO-"
+            + LocalDate.now(ZoneId.of("Asia/Hong_Kong")).format(DateTimeFormatter.BASIC_ISO_DATE)
+            + "-";
+    p.setMrId(null);
+    p.setStatus("PENDING_ARRIVAL");
+    p.setSupplierName(input.supplierName().strip());
+    p.setClientPoRef(input.clientPoRef());
+    p.setExpectedDate(input.expectedDate());
+    p.setCreatedBy(actor);
+    orders.advance(prefix);
+    int seq = orders.nextNumber(prefix);
+    if (seq > 9999) throw new BizException(CONFLICT, "PO_NUMBER_LIMIT");
+    p.setPoNo(prefix + String.format(Locale.ROOT, "%04d", seq));
+    orders.insert(p);
+
+    var seen = new HashSet<String>();
+    for (var item : input.lines()) {
+      String skuCode = item.skuCode().strip();
+      String warehouseCode = item.warehouseCode().strip();
+      if (!seen.add(
+          warehouseCode.toUpperCase(Locale.ROOT) + "\u0000" + skuCode.toUpperCase(Locale.ROOT)))
+        throw new BizException(BAD_REQUEST, "DUPLICATE_PO_ITEM");
+      var line = new PoLine();
+      line.setPoId(p.getId());
+      line.setSkuCode(skuCode);
+      line.setItemName(item.itemName().strip());
+      line.setModel(item.model() == null || item.model().isBlank() ? null : item.model().strip());
+      line.setUnit(item.unit() == null || item.unit().isBlank() ? null : item.unit().strip());
+      line.setWarehouseCode(warehouseCode);
+      line.setOrderedQty(item.orderedQty());
+      line.setUnitPrice(item.unitPrice());
+      line.setReceivedQty(BigDecimal.ZERO);
+      lines.insert(line);
+    }
+    audit.append(actor, "CREATE_PO", "purchase_orders", p.getId(), null, input);
+    return p.getId();
+  }
+
   // [F10] 按日锁定流水号，避免跨申请并发重号。
   private long create(long actor, long id, Order input) {
     lock(id);
@@ -448,10 +500,13 @@ exists(select 1 from material_releases b join work_stages s on s.id=b.stage_id j
     var seen = new HashSet<Long>();
     for (var i : input.lines()) {
       if (!seen.add(i.mrLineId())) throw new BizException(BAD_REQUEST, "INVALID_LINE");
-      check(id, i.mrLineId(), i.orderedQty());
+      var demand = check(id, i.mrLineId(), i.orderedQty());
       var line = new PoLine();
       line.setPoId(p.getId());
       line.setMrLineId(i.mrLineId());
+      line.setSkuCode(demand.getSkuCode());
+      line.setItemName(demand.getItemName());
+      line.setModel(demand.getModel());
       line.setOrderedQty(i.orderedQty());
       line.setUnitPrice(i.unitPrice());
       line.setReceivedQty(BigDecimal.ZERO);
@@ -501,9 +556,23 @@ exists(select 1 from material_releases b join work_stages s on s.id=b.stage_id j
       r.setReceivedBy(actor);
       r.setGrn(input.grn());
       r.setRemark(input.remark());
+      String skuCode;
+      String location;
+      if (po.getMrId() == null) {
+        skuCode = required(line.getSkuCode());
+        location = required(line.getWarehouseCode());
+        balances.ensurePurchaseStock(
+            location, skuCode, required(line.getItemName()), line.getModel(), line.getUnit());
+        var balance = required(balances.byKey(location, skuCode));
+        balance.setOnHandQty(balance.getOnHandQty().add(item.receivedQty()));
+        balances.updateById(balance);
+      } else {
+        skuCode = required(demands.selectById(line.getMrLineId())).getSkuCode();
+        location = po.getPoNo();
+      }
       balances.movement(
-          demands.selectById(line.getMrLineId()).getSkuCode(),
-          po.getPoNo(),
+          skuCode,
+          location,
           "RECEIVE",
           item.receivedQty(),
           Objects.requireNonNullElse(input.grn(), po.getSupplierName()),

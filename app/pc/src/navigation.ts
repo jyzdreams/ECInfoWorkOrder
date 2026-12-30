@@ -1,6 +1,11 @@
 import { onMounted, onUnmounted, watch, type Ref } from "vue";
+import { t } from "./language";
 
 const pageRefreshEvent = "ec:refresh-page";
+export function warehouseMrApplicationTitle() {
+  return t("MR申请", "MR 申請", "MR requests");
+}
+
 export function requestPageRefresh() {
   window.dispatchEvent(new Event(pageRefreshEvent));
 }
