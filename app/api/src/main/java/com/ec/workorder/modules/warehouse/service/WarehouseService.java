@@ -265,14 +265,6 @@ group by b.id,m.id,c.name,s.id order by b.id desc
       throw new BizException(CONFLICT, "STOCK_INSUFFICIENT");
     var before = balances.selectById(b.getId());
     var delta = next.subtract(b.getOnHandQty());
-    if (prior != null || next.signum() > 0)
-      balances.movement(
-          b.getSkuCode(),
-          b.getWarehouseCode(),
-          method,
-          delta,
-          Objects.requireNonNullElse(input.reason(), "期初"),
-          actor);
     b.setOnHandQty(next);
     if (prior == null) {
       b.setOrigin(input.origin());
@@ -286,25 +278,41 @@ group by b.id,m.id,c.name,s.id order by b.id desc
       b.setItemName(input.itemName());
     }
     balances.updateById(b);
+    String lotNo = null;
     if (prior == null && next.signum() > 0) {
-      stockLots.create(
-          b.getSkuCode(),
-          b.getWarehouseCode(),
-          "OPENING",
-          "STOCK-" + b.getId(),
-          b.getReferenceCost(),
-          next);
+      lotNo =
+          stockLots
+              .create(
+                  b.getSkuCode(),
+                  b.getWarehouseCode(),
+                  "OPENING",
+                  "STOCK-" + b.getId(),
+                  b.getReferenceCost(),
+                  next)
+              .getLotNo();
     } else if (delta.signum() > 0) {
-      stockLots.create(
-          b.getSkuCode(),
-          b.getWarehouseCode(),
-          "ADJUST",
-          "ADJUST-" + b.getId(),
-          b.getReferenceCost(),
-          delta);
+      lotNo =
+          stockLots
+              .create(
+                  b.getSkuCode(),
+                  b.getWarehouseCode(),
+                  "ADJUST",
+                  "ADJUST-" + b.getId(),
+                  b.getReferenceCost(),
+                  delta)
+              .getLotNo();
     } else if (delta.signum() < 0) {
       stockLots.consume(b.getSkuCode(), b.getWarehouseCode(), delta.negate(), null);
     }
+    if (prior != null || next.signum() > 0)
+      balances.movement(
+          b.getSkuCode(),
+          b.getWarehouseCode(),
+          method,
+          delta,
+          Objects.requireNonNullElse(input.reason(), "期初"),
+          actor,
+          lotNo);
     audit.append(actor, "STOCK", "stock_balances", b.getId(), before, b);
     return b.getId();
   }
@@ -596,16 +604,19 @@ exists(select 1 from material_releases b join work_stages s on s.id=b.stage_id j
         skuCode = required(demands.selectById(line.getMrLineId())).getSkuCode();
         location = po.getPoNo();
       }
+      String sourceNo =
+          input.grn() == null || input.grn().isBlank() ? po.getPoNo() : input.grn().strip();
+      var lot =
+          stockLots.create(
+              skuCode, location, "GRN", sourceNo, line.getUnitPrice(), item.receivedQty());
       balances.movement(
           skuCode,
           location,
           "RECEIVE",
           item.receivedQty(),
           Objects.requireNonNullElse(input.grn(), po.getSupplierName()),
-          actor);
-      String sourceNo =
-          input.grn() == null || input.grn().isBlank() ? po.getPoNo() : input.grn().strip();
-      stockLots.create(skuCode, location, "GRN", sourceNo, line.getUnitPrice(), item.receivedQty());
+          actor,
+          lot.getLotNo());
       receipts.insert(r);
       line.setReceivedQty(total);
       lines.updateById(line);
