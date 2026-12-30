@@ -736,17 +736,23 @@ const filtered = computed(() =>
             }}</StatusTag></template
           ></el-table-column
         >
-        <el-table-column fixed="right" width="110" align="right" :label="t('操作')"
-          min-width="110" ><template #default="{ row }"
-            ><el-button link type="primary" @click.stop="open(row.id)">{{
-              t("查看详情", "查看詳情")
-            }}</el-button
-            ><el-button
-              v-if="access.write && row.status === 'OPEN_POOL'"
-              :disabled="busy"
-              @click.stop="submit('claim', {}, row.id)"
-              >{{ t("认领", "認領") }}</el-button
-            ></template
+        <el-table-column fixed="right" width="140" align="right" :label="t('操作')"
+          min-width="140" ><template #default="{ row }"
+            ><div class="ec-table-actions">
+              <el-button
+                link
+                :type="access.write && row.status === 'OPEN_POOL' ? undefined : 'primary'"
+                :class="{ 'ec-act-muted': access.write && row.status === 'OPEN_POOL' }"
+                @click.stop="open(row.id)"
+                >{{ t("详情", "詳情", "Details") }}</el-button
+              ><el-button
+                v-if="access.write && row.status === 'OPEN_POOL'"
+                link
+                type="primary"
+                :disabled="busy"
+                @click.stop="submit('claim', {}, row.id)"
+                >{{ t("认领", "認領") }}</el-button>
+            </div></template
           ></el-table-column
         > </el-table
       ><el-pagination

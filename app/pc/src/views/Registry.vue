@@ -18,10 +18,11 @@ import {
   ElForm,
   ElFormItem,
   ElEmpty,
+  ElTooltip,
 } from "element-plus";
 import { api, type Customer, type Contract } from "../../../shared/api";
 import type { Order } from "../../../shared/field";
-import { listCustomers, addContract, removeRecord } from "../api";
+import { listCustomers, addContract, removeRecord, saveCustomer } from "../api";
 import {
   route,
   openEntity,
@@ -80,6 +81,33 @@ const panel = ref(false),
   contractCreateSource = ref<Customer>(),
   selected = ref<number>(),
   busy = ref(false);
+type DetailDrawerSize = "default" | "threeQuarter" | "full";
+const customerDrawerSize = ref<DetailDrawerSize>("default");
+const contractDrawerSize = ref<DetailDrawerSize>("default");
+function detailDrawerWidth(size: DetailDrawerSize, defaultWidth: string) {
+  if (size === "threeQuarter") return "75vw";
+  if (size === "full") return "100vw";
+  return defaultWidth;
+}
+function cycleDetailDrawerSize(target: "customer" | "contract") {
+  const size = target === "customer" ? customerDrawerSize : contractDrawerSize;
+  size.value =
+    size.value === "default"
+      ? "threeQuarter"
+      : size.value === "threeQuarter"
+        ? "full"
+        : "default";
+}
+function detailDrawerSizeTooltip(size: DetailDrawerSize) {
+  return size === "default"
+    ? t("切换到 3/4 屏宽", "切換到 3/4 螢幕寬度", "Expand to 75% width")
+    : size === "threeQuarter"
+      ? t("切换到全屏宽", "切換到全螢幕寬度", "Expand to full width")
+      : t("恢复默认宽度", "恢復預設寬度", "Restore default width");
+}
+function detailDrawerSizeSymbol(size: DetailDrawerSize) {
+  return size === "default" ? "⇱" : size === "threeQuarter" ? "⇔" : "⇲";
+}
 const c = computed(() => clients.value.find((x) => x.id === selected.value));
 const linked = computed(() =>
   contracts.value.filter((x) => x.customer_id === selected.value),
@@ -314,6 +342,7 @@ syncDrawer("registry", panel, () => selected.value);
 function inspect(id: number) {
   if (!ids.value.has(id)) return;
   detailTab.value = "info";
+  customerDrawerSize.value = "default";
   selected.value = id;
   panel.value = true;
 }
@@ -354,6 +383,7 @@ function loadContractAssociations(row: Contract) {
 function showContract(id: number) {
   const row = contracts.value.find((x) => x.id === id);
   if (!row) return;
+  contractDrawerSize.value = "default";
   activeContract.value = row;
   contractTab.value = "contract";
   contractDialog.value = true;
@@ -443,8 +473,6 @@ async function createContractFromEditor(
   customer: Customer,
   draft: {
     contract_no: string;
-    eca_code: string;
-    legacy_no: string;
     contact_id?: number;
     use_default_contact: boolean;
     new_contact?: {
@@ -458,16 +486,32 @@ async function createContractFromEditor(
   },
 ) {
   if (customer.id > 0) {
-    const ok = await change(() =>
-      addContract(customer.id, {
+    const current = clients.value.find((row) => row.id === customer.id);
+    const editableFields: (keyof Customer)[] = [
+      "contact",
+      "phone",
+      "whatsapp",
+      "email",
+      "accounting_contact",
+      "building_address",
+      "address",
+      "addresses_json",
+      "contacts_json",
+    ];
+    const customerChanged = editableFields.some(
+      (key) => JSON.stringify(customer[key] ?? null) !== JSON.stringify(current?.[key] ?? null),
+    );
+    const ok = await change(async () => {
+      if (customerChanged) await saveCustomer(customer);
+      await addContract(customer.id, {
         contract_no: draft.contract_no,
-        eca_code: customer.customer_type === "GOVERNMENT" ? draft.eca_code : "",
-        legacy_no: draft.legacy_no,
+        eca_code: customer.customer_type === "GOVERNMENT" ? customer.gov_prefix || "" : "",
+        legacy_no: "",
         contact_id: draft.contact_id,
         use_default_contact: draft.use_default_contact,
         new_contact: draft.new_contact,
-      }),
-    );
+      });
+    });
     if (!ok) throw new Error("Unable to create contract");
     return customer.id;
   }
@@ -477,25 +521,6 @@ async function createContractFromEditor(
     "POST",
     { ...customer, auto_contract: true },
   );
-  if (draft.legacy_no || draft.eca_code) {
-    const matches = await api<Contract[]>(
-      "contracts/search?includeDisabled=true&q=" +
-        encodeURIComponent(created.contract_no),
-    );
-    const contract = matches.find(
-      (row) => row.contract_no === created.contract_no,
-    );
-    if (!contract) throw new Error("Created contract could not be found");
-    await api("contracts/" + contract.id, "PUT", {
-      contract_no: created.contract_no,
-      eca_code:
-        customer.customer_type === "GOVERNMENT"
-          ? draft.eca_code || customer.gov_prefix || ""
-          : "",
-      legacy_no: draft.legacy_no,
-      use_default_contact: true,
-    });
-  }
   return created.id;
 }
 async function contractCreated() {
@@ -542,7 +567,16 @@ async function submitContractEditor() {
   const saved = target
     ? await change(() => api("contracts/" + target.id, "PUT", fields))
     : await change(() => addContract(customerId, fields));
-  if (saved) closeContractEditor();
+  if (saved) {
+    closeContractEditor();
+    if (target && contractDialog.value) {
+      const refreshed = contracts.value.find((row) => row.id === target.id);
+      if (refreshed) {
+        activeContract.value = refreshed;
+        loadContractAssociations(refreshed);
+      }
+    }
+  }
 }
 function openContactEditor(row?: NonNullable<Customer["contacts_json"]>[number]) {
   contactEditing.value = !!row;
@@ -580,7 +614,7 @@ async function removeContact(row: NonNullable<Customer["contacts_json"]>[number]
   }
   await change(() => api("customers/" + selected.value + "/contacts/" + row.id, "DELETE"));
 }
-async function remove(table: "customers" | "contracts", id: number) {
+async function remove(table: "customers" | "contracts", id: number): Promise<boolean> {
   try {
     await ElMessageBox.confirm(
       t("确定删除", "確定刪除") + "?",
@@ -588,12 +622,21 @@ async function remove(table: "customers" | "contracts", id: number) {
       { type: "warning" },
     );
   } catch {
-    return;
+    return false;
   }
-  await change(async () => {
+  const removed = await change(async () => {
     await removeRecord({ table, id });
     if (table === "customers") panel.value = false;
   });
+  return removed;
+}
+async function removeActiveContract() {
+  const id = activeContract.value?.id;
+  if (!id) return;
+  if (await remove("contracts", id)) {
+    contractDialog.value = false;
+    activeContract.value = undefined;
+  }
 }
 const info = computed(() => {
   const x = c.value;
@@ -686,7 +729,7 @@ const addressNames = computed<Record<string, string>>(() => ({
   <section class="work-list">
     <el-dialog
       v-model="contractEditorDialog"
-      class="ec-dialog-md"
+      class="ec-dialog-md contract-editor-dialog"
       append-to-body
       destroy-on-close
       width="min(720px,92vw)"
@@ -921,9 +964,9 @@ const addressNames = computed<Record<string, string>>(() => ({
       :data="filtered.slice((page - 1) * size, page * size)"
       @row-click="(row) => inspect(row.clientId)"
     >
-      <el-table-column :label="number()" min-width="170"
+      <el-table-column :label="number()" min-width="170" align="left"
         ><template #default="{ row }"
-          ><el-button link type="primary" @click.stop="inspect(row.clientId)">{{
+          ><el-button class="contract-number-link" link type="primary" @click.stop="inspect(row.clientId)">{{
             row.contract_no || "—"
           }}</el-button></template
         ></el-table-column
@@ -995,28 +1038,34 @@ const addressNames = computed<Record<string, string>>(() => ({
           prop="phone"
           min-width="130"
       /></template>
-      <el-table-column :label="t('操作')" width="150" align="right"
-        fixed="right" min-width="150"><template #default="{ row }"
-          ><el-button
-            link
-            type="primary"
-            @click.stop="mode === 'contracts' ? showContract(row.id) : inspect(row.clientId)"
-            >{{
-            t("详情", "詳情", "Details")
-          }}</el-button
-          ><el-button
-            v-if="write"
-            link
-            type="primary"
-            @click.stop="mode === 'contracts' ? openContractEditor(row.clientId, row as Contract) : edit(row.clientId)"
-            >{{ t("编辑", "編輯") }}</el-button
-          ><el-button
-            v-if="write && mode === 'contracts'"
-            link
-            type="danger"
-            @click.stop="remove('contracts', row.id)"
-            >{{ t("删除", "刪除") }}</el-button
-          ></template
+      <el-table-column
+        :label="t('操作')"
+        :width="write && mode === 'clients' ? 170 : 110"
+        align="right"
+        fixed="right"
+        :min-width="write && mode === 'clients' ? 170 : 110"
+      ><template #default="{ row }"
+          ><div class="ec-table-actions">
+            <el-button
+              v-if="mode === 'contracts'"
+              link
+              type="primary"
+              @click.stop="showContract(row.id)"
+              >{{ t("详情", "詳情", "Details") }}</el-button
+            ><el-button
+              v-else
+              link
+              :type="write ? undefined : 'primary'"
+              :class="{ 'ec-act-muted': write }"
+              @click.stop="inspect(row.clientId)"
+              >{{ t("详情", "詳情", "Details") }}</el-button
+            ><el-button
+              v-if="write && mode === 'clients'"
+              link
+              type="primary"
+              @click.stop="edit(row.clientId)"
+              >{{ t("编辑", "編輯") }}</el-button>
+          </div></template
         ></el-table-column
       >
     </el-table>
@@ -1033,17 +1082,38 @@ const addressNames = computed<Record<string, string>>(() => ({
       />
     </div>
   </section>
-  <el-drawer v-model="panel" size="860px">
-    <template #header
-      ><div class="person" v-if="c">
-        <i>{{ c.name.slice(0, 1) }}</i>
-        <div>
-          <b>{{ c.name }}</b><small>{{
-            [c.name_en, c.primary_contract_no].filter(Boolean).join(" · ")
-          }}</small>
+  <el-drawer
+    v-model="panel"
+    :size="detailDrawerWidth(customerDrawerSize, 'min(860px, 92vw)')"
+    :close-on-click-modal="false"
+  >
+    <template #header="{ close, titleId, titleClass }">
+      <div class="ec-drawer-heading">
+        <div class="person" v-if="c">
+          <i>{{ c.name.slice(0, 1) }}</i>
+          <div>
+            <b :id="titleId" :class="titleClass">{{ c.name }}</b>
+            <small>{{ [c.name_en, c.primary_contract_no].filter(Boolean).join(" · ") }}</small>
+          </div>
         </div>
-      </div></template
-    >
+        <div class="ec-drawer-heading__actions">
+          <el-tooltip :content="detailDrawerSizeTooltip(customerDrawerSize)" placement="bottom">
+            <el-button
+              text
+              circle
+              :aria-label="t('切换详情抽屉宽度', '切換詳情抽屜寬度', 'Change detail drawer width')"
+              @click="cycleDetailDrawerSize('customer')"
+            >{{ detailDrawerSizeSymbol(customerDrawerSize) }}</el-button>
+          </el-tooltip>
+          <el-button
+            text
+            circle
+            :aria-label="t('关闭', '關閉', 'Close')"
+            @click="close"
+          >×</el-button>
+        </div>
+      </div>
+    </template>
     <el-tabs v-if="c" v-model="detailTab"
       ><el-tab-pane name="info" :label="t('客户信息', '客戶資訊')"
         ><div class="detail">
@@ -1133,8 +1203,10 @@ const addressNames = computed<Record<string, string>>(() => ({
           </el-table-column>
           <el-table-column v-if="write" :label="t('操作')" width="130" align="right" fixed="right" min-width="130">
             <template #default="{ row }">
-              <el-button link type="primary" @click="openContactEditor(row)">{{ t("编辑", "編輯") }}</el-button>
-              <el-button link type="danger" @click="removeContact(row)">{{ t("删除", "刪除") }}</el-button>
+              <div class="ec-table-actions">
+                <el-button link type="primary" @click="openContactEditor(row)">{{ t("编辑", "編輯") }}</el-button>
+                <el-button link type="danger" @click="removeContact(row)">{{ t("删除", "刪除") }}</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -1155,11 +1227,11 @@ const addressNames = computed<Record<string, string>>(() => ({
           <el-table-column :label="t('历史纸单号', '歷史紙單號')" prop="legacy_no" min-width="170" />
           <el-table-column :label="t('合同联系人', '合約聯絡人')" prop="contact" min-width="140" />
           <el-table-column :label="t('电话', '電話')" prop="phone" min-width="140" />
-          <el-table-column :label="t('操作')" width="160" align="right"
-            fixed="right" min-width="160"><template #default="{ row }">
-              <el-button link type="primary" @click="showContract(row.id)">{{ t("详情", "詳情", "Details") }}</el-button>
-              <el-button v-if="write" link @click="openContractEditor(selected, row as Contract)">{{ t("编辑", "編輯") }}</el-button>
-              <el-button v-if="write" type="danger" link @click="remove('contracts', row.id)">{{ t("删除", "刪除") }}</el-button>
+          <el-table-column :label="t('操作')" width="110" align="right"
+            fixed="right" min-width="110"><template #default="{ row }">
+              <div class="ec-table-actions">
+                <el-button link type="primary" @click="showContract(row.id)">{{ t("详情", "詳情", "Details") }}</el-button>
+              </div>
             </template
             ></el-table-column
           ></el-table
@@ -1169,13 +1241,13 @@ const addressNames = computed<Record<string, string>>(() => ({
     <template #footer
       ><div class="line">
         <el-button
-          v-if="write"
+          v-if="write && detailTab === 'info'"
           plain
           type="danger"
           @click="remove('customers', selected!)"
           >{{ t("删除", "刪除") }}</el-button><span
           ><el-button @click="panel = false">{{ t("关闭", "關閉") }}</el-button
-          ><el-button v-if="write" type="primary" @click="edit(selected)">{{
+          ><el-button v-if="write && detailTab === 'info'" type="primary" @click="edit(selected)">{{
             t("编辑", "編輯")
           }}</el-button></span
         >
@@ -1226,18 +1298,37 @@ const addressNames = computed<Record<string, string>>(() => ({
       </div>
     </template>
   </el-dialog>
-  <el-dialog
+  <el-drawer
     v-model="contractDialog"
-    class="ec-dialog-lg contract-detail-dialog"
+    class="contract-detail-drawer"
     append-to-body
     destroy-on-close
-    width="min(1140px,95vw)"
-    top="5vh"
-    :title="
-      t('合同详情', '合同詳情', 'Contract details') +
-      (activeContract ? ' · ' + activeContract.contract_no : '')
-    "
+    :size="detailDrawerWidth(contractDrawerSize, 'min(900px, 92vw)')"
+    :close-on-click-modal="false"
   >
+    <template #header="{ close, titleId, titleClass }">
+      <div class="ec-drawer-heading">
+        <h2 :id="titleId" :class="titleClass" class="ec-drawer-heading__title">
+          {{ t('合同详情', '合同詳情', 'Contract details') }}{{ activeContract ? ' · ' + activeContract.contract_no : '' }}
+        </h2>
+        <div class="ec-drawer-heading__actions">
+          <el-tooltip :content="detailDrawerSizeTooltip(contractDrawerSize)" placement="bottom">
+            <el-button
+              text
+              circle
+              :aria-label="t('切换详情抽屉宽度', '切換詳情抽屜寬度', 'Change detail drawer width')"
+              @click="cycleDetailDrawerSize('contract')"
+            >{{ detailDrawerSizeSymbol(contractDrawerSize) }}</el-button>
+          </el-tooltip>
+          <el-button
+            text
+            circle
+            :aria-label="t('关闭', '關閉', 'Close')"
+            @click="close"
+          >×</el-button>
+        </div>
+      </div>
+    </template>
     <el-tabs v-if="activeContract" v-model="contractTab">
       <el-tab-pane name="contract" :label="t('合同资料', '合同資料', 'Contract')">
         <div class="detail">
@@ -1292,7 +1383,9 @@ const addressNames = computed<Record<string, string>>(() => ({
           </el-table-column>
           <el-table-column :label="t('操作')" width="110" fixed="right" min-width="110">
             <template #default="{ row }">
-              <el-button link type="primary" @click="openEntity(row.module, row.id)">{{ t("查看") }}</el-button>
+              <div class="ec-table-actions">
+                <el-button link type="primary" @click="openEntity(row.module, row.id)">{{ t("详情", "詳情", "Details") }}</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -1332,7 +1425,9 @@ const addressNames = computed<Record<string, string>>(() => ({
           </el-table-column>
           <el-table-column :label="t('操作')" width="110" fixed="right" min-width="110">
             <template #default="{ row }">
-              <el-button link type="primary" @click="openEntity(row.module, row.id)">{{ t("查看") }}</el-button>
+              <div class="ec-table-actions">
+                <el-button link type="primary" @click="openEntity(row.module, row.id)">{{ t("详情", "詳情", "Details") }}</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -1376,7 +1471,9 @@ const addressNames = computed<Record<string, string>>(() => ({
           />
           <el-table-column :label="t('操作')" width="110" fixed="right" min-width="110">
             <template #default="{ row }">
-              <el-button link type="primary" @click="openEntity('dispatch', row.id)">{{ t("查看") }}</el-button>
+              <div class="ec-table-actions">
+                <el-button link type="primary" @click="openEntity('dispatch', row.id)">{{ t("详情", "詳情", "Details") }}</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -1394,7 +1491,26 @@ const addressNames = computed<Record<string, string>>(() => ({
         />
       </el-tab-pane>
     </el-tabs>
-  </el-dialog>
+    <template #footer>
+      <div class="line contract-detail-actions">
+        <el-button
+          v-if="write"
+          plain
+          type="danger"
+          :disabled="busy"
+          @click="removeActiveContract"
+        >{{ t('删除', '刪除', 'Delete') }}</el-button>
+        <span class="contract-detail-actions__end">
+          <el-button @click="contractDialog = false">{{ t('关闭', '關閉', 'Close') }}</el-button>
+          <el-button
+            v-if="write && activeContract"
+            type="primary"
+            @click="openContractEditor(activeContract.customer_id, activeContract)"
+          >{{ t('编辑', '編輯', 'Edit') }}</el-button>
+        </span>
+      </div>
+    </template>
+  </el-drawer>
   <CustomerEditor
     v-if="creatingContract"
     :source="contractCreateSource"
@@ -1416,13 +1532,26 @@ const addressNames = computed<Record<string, string>>(() => ({
   />
 </template>
 <style scoped>
-:global(.contract-detail-dialog.el-dialog),
-:global(.contract-detail-dialog .el-dialog) {
+:global(.contract-editor-dialog.el-dialog) {
   display: flex;
   flex-direction: column;
-  height: min(820px, 90vh);
+  height: min(680px, 82vh);
 }
-:global(.contract-detail-dialog .el-dialog__body) {
+:global(.contract-editor-dialog .el-dialog__header),
+:global(.contract-editor-dialog .el-dialog__footer) {
+  flex: none;
+}
+:global(.contract-editor-dialog .el-dialog__body) {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+:global(.contract-detail-drawer.el-drawer) {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+:global(.contract-detail-drawer .el-drawer__body) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -1550,5 +1679,15 @@ h3 {
 .work-list :deep(.el-button.is-link) {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+.work-list :deep(.contract-number-link) {
+  justify-content: flex-start;
+  padding-left: 0;
+  text-align: left;
+}
+.contract-detail-actions__end {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 </style>

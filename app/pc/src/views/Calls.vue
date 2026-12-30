@@ -934,9 +934,9 @@ watch([manager, size], () => (pageNo.value = 1));
       />
       <el-table-column :label="t('操作')" width="110"
         fixed="right" min-width="110"><template #default
-          ><el-button link type="primary">{{
-            t("详情", "詳情", "Details")
-          }}</el-button></template
+          ><div class="ec-table-actions">
+            <el-button link type="primary">{{ t("详情", "詳情", "Details") }}</el-button>
+          </div></template
         ></el-table-column
       ></el-table
     >
@@ -1236,9 +1236,11 @@ watch([manager, size], () => (pageNo.value = 1));
                 :formatter="(row) => formatDateTime(row.createdAt)"
               min-width="150" /><el-table-column :label="t('操作')"
                 width="130" fixed="right" min-width="130"><template #default="{ row }"
-                  ><a :href="'/api/v1/files/' + row.id" download>{{
-                    t("下载", "下載")
-                  }}</a></template
+                  ><div class="ec-table-actions">
+                    <el-button link type="primary" tag="a" :href="'/api/v1/files/' + row.id" download>{{
+                      t("下载", "下載", "Download")
+                    }}</el-button>
+                  </div></template
                 ></el-table-column
               ></el-table
             ></el-tab-pane
@@ -1315,44 +1317,46 @@ watch([manager, size], () => (pageNo.value = 1));
           !editing && writable && (!target || target.status === 'PENDING_ROUTE')
         "
       >
-        <el-radio-group v-model="route"
-          ><el-radio v-if="!target" value="">{{
-            t("仅登记待分流", "僅登記待分流")
-          }}</el-radio
-          ><el-radio value="CLOSED_ON_SPOT">{{
-            statuses.CLOSED_ON_SPOT
-          }}</el-radio
-          ><el-radio value="QUOTE_POOL">{{
-            t("转报价公共池", "轉報價公共池")
-          }}</el-radio
-          ><el-radio value="DISPATCH">{{
-            t("转派工", "轉派工")
-          }}</el-radio></el-radio-group
-        >
-        <el-form-item
-          v-if="route === 'CLOSED_ON_SPOT'"
-          required
-          :label="t('处理结果', '處理結果')"
-          ><el-input type="textarea" v-model="result" maxlength="16000"
-        /></el-form-item>
-        <el-form-item
-          v-if="route === 'DISPATCH'"
-          required
-          :label="t('跨区选择主管', '跨區選擇主管')"
-          ><el-select
-            v-model="supervisor"
-            filterable
-            remote
-            :remote-method="findPeople"
-            :placeholder="t('搜索主管姓名或区域代码', '搜尋主管姓名或區域代碼')"
-            ><el-option
-              v-for="p in people"
-              :key="p.id"
-              :value="p.id"
-              :label="
-                p.displayName + '（' + region(p.regionCode) + '）'
-              " /></el-select
-        ></el-form-item> </template
+        <div class="call-routing-section">
+          <el-form-item
+            class="call-routing-choice"
+            :label="t('处理去向', '處理去向', 'Resolution')"
+          >
+            <el-radio-group v-model="route">
+              <el-radio value="CLOSED_ON_SPOT">{{ t('已解决', '已解決', 'Resolved') }}</el-radio>
+              <el-radio value="QUOTE_POOL">{{ t('转报价', '轉報價', 'To quote') }}</el-radio>
+              <el-radio value="DISPATCH">{{ t('转分派', '轉分派', 'To dispatch') }}</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item
+            v-if="route === 'CLOSED_ON_SPOT'"
+            required
+            :label="t('处理结果', '處理結果')"
+          >
+            <el-input type="textarea" v-model="result" maxlength="16000" />
+          </el-form-item>
+          <el-form-item
+            v-if="route === 'DISPATCH'"
+            required
+            :label="t('选择主管', '選擇主管', 'Select supervisor')"
+          >
+            <el-select
+              v-model="supervisor"
+              filterable
+              remote
+              :remote-method="findPeople"
+              :placeholder="t('搜索主管姓名或区域代码', '搜尋主管姓名或區域代碼')"
+            >
+              <el-option
+                v-for="p in people"
+                :key="p.id"
+                :value="p.id"
+                :label="p.displayName + '（' + region(p.regionCode) + '）'"
+              />
+            </el-select>
+          </el-form-item>
+        </div>
+      </template
     ></el-form>
     <template #footer
       ><template
@@ -1449,5 +1453,36 @@ watch([manager, size], () => (pageNo.value = 1));
 }
 .el-radio-group {
   margin: 12px 0;
+}
+.call-routing-section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px 20px;
+  margin: 8px 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--ec-border);
+  border-radius: 8px;
+  background: var(--ec-surface);
+}
+.call-routing-section :deep(.el-form-item) {
+  min-width: 0;
+  margin-bottom: 0;
+}
+.call-routing-section .el-radio-group {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 0;
+}
+.call-routing-choice {
+  grid-column: 1 / -1;
+}
+@media (max-width: 760px) {
+  .call-routing-section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .call-routing-choice {
+    grid-column: auto;
+  }
 }
 </style>

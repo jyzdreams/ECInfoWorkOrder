@@ -742,17 +742,22 @@ const filtered = computed(() =>
           >{{ row.mrNo }}</template
         ></el-table-column
       >
-      <el-table-column :label="t('操作')" width="116"
-        fixed="right" min-width="116"><template #default="{ row }"
-          ><el-button
-            v-if="write && row.status === 'PENDING_BID'"
-            link
-            type="primary"
-            @click.stop="bidForm(row as Tender)"
-            >{{ t("回标", "回標", "Submit") }}</el-button
-          ><el-button link @click.stop="open(row.id)">{{
-            t("详情", "詳情", "Details")
-          }}</el-button></template
+      <el-table-column :label="t('操作')" width="150"
+        fixed="right" min-width="150"><template #default="{ row }"
+          ><div class="ec-table-actions">
+            <el-button
+              v-if="write && row.status === 'PENDING_BID'"
+              link
+              type="primary"
+              @click.stop="bidForm(row as Tender)"
+              >{{ t("回标", "回標", "Submit") }}</el-button
+            ><el-button
+              link
+              :type="write && row.status === 'PENDING_BID' ? undefined : 'primary'"
+              :class="{ 'ec-act-muted': write && row.status === 'PENDING_BID' }"
+              @click.stop="open(row.id)"
+              >{{ t("详情", "詳情", "Details") }}</el-button>
+          </div></template
         ></el-table-column
       > </el-table
     ><el-pagination
@@ -953,7 +958,9 @@ const filtered = computed(() =>
               </el-table-column>
               <el-table-column :label="t('操作', '操作', 'Action')" width="110" align="right" fixed="right" min-width="110">
                 <template #default="{ row }">
-                  <el-button link type="primary" @click="openEntity('quotes', row.id)">{{ t("查看详情", "查看詳情", "View details") }}</el-button>
+                  <div class="ec-table-actions">
+                    <el-button link type="primary" @click="openEntity('quotes', row.id)">{{ t("详情", "詳情", "Details") }}</el-button>
+                  </div>
                 </template>
               </el-table-column>
             </el-table>
