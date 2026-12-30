@@ -313,56 +313,81 @@ function deadlineDistance(value?: string) {
     ? t("已逾期", "已逾期", "Overdue")
     : Math.ceil(remaining / 24) + t(" 天", " 天", " days");
 }
-const detailItems = computed(() => {
+const detailSections = computed(() => {
   const row = active.value;
   if (!row) return [];
   return [
-    { label: t("标书编号", "標書編號", "Tender no."), value: row.tenderNo },
-    { label: t("标题", "標題", "Title"), value: row.title, span: 2 },
-    { label: t("状态", "狀態", "Status"), value: labels.value[row.status] || row.status },
     {
-      label: t("客户与合同", "客戶與合約", "Customer & contract"),
-      value:
-        row.customerName +
-        " · " +
-        (row.contractNo || t("未绑定合同", "未綁定合約", "No contract")),
+      key: "basic",
+      title: t("基本资料", "基本資料", "Basic information"),
+      items: [
+        { label: t("标书编号", "標書編號", "Tender no."), value: row.tenderNo },
+        { label: t("标题", "標題", "Title"), value: row.title, span: 2 },
+        { label: t("状态", "狀態", "Status"), value: labels.value[row.status] || row.status },
+        {
+          label: t("客户与合同", "客戶與合約", "Customer & contract"),
+          value:
+            row.customerName +
+            " · " +
+            (row.contractNo || t("未绑定合同", "未綁定合約", "No contract")),
+          span: 2,
+        },
+        {
+          label: t("项目类型", "項目類型", "Project type"),
+          value: row.isGovernment
+            ? t("政府项目", "政府項目", "Government")
+            : t("非政府项目", "非政府項目", "Private"),
+        },
+        {
+          label: t("类别", "類別", "Category"),
+          value: categoryText(row.tenderCategory || row.winCategory),
+        },
+        { label: t("区域", "區域", "Region"), value: dictionaryText("REGION", row.regionCode) },
+        { label: t("EC 负责人", "EC 負責人", "EC owner"), value: row.ownerName || t("未指定", "未指定", "Unassigned") },
+        { label: t("来源", "來源", "Source"), value: dictionaryText("TENDER_SOURCE", row.tenderSource) },
+      ],
     },
     {
-      label: t("项目类型", "項目類型", "Project type"),
-      value: row.isGovernment
-        ? t("政府项目", "政府項目", "Government")
-        : t("非政府项目", "非政府項目", "Private"),
+      key: "timing",
+      title: t("时间与金额", "時間與金額", "Timing & amounts"),
+      items: [
+        { label: t("接标日期", "接標日期", "Received date"), value: date(row.receivedDate) },
+        { label: t("截标时间", "截標時間", "Deadline"), value: dateTime(row.deadlineAt) },
+        { label: t("距离截止", "距離截止", "Time to deadline"), value: deadlineDistance(row.deadlineAt) },
+        { label: t("标书金额", "標書金額", "Tender amount"), value: money(row.tenderAmount) },
+        { label: t("回标金额", "回標金額", "Submitted amount"), value: money(row.submittedAmount) },
+      ],
     },
     {
-      label: t("类别", "類別", "Category"),
-      value: categoryText(row.tenderCategory || row.winCategory),
+      key: "return",
+      title: t("投标与回标记录", "投標與回標記錄", "Bid & return record"),
+      items: [
+        { label: t("投标日期", "投標日期", "Bid date"), value: date(row.bidDate) },
+        { label: t("揭晓日期", "揭曉日期", "Reveal date"), value: date(row.revealDate) },
+        {
+          label: t("竞争对手数", "競爭對手數", "Competitor count"),
+          value: row.competitorCount == null ? "—" : String(row.competitorCount),
+        },
+        { label: t("回标时间", "回標時間", "Submitted at"), value: dateTime(row.submittedAt) },
+        {
+          label: t("回标方式", "回標方式", "Reply method"),
+          value: row.replyMethod ? dictionaryText("REPLY_METHOD", row.replyMethod) : "—",
+        },
+        { label: t("回执号", "回執號", "Receipt no."), value: row.receiptNo || "—" },
+      ],
     },
-    { label: t("区域", "區域", "Region"), value: dictionaryText("REGION", row.regionCode) },
-    { label: t("接标日期", "接標日期", "Received date"), value: date(row.receivedDate) },
-    { label: t("截标时间", "截標時間", "Deadline"), value: dateTime(row.deadlineAt) },
-    { label: t("距离截止", "距離截止", "Time to deadline"), value: deadlineDistance(row.deadlineAt) },
-    { label: t("标书金额", "標書金額", "Tender amount"), value: money(row.tenderAmount) },
-    { label: t("回标金额", "回標金額", "Submitted amount"), value: money(row.submittedAmount) },
-    { label: t("EC 负责人", "EC 負責人", "EC owner"), value: row.ownerName || t("未指定", "未指定", "Unassigned") },
-    { label: t("来源", "來源", "Source"), value: dictionaryText("TENDER_SOURCE", row.tenderSource) },
-    { label: t("投标日期", "投標日期", "Bid date"), value: date(row.bidDate) },
-    { label: t("揭晓日期", "揭曉日期", "Reveal date"), value: date(row.revealDate) },
     {
-      label: t("竞争对手数", "競爭對手數", "Competitor count"),
-      value: row.competitorCount == null ? "—" : String(row.competitorCount),
+      key: "notes",
+      title: t("项目描述与备注", "項目描述與備註", "Project description & notes"),
+      items: [
+        { label: t("项目描述", "項目描述", "Project description"), value: row.projectDescription || "—", span: 2 },
+        { label: t("回标备注", "回標備註", "Submission note"), value: row.submissionNote || "—", span: 2 },
+        { label: t("备注", "備註", "Notes"), value: row.remark || "—", span: 2 },
+        ...(row.closeReason
+          ? [{ label: t("结案原因", "結案原因", "Close reason"), value: row.closeReason, span: 2 }]
+          : []),
+      ],
     },
-    { label: t("回标时间", "回標時間", "Submitted at"), value: dateTime(row.submittedAt) },
-    {
-      label: t("回标方式", "回標方式", "Reply method"),
-      value: row.replyMethod ? dictionaryText("REPLY_METHOD", row.replyMethod) : "—",
-    },
-    { label: t("回执号", "回執號", "Receipt no."), value: row.receiptNo || "—" },
-    { label: t("项目描述", "項目描述", "Project description"), value: row.projectDescription || "—", span: 2 },
-    { label: t("回标备注", "回標備註", "Submission note"), value: row.submissionNote || "—", span: 2 },
-    { label: t("备注", "備註", "Notes"), value: row.remark || "—", span: 2 },
-    ...(row.closeReason
-      ? [{ label: t("结案原因", "結案原因", "Close reason"), value: row.closeReason, span: 2 }]
-      : []),
   ];
 });
 function prepareEditDraft(row?: Tender) {
@@ -510,6 +535,8 @@ async function act(action: string, body?: unknown) {
       (action !== "submit" || (panel.value && active.value?.id === id))
     ) {
       active.value = await detail(id);
+      if (action === "decide" && ["LOST", "CANCELLED", "NO_BID"].includes(active.value.status))
+        tab.value = "base";
       void loadTenderFiles(id);
       if (action === "mr") mrDialog.value = false;
       if (
@@ -588,16 +615,35 @@ const filtered = computed(() =>
 </script>
 <template>
   <section class="work-list">
-    <el-tabs v-model="status"
-      ><el-tab-pane
-        name=""
-        :label="t('全部') + ' · ' + matching.length" /><el-tab-pane
-        v-for="(label, key) in labels"
-        :name="key"
-        :label="
-          label + ' · ' + matching.filter((x) => x.status === key).length
-        "
-    /></el-tabs>
+    <div class="work-tabs-toolbar">
+      <el-tabs v-model="status"
+        ><el-tab-pane
+          name=""
+          :label="t('全部') + ' · ' + matching.length" /><el-tab-pane
+          v-for="(label, key) in labels"
+          :name="key"
+          :label="
+            label + ' · ' + matching.filter((x) => x.status === key).length
+          "
+      /></el-tabs>
+      <div class="work-actions">
+        <el-button v-if="write" @click="ocr = true">{{
+          t("导入标书", "匯入標書", "Import tender")
+        }}</el-button>
+        <CsvExport
+          name="标书"
+          :rows="filtered"
+          columns="标书号=tenderNo 标题=title 客户=customerName 合同=contractNo 负责人=ownerName 截止=deadlineAt 金额=tenderAmount 状态=status"
+        />
+        <el-button
+          v-if="write"
+          type="primary"
+          :disabled="busy"
+          @click="edit()"
+          >{{ t("新建标书", "新建標書") }}</el-button
+        >
+      </div>
+    </div>
     <div class="work-tools">
       <el-select
         v-model="owner"
@@ -645,28 +691,16 @@ const filtered = computed(() =>
         "
         >{{ t("重置") }}</el-button
       >
-      <div class="work-actions">
-        <el-button v-if="write" @click="ocr = true">{{
-          t("导入标书", "匯入標書", "Import tender")
-        }}</el-button>
-        <CsvExport
-          name="标书"
-          :rows="filtered"
-          columns="标书号=tenderNo 标题=title 客户=customerName 合同=contractNo 负责人=ownerName 截止=deadlineAt 金额=tenderAmount 状态=status"
-        />
-        <el-button
-          v-if="write"
-          type="primary"
-          :disabled="busy"
-          @click="edit()"
-          >{{ t("新建标书", "新建標書") }}</el-button
-        >
-      </div>
     </div>
     <el-table
       :data="filtered.slice((pageNo - 1) * size, pageNo * size)"
       @row-click="(row: Tender) => open(row.id)"
     >
+      <el-table-column :label="t('状态', '狀態')" min-width="105">
+        <template #default="{ row }">
+          <StatusTag tender :status="row.status">{{ labels[row.status] }}</StatusTag>
+        </template>
+      </el-table-column>
       <el-table-column
         prop="tenderNo"
         :label="t('标书编号', '標書編號', 'Tender No.')"
@@ -719,13 +753,6 @@ const filtered = computed(() =>
           </div></template
         ></el-table-column
       >
-      <el-table-column :label="t('状态', '狀態')" min-width="105"
-        ><template #default="{ row }"
-          ><StatusTag tender :status="row.status">{{
-            labels[row.status]
-          }}</StatusTag></template
-        ></el-table-column
-      >
       <el-table-column
         prop="ownerName"
         :label="t('负责人', '負責人', 'Owner')"
@@ -767,9 +794,6 @@ const filtered = computed(() =>
       v-model:page-size="size"
       :page-sizes="[5, 10, 20]"
     />
-    <p class="work-note">
-      {{ t("指标按已加载的筛选结果统计", "指標按已載入的篩選結果統計") }}
-    </p>
     <el-button v-if="more" :loading="loading" @click="load(true)">{{
       t("加载更多", "載入更多")
     }}</el-button>
@@ -793,11 +817,11 @@ const filtered = computed(() =>
       <el-tabs v-model="tab"
         ><el-tab-pane name="base" :label="t('基本信息', '基本資訊', 'Overview')"
           ><el-card
+            v-if="inlineEditing"
             shadow="never"
             class="tender-detail-card"
             :header="t('标书基本资料', '標書基本資料', 'Tender details')"
           >
-            <template v-if="inlineEditing">
               <el-descriptions border :column="2" label-width="100px" class="tender-locked-details">
                 <el-descriptions-item :label="t('标书编号', '標書編號', 'Tender no.')">{{ active.tenderNo }}</el-descriptions-item>
                 <el-descriptions-item :label="t('状态', '狀態', 'Status')">{{ labels[active.status] || active.status }}</el-descriptions-item>
@@ -893,36 +917,45 @@ const filtered = computed(() =>
                   </el-form-item>
                 </div>
               </el-form>
-            </template>
-            <template v-else>
+          </el-card>
+          <div v-else class="tender-detail-sections">
+            <el-card
+              v-for="section in detailSections"
+              :key="section.key"
+              shadow="never"
+              class="tender-detail-card"
+              :class="'tender-detail-card--' + section.key"
+              :header="section.title"
+            >
               <el-descriptions border :column="2" label-width="100px">
                 <el-descriptions-item
-                  v-for="item in detailItems"
+                  v-for="item in section.items"
                   :key="item.label"
                   :label="item.label"
                   :span="item.span || 1"
                 ><span :class="{ 'tender-amount': item.label === t('标书金额', '標書金額', 'Tender amount') || item.label === t('回标金额', '回標金額', 'Submitted amount') }">{{ item.value || "—" }}</span></el-descriptions-item>
-                <el-descriptions-item :label="t('附件列表', '附件列表', 'Attachments')" :span="2">
-                  <span v-if="filesLoading">{{ t("加载中…", "載入中…", "Loading…") }}</span>
-                  <el-alert
-                    v-else-if="filesError"
-                    type="error"
-                    :closable="false"
-                    :title="t('附件读取失败', '附件讀取失敗', 'Could not load attachments')"
-                  />
-                  <el-empty v-else-if="!activeFiles.length" :image-size="48" :description="t('暂无附件', '暫無附件', 'No attachments')" />
-                  <div v-else class="tender-file-list">
-                    <p v-for="file in activeFiles" :key="file.id">
-                      <a :href="'/api/v1/files/' + file.id" download>{{ file.originalName }}</a>
-                    </p>
-                  </div>
-                </el-descriptions-item>
               </el-descriptions>
-            </template>
-          </el-card
-          >
+              <div v-if="section.key === 'return'" class="tender-attachments">
+                <strong>{{ t("附件列表", "附件列表", "Attachments") }}</strong>
+                <span v-if="filesLoading">{{ t("加载中…", "載入中…", "Loading…") }}</span>
+                <el-alert
+                  v-else-if="filesError"
+                  type="error"
+                  :closable="false"
+                  :title="t('附件读取失败', '附件讀取失敗', 'Could not load attachments')"
+                />
+                <el-empty v-else-if="!activeFiles.length" :image-size="48" :description="t('暂无附件', '暫無附件', 'No attachments')" />
+                <div v-else class="tender-file-list">
+                  <p v-for="file in activeFiles" :key="file.id">
+                    <a :href="'/api/v1/files/' + file.id" download>{{ file.originalName }}</a>
+                  </p>
+                </div>
+              </div>
+            </el-card>
+          </div>
         </el-tab-pane
         ><el-tab-pane
+          v-if="!['LOST', 'CANCELLED', 'NO_BID'].includes(active.status)"
           name="quotes"
           :label="t('关联报价', '關聯報價', 'Quotes')"
         >
@@ -979,6 +1012,7 @@ const filtered = computed(() =>
           </el-card>
         </el-tab-pane
         ><el-tab-pane
+          v-if="!['LOST', 'CANCELLED', 'NO_BID'].includes(active.status)"
           name="mr"
           :label="t('材料单 MR 与阶段', '材料單 MR 與階段', 'MR & stages')"
         >
@@ -1031,7 +1065,10 @@ const filtered = computed(() =>
             />
           </el-card>
         </el-tab-pane
-        ><el-tab-pane name="orders" :label="t('关联工单', '關聯工單', 'Orders')"
+        ><el-tab-pane
+          v-if="!['LOST', 'CANCELLED', 'NO_BID'].includes(active.status)"
+          name="orders"
+          :label="t('关联工单', '關聯工單', 'Orders')"
           ><div class="tender-orders-tab">
             <el-alert
               v-if="active.status !== 'WON'"
@@ -1502,6 +1539,26 @@ const filtered = computed(() =>
 }
 .tender-detail-card {
   margin: 12px 0;
+}
+.tender-detail-sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.tender-detail-sections .tender-detail-card {
+  min-width: 0;
+  margin: 0;
+}
+.tender-attachments {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ec-border);
+}
+.tender-attachments > strong {
+  color: var(--ec-ink);
+  font-size: 13px;
 }
 .tender-detail-card :deep(.el-descriptions__label) {
   min-width: 100px;

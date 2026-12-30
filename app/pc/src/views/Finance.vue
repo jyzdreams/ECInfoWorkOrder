@@ -1432,7 +1432,8 @@ watch(
         ><el-button @click="addProfile = false">{{ t("取消", "取消", "Cancel") }}</el-button></template
       ></el-dialog>
     <section class="work-list">
-      <el-tabs :model-value="tab" @update:model-value="select(String($event))"
+      <div class="work-tabs-toolbar">
+        <el-tabs :model-value="tab" @update:model-value="select(String($event))"
         ><el-tab-pane
           name="PENDING"
           :label="
@@ -1448,7 +1449,64 @@ watch(
           :label="t('客户档案', '客戶檔案')" /><el-tab-pane
           name="PERIOD"
           :label="t('保养合约', '保養合約')"
-      /></el-tabs>
+        /></el-tabs>
+        <div class="work-actions">
+          <el-button
+            v-if="write && ['INVOICE', 'PAYMENT'].includes(tab)"
+            @click="imports = true"
+            >{{ t("财务导入", "財務匯入", "Finance import") }}</el-button
+          >
+          <CsvExport
+            name="会计客户"
+            :rows="profileRows"
+            columns="客户=name 抬头=billTo 数期=paymentTerms 联系人=billingContact 电话=billingPhone 邮箱=billingEmail 开票净额=invoiced 已收净额=received 应收余额=outstanding"
+            v-if="tab === 'PROFILE'"
+          />
+          <CsvExport
+            name="合约账期"
+            :rows="visiblePeriods"
+            columns="合同=contractNo 保养计划=planNo 客户=name 期次=seq 开始=startDate 结束=endDate 金额=amount 到期日=dueDate 发票=invoiceNo"
+            v-if="tab === 'PERIOD'"
+          />
+          <CsvExport
+            name="待开票"
+            :rows="filtered"
+            columns="单号=number 合同=contractNo 客户=customerName 来源=source 参考金额=referenceAmount 已开票=issued 待开票=remaining"
+            v-if="tab === 'PENDING'"
+          />
+          <CsvExport
+            name="发票"
+            :rows="list"
+            columns="发票=original.invoiceNo 客户=original.customerName 日期=original.invoiceDate 到期日=original.dueDate 净额=totals.net 余额=totals.balance 状态=totals.status"
+            v-if="tab === 'INVOICE'"
+          />
+          <CsvExport
+            name="收款"
+            :rows="list"
+            columns="流水号=original.referenceNo 客户=original.customerName 渠道=original.channel 时间=original.receivedAt 净额=totals.net 已分摊=totals.allocated 余额=totals.balance"
+            v-if="tab === 'PAYMENT'"
+          />
+          <CsvExport
+            name="红冲"
+            :rows="reversals.map((r) => ({ ...r, number: numberOf(r.targetType, r.targetId) }))"
+            columns="类型=targetType 单据=number 金额=amount 原因=reason 经办人=operatorName 时间=createdAt"
+            v-if="tab === 'RED'"
+          />
+          <el-button v-if="write && tab === 'PROFILE'" type="primary" @click="addProfile = true">{{
+            t("新增会计客户", "新增會計客戶", "Add billing profile")
+          }}</el-button>
+          <el-button
+            v-if="write && tab === 'PENDING'"
+            :disabled="!selected.length"
+            @click="batch(selected)"
+          >{{ t("批量开票", "批量開票") }} ({{ selected.length }})</el-button>
+          <el-button
+            v-if="write && !['PROFILE', 'PERIOD', 'RED'].includes(tab)"
+            type="primary"
+            @click="start"
+          >{{ tab !== "PAYMENT" ? t("＋ 开具发票", "＋ 開具發票") : t("＋ 登记收款", "＋ 登記收款") }}</el-button>
+        </div>
+      </div>
       <details open v-if="tab === 'PAYMENT'" style="margin: 16px 0">
         <summary style="cursor: pointer">
           {{ t("现场收款对账", "現場收款對帳", "On-site reconciliation") }}
@@ -1611,70 +1669,6 @@ watch(
             style="max-width: 290px"
         /></template>
         <el-button @click="reset">{{ t("重置", "重設", "Reset") }}</el-button>
-        <div class="work-actions">
-          <el-button
-            v-if="write && ['INVOICE', 'PAYMENT'].includes(tab)"
-            @click="imports = true"
-            >{{ t("财务导入", "財務匯入", "Finance import") }}</el-button
-          >
-        <CsvExport
-          name="会计客户"
-          :rows="profileRows"
-          columns="客户=name 抬头=billTo 数期=paymentTerms 联系人=billingContact 电话=billingPhone 邮箱=billingEmail 开票净额=invoiced 已收净额=received 应收余额=outstanding"
-          v-if="tab === 'PROFILE'"
-        /><CsvExport
-          name="合约账期"
-          :rows="visiblePeriods"
-          columns="合同=contractNo 保养计划=planNo 客户=name 期次=seq 开始=startDate 结束=endDate 金额=amount 到期日=dueDate 发票=invoiceNo"
-          v-if="tab === 'PERIOD'"
-        /><CsvExport
-          name="待开票"
-          :rows="filtered"
-          columns="单号=number 合同=contractNo 客户=customerName 来源=source 参考金额=referenceAmount 已开票=issued 待开票=remaining"
-          v-if="tab === 'PENDING'"
-        /><CsvExport
-          name="发票"
-          :rows="list"
-          columns="发票=original.invoiceNo 客户=original.customerName 日期=original.invoiceDate 到期日=original.dueDate 净额=totals.net 余额=totals.balance 状态=totals.status"
-          v-if="tab === 'INVOICE'"
-        /><CsvExport
-          name="收款"
-          :rows="list"
-          columns="流水号=original.referenceNo 客户=original.customerName 渠道=original.channel 时间=original.receivedAt 净额=totals.net 已分摊=totals.allocated 余额=totals.balance"
-          v-if="tab === 'PAYMENT'"
-        /><CsvExport
-          name="红冲"
-          :rows="
-            reversals.map((r) => ({
-              ...r,
-              number: numberOf(r.targetType, r.targetId),
-            }))
-          "
-          columns="类型=targetType 单据=number 金额=amount 原因=reason 经办人=operatorName 时间=createdAt"
-          v-if="tab === 'RED'"
-        />
-          <el-button v-if="write && tab === 'PROFILE'" type="primary" @click="addProfile = true">{{
-            t("新增会计客户", "新增會計客戶", "Add billing profile")
-          }}</el-button>
-          <el-button
-            v-if="write && tab === 'PENDING'"
-            :disabled="!selected.length"
-            @click="batch(selected)"
-            >{{ t("批量开票", "批量開票", "Issue batch") }} ({{
-              selected.length
-            }})</el-button
-          >
-          <el-button
-            v-if="write && !['PROFILE', 'PERIOD', 'RED'].includes(tab)"
-            type="primary"
-            @click="start"
-            >{{
-              tab !== "PAYMENT"
-                ? t("＋ 开具发票", "＋ 開具發票")
-                : t("＋ 登记收款", "＋ 登記收款")
-            }}</el-button
-          >
-        </div>
       </div>
       <el-dialog
         :model-value="!!profile"
@@ -1910,6 +1904,14 @@ watch(
           ></el-dialog
         >
         <el-table :data="paged(plans)" @row-click="(r) => (planId = r.planId)"
+          ><el-table-column :label="t('状态', '狀態', 'Status')"
+            min-width="105" ><template #default="{ row }">{{
+              row.planEnd < today()
+                ? t("已过期", "已過期", "Expired")
+                : row.planStart > today()
+                  ? t("未生效", "未生效", "Upcoming")
+                  : t("生效中", "生效中", "Active")
+            }}</template></el-table-column
           ><el-table-column
             prop="contractNo"
             label="Job Code"
@@ -1935,14 +1937,7 @@ watch(
           ><el-table-column
             prop="latestSr"
             :label="t('最新 SR', '最新 SR', 'Latest SR')"
-          min-width="120" /><el-table-column :label="t('状态', '狀態', 'Status')"
-            min-width="105" ><template #default="{ row }">{{
-              row.planEnd < today()
-                ? t("已过期", "已過期", "Expired")
-                : row.planStart > today()
-                  ? t("未生效", "未生效", "Upcoming")
-                  : t("生效中", "生效中", "Active")
-            }}</template></el-table-column
+          min-width="120" />
           ><el-table-column
             v-if="write"
             :label="t('操作')"
@@ -2064,6 +2059,19 @@ watch(
         :key="tab"
       >
         <el-table-column
+          :label="tab === 'PAYMENT' ? t('分摊状态', '分攤狀態') : t('状态', '狀態')"
+          width="116"
+          align="center"
+          min-width="116"
+          ><template #default="{ row }"
+            ><StatusTag :status="row.totals.status">{{
+              tab === "PAYMENT" && row.totals.status !== "REVERSED"
+                ? splitState[row.totals.status]
+                : names[row.totals.status]
+            }}</StatusTag></template
+          ></el-table-column
+        >
+        <el-table-column
           :label="
             tab === 'INVOICE'
               ? t('发票号', '發票號')
@@ -2165,20 +2173,6 @@ watch(
           min-width="112" ><template #default="{ row }"
             ><StatusTag :status="row.original.handoverStatus">{{
               names[row.original.handoverStatus] || "—"
-            }}</StatusTag></template
-          ></el-table-column
-        >
-        <el-table-column
-          :label="
-            tab === 'PAYMENT' ? t('分摊状态', '分攤狀態') : t('状态', '狀態')
-          "
-          width="116"
-          align="center"
-          min-width="116" ><template #default="{ row }"
-            ><StatusTag :status="row.totals.status">{{
-              tab === "PAYMENT" && row.totals.status !== "REVERSED"
-                ? splitState[row.totals.status]
-                : names[row.totals.status]
             }}</StatusTag></template
           ></el-table-column
         >

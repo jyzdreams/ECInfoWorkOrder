@@ -368,6 +368,27 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
         >
       </nav>
       <div>
+      <div class="work-actions settings-actions">
+        <CsvExport
+          :rows="items"
+          name="字典"
+          columns="编码=itemCode 简体=nameCn 繁体=nameHk 说明=description 渠道=channel 启用=enabled 时间=createdAt"
+        />
+        <el-button
+          type="primary"
+          @click="
+            dict = {
+              category,
+              itemCode: '',
+              nameCn: '',
+              nameHk: '',
+              sortOrder: 10,
+              enabled: true,
+            }
+          "
+          >{{ t("新增字典项", "新增字典項") }}</el-button
+        >
+      </div>
         <div class="work-tools">
           <b>{{ categories[category] }} · {{ items.length }}</b
           ><el-input
@@ -380,30 +401,16 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
           /><el-button @click="keyword = ''">{{
             t("重置", "重設", "Reset")
           }}</el-button>
-          <div class="work-actions">
-            <CsvExport
-              :rows="items"
-              name="字典"
-              columns="编码=itemCode 简体=nameCn 繁体=nameHk 说明=description 渠道=channel 启用=enabled 时间=createdAt"
-            />
-            <el-button
-              type="primary"
-              @click="
-                dict = {
-                  category,
-                  itemCode: '',
-                  nameCn: '',
-                  nameHk: '',
-                  sortOrder: 10,
-                  enabled: true,
-                }
-              "
-              >{{ t("新增字典项", "新增字典項") }}</el-button
-            >
-          </div>
         </div>
         <el-table
           :data="items.slice((dictPage - 1) * dictSize, dictPage * dictSize)"
+          ><el-table-column :label="t('启用', '啟用')" width="90"
+            min-width="95" ><template #default="{ row }"
+              ><el-switch
+                :model-value="row.enabled"
+                :disabled="busy"
+                @change="save('dicts', { ...row, enabled: !row.enabled })"
+              /></template></el-table-column
           ><el-table-column
             prop="itemCode"
             :label="t('编码', '編碼')"
@@ -429,15 +436,7 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
             prop="sortOrder"
             :label="t('排序')"
             width="85"
-          min-width="95" /><el-table-column :label="t('启用', '啟用')" width="90"
-            min-width="95" ><template #default="{ row }"
-              ><el-switch
-                :model-value="row.enabled"
-                :disabled="busy"
-                @change="
-                  save('dicts', { ...row, enabled: !row.enabled })
-                " /></template></el-table-column
-          ><el-table-column :label="t('操作')" align="right" width="110"
+          min-width="95" /><el-table-column :label="t('操作')" align="right" width="110"
             fixed="right" min-width="110"><template #default="{ row }"
               ><div class="ec-table-actions">
                 <el-button type="primary" link @click="dict = { ...row } as Dict">{{
@@ -457,7 +456,17 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
       </div>
     </div>
     <template v-else-if="tab === 'users'"
-      ><div class="work-tools">
+      ><div class="work-actions settings-actions">
+        <CsvExport
+          :rows="users"
+          name="用户"
+          columns="账号=login 姓名=displayName 角色=role 区域=regionCode 启用=enabled"
+        />
+        <el-button type="primary" @click="createUser">{{
+          t("新建用户", "新增用戶")
+        }}</el-button>
+      </div>
+      <div class="work-tools">
         <el-input
           style="width: 220px"
           v-model="q"
@@ -491,20 +500,16 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
           t("重置", "重設", "Reset")
         }}</el-button
         >
-        <div class="work-actions">
-          <CsvExport
-            :rows="users"
-            name="用户"
-            columns="账号=login 姓名=displayName 角色=role 区域=regionCode 启用=enabled"
-          />
-          <el-button type="primary" @click="createUser">{{
-            t("新建用户", "新增用戶")
-          }}</el-button>
-        </div>
       </div>
       <el-table
         :data="users.slice((userPage - 1) * userSize, userPage * userSize)"
         @row-click="(r) => openUser(r as User)"
+        ><el-table-column :label="t('状态', '狀態')"
+          min-width="105" ><template #default="{ row }"
+            ><el-tag :type="row.enabled ? 'success' : 'info'">{{
+              states[row.employmentStatus]
+            }}</el-tag></template
+          ></el-table-column
         ><el-table-column
           min-width="170"
           show-overflow-tooltip
@@ -531,13 +536,7 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
         ><el-table-column
           prop="phone"
           :label="t('电话', '電話', 'Phone')"
-        min-width="120" /><el-table-column :label="t('状态', '狀態')"
-          min-width="105" ><template #default="{ row }"
-            ><el-tag :type="row.enabled ? 'success' : 'info'">{{
-              states[row.employmentStatus]
-            }}</el-tag></template
-          ></el-table-column
-        ><el-table-column
+        min-width="120" /><el-table-column
           width="155"
           :formatter="
             (r) => r.lastLoginAt?.replace('T', ' ').slice(0, 16) || '—'
@@ -561,7 +560,21 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
         layout="total,sizes,prev,pager,next"
     /></template>
     <template v-else-if="tab === 'roles' && data"
-      ><div class="work-tools">
+      ><div class="work-actions settings-actions">
+        <el-button
+          type="primary"
+          :loading="busy"
+          @click="
+            save(
+              'roles/' + activeRole,
+              { permissions: grants[activeRole] },
+              'PUT',
+            )
+          "
+          >{{ t("保存权限", "儲存權限") }}</el-button
+        >
+      </div>
+      <div class="work-tools">
         <el-input
           style="width: 180px"
           v-model="roleQuery"
@@ -586,20 +599,6 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
           <span><i class="permission-box is-checked" />{{ t("已授权", "已授權") }}</span>
           <span><i class="permission-box" />{{ t("未授权", "未授權") }}</span>
           <span>{{ roles[activeRole] || activeRole }} · {{ t("可编辑", "可編輯") }}</span>
-        </div>
-        <div class="work-actions">
-          <el-button
-            type="primary"
-            :loading="busy"
-            @click="
-              save(
-                'roles/' + activeRole,
-                { permissions: grants[activeRole] },
-                'PUT',
-              )
-            "
-            >{{ t("保存权限", "儲存權限") }}</el-button
-          >
         </div>
       </div>
       <el-table
@@ -869,6 +868,12 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
   margin: 0;
   justify-content: start;
   height: 40px;
+}
+.settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 .edit-settings {
   line-height: 2;
