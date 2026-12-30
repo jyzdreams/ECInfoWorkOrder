@@ -31,6 +31,7 @@ import { simple, t } from "./language";
 import { useSession } from "../../shared/useSession";
 import EntityDrawerStack from "./components/EntityDrawerStack.vue";
 import DetailDrawerHeader, {
+  drawerWidthOf,
   type DrawerSizeMode,
 } from "./components/DetailDrawerHeader.vue";
 import Settings from "./views/Settings.vue";
@@ -289,11 +290,7 @@ const profile = ref<Profile>(),
   preview = ref(false);
 const summarySize = ref<DrawerSizeMode>("default");
 const summaryDrawerSize = computed(() =>
-  summarySize.value === "full"
-    ? "100vw"
-    : summarySize.value === "threeQuarter"
-      ? "min(540px,75vw)"
-      : "min(720px,96vw)",
+  drawerWidthOf(summarySize.value, "min(720px,96vw)"),
 );
 function cycleSummarySize() {
   summarySize.value =

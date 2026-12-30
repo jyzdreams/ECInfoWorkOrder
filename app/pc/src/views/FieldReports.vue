@@ -26,6 +26,7 @@ import JobSummary from "../../../shared/JobSummary.vue";
 import Metrics from "../components/Metrics.vue";
 import { simple } from "../language";
 import DetailDrawerHeader, {
+  drawerWidthOf,
   type DrawerSizeMode,
 } from "../components/DetailDrawerHeader.vue";
 import { route, openEntity, onPageRefresh, syncDrawer } from "../navigation";
@@ -274,11 +275,7 @@ function print() {
 const page = ref(1);
 const detailSize = ref<DrawerSizeMode>("default");
 const detailDrawerWidth = computed(() =>
-  detailSize.value === "full"
-    ? "100vw"
-    : detailSize.value === "threeQuarter"
-      ? "min(800px,75vw)"
-      : "min(1180px,96vw)",
+  drawerWidthOf(detailSize.value, "min(1180px,96vw)"),
 );
 function cycleDetailSize() {
   detailSize.value =

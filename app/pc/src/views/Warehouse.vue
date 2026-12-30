@@ -2,6 +2,7 @@
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
 import DetailDrawerHeader, {
+  drawerWidthOf,
   type DrawerSizeMode,
 } from "../components/DetailDrawerHeader.vue";
 import SupplierPickerModal, {
@@ -954,11 +955,7 @@ const panel = ref(""),
   ),
   draft = ref("");
 const mrDrawerSize = computed(() =>
-  mrDetailSize.value === "full"
-    ? "100vw"
-    : mrDetailSize.value === "threeQuarter"
-      ? "min(562px,75vw)"
-      : "min(750px,96vw)",
+  drawerWidthOf(mrDetailSize.value, "min(750px,96vw)"),
 );
 function cycleMrDetailSize() {
   mrDetailSize.value =
@@ -1989,11 +1986,7 @@ const emitSection = defineEmits<{ section: [name: string] }>();
 watch(page, (value) => emitSection("section", value), { immediate: true });
 const poDetailSize = ref<DrawerSizeMode>("default");
 const poDrawerSize = computed(() =>
-  poDetailSize.value === "full"
-    ? "100vw"
-    : poDetailSize.value === "threeQuarter"
-      ? "min(510px,75vw)"
-      : "min(680px,96vw)",
+  drawerWidthOf(poDetailSize.value, "min(680px,96vw)"),
 );
 function cyclePoDetailSize() {
   poDetailSize.value =
@@ -2005,11 +1998,7 @@ function cyclePoDetailSize() {
 }
 const priceDetailSize = ref<DrawerSizeMode>("default");
 const priceDrawerSize = computed(() =>
-  priceDetailSize.value === "full"
-    ? "100vw"
-    : priceDetailSize.value === "threeQuarter"
-      ? "min(510px,75vw)"
-      : "min(680px,96vw)",
+  drawerWidthOf(priceDetailSize.value, "min(680px,96vw)"),
 );
 function cyclePriceDetailSize() {
   priceDetailSize.value =
@@ -2021,11 +2010,7 @@ function cyclePriceDetailSize() {
 }
 const stockFlowDetailSize = ref<DrawerSizeMode>("default");
 const stockFlowDrawerSize = computed(() =>
-  stockFlowDetailSize.value === "full"
-    ? "100vw"
-    : stockFlowDetailSize.value === "threeQuarter"
-      ? "min(510px,75vw)"
-      : "min(680px,96vw)",
+  drawerWidthOf(stockFlowDetailSize.value, "min(680px,96vw)"),
 );
 function cycleStockFlowDetailSize() {
   stockFlowDetailSize.value =
