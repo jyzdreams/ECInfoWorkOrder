@@ -98,6 +98,17 @@ type KitRow = {
   skuCode?: string;
   unit?: string;
 };
+type MrIssueRow = {
+  stageId: number;
+  mrLineId: number;
+  batchIds: number[];
+  releasedQty: number;
+  availableQty: number;
+  issuedQty: number;
+  returnedQty: number;
+  statusCode: string;
+  status: string;
+};
 type Recipient = { id: number; name: string; assigned: boolean };
 const props = defineProps<{ write: boolean; manual: boolean }>();
 const skuFilter = ref("");
@@ -880,6 +891,67 @@ const releaseStages = computed(() =>
     ...stageReadiness(stage.id),
   })),
 );
+const mrIssueRows = computed<MrIssueRow[]>(() => {
+  const detail = mr.value;
+  if (!detail) return [];
+  const grouped = new Map<string, MrIssueRow>();
+  for (const batch of detail.releases) {
+    for (const line of batch.lines) {
+      const key = batch.stageId + ":" + line.mrLineId;
+      const row = grouped.get(key) || {
+        stageId: batch.stageId,
+        mrLineId: line.mrLineId,
+        batchIds: [],
+        releasedQty: 0,
+        availableQty: 0,
+        issuedQty: 0,
+        returnedQty: 0,
+        statusCode: "PENDING_ROUTE",
+        status: t("待派工", "待派工", "Awaiting assignment"),
+      };
+      if (!row.batchIds.includes(batch.id)) row.batchIds.push(batch.id);
+      row.releasedQty = round(row.releasedQty + line.releasedQty);
+      row.availableQty = round(row.availableQty + line.remainingQty);
+      row.issuedQty = round(row.issuedQty + line.issuedQty);
+      row.returnedQty = round(
+        row.returnedQty +
+          line.issues.reduce(
+            (sum, issue) =>
+              sum + issue.returns.reduce((total, entry) => total + entry.returnedQty, 0),
+            0,
+          ),
+      );
+      grouped.set(key, row);
+    }
+  }
+  const stageOrder = new Map(detail.stages.map((stage, index) => [stage.id, index]));
+  return [...grouped.values()]
+    .map((row) => {
+      const fullyIssued = row.releasedQty > 0 && row.issuedQty >= row.releasedQty;
+      const ready = props.write
+        ? activeStageRecipients(row.stageId).length > 0
+        : workOrderDispatches.value.some(
+            (task) =>
+              task.stageId === row.stageId &&
+              ["ASSIGNED", "STARTED"].includes(task.status),
+          );
+      return {
+        ...row,
+        statusCode: fullyIssued ? "FULLY_ISSUED" : ready ? "PREPARING" : "PENDING_ROUTE",
+        status: fullyIssued
+          ? t("已领完", "已領完", "Fully issued")
+          : ready
+            ? t("可领料", "可領料", "Ready to issue")
+            : t("待派工", "待派工", "Awaiting assignment"),
+      };
+    })
+    .sort(
+      (a, b) =>
+        (stageOrder.get(a.stageId) ?? Number.MAX_SAFE_INTEGER) -
+          (stageOrder.get(b.stageId) ?? Number.MAX_SAFE_INTEGER) ||
+        a.mrLineId - b.mrLineId,
+    );
+});
 async function autoReleaseReadyStages() {
   const id = mr.value?.id;
   if (!id) return;
@@ -967,6 +1039,12 @@ function highlightWorkflowTarget(tabName: "po" | "issue", id: number) {
 }
 function isWorkflowTarget(tabName: "po" | "issue", id: number) {
   return workflowTarget.value?.tab === tabName && workflowTarget.value.id === id;
+}
+function mrIssueRowClass({ row }: { row: MrIssueRow }) {
+  return workflowTarget.value?.tab === "issue" &&
+    row.batchIds.includes(workflowTarget.value.id)
+    ? "warehouse-mr-issue-target"
+    : "";
 }
 function goToPartialArrivalTab(tabName: "po" | "issue") {
   const next = workflowNext.value;
@@ -1286,7 +1364,7 @@ const kitAction = ref<"issue" | "return" | "">(""),
   kitIssueLineId = ref<number>(),
   kitReturnIssueId = ref<number>();
 const kitIssueLines = computed(() =>
-  (mr.value?.releases || []).filter((batch) => batch.stageId === kitActionStageId.value && batch.batchNo === kitActionBatchNo.value).flatMap((batch) =>
+  (mr.value?.releases || []).filter((batch) => batch.stageId === kitActionStageId.value && (!kitActionBatchNo.value || batch.batchNo === kitActionBatchNo.value)).flatMap((batch) =>
     batch.lines
       .filter((line) => line.remainingQty > 0)
       .map((line) => ({
@@ -1301,7 +1379,7 @@ const kitIssueLines = computed(() =>
   ),
 );
 const kitReturnIssues = computed(() =>
-  (mr.value?.releases || []).filter((batch) => batch.stageId === kitActionStageId.value && batch.batchNo === kitActionBatchNo.value).flatMap((batch) =>
+  (mr.value?.releases || []).filter((batch) => batch.stageId === kitActionStageId.value && (!kitActionBatchNo.value || batch.batchNo === kitActionBatchNo.value)).flatMap((batch) =>
     batch.lines.flatMap((line) =>
       line.issues
         .map((issue) => ({
@@ -1594,7 +1672,11 @@ function receiveBatch() {
     ElMessage.success(t("已保存", "已儲存"));
   });
 }
-function openKitAction(action: "issue" | "return", row: KitRow) {
+function openKitAction(
+  action: "issue" | "return",
+  row: KitRow,
+  targetMrLineId?: number,
+) {
   run(async () => {
     await open(row.mrId);
     kitAction.value = action;
@@ -1603,15 +1685,41 @@ function openKitAction(action: "issue" | "return", row: KitRow) {
     kitActionBatchNo.value = row.batchNo;
     quantities.value = {};
     if (action === "issue") {
-      kitIssueLineId.value = kitIssueLines.value[0]?.lineId;
-      quantities.value.kitIssue = kitIssueLines.value[0]?.qty || 0;
+      const selectedLine =
+        kitIssueLines.value.find((line) => line.mrLineId === targetMrLineId) ||
+        kitIssueLines.value[0];
+      kitIssueLineId.value = selectedLine?.lineId;
+      quantities.value.kitIssue = selectedLine?.qty || 0;
       recipients.value = activeStageRecipients(row.stageId);
       recipient.value = recipients.value[0]?.id;
       await loadKitLotsForIssueLine();
     } else {
-      kitReturnIssueId.value = kitReturnIssues.value[0]?.issue.id;
+      const selectedReturn =
+        kitReturnIssues.value.find(
+          (entry) => entry.mrLineId === targetMrLineId,
+        ) || kitReturnIssues.value[0];
+      kitReturnIssueId.value = selectedReturn?.issue.id;
     }
   });
+}
+function openMrKitAction(action: "issue" | "return", row: MrIssueRow) {
+  const detail = mr.value;
+  if (!detail) return;
+  openKitAction(
+    action,
+    {
+      mrId: detail.id,
+      stageId: row.stageId,
+      mrNo: detail.mrNo,
+      stageName: phase(row.stageId) || "",
+      batchNo: "",
+      releasedAt: "",
+      releasedQty: row.releasedQty,
+      issuedQty: row.issuedQty,
+      returnedQty: row.returnedQty,
+    },
+    row.mrLineId,
+  );
 }
 function issueLotLocations(line: (typeof kitIssueLines.value)[number], skuCode: string) {
   if (line.sourceType === "STOCK") {
@@ -4118,112 +4226,68 @@ function cycleStockFlowDetailSize() {
           </section> </el-tab-pane
         ><el-tab-pane name="issue" :label="t('领料与退库', '領料與退庫')">
           <el-empty
-            v-if="!mr.releases.length"
-            :description="t('暂无放行批次', '暫無放行批次')"
+            v-if="!mrIssueRows.length"
+            :description="t('暂无领料记录', '暫無領料記錄', 'No material issue records')"
           />
-          <section v-if="mr.releases.length">
-            <h3>{{ t("放行与领退明细", "放行與領退明細") }}</h3>
-            <section v-for="b in mr.releases" :key="b.id" :class="{ 'warehouse-workflow-target': isWorkflowTarget('issue', b.id) }">
-              <strong
-                >{{ phase(b.stageId) }} · {{ t("放行批次", "放行批次") }} #{{
-                  b.batchNo
-                }}</strong
-              >
-              · {{ b.releasedAt.replace("T", " ").slice(0, 16) }}
-              <p
-                v-if="write && !activeStageRecipients(b.stageId).length && !b.lines.some((line) => line.issues.length > 0)"
-                class="warehouse-kit-dispatch-hint"
-              >
-                {{ t("此阶段尚未分派有效师傅，暂不可领料。", "此階段尚未分派有效師傅，暫不可領料。", "No active technician is assigned to this stage.") }}
-              </p>
-              <el-select
-                v-if="write && activeStageRecipients(b.stageId).length"
-                v-model="recipientByStage[b.stageId]"
-                filterable
-                :placeholder="t('选择此阶段领料人', '選擇此階段領料人', 'Choose this stage recipient')"
-                style="width: 240px"
-              >
-                <el-option
-                  v-for="r in activeStageRecipients(b.stageId)"
-                  :key="r.id"
-                  :value="r.id"
-                  :label="r.name"
-                />
-              </el-select>
-              <div v-for="l in b.lines" :key="l.id">
-                <article>
-                  {{ material(l.mrLineId) }} · {{ t("已放行", "已放行") }}
-                  {{ l.releasedQty }} · {{ t("已领", "已領") }}
-                  {{ l.issuedQty }} · {{ t("可领", "可領") }}
-                  {{ l.remainingQty }}
-                  <template v-if="write && l.remainingQty > 0">
-                    <el-input-number
-                      v-model="quantities['i' + l.id]"
-                      :min="quantityMin(unitForMrLine(l.mrLineId))"
-                      :step="quantityStep(unitForMrLine(l.mrLineId))"
-                      :precision="quantityPrecision(unitForMrLine(l.mrLineId))"
-                    />
-                    <el-button
-                      :loading="busy"
-                      :disabled="!recipientByStage[b.stageId] || !quantities['i' + l.id]"
-                      @click="
-                        postLedger('releases/' + b.id + '/issues', {
-                          issuedTo: recipientByStage[b.stageId],
-                          items: [
-                            {
-                              releaseLineId: l.id,
-                              qty: quantities['i' + l.id],
-                            },
-                          ],
-                        })
-                      "
-                      >{{ t("领料出库", "領料出庫") }}</el-button
+          <div v-else class="warehouse-mr-table-scroll">
+            <el-table
+              class="warehouse-mr-issue-table"
+              :data="mrIssueRows"
+              :row-class-name="mrIssueRowClass"
+              table-layout="fixed"
+              show-overflow-tooltip
+            >
+              <el-table-column :label="t('阶段', '階段')" width="110">
+                <template #default="{ row }">{{ phase(row.stageId) || "—" }}</template>
+              </el-table-column>
+              <el-table-column :label="t('物料 / SKU', '物料 / SKU')" min-width="220">
+                <template #default="{ row }">{{ material(row.mrLineId) }}</template>
+              </el-table-column>
+              <el-table-column align="right" :label="t('可领', '可領')" width="90">
+                <template #default="{ row }">{{ row.availableQty }}</template>
+              </el-table-column>
+              <el-table-column align="right" :label="t('已领', '已領')" width="90">
+                <template #default="{ row }">{{ row.issuedQty }}</template>
+              </el-table-column>
+              <el-table-column align="right" :label="t('已退', '已退')" width="90">
+                <template #default="{ row }">{{ row.returnedQty }}</template>
+              </el-table-column>
+              <el-table-column :label="t('状态', '狀態')" width="120">
+                <template #default="{ row }">
+                  <StatusTag :status="row.statusCode">{{ row.status }}</StatusTag>
+                </template>
+              </el-table-column>
+              <el-table-column v-if="write" fixed="right" :label="t('操作', '操作')" width="145">
+                <template #default="{ row }">
+                  <div class="ec-table-actions">
+                    <el-tooltip
+                      :content="t('待主管派工后可领料', '待主管派工後可領料', 'Waiting for supervisor assignment')"
+                      :disabled="row.statusCode !== 'PENDING_ROUTE'"
+                      placement="top"
                     >
-                  </template>
-                </article>
-                <div v-for="i in l.issues" :key="i.id">
-                  <article>
-                    {{ i.issuedAt.replace("T", " ").slice(0, 16) }} ·
-                    {{ t("领料人", "領料人") }}
-                    {{ stageRecipients(b.stageId).find((r) => r.id === i.issuedTo)?.name || t("历史师傅", "歷史師傅", "Previous technician") }} #{{
-                      i.issuedTo
-                    }}
-                    × {{ i.issuedQty }} · 可退 {{ refundable(i) }}
-                    <template v-if="write && refundable(i) > 0"
-                      ><el-input
-                        style="width: 140px"
-                        v-model="returnNotes[i.id]"
-                        maxlength="500"
-                        :placeholder="t('退库备注', '退庫備註', 'Return note')"
-                      />
-                      <el-input-number
-                        v-model="quantities['r' + i.id]"
-                        :min="quantityMin(unitForMrLine(l.mrLineId))"
-                        :step="quantityStep(unitForMrLine(l.mrLineId))"
-                        :precision="quantityPrecision(unitForMrLine(l.mrLineId))"
-                      />
-                      <el-button
-                        :loading="busy"
-                        :disabled="!quantities['r' + i.id]"
-                        @click="
-                          postLedger('issues/' + i.id + '/returns', {
-                            qty: quantities['r' + i.id],
-                            remark: returnNotes[i.id],
-                          })
-                        "
-                        >{{ t("余料退仓", "餘料退倉") }}</el-button
-                      >
-                    </template>
-                  </article>
-                  <p v-for="r in i.returns" :key="r.id">
-                    {{ r.returnedAt.replace("T", " ").slice(0, 16) }} ·
-                    {{ t("已退仓", "已退倉") }} {{ r.returnedQty }}
-                    {{ r.remark }}
-                  </p>
-                </div>
-              </div>
-            </section>
-          </section> </el-tab-pane
+                      <span>
+                        <el-button
+                          link
+                          type="primary"
+                          class="ec-act-primary"
+                          :disabled="busy || row.availableQty <= 0 || row.statusCode !== 'PREPARING'"
+                          @click="openMrKitAction('issue', row as MrIssueRow)"
+                        >{{ t("领料", "領料", "Issue") }}</el-button>
+                      </span>
+                    </el-tooltip>
+                    <el-button
+                      link
+                      type="primary"
+                      class="ec-act-primary"
+                      :disabled="busy || row.issuedQty <= row.returnedQty"
+                      @click="openMrKitAction('return', row as MrIssueRow)"
+                    >{{ t("退料", "退料", "Return") }}</el-button>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </el-tab-pane
         ><el-tab-pane
           name="orders"
           :label="t('关联工单与派工', '關聯工單與派工', 'Work orders')"
@@ -4871,6 +4935,9 @@ section,
 }
 .warehouse-mr-table-scroll :deep(.el-table) {
   min-width: 850px;
+}
+.warehouse-mr-issue-table :deep(.warehouse-mr-issue-target td) {
+  background: color-mix(in srgb, var(--ec-brand) 10%, var(--ec-surface));
 }
 .warehouse-mr-table-scroll :deep(.el-scrollbar__wrap),
 .warehouse-stock-flow-scroll :deep(.el-scrollbar__wrap) {
