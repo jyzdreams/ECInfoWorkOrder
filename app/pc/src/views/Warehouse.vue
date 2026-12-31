@@ -73,6 +73,12 @@ type MrListRow = Mr & {
   itemCount?: number;
   orderNos?: string;
 };
+type MrDetail = Detail & {
+  manualContractId?: number;
+  manualType?: string;
+  remark?: string | null;
+  note?: string | null;
+};
 type MrMetadata = { type: string; source: string; site: string };
 type KitRow = {
   mrId: number;
@@ -97,7 +103,7 @@ const props = defineProps<{ write: boolean; manual: boolean }>();
 const skuFilter = ref("");
 const stock = ref<Balance[]>([]),
   mrs = ref<MrListRow[]>([]),
-  mr = ref<Detail>(),
+  mr = ref<MrDetail>(),
   busy = ref(false),
   q = ref(""),
   more = ref(false);
@@ -331,8 +337,15 @@ async function loadStock() {
 }
 async function open(id: number) {
   const [detail, items] = await Promise.all([
-    api<Detail>("mrs/" + id),
+    api<MrDetail>("mrs/" + id),
     loadStock(),
+  ]);
+  await loadMrMetadata([
+    {
+      ...detail,
+      contractNo: detail.header?.contractNo,
+      customerName: detail.header?.customerName,
+    },
   ]);
   let dispatches: DispatchTask[] = [];
   workOrderDispatchesReadable.value = true;
@@ -3816,19 +3829,12 @@ function cycleStockFlowDetailSize() {
     <template #header>
       <DetailDrawerHeader
         :title="mr?.mrNo || ''"
-        :subtitle="mr ? [mr.header?.customerName, mr.header?.contractNo].filter(Boolean).join(' · ') : ''"
         :status="mr ? state(mr.status) : ''"
         :size-mode="mrDetailSize"
         @cycle-size="cycleMrDetailSize"
       />
     </template>
     <template v-if="mr">
-      <div class="warehouse-mr-meta">
-        <span>{{ t("負責人", "負責人", "Owner") }} · {{ mr.header?.ownerName || "—" }}</span>
-        <span>{{ t("建立時間", "建立時間", "Created") }} · {{ mr.createdAt?.replace("T", " ").slice(0, 16) || "—" }}</span>
-        <EntityLink v-if="mr.tenderId" module="tenders" :id="mr.tenderId" />
-        <EntityLink v-if="mr.quotationId" module="quotes" :id="mr.quotationId" />
-      </div>
       <div class="warehouse-mr-workflow" :aria-label="t('MR流程进度', 'MR 流程進度', 'MR workflow progress')">
         <div class="warehouse-mr-workflow-steps">
           <el-steps
@@ -3873,6 +3879,52 @@ function cycleStockFlowDetailSize() {
       </div>
       <el-tabs v-model="tab">
         <el-tab-pane name="lines" :label="t('需求与预留', '需求與預留')">
+          <div
+            class="warehouse-mr-info-grid"
+            :aria-label="t('MR 单据基础信息', 'MR 單據基本資料', 'MR basic information')"
+          >
+            <div class="warehouse-mr-info-card">
+              <span>{{ t("MR 编号", "MR 編號", "MR number") }}</span>
+              <strong>{{ mr.mrNo || "—" }}</strong>
+            </div>
+            <div class="warehouse-mr-info-card">
+              <span>{{ t("申料类型（M / P / M+P）", "申料類型（M / P / M+P）", "Request type (M / P / M+P)") }}</span>
+              <strong>{{ mrMetadata[mr.id]?.type || (mr.manualType ? categoryLabel(mr.manualType) : "—") }}</strong>
+            </div>
+            <div class="warehouse-mr-info-card">
+              <span>{{ t("来源单据", "來源單據", "Source record") }}</span>
+              <strong>
+                <EntityLink v-if="mr.tenderId" module="tenders" :id="mr.tenderId" />
+                <EntityLink v-else-if="mr.quotationId" module="quotes" :id="mr.quotationId" />
+                <span v-else-if="mr.manualContractId">{{ t("手工 MR", "手工 MR", "Manual MR") }}</span>
+                <span v-else>—</span>
+              </strong>
+            </div>
+            <div class="warehouse-mr-info-card">
+              <span>{{ t("客户名称", "客戶名稱", "Customer") }}</span>
+              <strong>{{ mr.header?.customerName || "—" }}</strong>
+            </div>
+            <div class="warehouse-mr-info-card">
+              <span>{{ t("合同编号", "合約編號", "Contract number") }}</span>
+              <strong>{{ mr.header?.contractNo || "—" }}</strong>
+            </div>
+            <div class="warehouse-mr-info-card">
+              <span>{{ t("服务地址", "服務地址", "Service address") }}</span>
+              <strong>{{ mrMetadata[mr.id]?.site || "—" }}</strong>
+            </div>
+            <div class="warehouse-mr-info-card">
+              <span>{{ t("负责人 / 建立人", "負責人 / 建立人", "Owner / created by") }}</span>
+              <strong>{{ mr.header?.ownerName || "—" }}</strong>
+            </div>
+            <div class="warehouse-mr-info-card">
+              <span>{{ t("建立时间", "建立時間", "Created at") }}</span>
+              <strong>{{ mr.createdAt?.replace("T", " ").slice(0, 16) || "—" }}</strong>
+            </div>
+            <div class="warehouse-mr-info-card warehouse-mr-info-notes">
+              <span>{{ t("备注", "備註", "Notes") }}</span>
+              <strong>{{ mr.remark?.trim() || mr.note?.trim() || "—" }}</strong>
+            </div>
+          </div>
           <div class="warehouse-mr-demand-actions">
             <el-button
               v-if="mayPrepare && pending.length"
@@ -5003,14 +5055,35 @@ section,
   display: flex;
   justify-content: flex-end;
 }
-.warehouse-mr-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-bottom: 8px;
+.warehouse-mr-info-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.warehouse-mr-info-card {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ec-border);
+  border-radius: 8px;
+  background: var(--ec-surface);
+}
+.warehouse-mr-info-card > span {
   color: var(--ec-muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.warehouse-mr-info-card > strong {
+  color: var(--ec-text, var(--ec-ink));
   font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.warehouse-mr-info-notes {
+  grid-column: 1 / -1;
 }
 .warehouse-mr-workflow {
   display: grid;
@@ -5135,6 +5208,9 @@ article {
   .kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .warehouse-mr-info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @media (max-width: 720px) {
   .warehouse-mr-demand-actions,
@@ -5178,6 +5254,11 @@ article {
   }
   .fill-outstanding {
     margin: 8px 0 0;
+  }
+}
+@media (max-width: 540px) {
+  .warehouse-mr-info-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>
