@@ -884,10 +884,19 @@ async function autoReleaseReadyStages() {
   }
   await open(id);
 }
+const partialArrivalPo = computed(() =>
+  mr.value?.pos.find(
+    (po) =>
+      po.lines.some((line) => line.receivedQty > 0) &&
+      po.lines.some((line) => line.receivedQty < line.orderedQty),
+  ),
+);
 const workflowSteps = computed(() => [
   t("核库预留", "核庫預留", "Check & reserve"),
   t("缺料采购", "缺料採購", "Purchase shortage"),
-  t("到货入库", "到貨入庫", "Receive goods"),
+  partialArrivalPo.value
+    ? t("到货入库（部分已到）", "到貨入庫（部分已到）", "Partially received")
+    : t("到货入库", "到貨入庫", "Receive goods"),
   t("领料出库", "領料出庫", "Issue materials"),
 ]);
 const workflowNext = computed(() => {
@@ -897,6 +906,13 @@ const workflowNext = computed(() => {
   const activeRelease = detail.releases.find((batch) =>
     batch.lines.some((line) => line.remainingQty > 0),
   );
+  if (partialArrivalPo.value)
+    return {
+      step: 3,
+      action: "partial" as const,
+      poId: partialArrivalPo.value.id,
+      batchId: activeRelease?.id,
+    };
   if (activeRelease)
     return { step: 4, action: "issue" as const, batchId: activeRelease.id };
 
@@ -938,6 +954,13 @@ function highlightWorkflowTarget(tabName: "po" | "issue", id: number) {
 }
 function isWorkflowTarget(tabName: "po" | "issue", id: number) {
   return workflowTarget.value?.tab === tabName && workflowTarget.value.id === id;
+}
+function goToPartialArrivalTab(tabName: "po" | "issue") {
+  const next = workflowNext.value;
+  if (next.action !== "partial") return;
+  tab.value = tabName;
+  const id = tabName === "po" ? next.poId : next.batchId;
+  if (id) highlightWorkflowTarget(tabName, id);
 }
 function goToWorkflowNext() {
   const next = workflowNext.value;
@@ -3817,8 +3840,23 @@ function cycleStockFlowDetailSize() {
             <el-step v-for="label in workflowSteps" :key="label" :title="label" />
           </el-steps>
         </div>
+        <div
+          v-if="workflowNext.action === 'partial'"
+          class="warehouse-mr-workflow-actions"
+        >
+          <el-button
+            plain
+            :disabled="busy"
+            @click="goToPartialArrivalTab('po')"
+          >{{ t("继续收货", "繼續收貨", "Continue receiving") }}</el-button>
+          <el-button
+            type="primary"
+            :disabled="busy"
+            @click="goToPartialArrivalTab('issue')"
+          >{{ t("领料出库", "領料出庫", "Issue materials") }}</el-button>
+        </div>
         <el-button
-          v-if="workflowNext.action !== 'none'"
+          v-else-if="workflowNext.action !== 'none'"
           class="warehouse-mr-workflow-next"
           type="primary"
           :disabled="busy"
@@ -5004,6 +5042,13 @@ section,
 .warehouse-mr-workflow-next {
   white-space: nowrap;
 }
+.warehouse-mr-workflow-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .warehouse-workflow-target {
   border-radius: 8px;
   outline: 2px solid var(--ec-brand);
@@ -5105,7 +5150,8 @@ article {
   .warehouse-mr-workflow-steps {
     padding-bottom: 2px;
   }
-  .warehouse-mr-workflow-next {
+  .warehouse-mr-workflow-next,
+  .warehouse-mr-workflow-actions {
     justify-self: end;
   }
   .warehouse-mr-head,
