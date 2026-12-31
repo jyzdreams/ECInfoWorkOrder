@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import CsvExport from "../components/CsvExport.vue";
 import EntityLink from "../components/EntityLink.vue";
+import OperationLog, { type OperationLogRow } from "../components/OperationLog.vue";
 import DetailDrawerHeader, {
   drawerWidthOf,
   type DrawerSizeMode,
@@ -150,6 +151,23 @@ function actionName(action: string) {
   };
   return names[action] || t("其他操作", "其他操作", "Other action");
 }
+const operationLogRows = computed<OperationLogRow[]>(() =>
+  (mr.value?.history || []).map((entry) => {
+    const action = entry.action.toUpperCase();
+    return {
+      ...entry,
+      action:
+        ["CREATE", "MANUAL_MR", "CREATE_PO"].includes(action)
+          ? "CREATE"
+          : action === "DELETE"
+            ? "DELETE"
+            : ["RELEASE", "ISSUE", "RETURN"].includes(action)
+              ? action
+              : "UPDATE",
+      detail: actionName(entry.action),
+    };
+  }),
+);
 function state(s: string) {
   if (s === "PARTIAL_RELEASED") return t("部分放行");
   if (s === "ALL_RELEASED") return t("全部放行");
@@ -3827,16 +3845,16 @@ function cycleStockFlowDetailSize() {
             >
           </div>
           <div class="warehouse-mr-table-scroll">
-            <el-table class="warehouse-mr-demand-table" :data="mr.mrLines" show-overflow-tooltip>
+            <el-table class="warehouse-mr-demand-table" :data="mr.mrLines" show-overflow-tooltip table-layout="fixed">
             <el-table-column :label="t('阶段', '階段')"
-              min-width="130"
+              width="110"
               ><template #default="{ row }">{{
                 phase(row.stageId)
               }}</template></el-table-column
             >
             <el-table-column
               :label="t('物料 / 型号 / SKU', '物料 / 型號 / SKU')"
-              min-width="300"
+              min-width="250"
               class-name="mr-sku-column"
               ><template #default="{ row }"
                 ><b>{{ row.itemName }}</b>
@@ -3861,24 +3879,24 @@ function cycleStockFlowDetailSize() {
               align="right"
               prop="requiredQty"
               :label="t('需求量')"
-              width="100"
+              width="90"
             />
-            <el-table-column align="right" :label="t('已预留', '已預留')" width="100"
+            <el-table-column align="right" :label="t('已预留', '已預留')" width="90"
               ><template #default="{ row }">{{
                 reserved(row.id)
               }}</template></el-table-column
             >
-            <el-table-column align="right" :label="t('已订购', '已訂購')" width="100"
+            <el-table-column align="right" :label="t('已订购', '已訂購')" width="90"
               ><template #default="{ row }">{{
                 ordered(row.id)
               }}</template></el-table-column
             >
-            <el-table-column align="right" :label="t('缺口')" width="100"
+            <el-table-column align="right" :label="t('缺口')" width="90"
               ><template #default="{ row }">{{
                 gap(row as Demand)
               }}</template></el-table-column
             >
-            <el-table-column fixed="right" width="160" :label="t('操作')" v-if="mayPrepare"
+            <el-table-column fixed="right" width="132" :label="t('操作')" v-if="mayPrepare"
               ><template #default="{ row }">
                 <div class="ec-table-actions">
                   <el-button
@@ -3943,16 +3961,29 @@ function cycleStockFlowDetailSize() {
               <h4>{{ t("采购明细", "採購明細", "Purchase details") }}</h4>
             </div>
             <div class="warehouse-po-table-scroll">
-              <el-table class="warehouse-po-detail-table" :data="p.lines">
-                <el-table-column :label="t('物料')" min-width="220">
+              <el-table class="warehouse-po-detail-table" :data="p.lines" table-layout="fixed">
+                <el-table-column :label="t('物料')" min-width="230">
                   <template #default="{ row }">{{ row.itemName || material(row.mrLineId) }}</template>
                 </el-table-column>
-                <el-table-column align="right" label="HK$" width="130">
+                <el-table-column align="right" :label="t('单价 (HK$)', '單價 (HK$)', 'Unit price (HK$)')" width="120">
                   <template #default="{ row }">{{ money(row.unitPrice) }}</template>
                 </el-table-column>
-                <el-table-column prop="orderedQty" :label="t('应到', '應到')" width="100" />
-                <el-table-column align="right" prop="receivedQty" :label="t('已到')" width="100" />
-                <el-table-column v-if="write" fixed="right" width="120" :label="t('操作')">
+                <el-table-column prop="orderedQty" :label="t('应到', '應到')" width="90" />
+                <el-table-column align="right" prop="receivedQty" :label="t('已到')" width="90" />
+                <el-table-column :label="t('收货状态', '收貨狀態', 'Receipt status')" width="120">
+                  <template #default="{ row }">
+                    <el-tag
+                      :type="row.receivedQty >= row.orderedQty ? 'success' : row.receivedQty > 0 ? 'warning' : 'info'"
+                    >{{
+                      row.receivedQty >= row.orderedQty
+                        ? t('已收齐', '已收齊', 'Complete')
+                        : row.receivedQty > 0
+                          ? t('部分到货', '部分到貨', 'Partial')
+                          : t('待收货', '待收貨', 'Pending')
+                    }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="write" fixed="right" width="100" :label="t('操作')">
                   <template #default="{ row }">
                     <div class="ec-table-actions">
                       <el-button
@@ -3974,19 +4005,19 @@ function cycleStockFlowDetailSize() {
               <h4>{{ t("收货记录", "收貨記錄", "Receipt records") }}</h4>
             </div>
             <div v-if="p.receipts.length" class="warehouse-po-table-scroll">
-              <el-table class="warehouse-po-receipts-table" :data="p.receipts">
-                <el-table-column prop="grn" label="GRN" min-width="150" />
-                <el-table-column :label="t('收货时间', '收貨時間', 'Received at')" min-width="170">
+              <el-table class="warehouse-po-receipts-table" :data="p.receipts" table-layout="fixed">
+                <el-table-column prop="grn" label="GRN" width="150" />
+                <el-table-column :label="t('收货时间', '收貨時間', 'Received at')" width="170">
                   <template #default="{ row }">{{ (row.receivedAt || '').replace('T', ' ').slice(0, 19) }}</template>
                 </el-table-column>
-                <el-table-column :label="t('物料', '物料', 'Material')" min-width="190">
+                <el-table-column :label="t('物料', '物料', 'Material')" min-width="230">
                   <template #default="{ row }">{{
                     p.lines.find((purchaseLine) => purchaseLine.id === row.poLineId)?.itemName ||
                     material(p.lines.find((purchaseLine) => purchaseLine.id === row.poLineId)?.mrLineId)
                   }}</template>
                 </el-table-column>
                 <el-table-column align="right" prop="receivedQty" :label="t('收货数量', '收貨數量', 'Received qty')" width="110" />
-                <el-table-column prop="remark" :label="t('备注', '備註', 'Remark')" min-width="160" show-overflow-tooltip />
+                <el-table-column prop="remark" :label="t('备注', '備註', 'Remark')" min-width="170" show-overflow-tooltip />
               </el-table>
             </div>
             <el-empty
@@ -4171,16 +4202,19 @@ function cycleStockFlowDetailSize() {
         <el-tab-pane
           name="cost"
           :label="t('成本与流转日志', '成本與流轉日誌', 'Cost & history')"
-          ><div class="doc-summary">
-            {{ t("参考预算", "參考預算", "Budget") }}
-            {{ money(mr.budget) }} ·
-            {{ t("采购成本", "採購成本", "Ordered cost") }}
-            {{ money(mr.actualCost) }}
+          >
+          <div class="warehouse-mr-cost-summary-grid">
+            <article class="warehouse-mr-cost-card">
+              <span>{{ t("参考预算", "參考預算", "Budget") }}</span>
+              <strong>{{ money(mr.budget) }}</strong>
+            </article>
+            <article class="warehouse-mr-cost-card">
+              <span>{{ t("采购成本", "採購成本", "Ordered cost") }}</span>
+              <strong>{{ money(mr.actualCost) }}</strong>
+            </article>
           </div>
-          <p v-for="a in mr.history" :key="a.id">
-            {{ a.createdAt.replace("T", " ").slice(0, 16) }} · {{ a.actor }} ·
-            {{ actionName(a.action) }}
-          </p></el-tab-pane
+          <OperationLog :rows="operationLogRows" />
+        </el-tab-pane
         ></el-tabs
       ></template
     >
@@ -4746,7 +4780,7 @@ section,
   scrollbar-width: thin;
 }
 .warehouse-mr-table-scroll :deep(.el-table) {
-  min-width: 930px;
+  min-width: 850px;
 }
 .warehouse-mr-table-scroll :deep(.el-scrollbar__wrap),
 .warehouse-stock-flow-scroll :deep(.el-scrollbar__wrap) {
@@ -4757,6 +4791,34 @@ section,
 }
 .warehouse-po-detail-table {
   min-width: 800px;
+}
+.warehouse-po-receipts-table {
+  min-width: 800px;
+}
+.warehouse-mr-cost-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.warehouse-mr-cost-card {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--ec-border);
+  border-radius: 9px;
+  background: var(--ec-surface);
+}
+.warehouse-mr-cost-card > span {
+  color: var(--ec-muted);
+  font-size: 12px;
+}
+.warehouse-mr-cost-card > strong {
+  color: var(--ec-text, var(--ec-ink));
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
 }
 .warehouse-stock-info-grid,
 .warehouse-po-summary-grid,
@@ -5057,6 +5119,7 @@ article {
     flex-basis: 100%;
   }
   .warehouse-price-detail-grid,
+  .warehouse-mr-cost-summary-grid,
   .warehouse-price-form,
   .warehouse-stock-info-grid,
   .warehouse-po-summary-grid,
