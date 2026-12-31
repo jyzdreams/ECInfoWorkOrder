@@ -25,6 +25,7 @@ public class ReleaseService {
   private final BalanceMapper balances;
   private final StockLotService stockLots;
   private final MrLineMapper demands;
+  private final ReservationMapper reservations;
   private final PurchaseOrderMapper orders;
   private final PoLineMapper purchases;
   private final ReplayService replay;
@@ -97,6 +98,8 @@ public class ReleaseService {
   // [F12] 预留或收货后仅放行该来源尚未放行的到位数量；保留原手动接口作为兼容入口。
   public void autoRelease(long actor, long mrId, List<Source> candidates, String scopeNote) {
     if (candidates == null || candidates.isEmpty()) return;
+    // [F12] 先锁 MR 串行计算来源剩余放行量，避免并发详情请求重复建批。
+    require(demands.lockMr(mrId));
     var unique = new LinkedHashMap<AutoSourceKey, Source>();
     for (var candidate : candidates) {
       var key =
@@ -123,6 +126,39 @@ public class ReleaseService {
     }
     byStage.forEach(
         (stageId, items) -> create(actor, stageId, new ReleaseForm(items, scopeNote)));
+  }
+
+  // [F12] 查询历史预留与 PO 实收来源，并由 autoRelease 只补充未放行差额。
+  public void autoReleaseAvailable(long actor, long mrId) {
+    var mrLines = demands.selectList(lambdaQuery(MrLine.class).eq(MrLine::getMrId, mrId));
+    if (mrLines.isEmpty()) return;
+    var lineIds = mrLines.stream().map(MrLine::getId).toList();
+    var candidates = new ArrayList<Source>();
+    for (var reservation :
+        reservations.selectList(
+            lambdaQuery(Reservation.class).in(Reservation::getMrLineId, lineIds))) {
+      candidates.add(
+          new Source(
+              reservation.getMrLineId(), "STOCK", reservation.getId(), reservation.getQty()));
+    }
+
+    var poIds =
+        orders.selectList(lambdaQuery(PurchaseOrder.class).eq(PurchaseOrder::getMrId, mrId))
+            .stream()
+            .map(PurchaseOrder::getId)
+            .toList();
+    if (!poIds.isEmpty()) {
+      for (var line : purchases.selectList(lambdaQuery(PoLine.class).in(PoLine::getPoId, poIds))) {
+        // [F12/门禁5] 只将该 MR 的正数实收量加入候选，不把未到货 PO 额度提前放行。
+        if (line.getMrLineId() != null
+            && line.getReceivedQty() != null
+            && line.getReceivedQty().signum() > 0) {
+          candidates.add(
+              new Source(line.getMrLineId(), "PO", line.getPoId(), line.getReceivedQty()));
+        }
+      }
+    }
+    autoRelease(actor, mrId, candidates, "系统自动放行：历史预留/收货补齐");
   }
 
   // [门禁5] 来源编号为预留记录或整张采购单，采购额度按单个需求行的实收量计算。

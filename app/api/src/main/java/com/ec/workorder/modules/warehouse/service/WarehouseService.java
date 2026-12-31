@@ -343,6 +343,13 @@ group by b.id,m.id,c.name,s.id order by b.id desc
   // [F09] 汇总各阶段、需求、预留、采购与放行记录。
   public Detail detail(long id) {
     var mr = required(demands.mr(id));
+    // [F12] 打开旧 MR 时补齐已预留或已收货、但尚未生成放行批次的额度。
+    releases.autoReleaseAvailable(mr.createdBy(), id);
+    return detailView(id);
+  }
+
+  private Detail detailView(long id) {
+    var mr = required(demands.mr(id));
     var pos =
         orders.selectList(
             lambdaQuery(PurchaseOrder.class)
@@ -451,10 +458,11 @@ exists(select 1 from material_releases b join work_stages s on s.id=b.stage_id j
       balances.updateById(b);
     }
     demands.prepare(id);
-    var after = detail(id);
+    var after = detailView(id);
     audit.append(actor, "RESERVE", "material_requests", id, before, after);
     releases.autoRelease(actor, id, releaseCandidates, "系统自动放行：库存预留");
-    return detail(id);
+    releases.autoReleaseAvailable(actor, id);
+    return detailView(id);
   }
 
   // [F10] 同人同单同键重放采购结果。
@@ -637,8 +645,10 @@ exists(select 1 from material_releases b join work_stages s on s.id=b.stage_id j
     orders.updateById(po);
     var after = view(po, rows);
     audit.append(actor, "RECEIVE", "purchase_orders", id, before, after);
-    if (po.getMrId() != null)
+    if (po.getMrId() != null) {
       releases.autoRelease(actor, po.getMrId(), releaseCandidates, "系统自动放行：采购到货");
+      releases.autoReleaseAvailable(actor, po.getMrId());
+    }
     return after;
   }
 }
