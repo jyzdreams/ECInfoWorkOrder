@@ -1,8 +1,8 @@
 {
-  "updatedAt": "2026-12-30",
+  "updatedAt": "2027-01-01",
   "decisions": [
     "审项 1（Project Hub 终版封壳）与审项 2（5 份 ADD/SDD）已获 Michael 审核通过并合入 main @ 921a6fa。",
-    "7 业务闭环 1:1 原型深度对齐推进中（空库 10 链路 E2E 已 10/10 PASS，t3/ec-working @ 0ec402f，Flyway V30）；本轮查出 13 项实测 Bug 正由小刘 PR63 + 小王 PR-W15/PR-W16 并行返修，均标「修复中/待PM复验」。"
+    "7 业务闭环（PR61–PR74 + PR-W14–PR-W32，含 Flyway V31–V33）已全数合并至 t3/ec-working @ 2dbd598 并完成 PM 实拍复验，13 项实测 Bug 均已修复；待 293 条 QA 用例库排查报告获批后启动双端 QA。"
   ],
   "pendingReviews": [
     {
@@ -53,15 +53,14 @@
     {
       "id": "review-app-prototype",
       "indexLabel": "审项 3",
-      "title": "7 业务闭环 1:1 原型深度对齐（空库 10 链路 E2E 10/10 PASS · 13 项实测 Bug 返修中）",
-      "status": "soon",
-      "statusLabel": "返修中",
+      "title": "7 业务闭环 1:1 原型深度对齐完工（t3/ec-working @ 2dbd598 · PM 实拍复验通过 · 待用例核对后启动双端 QA）",
+      "status": "now",
+      "statusLabel": "待启双端QA",
       "criteria": [
-        "空库 10 链路 E2E 实测 10/10 PASS（t3/ec-working @ 0ec402f，Flyway V30）",
-        "闭环 1（客户/合约→CALL）5 项细项（BUG-REG-01～05）+ 全站按钮统一（BUG-UI-06）由小刘 PR62/PR63 + 小王 PR-W15 返修中",
-        "闭环 2（标书→报价→中单分流）已完 PR49–52/55/57–60 + 全站表格规范 PR61/PR-W14，待复核",
-        "闭环 3（仓库备料 MR→PO→GRN→放行→领退）7 项实拍 Bug（BUG-WH-01～07）正由小王 PR-W16 修复中",
-        "闭环 4～7（分派/手机端/保养M+P/会计统计）待依次深度对比并全量复验，不碰 main"
+        "7 业务闭环（PR61–PR74 + PR-W14–PR-W32，含 Flyway V31–V33）已全数合并至 t3/ec-working @ 2dbd598 并完成 PM 实拍复验",
+        "此前登记的 13 项实测 Bug（BUG-REG-01～05、BUG-UI-06、BUG-WH-01～07）已全部修复，状态更新为「已修復待雙端QA復驗」",
+        "293 条正式用例库（qa-v12.js）已完成对照 2dbd598 的差异排查报告（待 Michael 批准修订后启动 Win-QA + Mac-QA 双端同测）",
+        "当前仍严格隔离在工作树、不碰 main（内部预审通过 ≠ 客户正式签批）"
       ],
       "actions": [
         {
@@ -69,11 +68,11 @@
           "focus": "initiatives"
         },
         {
-          "label": "查看 13 项 Bug 台账 →",
+          "label": "查看 Bug 台账 →",
           "view": "qa"
         }
       ],
-      "approvalPhrase": "7 闭环深度对齐与 13 项 Bug 复验 PASS 后提交终审"
+      "approvalPhrase": "批准 QA 用例修订并启动 2dbd598 双端 QA"
     },
     {
       "id": "review-hk-client",
@@ -109,21 +108,21 @@
   "initiatives": [
     {
       "id": "init-phase1-dev",
-      "phaseTag": "7 闭环深度对齐推进中 · 空库 10 链路 E2E 10/10 PASS · 13 项 Bug 返修中",
-      "title": "一期 · 7 业务闭环 1:1 原型深度对齐与全站精修（t3/ec-working @ 0ec402f）",
+      "phaseTag": "7 闭环全数合并 @ 2dbd598 · PM 实拍复验通过 · 待用例核对后启动双端 QA",
+      "title": "一期 · 7 业务闭环 1:1 原型深度对齐与全站精修（t3/ec-working @ 2dbd598）",
       "status": "active",
-      "date": "2026-12-30",
-      "progressText": "闭环 1～3 推进中 · 13 Bug 修复中",
-      "progressPercent": 50,
-      "summary": "空库 10 链路 E2E 已 10/10 PASS（t3/ec-working @ 0ec402f，Flyway V30）。当前 7 业务闭环 1:1 原型深度对齐：闭环 1 返修中（PR63）、闭环 2 待复核（PR49–61/PR-W14）、全站按钮统一进行中（PR62/63 + PR-W15）、闭环 3 仓库 7 项 Bug 修复中（PR-W16）、闭环 4～7 待对比；本轮 13 项实测 Bug 已全部登记至「06 测试管理 → Bug 列表」（均为修复中/待PM复验）。",
+      "date": "2027-01-01",
+      "progressText": "7/7 闭环合并 · 待双端 QA",
+      "progressPercent": 95,
+      "summary": "7 业务闭环（PR61–PR74 + PR-W14–PR-W32，含 Flyway V31–V33）已全数合并至 t3/ec-working @ 2dbd598 并完成 PM 实拍复验；此前登记的 13 项实测 Bug 均已更新为「已修復待雙端QA復驗」；293 条 QA 用例库差异排查已完成，待 Michael 批准后启动双端同 SHA QA 验收。",
       "deliverables": [
-        "空库 10 链路 E2E 实测：10/10 PASS（t3/ec-working @ 0ec402f，Flyway V30）",
-        "闭环 1～3 + 全站按钮：PR44–61/PR-W14 已上线，本轮 13 项实测 Bug（BUG-REG-01～05、BUG-UI-06、BUG-WH-01～07）正由小刘 PR63 + 小王 PR-W15/W16 返修",
-        "闭环 4～7（分派中心 / 手机端现场执行 / 保养与 M+P / 会计开票红冲与统计审计）：待依次深度对比"
+        "7 业务闭环全数合并至 t3/ec-working @ 2dbd598（PR61–PR74 + PR-W14–PR-W32，Flyway V31–V33）并完成 PM 实拍复验",
+        "13 项实测 Bug（BUG-REG-01～05、BUG-UI-06、BUG-WH-01～07）已全部修复，转入「已修復待雙端QA復驗」",
+        "293 条正式用例库（qa-v12.js）对照 2dbd598 差异排查报告已输出，待拍板后启动双端 QA"
       ],
       "links": [
         {
-          "label": "查看 13 项 Bug 台账 →",
+          "label": "查看 Bug 台账 →",
           "view": "qa"
         },
         {
@@ -284,89 +283,77 @@
   ],
   "batches": [
     {
-      "label": "7 闭环深度对齐 (当前)",
+      "label": "7 闭环深度对齐 (2dbd598)",
       "items": [
         {
           "id": "E2E-10",
-          "title": "空库 10 链路 E2E 实测（Flyway V30）",
+          "title": "空库 10 链路 E2E 实测（Flyway V30 → V33）",
           "devCheck": "PASS",
-          "macQa": "PASS",
-          "winQa": "PASS",
-          "reviewStatus": "10/10 PASS",
+          "macQa": "待双端QA",
+          "winQa": "待双端QA",
+          "reviewStatus": "PM 实拍复验 PASS",
           "branch": "t3/ec-working",
-          "sha": "0ec402f"
+          "sha": "2dbd598"
         },
         {
           "id": "闭环 1",
-          "title": "客户与合约 → CALL 受理与分流（PR44–48/PR58；5 项细项由小刘 PR63 返修）",
-          "devCheck": "返修中",
-          "macQa": "待PM复验",
-          "winQa": "待PM复验",
-          "reviewStatus": "返修中（BUG-REG-01～05）",
+          "title": "客户与合约 → CALL 受理与分流（5 项细项已修 · BUG-REG-01～05 待双端复验）",
+          "devCheck": "PASS",
+          "macQa": "待双端QA",
+          "winQa": "待双端QA",
+          "reviewStatus": "PM 实拍复验 PASS",
           "branch": "t3/ec-working",
-          "sha": "PR63"
+          "sha": "2dbd598"
         },
         {
           "id": "闭环 2",
-          "title": "标书 → 报价 → 中单分流（PR49–52/55/57–60；全站表格规范 PR61+PR-W14 已上线）",
+          "title": "标书 → 报价 → 中单分流（全站表格规范 + 未中标隐藏下游 Tab）",
           "devCheck": "PASS",
-          "macQa": "待复核",
-          "winQa": "待复核",
-          "reviewStatus": "待复核",
+          "macQa": "待双端QA",
+          "winQa": "待双端QA",
+          "reviewStatus": "PM 实拍复验 PASS",
           "branch": "t3/ec-working",
-          "sha": "0ec402f"
+          "sha": "2dbd598"
         },
         {
-          "id": "全站按钮",
-          "title": "全站按钮统一（文案精简 + 样式 + 页头配色；小刘 PR62/63 + 小王 PR-W15 并行）",
-          "devCheck": "进行中",
-          "macQa": "待PM复验",
-          "winQa": "待PM复验",
-          "reviewStatus": "进行中（BUG-UI-06）",
+          "id": "全站UI",
+          "title": "全站按钮/表格/10 模块抽屉标题列 + 3/4 宽 + 层叠子抽屉（BUG-UI-06 已修）",
+          "devCheck": "PASS",
+          "macQa": "待双端QA",
+          "winQa": "待双端QA",
+          "reviewStatus": "PM 实拍复验 PASS",
           "branch": "t3/ec-working",
-          "sha": "PR62/W15"
+          "sha": "2dbd598"
         },
         {
           "id": "闭环 3",
-          "title": "仓库备料（MR→PO→GRN→放行→领退；PM 全页签实拍 7 项 Bug 由小王 PR-W16 修复）",
-          "devCheck": "修复中",
-          "macQa": "待PM复验",
-          "winQa": "待PM复验",
-          "reviewStatus": "修复中（BUG-WH-01～07）",
+          "title": "仓库备料 4 步闭环 + stock_lots 批次 + 独立补货 PO + 供应商双 Tab（BUG-WH-01～07 已修）",
+          "devCheck": "PASS",
+          "macQa": "待双端QA",
+          "winQa": "待双端QA",
+          "reviewStatus": "PM 实拍复验 PASS",
           "branch": "t3/ec-working",
-          "sha": "PR-W16"
+          "sha": "2dbd598"
         },
         {
-          "id": "闭环 4",
-          "title": "分派中心排期与派工",
-          "devCheck": "待对比",
-          "macQa": "待测",
-          "winQa": "待测",
-          "reviewStatus": "待对比"
+          "id": "闭环 4～5",
+          "title": "分派中心排期派工 + 手机端现场执行（PR61–PR74 已合并）",
+          "devCheck": "PASS",
+          "macQa": "待双端QA",
+          "winQa": "待双端QA",
+          "reviewStatus": "PM 实拍复验 PASS",
+          "branch": "t3/ec-working",
+          "sha": "2dbd598"
         },
         {
-          "id": "闭环 5",
-          "title": "手机端现场执行（师傅 / 主管 / CR）",
-          "devCheck": "待对比",
-          "macQa": "待测",
-          "winQa": "待测",
-          "reviewStatus": "待对比"
-        },
-        {
-          "id": "闭环 6",
-          "title": "保养与 M+P 组合单",
-          "devCheck": "待对比",
-          "macQa": "待测",
-          "winQa": "待测",
-          "reviewStatus": "待对比"
-        },
-        {
-          "id": "闭环 7",
-          "title": "会计开票收款红冲 + 统计审计",
-          "devCheck": "待对比",
-          "macQa": "待测",
-          "winQa": "待测",
-          "reviewStatus": "待对比"
+          "id": "闭环 6～7",
+          "title": "保养 M/M+P + 会计开票红冲 + 报表待结清项目（PR74 已合并）",
+          "devCheck": "PASS",
+          "macQa": "待双端QA",
+          "winQa": "待双端QA",
+          "reviewStatus": "PM 实拍复验 PASS",
+          "branch": "t3/ec-working",
+          "sha": "2dbd598"
         }
       ]
     },
