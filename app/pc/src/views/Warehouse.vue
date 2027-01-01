@@ -2671,24 +2671,56 @@ function cycleStockFlowDetailSize() {
           :description="t('此 MR 目前沒有可採購缺口', '此 MR 目前沒有可採購缺口', 'This MR has no outstanding shortage')"
         />
         <template v-else>
-          <p>{{ t("已按缺口預填採購數量，可逐行調整；供應商價目已存在時會自動帶出單價。", "已按缺口預填採購數量，可逐行調整；供應商價目已存在時會自動帶出單價。", "Order quantities are prefilled from shortages, and matching supplier prices are applied when available.") }}</p>
-          <div class="warehouse-po-lines">
-            <div v-for="line in pending" :key="line.id" class="warehouse-po-line">
-              <strong>{{ phase(line.stageId) }} · {{ material(line.id) }} · {{ t('缺口', '缺口') }} {{ gap(line) }} {{ unitForSku(line.skuCode) }}</strong>
-              <el-form-item :label="t('本次採購數量', '本次採購數量', 'Order quantity')">
-                <el-input-number
-                  v-model="orderQty[line.id]"
-                  :min="0"
-                  :max="gap(line)"
-                  :step="quantityStep(unitForSku(line.skuCode))"
-                  :precision="quantityPrecision(unitForSku(line.skuCode))"
-                  style="width: 100%"
-                />
-              </el-form-item>
-              <el-form-item :label="t('單價 HK$', '單價 HK$', 'Unit price HK$')">
-                <el-input-number v-model="unitPrices[line.id]" :min="0" :precision="2" :controls="false" style="width: 100%" />
-              </el-form-item>
-            </div>
+          <div class="warehouse-po-table-scroll">
+            <el-table
+              class="warehouse-mr-purchase-table"
+              :data="pending"
+              table-layout="fixed"
+            >
+              <el-table-column :label="t('阶段', '階段', 'Stage')" width="110">
+                <template #default="{ row }">{{ phase(row.stageId) || "—" }}</template>
+              </el-table-column>
+              <el-table-column :label="t('物料 / SKU', '物料 / SKU', 'Material / SKU')" min-width="220">
+                <template #default="{ row }">
+                  <div class="warehouse-mr-purchase-material">
+                    <strong>{{ row.itemName || "—" }}</strong>
+                    <span>{{ [row.model, row.skuCode].filter(Boolean).join(" · ") || "—" }}</span>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column align="right" :label="t('待采购量', '待採購量', 'Shortage')" width="110">
+                <template #default="{ row }">{{ gap(row as Demand) }} {{ unitForSku(row.skuCode) }}</template>
+              </el-table-column>
+              <el-table-column align="right" :label="t('本次采购量', '本次採購量', 'Order quantity')" width="150">
+                <template #default="{ row }">
+                  <el-input-number
+                    v-model="orderQty[row.id]"
+                    :min="0"
+                    :max="gap(row as Demand)"
+                    :step="quantityStep(unitForSku(row.skuCode))"
+                    :precision="quantityPrecision(unitForSku(row.skuCode))"
+                    :controls="false"
+                    style="width: 110px"
+                  />
+                </template>
+              </el-table-column>
+              <el-table-column align="right" :label="t('单价 (HK$)', '單價 (HK$)', 'Unit price (HK$)')" width="150">
+                <template #default="{ row }">
+                  <el-input-number
+                    v-model="unitPrices[row.id]"
+                    :min="0"
+                    :precision="2"
+                    :controls="false"
+                    style="width: 120px"
+                  />
+                </template>
+              </el-table-column>
+              <el-table-column align="right" :label="t('小计 (HK$)', '小計 (HK$)', 'Subtotal (HK$)')" width="150">
+                <template #default="{ row }">{{
+                  money((orderQty[row.id] || 0) * (unitPrices[row.id] || 0))
+                }}</template>
+              </el-table-column>
+            </el-table>
           </div>
           <p class="warehouse-po-total">{{ t("合計", "合計", "Total") }} {{ money(items.reduce((total, item) => total + item.orderedQty * item.unitPrice, 0)) }}</p>
         </template>
@@ -2741,7 +2773,6 @@ function cycleStockFlowDetailSize() {
       <el-empty v-else-if="purchaseMode === 'mr' && !purchaseOptions.length" :description="t('目前沒有可採購的 MR', '目前沒有可採購的 MR', 'No purchaseable MR is available')" />
     </el-form>
     <template #footer>
-      <el-button :disabled="busy" @click="purchaseStartOpen = false; mode = ''; purchaseMrId = undefined">{{ t("取消", "取消", "Cancel") }}</el-button>
       <el-button
         type="primary"
         native-type="submit"
@@ -5047,6 +5078,22 @@ section,
 }
 .warehouse-purchase-lines {
   margin-top: 4px;
+}
+.warehouse-mr-purchase-table {
+  min-width: 890px;
+}
+.warehouse-mr-purchase-material {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.warehouse-mr-purchase-material > strong {
+  color: var(--ec-text, var(--ec-ink));
+  font-size: 13px;
+}
+.warehouse-mr-purchase-material > span {
+  color: var(--ec-muted);
+  font-size: 12px;
 }
 .warehouse-purchase-context {
   display: flex;
