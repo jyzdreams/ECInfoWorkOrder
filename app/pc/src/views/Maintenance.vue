@@ -159,6 +159,16 @@ function money(value?: number) {
     maximumFractionDigits: 2,
   }).format(value)}`;
 }
+function mrStatusLabel(code: string) {
+  const labels: Record<string, string> = {
+    PENDING_CHECK: t("待核库", "待核庫", "Checking"),
+    PREPARING: t("备料中", "備料中", "Preparing"),
+    PARTIAL_RELEASED: t("部分放行", "部分放行", "Partially released"),
+    ALL_RELEASED: t("全部放行", "全部放行", "Released"),
+    FULLY_ISSUED: t("已领完", "已領完", "Issued"),
+  };
+  return labels[code] || label(code, simple.value);
+}
 const cards = computed(() =>
   Object.entries(states.value).map(([code, title]) => ({
     code,
@@ -550,6 +560,12 @@ const page = ref(1);
     <div class="work-tools maintenance-tools">
       <div class="maintenance-filters">
         <el-input
+          class="maintenance-search-filter"
+          v-model="query"
+          clearable
+          :placeholder="t('搜索合同、计划或工单号', '搜尋合同、計劃或工單號')"
+        />
+        <el-input
           class="maintenance-customer-filter"
           v-model="customer"
           clearable
@@ -584,12 +600,6 @@ const page = ref(1);
           <el-option value="M" :label="t('M 保养', 'M 保養')" />
           <el-option value="MP" :label="t('M+P 组合', 'M+P 組合')" />
         </el-select>
-        <el-input
-          class="maintenance-search-filter"
-          v-model="query"
-          clearable
-          :placeholder="t('搜索合同、计划或工单号', '搜尋合同、計劃或工單號')"
-        />
       </div>
       <el-button
         class="maintenance-reset"
@@ -746,7 +756,7 @@ const page = ref(1);
                   :number="detail.repair.mrNo"
                 />
                 ·
-                {{ label(detail.repair.mrStatus, simple) }}
+                {{ mrStatusLabel(detail.repair.mrStatus) }}
               </p>
               <StatusTag :status="detail.repair.orderStatus">{{
                 label(detail.repair.orderStatus, simple)
@@ -882,7 +892,7 @@ const page = ref(1);
               :id="detail.repair.mrId"
               :number="detail.repair.mrNo"
             />
-            · {{ label(detail.repair.mrStatus, simple) }}
+            · {{ mrStatusLabel(detail.repair.mrStatus) }}
           </p>
           <p v-else>—</p>
         </el-tab-pane>
@@ -913,9 +923,6 @@ const page = ref(1);
           </p></el-tab-pane
         ></el-tabs
       >
-    </template>
-    <template #footer>
-      <el-button @click="drawer = false">{{ t("关闭", "關閉", "Close") }}</el-button>
     </template>
   </el-drawer>
   <el-dialog
