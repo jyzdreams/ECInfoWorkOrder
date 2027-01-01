@@ -365,7 +365,7 @@ async function reconcile(before?: number) {
     instant.value = before ? [...instant.value, ...entries] : entries;
     more.value = entries.length === 50;
   } catch (e) {
-    fail(e);
+    if ((e as { code?: string }).code !== "FORBIDDEN") fail(e);
   }
 }
 type EventRow = { time: string; operator: string; action: string };
@@ -1598,6 +1598,16 @@ watch(
         }}</el-button>
       </details>
       <div class="work-tools">
+        <el-input
+          v-model="query"
+          style="width: 260px"
+          clearable
+          :placeholder="
+            ['PROFILE', 'PERIOD'].includes(tab)
+              ? t('客户 / 抬头 / 合同 / 计划', '客戶 / 抬頭 / 合同 / 計劃')
+              : t('搜索单号、流水号或原因', '搜尋單號、流水號或原因')
+          "
+        />
         <template
           v-if="['INVOICE', 'PAYMENT', 'PENDING'].includes(tab)"
           ><el-input
@@ -1685,16 +1695,6 @@ watch(
             value="ready"
             :label="t('已建档', '已建檔', 'Configured')"
         /></el-select>
-        <el-input
-          v-model="query"
-          style="width: 260px"
-          clearable
-          :placeholder="
-            ['PROFILE', 'PERIOD'].includes(tab)
-              ? t('客户 / 抬头 / 合同 / 计划', '客戶 / 抬頭 / 合同 / 計劃')
-              : t('搜索单号、流水号或原因', '搜尋單號、流水號或原因')
-          "
-        />
         <el-button v-if="dueOnly" @click="select('INVOICE')">{{
           t("仅未结清 ×", "僅未結清 ×")
         }}</el-button>

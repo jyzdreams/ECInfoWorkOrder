@@ -215,15 +215,33 @@ function distribution(key: "status" | "kind" | "area") {
   if (key === "area")
     for (const area of info.value?.areas || []) groups.set(area, []);
   for (const r of tickets.value) {
-    const name = r[key];
+    const name = key === "kind" ? orderTypeKey(r.kind) : r[key];
     if (key === "area" && !groups.has(name)) continue;
     if (!groups.has(name)) groups.set(name, []);
     groups.get(name)!.push(r);
   }
   return Array.from(groups, ([name, rows]) => ({
-    name: key === "area" ? name : label(name, simple.value),
+    name:
+      key === "area"
+        ? name
+        : key === "kind"
+          ? orderTypeLabel(name)
+          : label(name, simple.value),
     rows,
   }));
+}
+function orderTypeKey(code: string) {
+  const type = code.toUpperCase();
+  if (type === "MP" || type === "M+P") return "MP";
+  if (["P", "P_NORMAL", "P_INSTANT", "CM", "INSPECTION"].includes(type)) return "P";
+  return type;
+}
+function orderTypeLabel(code: string) {
+  if (code === "M") return t("M（保养）", "M（保養）", "M (Maintenance)");
+  if (code === "MP")
+    return t("M+P（保养+维修）", "M+P（保養+維修）", "M+P (Maintenance + Repair)");
+  if (code === "P") return t("P（维修）", "P（維修）", "P (Repair)");
+  return label(code, simple.value);
 }
 const sourceKey = (s: Source) => s.kind + "-" + s.id;
 const options = computed(() =>
@@ -738,7 +756,7 @@ async function save() {
           </div>
         </section>
         <section class="work-list wide">
-          <h3>Outstanding</h3>
+          <h3>{{ t("待结清项目", "待結清項目", "Outstanding") }}</h3>
           <el-button round v-for="g in trouble" @click="drill(g.name, g.rows)"
             >{{ g.name }} · {{ g.rows.length }}</el-button
           >
