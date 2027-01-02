@@ -12,7 +12,7 @@ import {
 } from "element-plus";
 import type { Detail, Item } from "../types/quotation";
 import { api } from "../../../shared/api";
-import logo from "../../../shared/logo_ecinfo.svg";
+import ECPrintLetterhead from "./ECPrintLetterhead.vue";
 import { t } from "../language";
 const props = defineProps<{ quote: Detail; owner: boolean }>();
 const mode = ref(""),
@@ -21,6 +21,15 @@ const mode = ref(""),
   channel = ref("PDF"),
   logs = ref<object[]>([]),
   busy = ref(false);
+type ContractPrintContact = {
+  contract_no?: string;
+  name?: string;
+  contact?: string;
+  phone?: string;
+  address?: string;
+  email?: string;
+};
+const printContact = ref<ContractPrintContact>();
 const version = computed(() =>
   props.quote.versions.find((x) => x.id === selected.value),
 );
@@ -38,6 +47,20 @@ watch(
     selected.value = q.acceptedVersionId || q.versions.at(-1)?.id;
     recipient.value = "";
     logs.value = [];
+    printContact.value = undefined;
+    if (q.contractNo) {
+      try {
+        const contacts = await api<ContractPrintContact[]>(
+          "contracts/search?q=" + encodeURIComponent(q.contractNo),
+        );
+        if (q.id === props.quote.id)
+          printContact.value = contacts.find(
+            (contact) => contact.contract_no === q.contractNo,
+          );
+      } catch {
+        // 报价只读角色可能没有合同通讯录权限；打印时保留空栏，不猜测联系人。
+      }
+    }
     if (q.versions.length) {
       const rows = await api<object[]>("quotations/" + q.id + "/send");
       if (q.id === props.quote.id) logs.value = rows;
@@ -85,7 +108,25 @@ function print() {
   window.print();
 }
 function items(json: string): Item[] {
-  return JSON.parse(json);
+  try {
+    const value: unknown = JSON.parse(json);
+    return Array.isArray(value) ? (value as Item[]) : [];
+  } catch {
+    return [];
+  }
+}
+function amount(item: Item) {
+  return Math.max(0, Number(item.qty || 0) * Number(item.unitPrice || 0) - Number(item.discount || 0));
+}
+function netUnitPrice(item: Item) {
+  const qty = Number(item.qty || 0);
+  return qty > 0 ? amount(item) / qty : Number(item.unitPrice || 0);
+}
+function money(value: unknown) {
+  const number = Number(value || 0);
+  return Number.isFinite(number)
+    ? number.toLocaleString("en-HK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : "0.00";
 }
 </script>
 <template>
@@ -103,7 +144,7 @@ function items(json: string): Item[] {
     }}</el-button>
     <el-dialog
       append-to-body
-      width="min(860px,95vw)"
+      width="min(960px,96vw)"
       :model-value="!!mode"
       @close="mode = ''"
       :title="quote.quoteNo"
@@ -169,73 +210,117 @@ function items(json: string): Item[] {
             prop="createdAt"
             :label="t('时间', '時間', 'Time')" /></el-table
       ></template>
-      <template v-else
-        ><el-button v-if="mode === 'print'" type="primary" @click="print">{{
-          t("打印 / 导出 PDF", "列印 / 導出 PDF", "Print / PDF")
-        }}</el-button>
-        <article class="ec-quote-print">
-          <img :src="logo" width="135" alt="EC" />
-          <h2>
-            {{ t("报价单", "報價單", "Quotation") }} · {{ quote.quoteNo }}
-          </h2>
-          <p>
-            {{ quote.customerName }} · {{ quote.contractNo }} ·
-            {{ quote.quoteDate || quote.createdAt?.slice(0, 10) }}
-          </p>
-          <h3>{{ quote.title }}</h3>
-          <section
-            v-for="v in mode === 'compare' ? quote.versions : [version]"
-            :key="v.id"
-          >
-            <h4>
-              V{{ v.versionNo }} · HKD {{ Number(v.totalAmount).toFixed(2) }}
-            </h4>
+      <template v-else-if="mode === 'compare'">
+        <section class="ec-quote-comparison">
+          <article v-for="revision in quote.versions" :key="revision.id">
+            <h3>V{{ revision.versionNo }} · HK$ {{ money(revision.totalAmount) }}</h3>
+            <p v-if="revision.remark">{{ revision.remark }}</p>
             <table>
-              <thead>
-                <tr>
-                  <th>{{ t("材料", "材料", "Item") }}</th>
-                  <th>{{ t("位置", "位置", "Location") }}</th>
-                  <th>{{ t("数量", "數量") }}</th>
-                  <th>HKD</th>
-                  <th>{{ t("折扣", "折扣", "Discount") }}</th>
-                  <th>{{ t("备注", "備註") }}</th>
-                </tr>
-              </thead>
+              <thead><tr><th>Item</th><th>Description</th><th>Qty</th><th>Unit price</th><th>Discount</th></tr></thead>
               <tbody>
-                <tr v-for="i in items(v.itemsJson)">
-                  <td>{{ i.model }} {{ i.itemName }}</td>
-                  <td>{{ i.location }}</td>
-                  <td>{{ i.qty }} {{ i.unit }}</td>
-                  <td>{{ i.unitPrice }}</td>
-                  <td>
-                    {{
-                      i.discountPercent == null
-                        ? "HKD " + i.discount
-                        : i.discountPercent + "%"
-                    }}
-                  </td>
-                  <td>{{ i.lineNote }}</td>
+                <tr v-for="(item, index) in items(revision.itemsJson)" :key="index">
+                  <td>{{ index + 1 }}</td><td>{{ [item.itemName, item.model, item.location, item.lineNote].filter(Boolean).join(" · ") }}</td><td>{{ item.qty }} {{ item.unit }}</td><td>HK$ {{ money(item.unitPrice) }}</td><td>HK$ {{ money(item.discount) }}</td>
                 </tr>
               </tbody>
             </table>
-            <p>
-              {{ v.remark }} · {{ t("折扣", "折扣", "Discount") }} HKD
-              {{ v.discount }}
-            </p>
-          </section>
-          <p>
-            {{ t("有效期至", "有效期至", "Valid until") }}
-            {{ quote.validUntil }} · {{ t("货期", "貨期", "Lead time") }}
-            {{ quote.leadTime }} · {{ t("付款方式") }}
-            {{ quote.paymentTerms }} · {{ t("保固期", "保固期", "Warranty") }}
-            {{ quote.warrantyPeriod }}
-          </p>
-          <p>{{ quote.remark }}</p>
-          <p style="margin-top: 60px">
-            {{ t("客户签认", "客戶簽認", "Customer signature") }}
-            ____________________　{{ t("日期") }} ____________
-          </p>
-        </article></template
+          </article>
+        </section>
+      </template>
+      <template v-else-if="mode === 'print'"
+        ><el-button v-if="mode === 'print'" type="primary" @click="print">{{
+          t("打印 / 导出 PDF", "列印 / 導出 PDF", "Print / PDF")
+        }}</el-button>
+        <div class="ec-print-stage">
+          <article class="ec-print-document ec-quote-print">
+            <ECPrintLetterhead title="QUOTATION" />
+            <div class="ec-print-two-columns ec-quote-parties">
+              <table>
+                <tbody>
+                  <tr><th>To</th><td>{{ printContact?.name || quote.customerName || "—" }}</td></tr>
+                  <tr><th>Site</th><td>{{ printContact?.address || "—" }}</td></tr>
+                  <tr><th>Attn</th><td>{{ printContact?.contact || "—" }}</td></tr>
+                  <tr><th>Tel</th><td>{{ printContact?.phone || "—" }}</td></tr>
+                  <tr><th>Fax</th><td>—</td></tr>
+                  <tr><th>E-mail</th><td>{{ printContact?.email || "—" }}</td></tr>
+                  <tr><th>S/R No</th><td>{{ quote.sourceOrderNo || (quote.sourceSrId ? `SR-${quote.sourceSrId}` : "—") }}</td></tr>
+                </tbody>
+              </table>
+              <table>
+                <tbody>
+                  <tr><th>Date</th><td>{{ quote.quoteDate || quote.createdAt?.slice(0, 10) || "—" }}</td></tr>
+                  <tr><th>Our Ref.</th><td>{{ quote.quoteNo }}</td></tr>
+                  <tr><th>From</th><td>{{ quote.ownerName || "—" }}</td></tr>
+                  <tr><th>Tel</th><td>2876 2990</td></tr>
+                  <tr><th>Fax</th><td>3101 0616</td></tr>
+                  <tr><th>Email</th><td>cs@ecinfohk.com</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <h2 class="ec-quote-title">{{ quote.title || quote.quoteNo }}</h2>
+            <div class="ec-print-quote-version">
+              <table class="ec-quote-items">
+                <colgroup><col class="ec-quote-item-col" /><col /><col class="ec-quote-price-col" /><col class="ec-quote-qty-col" /><col class="ec-quote-unit-col" /><col class="ec-quote-amount-col" /></colgroup>
+                <thead>
+                  <tr>
+                    <th>Item</th>
+                    <th>Description</th>
+                    <th>Net Price (HKD)</th>
+                    <th>Qty</th>
+                    <th>Unit</th>
+                    <th>Amount (HKD)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(item, index) in items(version.itemsJson)" :key="index">
+                    <td>{{ index + 1 }}</td>
+                    <td>
+                      <strong>{{ item.itemName || item.model || "—" }}</strong>
+                      <div v-if="item.model && item.itemName && item.model !== item.itemName">Model: {{ item.model }}</div>
+                      <div v-if="item.skuCode">SKU: {{ item.skuCode }}</div>
+                      <div v-if="item.location">Location: {{ item.location }}</div>
+                      <div v-if="item.lineNote">{{ item.lineNote }}</div>
+                      <div v-if="item.discount">Discount: HK$ {{ money(item.discount) }}</div>
+                    </td>
+                    <td>{{ item.unitPrice ? money(netUnitPrice(item)) : "Included" }}</td>
+                    <td>{{ item.qty }}</td>
+                    <td>{{ item.unit || "—" }}</td>
+                    <td>{{ amount(item) ? money(amount(item)) : "Included" }}</td>
+                  </tr>
+                  <tr v-if="!items(version.itemsJson).length"><td colspan="6">No quotation items recorded.</td></tr>
+                </tbody>
+              </table>
+              <p v-if="Number(version.discount) > 0" class="ec-print-total">Discount: HK$ {{ money(version.discount) }}</p>
+              <p class="ec-print-total">Total: <span class="ec-print-double-underline">HK$ {{ money(version.totalAmount) }}</span></p>
+            </div>
+            <section class="ec-quote-terms">
+              <h3 class="ec-print-section-title">Terms &amp; Conditions</h3>
+              <dl>
+                <dt>Payment</dt><dd>{{ quote.paymentTerms || "—" }}</dd>
+                <dt>Validity</dt><dd>{{ quote.validUntil || "—" }}</dd>
+                <dt>Delivery time</dt><dd>{{ quote.leadTime || "—" }}</dd>
+                <dt>Warranty</dt><dd>{{ quote.warrantyPeriod || "—" }}</dd>
+              </dl>
+              <p v-if="version.remark || quote.remark" class="ec-quote-remark">{{ version.remark || quote.remark }}</p>
+            </section>
+            <div class="ec-print-signature-grid ec-quote-signatures">
+              <section class="ec-print-signature">
+                <strong>The undersigned confirms and places order for the aforesaid.</strong>
+                <div class="ec-quote-sign-line"></div>
+                <p>Authorized Signature &amp; Company Chop</p>
+                <p>Name: ____________________</p>
+                <p>Title: _____________________</p>
+              </section>
+              <section class="ec-print-signature ec-quote-company-sign">
+                <strong>For and on behalf of EC InfoTech Limited.</strong>
+                <p>Prepared by: {{ quote.ownerName || "—" }}</p>
+                <p>Checked by: ____________________</p>
+                <div class="ec-print-stamp-slot">Company seal</div>
+                <p>Name: ____________________ &nbsp; Date: ____________</p>
+              </section>
+            </div>
+            <div class="ec-print-badge-strip">Company certifications and authorised partner badges</div>
+          </article>
+        </div></template
       ></el-dialog
     >
   </div>
@@ -247,73 +332,111 @@ function items(json: string): Item[] {
   gap: 6px;
   flex-wrap: wrap;
 }
-.ec-quote-print,
-.ec-quote-print > section {
-  display: block !important;
-  width: 100%;
-  box-sizing: border-box;
-  min-width: 0;
-}
-.ec-quote-print th {
-  white-space: nowrap;
-}
-.ec-quote-print th:first-child {
-  width: 23%;
-}
-.ec-quote-print th:nth-child(3) {
-  width: 11%;
-}
 .ec-quote-print {
-  color: #172839;
-  background: white;
-  padding: 24px;
-  margin-top: 16px;
-  overflow-wrap: anywhere;
+  font-size: 8pt;
 }
-.ec-quote-print table {
+.ec-quote-comparison article {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--ec-border);
+  border-radius: var(--ec-radius);
+}
+.ec-quote-comparison h3,
+.ec-quote-comparison p {
+  margin-bottom: 8px;
+}
+.ec-quote-comparison table {
   width: 100%;
   border-collapse: collapse;
-  table-layout: fixed;
-  font-size: 13px;
 }
-.ec-quote-print :is(th, td) {
-  padding: 8px;
-  border: 1px solid #aaa;
+.ec-quote-comparison th,
+.ec-quote-comparison td {
+  padding: 6px;
+  border: 1px solid #aab4ba;
   text-align: left;
 }
-.ec-quote-print tr {
-  break-inside: avoid;
+.ec-quote-parties {
+  gap: 5mm;
 }
-</style>
-<style>
-@media print {
-  body:has(.ec-quote-print) * {
-    visibility: hidden;
-  }
-  body:has(.ec-quote-print) .ec-quote-print,
-  body:has(.ec-quote-print) .ec-quote-print * {
-    visibility: visible;
-  }
-  body:has(.ec-quote-print)
-    :is(.el-overlay, .el-overlay-dialog, .el-dialog, .el-dialog__body):has(
-      .ec-quote-print
-    ) {
-    position: static !important;
-    overflow: visible !important;
-    margin: 0 !important;
-    width: 100% !important;
-    height: auto !important;
-    box-shadow: none;
-  }
-  body:has(.ec-quote-print) .ec-quote-print {
-    position: absolute;
-    inset: 0 auto auto 0;
-    width: 100%;
-    padding: 0;
-  }
-  @page {
-    size: A4;
-    margin: 15mm;
-  }
+.ec-quote-parties table {
+  font-size: 7.7pt;
+}
+.ec-quote-parties th {
+  width: 17mm;
+  white-space: nowrap;
+}
+.ec-quote-parties td {
+  padding-left: 1.5mm;
+}
+.ec-quote-title {
+  margin: 4mm 0 !important;
+  text-align: center;
+  font-size: 15pt;
+}
+.ec-quote-items {
+  font-size: 7.5pt;
+}
+.ec-quote-items th {
+  text-align: center;
+}
+.ec-quote-items td:nth-child(n + 3) {
+  text-align: right;
+  white-space: nowrap;
+}
+.ec-quote-item-col {
+  width: 8%;
+}
+.ec-quote-price-col {
+  width: 15%;
+}
+.ec-quote-qty-col,
+.ec-quote-unit-col {
+  width: 9%;
+}
+.ec-quote-amount-col {
+  width: 16%;
+}
+.ec-quote-terms dl {
+  display: grid;
+  grid-template-columns: 28mm 1fr;
+  margin: 0;
+}
+.ec-quote-terms dt,
+.ec-quote-terms dd {
+  padding: 0.8mm 1mm;
+  border-bottom: 0.2mm solid #aaa;
+}
+.ec-quote-terms dt {
+  font-weight: 700;
+}
+.ec-quote-remark {
+  margin-top: 2mm !important;
+  white-space: pre-line;
+}
+.ec-quote-signatures {
+  gap: 5mm;
+  margin-top: 4mm;
+}
+.ec-quote-signatures .ec-print-signature {
+  min-height: 32mm;
+  padding-top: 1mm;
+}
+.ec-quote-signatures .ec-print-signature strong {
+  min-height: 7mm;
+  margin-bottom: 1mm;
+  font-size: 8pt;
+}
+.ec-quote-signatures p {
+  margin-top: 1mm;
+}
+.ec-quote-sign-line {
+  width: 82%;
+  height: 10mm;
+  border-bottom: 0.3mm solid #444;
+}
+.ec-quote-company-sign .ec-print-stamp-slot {
+  width: 21mm;
+  height: 18mm;
+  margin: 1mm 0 0 auto;
 }
 </style>
