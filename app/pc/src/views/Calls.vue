@@ -838,7 +838,7 @@ watch([manager, size], () => (pageNo.value = 1));
 </script>
 <template>
   <section class="work-list">
-    <el-form class="work-tools" @submit.prevent="load()">
+    <el-form class="work-tools calls-list-tools" @submit.prevent="load()">
       <el-input
         v-model="filters.q"
         clearable
@@ -1003,6 +1003,7 @@ watch([manager, size], () => (pageNo.value = 1));
   </section>
   <component
     :is="target ? ElDrawer : ElDialog"
+    :class="{ 'call-new-editor': !target }"
     width="min(900px,96vw)"
     top="4vh"
     v-model="dialog"
@@ -1440,11 +1441,48 @@ watch([manager, size], () => (pageNo.value = 1));
 .el-card {
   margin-bottom: 14px;
 }
+.calls-list-tools > .el-input {
+  width: 190px;
+  flex: 1 1 170px;
+}
+.calls-list-tools > .el-select {
+  width: 125px;
+  flex: 0 1 125px;
+}
+.calls-list-tools > .el-select:nth-of-type(2) {
+  width: 135px;
+  flex-basis: 135px;
+}
+.calls-list-tools .work-actions {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
 .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   margin: 12px 0;
+}
+.call-new-editor :deep(.el-dialog__body) {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+.call-new-editor :deep(.el-card) {
+  margin-bottom: 8px;
+}
+.call-new-editor :deep(.el-card__header) {
+  padding: 10px 14px;
+}
+.call-new-editor :deep(.el-card__body) {
+  padding: 12px 14px;
+}
+.call-new-editor .pair {
+  gap: 8px;
+  margin: 6px 0;
+}
+.call-new-editor .call-routing-section {
+  margin: 6px 0 8px;
+  padding: 10px 12px;
 }
 .call-generated-fields {
   padding: 10px 12px 0;
@@ -1520,6 +1558,11 @@ watch([manager, size], () => (pageNo.value = 1));
   }
   .call-routing-choice {
     grid-column: auto;
+  }
+}
+@media (min-width: 1200px) {
+  .calls-list-tools {
+    flex-wrap: nowrap;
   }
 }
 </style>

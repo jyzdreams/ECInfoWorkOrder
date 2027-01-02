@@ -27,6 +27,7 @@ import InstantArchive from "../components/InstantArchive.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 import { computed, nextTick, ref, onMounted, onUnmounted } from "vue";
 import {
+  ElCard,
   ElButton,
   ElDrawer,
   ElDialog,
@@ -431,8 +432,8 @@ const size = ref(10),
   finance = ref<string[]>([]);
 const tabs = computed<Record<string, string>>(() => ({
   "": t("全部"),
-  OPEN_POOL: t("待报价", "待報價", "Pending"),
-  IN_PROGRESS: t("修订中", "修訂中", "Revising"),
+  OPEN_POOL: t("待认领", "待認領", "Pending claim"),
+  IN_PROGRESS: t("跟进中", "跟進中", "In progress"),
   WON: t("已中单", "已中單", "Won"),
   LOST_CLOSED: t("丢单", "丟單", "Lost"),
   instant: t("待后补归档", "待後補歸檔", "To archive"),
@@ -655,6 +656,12 @@ const filtered = computed(() =>
       "
     /><template v-if="!['instant', 'archived'].includes(status)"
       ><div class="work-tools">
+        <el-input
+          v-model="q"
+          clearable
+          style="width: 200px"
+          :placeholder="t('报价号或合同号', '報價號或合同號')"
+        />
         <el-select v-model="scope" @change="refresh()"
           ><el-option
             v-for="(label, k) in scopes"
@@ -662,12 +669,6 @@ const filtered = computed(() =>
             :value="k"
             :label="label"
         /></el-select>
-        <el-input
-          v-model="q"
-          clearable
-          style="width: 200px"
-          :placeholder="t('报价号或合同号', '報價號或合同號')"
-        />
         <el-select
           clearable
           v-model="kind"
@@ -717,13 +718,15 @@ const filtered = computed(() =>
           min-width="200"
           show-overflow-tooltip
         /><el-table-column
-          prop="category"
           :label="t('类别', '類別', 'Type')"
           width="72"
-        min-width="110" /><el-table-column
+          min-width="110"
+        ><template #default="{ row }">{{ row.category === 'MP' ? 'M+P' : row.category || '—' }}</template></el-table-column><el-table-column
           prop="latestAmount"
           :label="t('金额', '金額', 'Amount')"
-          min-width="135"
+          width="160"
+          min-width="160"
+          align="right"
           ><template #default="{ row }">{{ formatAmount(row.latestAmount) }}</template></el-table-column
         ><el-table-column label="CALL" width="190"
           min-width="190" ><template #default="{ row }"
@@ -1231,11 +1234,7 @@ const filtered = computed(() =>
       ></el-tabs>
     </template>
     <template #footer>
-      <div v-if="current" class="quote-detail-footer">
-        <el-button
-          :disabled="busy || !current.versions.length"
-          @click="pane = 'versions'"
-        >{{ t("报价历史", "報價歷史", "Quote history") }}</el-button>
+      <div v-if="current && ['IN_PROGRESS', 'CLIENT_ACCEPTED'].includes(current.status)" class="quote-detail-footer">
         <el-button
           :disabled="busy || !owner || current.status !== 'IN_PROGRESS'"
           @click="reviseQuote"

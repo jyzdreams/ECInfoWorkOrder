@@ -40,6 +40,7 @@ type EditorContractDraft = {
 
 const props = defineProps<{
   source?: Customer;
+  inline?: boolean;
   create?: (data: Customer) => Promise<number>;
   contractMode?: boolean;
   contracts?: Contract[];
@@ -515,9 +516,13 @@ async function submit() {
     v-model="visible"
     class="customer-editor-dialog"
     :class="{ 'ec-dialog-lg': contractMode }"
-    :title="contractMode ? t('新增合约', '新增合約', 'Add contract') : c.id ? t('编辑客户', '編輯客戶', 'Edit client') : t('新增客户', '新增客戶', 'New client')"
+    :title="inline ? '' : contractMode ? t('新增合约', '新增合約', 'Add contract') : c.id ? t('编辑客户', '編輯客戶', 'Edit client') : t('新增客户', '新增客戶', 'New client')"
     :width="contractMode ? 'min(1140px, 95vw)' : '860px'"
-    top="5vh"
+    :top="inline ? '0' : '5vh'"
+    :modal="!inline"
+    :teleported="!inline"
+    :modal-class="inline ? 'customer-editor-inline-overlay' : undefined"
+    :show-close="!inline"
     :close-on-click-modal="false"
     @closed="emit('close')"
   >
@@ -908,7 +913,7 @@ async function submit() {
       </section>
     </el-form>
     <template #footer
-      ><el-button
+      ><el-button v-if="inline" @click="visible = false">{{ t("取消", "取消", "Cancel") }}</el-button><el-button
         type="primary"
         form="client-editor"
         native-type="submit"
@@ -1006,6 +1011,28 @@ h3 {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+}
+:global(.customer-editor-inline-overlay) {
+  position: static !important;
+  inset: auto !important;
+  display: block !important;
+  overflow: visible !important;
+  background: transparent !important;
+}
+:global(.customer-editor-inline-overlay .el-overlay-dialog) {
+  position: static !important;
+  display: block !important;
+  overflow: visible !important;
+}
+:global(.customer-editor-inline-overlay .el-dialog) {
+  width: 100% !important;
+  margin: 0 !important;
+}
+:global(.customer-editor-inline-overlay .el-dialog__header) {
+  display: none;
+}
+:global(.customer-editor-inline-overlay .el-dialog__body) {
+  padding: 0 8px;
 }
 .inline {
   display: flex;

@@ -13,6 +13,7 @@ import {
   ElPagination,
   ElButton,
   ElTag,
+  ElEmpty,
   ElTable,
   ElTableColumn,
   ElDialog,
@@ -860,9 +861,28 @@ watch(
 );
 const invoiceLines = computed<Line[]>(() => {
   const i = focus.value?.original;
-  return i
-    ? JSON.parse(i.itemsJson || "null") || [line(i.invoiceNo, i.amount)]
-    : [];
+  if (!i) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(i.itemsJson || "null");
+  } catch {
+    parsed = undefined;
+  }
+  if (!Array.isArray(parsed))
+    return [line(i.invoiceNo, String(i.amount ?? ""))];
+  return parsed.map((value: unknown) => {
+    const item =
+      value && typeof value === "object"
+        ? (value as Record<string, unknown>)
+        : {};
+    return {
+      name: String(item.name ?? item.itemName ?? ""),
+      model: String(item.model ?? ""),
+      qty: String(item.qty ?? "1"),
+      unit: String(item.unit ?? ""),
+      unitPrice: String(item.unitPrice ?? "0"),
+    };
+  });
 });
 const imports = ref(false),
   floor = ref(""),
@@ -2200,7 +2220,8 @@ watch(
         <el-table-column
           :label="t('净分摊 (HK$)', '淨分攤 (HK$)')"
           align="right"
-          min-width="135"
+          width="165"
+          min-width="165"
           ><template #default="{ row }">{{
             money(row.totals.allocated)
           }}</template></el-table-column
@@ -2628,40 +2649,23 @@ watch(
               :label="t('打印与操作历史', '打印與操作歷史', 'Print & history')"
             />
           </el-tabs>
-          <p
+          <div
             v-if="
               type === 'INVOICE' && (pane === 'history' || pane === 'basic')
             "
+            class="invoice-detail-toolbar"
           >
-            <el-button type="primary" @click="preview = true">{{
-              t("打印预览", "列印預覽")
-            }}</el-button>
-            <el-button v-if="write" @click="duplicate(focus)">{{
-              t("复制", "複製", "Copy")
-            }}</el-button><el-button
-              v-if="write && cents(focus.totals.balance) > 0n"
-              @click="receiveFor(focus)"
-              >{{ t("登记收款", "登記收款", "Receive") }}</el-button
-            ><span>{{
-              [
-                focus.original.jobCode,
-                focus.original.paymentMethod,
-                focus.original.deliveryMethod,
-                focus.original.warranty,
-                focus.original.invoiceNote,
-                focus.original.shortReason,
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            }}</span>
-            {{ t("已打印", "已列印") }} {{ focus.original.printCount || 0 }} 次
-            {{
-              [focus.original.billTo, focus.original.paymentTerms]
-                .filter((x) => x?.trim())
-                .map((x) => " · " + x)
-                .join("")
-            }}
-          </p>
+            <div class="invoice-detail-toolbar__actions">
+              <el-button type="primary" @click="preview = true">{{ t("打印预览", "列印預覽") }}</el-button>
+              <el-button v-if="write" @click="duplicate(focus)">{{ t("复制", "複製", "Copy") }}</el-button>
+              <el-button v-if="write && cents(focus.totals.balance) > 0n" @click="receiveFor(focus)">{{ t("登记收款", "登記收款", "Receive") }}</el-button>
+            </div>
+            <div class="invoice-detail-toolbar__metadata">
+              <span>{{ [focus.original.jobCode, focus.original.paymentMethod, focus.original.deliveryMethod, focus.original.warranty, focus.original.invoiceNote, focus.original.shortReason].filter(Boolean).join(" · ") }}</span>
+              <span>{{ t("已打印", "已列印") }} {{ focus.original.printCount || 0 }} {{ t("次", "次", "times") }}</span>
+              <span>{{ [focus.original.billTo, focus.original.paymentTerms].filter((x) => x?.trim()).join(" · ") }}</span>
+            </div>
+          </div>
           <div v-if="pane === 'history'">
             <OperationLog :rows="events" />
           </div>
@@ -3029,6 +3033,29 @@ watch(
 }
 .finance :deep(.el-tabs__header) {
   margin-bottom: 0;
+}
+.invoice-detail-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin: 10px 0 16px;
+}
+.invoice-detail-toolbar__actions,
+.invoice-detail-toolbar__metadata {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.invoice-detail-toolbar__metadata {
+  flex: 1 1 460px;
+  justify-content: flex-end;
+  color: var(--ec-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .note {
   padding: 15px 18px;

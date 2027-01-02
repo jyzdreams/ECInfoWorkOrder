@@ -233,7 +233,7 @@ defineExpose({ create });
       ><slot />
       <div class="fields">
         <label>{{ t("区域", "區域") }} · {{ region || "—" }}</label
-        ><label>Invite Tender <el-switch v-model="invite" /></label
+        ><label>{{ t("邀请标书", "邀請標書", "Invite tender") }} <el-switch v-model="invite" /></label
         ><label v-if="invite"
           >Project Job No · {{ t("自动生成", "自動生成", "Automatic") }}</label
         ><el-input
@@ -324,6 +324,7 @@ defineExpose({ create });
               :value="x + ' months'"
               :label="x + t('个月', '個月', ' months')" /></el-select></label
         ><el-input
+          class="quote-note-field"
           maxlength="1000"
           :placeholder="t('备注', '備註')"
           v-model="draft.remark"
@@ -513,6 +514,9 @@ defineExpose({ create });
 }
 .fields label {
   line-height: 1.9;
+}
+.fields .quote-note-field {
+  grid-column: 1 / -1;
 }
 .lead,
 .actions {

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { english } from "../../../shared/english";
 import { computed, ref, onMounted, onUnmounted } from "vue";
 import {
   ElBadge,
@@ -31,15 +30,19 @@ const visible = ref(false),
 const list = computed(() =>
   items.value.filter((i) => !unread.value || !i.isRead),
 );
-const titles: Record<string, string> = {
-  CALL_QUOTE: "新報價待認領",
-  CALL_DISPATCH: "新派工待處理",
-  WIN: "報價已中單",
-  RELEASE: "物料已放行",
-  SR_SUBMIT: "師傅已交服務單",
-  PAPER_SUBMIT: "師傅已交完工紙",
-  CHANGE_REQUEST: "異常申請待處理",
+const titles: Record<string, [string, string, string]> = {
+  CALL_QUOTE: ["新报价待认领", "新報價待認領", "New quote to claim"],
+  CALL_DISPATCH: ["新派工待处理", "新派工待處理", "New dispatch to handle"],
+  WIN: ["报价已中单", "報價已中單", "Quotation won"],
+  RELEASE: ["物料已放行", "物料已放行", "Materials released"],
+  SR_SUBMIT: ["师傅已交服务单", "師傅已交服務單", "Service report submitted"],
+  PAPER_SUBMIT: ["师傅已交完工纸", "師傅已交完工紙", "Completion paper submitted"],
+  CHANGE_REQUEST: ["异常申请待处理", "異常申請待處理", "Change request to handle"],
 };
+function noticeTitle(item: Item) {
+  const translation = titles[item.eventType];
+  return translation ? t(...translation) : item.title;
+}
 let seq = 0;
 async function load() {
   const n = ++seq;
@@ -85,11 +88,7 @@ defineExpose({
       .slice(0, 5)
       .map((n) => ({
         ...n,
-        title: t(
-          n.title,
-          titles[n.eventType] || n.title,
-          english[titles[n.eventType]],
-        ),
+        title: noticeTitle(n),
       })),
   ),
 });
@@ -106,9 +105,10 @@ onUnmounted(() => clearInterval(timer));
   /></el-badge>
   <el-drawer
     v-model="visible"
-    :title="t('通知中心')"
+    :title="t('通知中心', '通知中心', 'Notifications')"
     size="min(480px,100vw)"
     append-to-body
+    :close-on-press-escape="true"
   >
     <el-switch
       v-model="unread"
@@ -131,11 +131,7 @@ onUnmounted(() => clearInterval(timer));
         @click="read(n, true)"
         >{{ n.isRead ? "" : "● "
         }}{{
-          t(
-            n.title,
-            titles[n.eventType] || n.title,
-            english[titles[n.eventType]],
-          )
+          noticeTitle(n)
         }}
         · {{ n.body }}</el-button
       >

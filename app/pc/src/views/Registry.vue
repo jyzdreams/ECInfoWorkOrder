@@ -213,6 +213,7 @@ const filtered = computed<ListRow[]>(() => {
       return {
         ...x,
         clientId: x.customer_id,
+        enabled: customer?.enabled !== false,
         customer_type: customer?.customer_type,
         eca_code: customer?.customer_type === "GOVERNMENT" ? x.eca_code : "",
         typeName: typeName(customer?.customer_type),
@@ -477,6 +478,14 @@ onPageRefresh(async () => {
 });
 function edit(id?: number) {
   source.value = id ? ids.value.get(id) : undefined;
+  if (id) {
+    selected.value = id;
+    detailTab.value = "info";
+    panel.value = true;
+  } else {
+    selected.value = undefined;
+    panel.value = false;
+  }
   editing.value = true;
 }
 async function saved(id: number) {
@@ -1082,6 +1091,12 @@ const addressNames = computed<Record<string, string>>(() => ({
           @click="openCreateContractDialog()"
           >+ {{ t("新增合约", "新增合約", "Add contract") }}</el-button
         >
+        <el-button
+          v-else-if="write && mode === 'clients'"
+          type="primary"
+          @click="edit()"
+          >+ {{ t("新增客户", "新增客戶", "Add client") }}</el-button
+        >
       </div>
     </div>
     <div class="work-tools">
@@ -1147,13 +1162,12 @@ const addressNames = computed<Record<string, string>>(() => ({
       @row-click="(row) => inspect(row.clientId)"
     >
       <el-table-column
-        v-if="mode === 'clients'"
         :label="t('状态', '狀態')"
         width="96"
         min-width="105"
       >
         <template #default="{ row }">
-          <el-tag :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? t("启用", "啟用") : t("停用") }}</el-tag>
+          <el-tag :type="row.enabled !== false ? 'success' : 'info'">{{ row.enabled !== false ? t("启用", "啟用") : t("停用") }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column :label="number()" min-width="170" align="left"
@@ -1214,9 +1228,6 @@ const addressNames = computed<Record<string, string>>(() => ({
           :label="t('政府号', '政府號')"
           min-width="170" ><template #default="{ row }">{{ row.customer_type === 'GOVERNMENT' ? row.eca_code || '—' : '—' }}</template></el-table-column
         /><el-table-column
-          :label="t('历史纸单号', '歷史紙單號')"
-          prop="legacy_no"
-        min-width="170" /><el-table-column
           :label="t('合同联系人', '合約聯絡人')"
           prop="contact"
           min-width="130"
@@ -1227,10 +1238,10 @@ const addressNames = computed<Record<string, string>>(() => ({
       /></template>
       <el-table-column
         :label="t('操作')"
-        :width="write && mode === 'clients' ? 170 : 110"
+        width="110"
         align="right"
         fixed="right"
-        :min-width="write && mode === 'clients' ? 170 : 110"
+        min-width="110"
       ><template #default="{ row }"
           ><div class="ec-table-actions">
             <el-button
@@ -1238,20 +1249,14 @@ const addressNames = computed<Record<string, string>>(() => ({
               link
               type="primary"
               @click.stop="showContract(row.id)"
-              >{{ t("详情", "詳情", "Details") }}</el-button
-            ><el-button
+              >{{ t("详情", "詳情", "Details") }}</el-button>
+            <el-button
               v-else
               link
               :type="write ? undefined : 'primary'"
               :class="{ 'ec-act-muted': write }"
               @click.stop="inspect(row.clientId)"
-              >{{ t("详情", "詳情", "Details") }}</el-button
-            ><el-button
-              v-if="write && mode === 'clients'"
-              link
-              type="primary"
-              @click.stop="edit(row.clientId)"
-              >{{ t("编辑", "編輯") }}</el-button>
+              >{{ t("详情", "詳情", "Details") }}</el-button>
           </div></template
         ></el-table-column
       >
@@ -1280,12 +1285,12 @@ const addressNames = computed<Record<string, string>>(() => ({
       <DetailDrawerHeader
         :title="c?.name || ''"
         :subtitle="c ? [c.name_en, c.primary_contract_no].filter(Boolean).join(' · ') : ''"
-        :status="c ? (c.enabled === false ? t('已停用', '已停用', 'Disabled') : t('有效', '有效', 'Active')) : ''"
+        :status="c ? (c.enabled === false ? t('停用', '停用', 'Disabled') : t('启用', '啟用', 'Enabled')) : ''"
         :size-mode="customerDrawerSize"
         @cycle-size="cycleDetailDrawerSize('customer')"
       />
     </template>
-    <el-tabs v-if="c" v-model="detailTab"
+    <el-tabs v-if="c && !editing" v-model="detailTab"
       ><el-tab-pane name="info" :label="t('客户信息', '客戶資訊')"
         ><div class="detail">
           <section>
@@ -1313,14 +1318,13 @@ const addressNames = computed<Record<string, string>>(() => ({
                   ],
                   [
                     t('楼宇地址', '樓宇地址', 'Building address'),
-                    c.building_address,
+                    c.building_address || c.address,
                   ],
                 ]"
               >
                 <small>{{ k }}</small>{{ val || "—" }}
               </div>
             </div>
-            <p v-if="!c.addresses_json?.length">{{ c.address }}</p>
             <div class="facts address" v-for="a in c.addresses_json">
               <div v-if="a.defaultTl">
                 <small>{{
@@ -1422,7 +1426,16 @@ const addressNames = computed<Record<string, string>>(() => ({
         <OperationLog v-else :rows="customerHistory" />
       </el-tab-pane>
     </el-tabs>
-    <template v-if="write && detailTab === 'info'" #footer
+    <CustomerEditor
+      v-else-if="c && editing"
+      inline
+      :source="source"
+      :areas="regions"
+      :finance="finance"
+      @close="editing = false"
+      @saved="saved"
+    />
+    <template v-if="write && detailTab === 'info' && !editing" #footer
       ><div class="line">
         <el-button
           plain
@@ -1707,7 +1720,7 @@ const addressNames = computed<Record<string, string>>(() => ({
     @saved="contractCreated"
   />
   <CustomerEditor
-    v-if="editing"
+    v-if="editing && !panel"
     :source="source"
     :areas="regions"
     :finance="finance"
@@ -1772,6 +1785,9 @@ h3 {
 .contract-create-form :deep(.el-form-item) {
   min-width: 0;
   margin-bottom: 0;
+}
+.contract-create-form :deep(.el-form-item__label) {
+  white-space: nowrap;
 }
 .contract-contact-field {
   grid-column: 1 / -1;

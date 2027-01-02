@@ -128,11 +128,13 @@ async function initializeApp() {
   access.value = undefined;
   writable.value = false;
   try {
-    access.value = await api<Access>("quotations/access");
-    writable.value = access.value.registry;
-    profile.value = await api<Profile>("auth/profile");
-    sync();
+    const nextAccess = await api<Access>("quotations/access");
+    const nextProfile = await api<Profile>("auth/profile");
+    access.value = nextAccess;
+    writable.value = nextAccess.registry;
+    profile.value = nextProfile;
     ready.value = true;
+    sync();
   } catch {
     restoreFailed.value = true;
   } finally {
@@ -476,9 +478,17 @@ function choose(key: string, child?: string) {
   );
 }
 async function sync() {
-  if (!active.value || !access.value) return;
+  if (!active.value || !ready.value || !access.value) return;
   const { module, id, tab } = route();
   preview.value = false;
+  if (module === "login") {
+    history.replaceState(null, "", "#dashboard");
+    page.value = "dashboard";
+    section.value = "";
+    expanded.value = "";
+    routeKey.value++;
+    return;
+  }
   if (module && !modules.value.some((m) => m.key === module)) {
     if (
       access.value.registryRead &&
@@ -1273,12 +1283,14 @@ aside strong {
   color: var(--ec-danger, #c45656);
 }
 nav {
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: none;
   -ms-overflow-style: none;
   margin-top: 8px;
+  padding-bottom: 16px;
 }
 nav::-webkit-scrollbar {
   display: none;
