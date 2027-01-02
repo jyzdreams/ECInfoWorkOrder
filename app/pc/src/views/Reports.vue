@@ -213,11 +213,47 @@ const unknownAreas = computed(() =>
   ),
 );
 function areaKey(value: string) {
-  return String(value || "")
+  const normalized = String(value || "")
     .trim()
     .replaceAll("區", "区")
     .replace(/\s+/g, "")
     .toLowerCase();
+  const aliases: Record<string, string> = {
+    AREA1: "area1",
+    HK: "area1",
+    港島: "area1",
+    港岛: "area1",
+    港島区: "area1",
+    港岛区: "area1",
+    香港: "area1",
+    香港島: "area1",
+    香港岛: "area1",
+    "1区": "area1",
+    AREA2: "area2",
+    KLN: "area2",
+    九龍: "area2",
+    九龙: "area2",
+    九龍区: "area2",
+    九龙区: "area2",
+    "2区": "area2",
+    AREA3: "area3",
+    NT: "area3",
+    新界: "area3",
+    "3区": "area3",
+    AREA4: "area4",
+    "4区": "area4",
+    AREA5: "area5",
+    "5区": "area5",
+    AREA6: "area6",
+    "6区": "area6",
+    AREA7: "area7",
+    "7区": "area7",
+    AREA7A: "area7a",
+    "7A区": "area7a",
+    AREA8: "area8",
+    "8区": "area8",
+  };
+  return aliases[normalized.toUpperCase()] || normalized;
 }
 function areaName(value: string) {
   const canonical =
