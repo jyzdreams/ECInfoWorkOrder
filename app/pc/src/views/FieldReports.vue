@@ -33,6 +33,7 @@ import { route, openEntity, onPageRefresh, syncDrawer } from "../navigation";
 import logo from "../../../shared/logo_ecinfo.svg";
 defineProps<{ write: boolean; dispatch: boolean }>();
 import { label } from "../../../shared/field";
+import { Document, Finished, Tools, Warning } from "@element-plus/icons-vue";
 type Report = {
   region: string;
   orderStatus: string;
@@ -219,24 +220,33 @@ const cards = computed(() => [
     title: t("报告总数", "報告總數", "Reports"),
     count: rows.value.length,
     code: "",
+    icon: Document,
   },
   {
     title: types.value.SR,
     count: rows.value.filter((r) => r.kind === "SR").length,
     code: "SR",
+    icon: Tools,
   },
   {
     title: types.value.WG,
     count: rows.value.filter((r) => r.kind !== "SR").length,
     code: "CP",
+    icon: Finished,
   },
   {
     title: t("SR 欠签名", "SR 欠簽名", "Unsigned SR"),
     count: rows.value.filter((r) => r.kind === "SR" && r.missingSignature)
       .length,
     code: "missing",
+    icon: Warning,
   },
 ]);
+function orderTypeLabel(code: string) {
+  return code === "P_NORMAL"
+    ? t("P（维修）", "P（維修）", "P (Repair)")
+    : label(code, simple.value);
+}
 async function saved() {
   const id = active.value?.id,
     entity = active.value?.entity;
@@ -478,7 +488,7 @@ syncDrawer(
         :size-mode="detailSize"
         @cycle-size="cycleDetailSize"
       >
-        <el-button type="primary" @click="delivery()">{{
+        <el-button class="field-report-header-send" type="primary" @click="delivery()">{{
           t("发送客户", "發送客戶", "Send to customer")
         }}</el-button>
       </DetailDrawerHeader>
@@ -601,7 +611,7 @@ syncDrawer(
                 {{ active.region }} · {{ active.address }}
               </p>
               <p>
-                {{ label(active.orderType, simple) }} ·
+                {{ orderTypeLabel(active.orderType) }} ·
                 {{ label(active.orderStatus, simple) }}
               </p>
               <p v-if="preview">{{ active.contractNo }} · {{ active.orderNo }}</p>
@@ -743,11 +753,6 @@ syncDrawer(
           /> </el-tab-pane
       ></el-tabs> </template
   >
-    <template #footer>
-      <el-button @click="closeReport">
-        {{ t("关闭", "關閉", "Close") }}
-      </el-button>
-    </template>
   </el-drawer>
 </template>
 <style>
@@ -776,15 +781,17 @@ syncDrawer(
   color: var(--ec-muted) !important;
 }
 .field-reports-tools {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 6px;
-  overflow-x: auto;
+  overflow-x: visible;
   scrollbar-width: thin;
 }
 .field-report-filters {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  flex: none;
+  flex: 1 1 auto;
+  min-width: 0;
   gap: 4px;
 }
 .field-report-filters .el-select,
@@ -793,7 +800,11 @@ syncDrawer(
   flex: none;
 }
 .field-report-area {
-  width: 86px;
+  flex: 0 0 96px;
+  width: 96px;
+}
+.field-report-header-send {
+  margin-right: 12px;
 }
 .field-report-status {
   width: 110px;

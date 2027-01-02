@@ -191,8 +191,18 @@ function regionName(code?: string) {
             @contracts="tasks = 2"
           />
         </div>
-        <Travel v-if="technician && tasks === 1" :simple="simple" />
-        <div class="lookup" v-if="tasks === 2">
+        <div v-if="technician && tasks === 1" class="route-subpage">
+          <div class="route-subpage-heading">
+            <van-button plain size="small" icon="arrow-left" @click="tasks = 0">{{ t("返回", "返回", "Back") }}</van-button>
+            <h2>{{ t("车资报销", "車資報銷", "Travel expenses") }}</h2>
+          </div>
+          <Travel :simple="simple" />
+        </div>
+        <div class="lookup route-subpage" v-if="tasks === 2">
+          <div class="route-subpage-heading">
+            <van-button plain size="small" icon="arrow-left" @click="tasks = 0">{{ t("返回", "返回", "Back") }}</van-button>
+            <h2>{{ t("合同查约", "合約查詢", "Contract lookup") }}</h2>
+          </div>
           <ContractSearch readonly :simple="simple" />
         </div>
         <div v-if="tasks === 5" class="mine">
@@ -273,7 +283,7 @@ function regionName(code?: string) {
               </button></div
           ></van-cell-group>
           <van-cell-group inset :title="t('系统信息', '系統資訊', 'System')"
-            ><van-cell title="EC WorkOrder" value="1.0-SNAPSHOT" /><van-cell
+            ><van-cell title="EC WorkOrder" value="v1.0" /><van-cell
               :title="role(desk.role)"
               :value="
                 technician
@@ -324,6 +334,19 @@ function regionName(code?: string) {
 }
 .lookup {
   padding: 16px;
+}
+.route-subpage {
+  padding: 16px;
+}
+.route-subpage-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+.route-subpage-heading h2 {
+  margin: 0;
+  font-size: 18px;
 }
 .mobile .van-tabbar-item {
   min-height: 44px;

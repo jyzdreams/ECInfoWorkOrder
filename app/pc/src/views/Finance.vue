@@ -2220,8 +2220,8 @@ watch(
         <el-table-column
           :label="t('净分摊 (HK$)', '淨分攤 (HK$)')"
           align="right"
-          width="165"
-          min-width="165"
+          width="190"
+          min-width="190"
           ><template #default="{ row }">{{
             money(row.totals.allocated)
           }}</template></el-table-column
