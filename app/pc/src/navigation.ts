@@ -1,4 +1,5 @@
 import { onMounted, onUnmounted, watch, type Ref } from "vue";
+import { ElMessage } from "element-plus";
 import { t } from "./language";
 
 const pageRefreshEvent = "ec:refresh-page";
@@ -11,7 +12,17 @@ export function requestPageRefresh() {
 }
 export function onPageRefresh(refresh: () => void | Promise<void>) {
   const listener = () => {
-    void Promise.resolve(refresh()).catch(() => undefined);
+    void Promise.resolve()
+      .then(refresh)
+      .catch(() => {
+        ElMessage.error(
+          t(
+            "刷新失败，请重试",
+            "刷新失敗，請重試",
+            "Refresh failed; please retry",
+          ),
+        );
+      });
   };
   onMounted(() => window.addEventListener(pageRefreshEvent, listener));
   onUnmounted(() => window.removeEventListener(pageRefreshEvent, listener));
