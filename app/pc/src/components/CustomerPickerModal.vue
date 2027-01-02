@@ -5,12 +5,14 @@ import {
   ElDialog,
   ElEmpty,
   ElInput,
+  ElLoading,
   ElOption,
   ElSelect,
   ElTable,
   ElTableColumn,
   ElTag,
 } from "element-plus";
+const vLoading = ElLoading.directive;
 import { api, type Customer } from "../../../shared/api";
 import { t } from "../language";
 import { regionLabel as regionName } from "../regionName";
