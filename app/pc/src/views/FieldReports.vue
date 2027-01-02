@@ -800,29 +800,29 @@ syncDrawer(
   flex: none;
   max-width: 100%;
 }
-.field-report-area {
-  width: 140px;
+.field-report-filters .field-report-search {
+  width: 220px !important;
 }
 .field-report-header-send {
   margin-right: 12px;
 }
-.field-report-status {
-  width: 145px;
+.field-report-filters .field-report-area {
+  width: 135px !important;
 }
-.field-report-purpose {
-  width: 150px;
+.field-report-filters .field-report-status {
+  width: 145px !important;
 }
-.field-report-search {
-  width: 220px;
+.field-report-filters .field-report-purpose {
+  width: 150px !important;
 }
-.field-report-kind {
-  width: 135px;
+.field-report-filters .field-report-kind {
+  width: 135px !important;
 }
-.field-report-sign {
-  width: 135px;
+.field-report-filters .field-report-sign {
+  width: 135px !important;
 }
-.field-report-dates {
-  width: 220px;
+.field-report-filters .field-report-dates {
+  width: 220px !important;
 }
 .field-report-shortcuts,
 .field-report-actions {
