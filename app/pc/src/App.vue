@@ -11,7 +11,7 @@ import {
 } from "element-plus";
 import cn from "element-plus/es/locale/lang/zh-cn";
 import hk from "element-plus/es/locale/lang/zh-tw";
-import { computed, ref, watch, type Component } from "vue";
+import { computed, nextTick, ref, watch, type Component } from "vue";
 import { onMounted, onUnmounted } from "vue";
 import { ElDrawer, ElMessage } from "element-plus";
 import {
@@ -445,6 +445,23 @@ const profileDetails = computed<
 ]);
 const expanded = ref(""),
   section = ref("");
+const sidebarNav = ref<HTMLElement>();
+async function toggleSidebarGroup(key: string) {
+  const opening = expanded.value !== key;
+  expanded.value = opening ? key : "";
+  if (!opening) return;
+  await nextTick();
+  const activeChild = sidebarNav.value?.querySelector<HTMLElement>(
+    ".sidebar-subitem[aria-current='page']",
+  );
+  const groupChildren = sidebarNav.value?.querySelectorAll<HTMLElement>(
+    `.sidebar-subitem[data-sidebar-parent="${key}"]`,
+  );
+  const lastChild = groupChildren?.item((groupChildren.length || 1) - 1);
+  const target =
+    activeChild?.dataset.sidebarParent === key ? activeChild : lastChild;
+  target?.scrollIntoView({ block: "nearest" });
+}
 const children = computed<Record<string, string[]>>(() => ({
   warehouse: ["stock", "prices", "mr", "po", "kit"],
   settings: ["dict", "users", "roles"],
@@ -586,7 +603,7 @@ watch(
             <small>{{ t("工单管理系统", "工單管理系統", "Work Orders") }}</small>
           </span>
         </strong>
-        <nav>
+        <nav ref="sidebarNav">
           <template v-for="(m, i) in modules" :key="m.key"
             ><div
               class="group"
@@ -609,7 +626,7 @@ watch(
                   :aria-label="m.title"
                   :aria-expanded="expanded === m.key"
                   :aria-current="page === m.key ? 'page' : undefined"
-                  @click="expanded = expanded === m.key ? '' : m.key"
+                  @click="toggleSidebarGroup(m.key)"
                   ><el-icon :size="18"><component :is="icons[m.key]" /></el-icon
                   ><b
                     >{{ m.title }} {{ expanded === m.key ? "▴" : "▾" }}</b
@@ -642,6 +659,8 @@ watch(
               ><el-button
                 text
                 v-for="c in children[m.key]"
+                class="sidebar-subitem"
+                :data-sidebar-parent="m.key"
                 style="padding-left: 42px; font-size: 13px; height: 32px"
                 :aria-current="section === c ? 'page' : undefined"
                 @click="choose(m.key, c)"
@@ -1311,11 +1330,11 @@ aside .el-button {
 }
 @media (max-height: 950px) {
   aside .el-button {
-    height: 38px;
-    margin: 2px 0;
+    height: 34px;
+    margin: 1px 0;
   }
   .group {
-    margin: 8px 13px 3px;
+    margin: 6px 13px 2px;
   }
   footer {
     padding: 5px 0;
