@@ -3,7 +3,7 @@ import { listCustomers } from "../api";
 import { api } from "../../../shared/api";
 import { ElAutocomplete } from "element-plus";
 import { Search } from "@element-plus/icons-vue";
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import {
   ElForm,
   ElFormItem,
@@ -15,6 +15,7 @@ import {
   ElButton,
   ElDialog,
   ElSwitch,
+  ElAlert,
   ElMessage,
 } from "element-plus";
 import type { Contract } from "../../../shared/api";
@@ -51,9 +52,11 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ close: []; saved: [number] }>();
 const expanded = ref((props.source?.addresses_json?.length || 0) > 1),
+  expandedPanels = ref<string[]>([]),
   visible = ref(true),
   busy = ref(false),
-  customerPickerVisible = ref(false);
+  customerPickerVisible = ref(false),
+  hiddenValidationShown = ref(false);
 const makeCustomer = (source?: Customer): Customer => ({
   id: 0,
   name: "",
@@ -377,6 +380,35 @@ function suggestAddress(region: string) {
 }
 async function submit() {
   if (busy.value) return;
+  const missingContactName = contacts.value.some((x) => !x.name?.trim());
+  const missingExtraAddress = addresses.value.some(
+    (x, i) => i > 0 && !x.address?.trim(),
+  );
+  const missingAddressReason = addresses.value.some(
+    (x) => x.noPhoto && !x.reason?.trim(),
+  );
+  const missingExtraAddressReason = addresses.value.some(
+    (x, i) => i > 0 && x.noPhoto && !x.reason?.trim(),
+  );
+  if (missingContactName || missingExtraAddress || missingAddressReason) {
+    hiddenValidationShown.value = true;
+    if (missingContactName && !expandedPanels.value.includes("contacts"))
+      expandedPanels.value = [...expandedPanels.value, "contacts"];
+    if (missingExtraAddress || missingExtraAddressReason) expanded.value = true;
+    await nextTick();
+    const invalidInput = missingContactName
+      ? document.querySelector<HTMLInputElement>(
+          '#client-editor [data-required-contact-name] input, #client-editor input[data-required-contact-name]',
+        )
+      : missingExtraAddress
+        ? document.querySelector<HTMLInputElement>(
+            '#client-editor [data-required-address] input, #client-editor input[data-required-address]',
+          )
+        : document.querySelector<HTMLInputElement>(
+            '#client-editor [data-required-address-reason] input, #client-editor input[data-required-address-reason]',
+          );
+    invalidInput?.focus();
+  }
   if (
     !area.value?.trim() ||
     (props.finance.length && !c.value.accounting_contact) ||
@@ -389,16 +421,14 @@ async function submit() {
     !c.value.contact?.trim() ||
     !phones.value[0].number.trim() ||
     !c.value.building_address?.trim() ||
-    addresses.value.some(
-      (x, i) => (i && !x.address?.trim()) || (x.noPhoto && !x.reason?.trim()),
-    ) ||
-    contacts.value.some((x) => !x.name?.trim()) ||
+    missingExtraAddress ||
+    missingAddressReason ||
+    missingContactName ||
     (props.contractMode &&
       c.value.id > 0 &&
       (contractNewContact.value || selectedContractContactChanged.value) &&
       !contractNewContactDraft.value.name.trim())
   ) {
-    expanded.value = true;
     ElMessage.warning(
       t("请检查必填项", "請檢查必填項", "Check required fields"),
     );
@@ -491,7 +521,7 @@ async function submit() {
     :close-on-click-modal="false"
     @closed="emit('close')"
   >
-    <el-form label-position="top" id="client-editor" @submit.prevent="submit">
+    <el-form label-position="top" id="client-editor" novalidate @submit.prevent="submit">
       <section>
         <h3>{{ t("客户信息", "客戶資訊") }}</h3>
         <el-form-item required class="customer-name-item"
@@ -746,17 +776,25 @@ async function submit() {
               :label="n"
               :value="n" /></el-select
         ></el-form-item>
-        <el-collapse class="wide"
+        <el-collapse v-model="expandedPanels" class="wide"
           ><el-collapse-item name="contacts">
             <template #title>
               {{ t("更多联系人", "更多聯絡人", "More contacts") }} ({{
                 contacts.length
               }})
             </template>
+            <el-alert
+              v-if="hiddenValidationShown && contacts.some((x) => !x.name?.trim())"
+              type="error"
+              :closable="false"
+              show-icon
+              :title="t('请填写每位联系人的姓名', '請填寫每位聯絡人的姓名', 'Enter a name for each contact')"
+            />
             <div class="contact" v-for="(x, i) in contacts">
               <el-input
                 required
                 v-model="x.name"
+                :data-required-contact-name="!x.name?.trim() ? 'true' : undefined"
                 :placeholder="t('姓名')"
               /><el-input
                 v-model="x.position"
@@ -800,6 +838,14 @@ async function submit() {
             >{{ t("楼宇地址", "樓宇地址", "Building address") }}</template
           ><el-input required maxlength="300" v-model.trim="c.building_address"
         /></el-form-item>
+        <el-alert
+          v-if="hiddenValidationShown && (addresses.some((x, i) => i > 0 && !x.address?.trim()) || addresses.some((x) => x.noPhoto && !x.reason?.trim()))"
+          class="wide"
+          type="error"
+          :closable="false"
+          show-icon
+          :title="t('请补全必填地址或不可拍照原因', '請補全必填地址或不可拍照原因', 'Complete the required address or photography restriction reason')"
+        />
         <template v-for="(a, i) in addresses" :key="i"
           ><template v-if="!i || expanded">
             <el-form-item :required="i > 0"
@@ -815,6 +861,7 @@ async function submit() {
                   @select="(x) => (a.addressEn = x.en)"
                   maxlength="500"
                   :required="i > 0"
+                  :data-required-address="i > 0 && !a.address?.trim() ? 'true' : undefined"
                   v-model="a.address" /></span
             ></el-form-item>
             <el-form-item
@@ -838,7 +885,7 @@ async function submit() {
             ></el-form-item>
             <el-form-item v-if="a.noPhoto" required
               ><template #label>{{ t("不可拍照原因") }}</template
-              ><el-input required maxlength="500" v-model.trim="a.reason"
+              ><el-input required maxlength="500" v-model.trim="a.reason" :data-required-address-reason="!a.reason?.trim() ? 'true' : undefined"
             /></el-form-item>
             <div v-if="i" class="wide">
               <el-button @click="addresses.splice(i, 1)">{{

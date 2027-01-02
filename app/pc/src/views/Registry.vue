@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from "vue";
+import { ref, computed, onMounted, watch, nextTick } from "vue";
 import {
   ElButton,
   ElDrawer,
@@ -20,6 +20,7 @@ import {
   ElEmpty,
   ElAlert,
   ElSkeleton,
+  ElSwitch,
 } from "element-plus";
 import { api, type Customer, type Contract } from "../../../shared/api";
 import type { Order } from "../../../shared/field";
@@ -50,7 +51,11 @@ const props = defineProps<{
 const clients = ref<Customer[]>([]),
   contracts = ref<Contract[]>([]),
   regions = ref<string[]>([]),
-  finance = ref<string[]>([]);
+  finance = ref<string[]>([]),
+  registryLoadState = ref<"idle" | "loading" | "ready" | "error">("idle"),
+  registryLoaded = ref(false),
+  registryRefreshFailed = ref(false);
+let registryRequestId = 0;
 const areas = computed(() =>
   Array.from(
     new Set([
@@ -76,7 +81,9 @@ const category = ref(""),
     notes: "",
     default_contact: false,
   }),
-  contactEditingId = ref<number>();
+  contactEditingId = ref<number>(),
+  contactNameError = ref(false),
+  contactNameInput = ref<{ focus: () => void }>();
 const mode = ref("contracts"),
   query = ref(route().tab?.startsWith("search:") ? route().tab!.slice(7) : ""),
   kind = ref(""),
@@ -149,7 +156,11 @@ const contractEditorDialog = ref(false),
   contractEditorCustomerId = ref<number>(),
   contractEditorTarget = ref<Contract>(),
   contractEditorDraft = ref<ContractDraft>(blankContractDraft()),
-  contractEditorNewContact = ref(false);
+  contractEditorNewContact = ref(false),
+  contractEditorNumberError = ref(false),
+  contractEditorNumberInput = ref<{ focus: () => void }>(),
+  contractEditorContactError = ref(false),
+  contractEditorNewContactNameInput = ref<{ focus: () => void }>();
 let generatedEditorContractNo = "";
 const contractEditorCustomer = computed(() =>
   clients.value.find((x) => x.id === contractEditorCustomerId.value),
@@ -313,13 +324,47 @@ async function loadContracts() {
   return all;
 }
 async function reload() {
-  [clients.value, contracts.value] = await Promise.all([
-    listCustomers(),
-    loadContracts(),
-  ]);
+  const requestId = ++registryRequestId;
+  if (!registryLoaded.value) registryLoadState.value = "loading";
+  try {
+    const [nextClients, nextContracts] = await Promise.all([
+      listCustomers(),
+      loadContracts(),
+    ]);
+    if (requestId !== registryRequestId) return;
+    clients.value = nextClients;
+    contracts.value = nextContracts;
+    registryLoaded.value = true;
+    registryLoadState.value = "ready";
+    registryRefreshFailed.value = false;
+  } catch (error) {
+    if (requestId !== registryRequestId) return;
+    if (registryLoaded.value) {
+      registryLoadState.value = "ready";
+      registryRefreshFailed.value = true;
+    } else {
+      registryLoadState.value = "error";
+    }
+    throw error;
+  }
 }
 const failure = () =>
   ElMessage.error(t("操作失败，请核对资料", "操作失敗，請核對資料"));
+const refreshFailure = () =>
+  ElMessage.warning(
+    t(
+      "资料已保存，列表刷新失败请点击重试",
+      "資料已保存，列表刷新失敗請點擊重試",
+    ),
+  );
+async function retryRegistryLoad() {
+  try {
+    await reload();
+  } catch {
+    if (registryLoaded.value) refreshFailure();
+    else failure();
+  }
+}
 onMounted(async () => {
   try {
     await reload();
@@ -436,34 +481,31 @@ function edit(id?: number) {
 }
 async function saved(id: number) {
   editing.value = false;
+  ElMessage.success(t("已保存", "已儲存"));
   try {
     await reload();
     inspect(id);
-    ElMessage.success(t("已保存", "已儲存"));
   } catch {
-    failure();
+    refreshFailure();
   }
 }
 async function imported() {
   importing.value = false;
+  ElMessage.success(t("已保存", "已儲存"));
   try {
     await reload();
   } catch {
-    failure();
+    refreshFailure();
   }
 }
-async function change(action: () => Promise<unknown>): Promise<boolean> {
+async function change(
+  action: () => Promise<unknown>,
+  afterWrite?: () => void,
+): Promise<boolean> {
   if (busy.value) return false;
   busy.value = true;
   try {
     await action();
-    await reload();
-    if (panel.value && selected.value && detailTab.value === "history")
-      void loadCustomerHistory(selected.value);
-    if (contractDialog.value && activeContract.value && contractTab.value === "history")
-      void loadContractHistory(activeContract.value.id);
-    ElMessage.success(t("已保存", "已儲存"));
-    return true;
   } catch (e) {
     if ((e as { code?: string }).code === "DUPLICATE_CONTRACT_NO")
       ElMessage.error(
@@ -472,15 +514,30 @@ async function change(action: () => Promise<unknown>): Promise<boolean> {
     else if (e instanceof Error && e.message === "409")
       ElMessage.error(t("已有关联业务，不能删除", "已有關聯業務，不能刪除"));
     else failure();
+    busy.value = false;
     return false;
+  }
+  afterWrite?.();
+  ElMessage.success(t("已保存", "已儲存"));
+  try {
+    await reload();
+    if (panel.value && selected.value && detailTab.value === "history")
+      void loadCustomerHistory(selected.value);
+    if (contractDialog.value && activeContract.value && contractTab.value === "history")
+      void loadContractHistory(activeContract.value.id);
+  } catch {
+    refreshFailure();
   } finally {
     busy.value = false;
   }
+  return true;
 }
 function openContractEditor(customerId?: number, row?: Contract) {
   contractEditorCustomerId.value = customerId;
   contractEditorTarget.value = row;
   contractEditorNewContact.value = false;
+  contractEditorNumberError.value = false;
+  contractEditorContactError.value = false;
   contractEditorDraft.value = {
     ...blankContractDraft(),
     contract_no: row?.contract_no || "",
@@ -492,6 +549,12 @@ function openContractEditor(customerId?: number, row?: Contract) {
   generatedEditorContractNo = "";
   contractEditorDialog.value = true;
   syncEditorSuggestedContractNo();
+}
+function toggleContractEditorContactMode() {
+  contractEditorNewContact.value = !contractEditorNewContact.value;
+  if (contractEditorNewContact.value && !contractEditorDraft.value.new_contact)
+    contractEditorDraft.value.new_contact = { name: "" };
+  contractEditorContactError.value = false;
 }
 function openAddContract() {
   openCreateContractDialog(selected.value);
@@ -538,7 +601,9 @@ async function createContractFromEditor(
     const customerChanged = editableFields.some(
       (key) => JSON.stringify(customer[key] ?? null) !== JSON.stringify(current?.[key] ?? null),
     );
-    const ok = await change(async () => {
+    if (busy.value) throw new Error("Unable to create contract");
+    busy.value = true;
+    try {
       if (customerChanged) await saveCustomer(customer);
       await addContract(customer.id, {
         contract_no: draft.contract_no,
@@ -548,8 +613,14 @@ async function createContractFromEditor(
         use_default_contact: draft.use_default_contact,
         new_contact: draft.new_contact,
       });
-    });
-    if (!ok) throw new Error("Unable to create contract");
+    } catch (error) {
+      if ((error as { code?: string }).code === "DUPLICATE_CONTRACT_NO")
+        ElMessage.error(t("合同编号重复", "合同編號重複", "Duplicate contract number"));
+      else failure();
+      throw error;
+    } finally {
+      busy.value = false;
+    }
     return customer.id;
   }
 
@@ -562,11 +633,11 @@ async function createContractFromEditor(
 }
 async function contractCreated() {
   closeCreateContractDialog();
+  ElMessage.success(t("合约已建立", "合約已建立", "Contract created"));
   try {
     await reload();
-    ElMessage.success(t("合约已建立", "合約已建立", "Contract created"));
   } catch {
-    failure();
+    refreshFailure();
   }
 }
 function closeContractEditor() {
@@ -575,12 +646,33 @@ function closeContractEditor() {
   contractEditorTarget.value = undefined;
   contractEditorDraft.value = blankContractDraft();
   contractEditorNewContact.value = false;
+  contractEditorNumberError.value = false;
+  contractEditorContactError.value = false;
   generatedEditorContractNo = "";
 }
 async function submitContractEditor() {
   const customerId = contractEditorCustomerId.value;
   const draft = contractEditorDraft.value;
-  if (!customerId || !draft.contract_no.trim()) return;
+  if (!customerId) {
+    ElMessage.warning(t("请先选择客户", "請先選擇客戶"));
+    return;
+  }
+  if (!draft.contract_no.trim()) {
+    contractEditorNumberError.value = true;
+    ElMessage.warning(t("请填写合约编号", "請填寫合約編號"));
+    await nextTick();
+    contractEditorNumberInput.value?.focus();
+    return;
+  }
+  contractEditorNumberError.value = false;
+  if (contractEditorNewContact.value && !draft.new_contact?.name.trim()) {
+    contractEditorContactError.value = true;
+    ElMessage.warning(t("请填写联系人姓名", "請填寫聯絡人姓名"));
+    await nextTick();
+    contractEditorNewContactNameInput.value?.focus();
+    return;
+  }
+  contractEditorContactError.value = false;
   const contact = {
     contact_id:
       contractEditorNewContact.value || !draft.contact_id || draft.contact_id < 0
@@ -589,7 +681,10 @@ async function submitContractEditor() {
     use_default_contact:
       !contractEditorNewContact.value &&
       (!draft.contact_id || draft.contact_id < 0),
-    new_contact: contractEditorNewContact.value ? draft.new_contact : undefined,
+    new_contact:
+      contractEditorNewContact.value && draft.new_contact
+        ? { ...draft.new_contact, name: draft.new_contact.name.trim() }
+        : undefined,
   };
   const fields = {
     contract_no: draft.contract_no.trim(),
@@ -601,11 +696,13 @@ async function submitContractEditor() {
     ...contact,
   };
   const target = contractEditorTarget.value;
-  const saved = target
-    ? await change(() => api("contracts/" + target.id, "PUT", fields))
-    : await change(() => addContract(customerId, fields));
-  if (saved) {
-    closeContractEditor();
+  const didSave = target
+    ? await change(
+        () => api("contracts/" + target.id, "PUT", fields),
+        closeContractEditor,
+      )
+    : await change(() => addContract(customerId, fields), closeContractEditor);
+  if (didSave) {
     if (target && contractDialog.value) {
       const refreshed = contracts.value.find((row) => row.id === target.id);
       if (refreshed) {
@@ -627,16 +724,33 @@ function openContactEditor(row?: NonNullable<Customer["contacts_json"]>[number])
     notes: row?.notes || "",
     default_contact: !!(row?.default_contact || row?.primary),
   };
+  contactNameError.value = false;
   contactDialog.value = true;
 }
 async function saveContact() {
-  if (!selected.value || !contactDraft.value.name.trim()) return;
+  if (!selected.value) return;
+  if (!contactDraft.value.name.trim()) {
+    contactNameError.value = true;
+    ElMessage.warning(t("请填写联系人姓名", "請填寫聯絡人姓名"));
+    await nextTick();
+    contactNameInput.value?.focus();
+    return;
+  }
+  contactNameError.value = false;
   const path = "customers/" + selected.value + "/contacts";
   const id = contactEditingId.value;
-  const ok = await change(() =>
-    api(id ? path + "/" + id : path, id ? "PUT" : "POST", contactDraft.value),
+  await change(
+    () =>
+      api(
+        id ? path + "/" + id : path,
+        id ? "PUT" : "POST",
+        {
+          ...contactDraft.value,
+          default_contact: !!contactDraft.value.default_contact,
+        },
+      ),
+    () => (contactDialog.value = false),
   );
-  if (ok) contactDialog.value = false;
 }
 async function removeContact(row: NonNullable<Customer["contacts_json"]>[number]) {
   if (!selected.value || !row.id) return;
@@ -782,6 +896,7 @@ const addressNames = computed<Record<string, string>>(() => ({
       <el-form
         id="contract-editor-form"
         class="contract-create-form"
+        novalidate
         label-position="top"
         @submit.prevent="submitContractEditor"
       >
@@ -809,11 +924,17 @@ const addressNames = computed<Record<string, string>>(() => ({
             />
           </el-select>
         </el-form-item>
-        <el-form-item required :label="number()">
+        <el-form-item
+          required
+          :error="contractEditorNumberError ? t('请填写合约编号', '請填寫合約編號') : ''"
+          :label="number()"
+        >
           <el-input
+            ref="contractEditorNumberInput"
             v-model.trim="contractEditorDraft.contract_no"
             required
             maxlength="128"
+            @input="contractEditorNumberError = !contractEditorDraft.contract_no.trim()"
             :disabled="busy || !contractEditorCustomerId"
           />
         </el-form-item>
@@ -836,6 +957,7 @@ const addressNames = computed<Record<string, string>>(() => ({
         </el-form-item>
         <el-form-item
           class="contract-contact-field"
+          :error="contractEditorContactError ? t('请填写联系人姓名', '請填寫聯絡人姓名') : ''"
           :label="t('合同联系人', '合約聯絡人', 'Contract contact')"
         >
           <el-select
@@ -862,9 +984,11 @@ const addressNames = computed<Record<string, string>>(() => ({
           </el-select>
           <div v-else class="contract-inline-contact">
             <el-input
+              ref="contractEditorNewContactNameInput"
               v-model.trim="contractEditorDraft.new_contact!.name"
               required
               maxlength="100"
+              @input="contractEditorContactError = !contractEditorDraft.new_contact?.name.trim()"
               :placeholder="t('姓名')"
             />
             <el-input
@@ -898,14 +1022,7 @@ const addressNames = computed<Record<string, string>>(() => ({
             link
             type="primary"
             :disabled="busy || !contractEditorCustomerId"
-            @click="
-              contractEditorNewContact = !contractEditorNewContact;
-              contractEditorDraft.new_contact = contractEditorNewContact
-                ? { name: '' }
-                : undefined;
-              if (!contractEditorNewContact)
-                contractEditorDraft.contact_id = -1;
-            "
+            @click="toggleContractEditorContactMode"
           >
             {{
               contractEditorNewContact
@@ -996,6 +1113,35 @@ const addressNames = computed<Record<string, string>>(() => ({
       /></el-select>
       <el-button @click="reset">{{ t("重置") }}</el-button>
     </div>
+    <el-skeleton
+      v-if="!registryLoaded && registryLoadState !== 'error'"
+      :rows="6"
+      animated
+    />
+    <el-alert
+      v-else-if="!registryLoaded && registryLoadState === 'error'"
+      type="error"
+      :closable="false"
+      show-icon
+      :title="t('客户资料加载失败', '客戶資料載入失敗', 'Customer data failed to load')"
+    >
+      <el-button size="small" @click="retryRegistryLoad">{{ t("重试", "重試", "Retry") }}</el-button>
+    </el-alert>
+    <template v-else>
+      <el-alert
+        v-if="registryRefreshFailed"
+        type="warning"
+        :closable="false"
+        show-icon
+        :title="t('列表刷新失败，当前显示的是上次成功加载的资料', '列表刷新失敗，現正顯示上次成功載入的資料', 'Refresh failed; showing the last loaded data')"
+      >
+        <el-button size="small" @click="retryRegistryLoad">{{ t("重试", "重試", "Retry") }}</el-button>
+      </el-alert>
+      <el-empty
+        v-if="!filtered.length"
+        :description="t('没有符合条件的记录', '沒有符合條件的記錄', 'No matching records')"
+      />
+      <template v-else>
     <el-table
       :data="filtered.slice((page - 1) * size, page * size)"
       @row-click="(row) => inspect(row.clientId)"
@@ -1122,6 +1268,8 @@ const addressNames = computed<Record<string, string>>(() => ({
         layout="sizes,prev,pager,next"
       />
     </div>
+      </template>
+    </template>
   </section>
   <el-drawer
     v-model="panel"
@@ -1300,11 +1448,22 @@ const addressNames = computed<Record<string, string>>(() => ({
     <el-form
       id="customer-contact-form"
       class="contact-editor-form"
+      novalidate
       label-position="top"
       @submit.prevent="saveContact"
     >
-      <el-form-item required :label="t('姓名')">
-        <el-input v-model.trim="contactDraft.name" required maxlength="100" />
+      <el-form-item
+        required
+        :error="contactNameError ? t('请填写联系人姓名', '請填寫聯絡人姓名') : ''"
+        :label="t('姓名')"
+      >
+        <el-input
+          ref="contactNameInput"
+          v-model.trim="contactDraft.name"
+          required
+          maxlength="100"
+          @input="contactNameError = !contactDraft.name.trim()"
+        />
       </el-form-item>
       <el-form-item :label="t('电话', '電話')">
         <el-input v-model="contactDraft.phone" maxlength="40" />
