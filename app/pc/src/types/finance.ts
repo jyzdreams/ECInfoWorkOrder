@@ -75,8 +75,8 @@ export function cents(s: string) {
   const [whole, part = ""] = s.split(".");
   return BigInt(whole + part.padEnd(2, "0"));
 }
-export function money(s: string) {
-  const [whole, part = ""] = s.split(".");
+export function money(value: string | number) {
+  const [whole, part = ""] = String(value).split(".");
   return (
     whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "." + part.padEnd(2, "0")
   );

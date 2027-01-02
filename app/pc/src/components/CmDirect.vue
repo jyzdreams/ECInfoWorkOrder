@@ -251,10 +251,7 @@ async function dispatch() {
       </div>
     </el-form>
     <template #footer
-      ><el-button :disabled="busy" @click="dialog = false">{{
-        t("取消")
-      }}</el-button>
-      <el-button
+      ><el-button
         type="primary"
         :loading="busy"
         :disabled="
@@ -263,7 +260,7 @@ async function dispatch() {
           (!original && (!problem.trim() || !contractId))
         "
         @click="dispatch"
-        >{{ t("指派师傅", "指派師傅") }}</el-button
+        >{{ t("指派师傅", "指派師傅", "Assign technician") }}</el-button
       ></template
     >
   </el-dialog>

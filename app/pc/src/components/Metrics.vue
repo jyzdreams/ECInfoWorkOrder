@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ElCard, ElIcon } from "element-plus";
+import type { Component } from "vue";
 import {
   List,
   Phone,
@@ -15,7 +16,12 @@ import {
   Warning,
 } from "@element-plus/icons-vue";
 defineProps<{
-  items: { title: string; count: number | string; code: string }[];
+  items: {
+    title: string;
+    count: number | string;
+    code: string;
+    icon?: Component;
+  }[];
   modelValue?: string;
 }>();
 defineEmits<{ "update:modelValue": [code: string] }>();
@@ -37,6 +43,8 @@ const patterns: [RegExp, typeof List][] = [
 ];
 const icon = (title: string) =>
   patterns.find(([pattern]) => pattern.test(title))?.[1] || List;
+const metricIcon = (item: { title: string; icon?: Component }) =>
+  item.icon || icon(item.title);
 </script>
 <template>
   <div class="metrics">
@@ -51,11 +59,11 @@ const icon = (title: string) =>
       @keydown.enter="$emit('update:modelValue', m.code)"
       @keydown.space.prevent="$emit('update:modelValue', m.code)"
     >
-      <el-icon :size="22"><component :is="icon(m.title)" /></el-icon>{{ m.title
+      <el-icon :size="22"><component :is="metricIcon(m)" /></el-icon>{{ m.title
       }}<strong
         :class="{
           risk:
-            icon(m.title) === Warning &&
+            metricIcon(m) === Warning &&
             Number(String(m.count).replace(/[^0-9.-]/g, '')) > 0,
         }"
         >{{ m.count }}</strong

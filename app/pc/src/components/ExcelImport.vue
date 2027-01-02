@@ -23,6 +23,19 @@ const labels = computed(() => ({
   payment: t("收款记录", "收款記錄", "Payments"),
   stock: t("库存货品与价目", "庫存貨品與價目", "Stock & prices"),
 }));
+const customerHeaderLabels: Record<string, string> = {
+  客戶編號: t("客户编号", "客戶編號", "Customer ID"),
+  中文名稱: t("中文名称", "中文名稱", "Chinese name"),
+  英文名稱: t("英文名称", "英文名稱", "English name"),
+  "類型(政府/私人)": t("类型(政府/私人)", "類型(政府/私人)", "Type (government/private)"),
+  "等級(普通/VIP/重要)": t("等级(普通/VIP/重要)", "等級(普通/VIP/重要)", "Grade (standard/VIP/priority)"),
+  聯繫人: t("联系人", "聯繫人", "Contact"),
+  電話: t("电话", "電話", "Phone"),
+  郵箱: t("邮箱", "郵箱", "Email"),
+  區域: t("区域", "區域", "Region"),
+  地址: t("地址", "地址", "Address"),
+};
+const headerLabel = (header: string) => customerHeaderLabels[header] || header;
 const kinds = Object.keys(templates) as Kind[],
   financial = (k: string) => ["invoice", "payment"].includes(k);
 const type = ref<Kind>(props.finance ? "invoice" : "customer"),
@@ -102,7 +115,7 @@ async function confirm() {
 </script>
 <template>
   <div class="import-layout">
-    <nav>
+    <nav v-if="!customerOnly">
       <button
         v-for="k in kinds.filter((k) =>
           customerOnly ? k === 'customer' : !finance || financial(k),
@@ -149,7 +162,7 @@ async function confirm() {
           v-for="(x, i) in templates[type]"
           style="margin: 3px"
           :type="!batch ? 'info' : batch.header[i] === x ? 'success' : 'danger'"
-          >{{ x }}</el-tag
+          >{{ headerLabel(x) }}</el-tag
         >
       </p>
       <p role="alert" v-if="error">{{ error }}</p>
@@ -188,7 +201,7 @@ async function confirm() {
           ></el-table-column
         ><el-table-column
           v-for="(x, i) in batch.header"
-          :label="x"
+          :label="headerLabel(x)"
           show-overflow-tooltip
           ><template #default="{ row }">{{
             batch?.rows[row.line - 2][i]

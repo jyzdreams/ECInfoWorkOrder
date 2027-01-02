@@ -76,7 +76,7 @@ const position = computed(
 const management = computed(() => ["ADMIN", "BOSS"].includes(position.value));
 const labels = computed<Record<string, string>>(() => ({
   "calls:today": t("今日来电", "今日來電", "Today’s calls"),
-  calls: t("待分流 CALL", "待分流 CALL", "Pending calls"),
+  calls: t("待处理 CALL", "待處理 CALL", "Pending calls"),
   "calls:urgent": t("紧急待办", "緊急待辦", "Urgent calls"),
   "calls:ROUTED_DISPATCH": t("已转派工", "已轉派工", "To dispatch"),
   "calls:ROUTED_QUOTE": t("已转报价", "已轉報價", "To quotes"),
@@ -210,6 +210,8 @@ const values = computed<Record<string, string>>(() => ({
   URGENT: t("紧急", "緊急", "Urgent"),
   VERY_URGENT: t("非常紧急", "非常緊急", "Very urgent"),
   OPEN_POOL: t("待认领", "待認領", "Unclaimed"),
+  PENDING_INVOICE: t("待开票", "待開票", "Pending invoice"),
+  LOW_STOCK: t("低库存", "低庫存", "Low stock"),
   IN_PROGRESS: t("跟进中", "跟進中", "In progress"),
   CLIENT_ACCEPTED: t("客户已接受", "客戶已接受", "Accepted"),
   PENDING_BID: t("待投标", "待投標", "Pending"),
@@ -1182,13 +1184,20 @@ function reloadDashboard() {
 }
 onMounted(reloadDashboard);
 onPageRefresh(reloadDashboard);
+function exceptionCount() {
+  const exceptions = workspaceTabs.value.find((tab) => tab.key === "exceptions");
+  return exceptions ? homeTabCount(exceptions) : 0;
+}
 const cards = computed(() =>
   jobs.value.map((j) => ({
     ...j,
+    icon: props.icons[j.code.split(":")[0]],
     count:
       j.code === "finance"
         ? due.value
-        : (counts.value[j.code] ?? results.value[j.code]?.length ?? "—"),
+        : j.code === "dispatch" && management.value
+          ? exceptionCount()
+          : (counts.value[j.code] ?? results.value[j.code]?.length ?? "—"),
   })),
 );
 const activeWorkspaceTab = computed(
@@ -1200,6 +1209,14 @@ function homeTabCount(tab: WorkspaceTab) {
       count + (counts.value[code] ?? results.value[code]?.length ?? 0),
     0,
   );
+}
+function homeStatus(code: string, row: Row) {
+  const status = String(row.status || "").trim().toUpperCase();
+  if (status) return status;
+  if (code === "warehouse:low") return "LOW_STOCK";
+  if (code === "finance:pending")
+    return row.missingDocs ? "MISSING_DOCUMENTS" : "PENDING_INVOICE";
+  return "";
 }
 const adminWorkspaceRows = computed<HomeRecord[]>(() => {
   const codes = activeWorkspaceTab.value?.codes || [];
@@ -1283,7 +1300,7 @@ const role = computed(
   <div class="welcome">
     <div>
       <small>{{ today() }} · {{ t("香港") }}</small>
-      <h2>{{ t("欢迎回来", "歡迎回來") }}，{{ login }}</h2>
+      <h2>{{ t("欢迎回来，", "歡迎回來，", "Welcome back, ") }}{{ login }}</h2>
       <span>{{ role }}</span>
     </div>
   </div>
@@ -1337,7 +1354,10 @@ const role = computed(
                 width="118"
               >
                 <template #default="{ row }">
-                  <StatusTag v-if="row.row.status" :status="row.row.status" />
+                  <StatusTag
+                    v-if="homeStatus(row.code, row.row)"
+                    :status="homeStatus(row.code, row.row)"
+                  />
                   <span v-else>—</span>
                 </template>
               </el-table-column>

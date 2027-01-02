@@ -85,6 +85,31 @@
   color: #475569;
   border-color: #cbd5e1;
 }
+html[data-theme="dark"] .ec-tag-wait {
+  background: #3b2b12;
+  color: #fbbf24;
+  border-color: #79591d;
+}
+html[data-theme="dark"] .ec-tag-run {
+  background: #172c45;
+  color: #93c5fd;
+  border-color: #28517a;
+}
+html[data-theme="dark"] .ec-tag-danger {
+  background: #3a2027;
+  color: #fca5a5;
+  border-color: #71313d;
+}
+html[data-theme="dark"] .ec-tag-ok {
+  background: #173329;
+  color: #86efac;
+  border-color: #24583e;
+}
+html[data-theme="dark"] .ec-tag-muted {
+  background: #29343e;
+  color: #cbd5e1;
+  border-color: #475569;
+}
 body {
   background: var(--ec-canvas);
   color: var(--ec-ink);

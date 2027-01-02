@@ -44,6 +44,7 @@ import {
   ElSelect,
   ElTable,
   ElTableColumn,
+  ElTag,
 } from "element-plus";
 import StatusTag from "../../../shared/StatusTag.vue";
 import DetailDrawerHeader, {
@@ -171,7 +172,7 @@ function categoryText(value?: string) {
 function money(value?: number | null) {
   return value == null
     ? "—"
-    : "HKD " +
+    : "HK$ " +
         Number(value).toLocaleString("en-HK", {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
@@ -769,7 +770,7 @@ const filtered = computed(() =>
       min-width="115" />
       <el-table-column
         :label="t('截标时间', '截標時間', 'Deadline')"
-        min-width="150"
+        min-width="190"
         ><template #default="{ row }"
           >{{ dateTime(row.deadlineAt) }}
         </template></el-table-column
@@ -1190,7 +1191,7 @@ const filtered = computed(() =>
             :path="'tenders/' + active.id" /></el-tab-pane></el-tabs></template
     ><template #footer>
       <div
-        v-if="active && write && ['PENDING_BID', 'SUBMITTED', 'WON'].includes(active.status)"
+        v-if="active && write && tab === 'base' && ['PENDING_BID', 'SUBMITTED', 'WON'].includes(active.status)"
         class="tender-drawer-footer"
       >
         <template v-if="inlineEditing">
