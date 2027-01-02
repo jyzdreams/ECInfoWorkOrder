@@ -277,6 +277,11 @@ async function revise() {
   busy.value = true;
   try {
     const r = editing.value;
+    if (!r || !canEditReport(r)) {
+      editing.value = undefined;
+      showToast(t("已签署单据不可编辑", "已簽署單據不可編輯", "Signed reports cannot be edited"));
+      return;
+    }
     await api("mobile/reports/" + r.entity + "/" + r.id, "POST", {
       work: work.value,
     });
@@ -581,7 +586,10 @@ const query = ref(""),
   calendar = ref(false);
 const done = (r: Task) =>
   r.status === "SUBMITTED" || r.orderStatus === "COMPLETED";
-const complete = computed(() => rows.value.filter(done).length);
+const summaryTasks = computed(() =>
+  desk.value.role === "TECH" ? allTasks.value : rows.value,
+);
+const complete = computed(() => summaryTasks.value.filter(done).length);
 const matches = computed(() =>
   (desk.value.role === "TECH" ? allTasks.value : rows.value).filter((r) =>
     [r.customerName, r.contractNo, r.orderNo, r.address]
@@ -631,6 +639,11 @@ const docs = computed<any[]>(() =>
   reportsLoaded.value ? reportDocuments.value : desk.value.documents || [],
 );
 const missingSignature = (d: any) => d.missing ?? d.missingSignature;
+const isSignedReport = (d: any) =>
+  d.status === "SIGNED" ||
+  d.signatureStatus === "SIGNED" ||
+  missingSignature(d) === false;
+const canEditReport = (d: any) => canExecute.value && !isSignedReport(d);
 function attachmentsOf(d: any) {
   let files = d.attachments ?? [];
   if (typeof files === "string") {
@@ -936,13 +949,13 @@ watch(
 </script>
 <template>
   <div class="desk">
+    <div v-if="screen === 4 || screen === 6" class="subpage-heading">
+      <van-button plain size="small" icon="arrow-left" @click="emit('screen', 0)">
+        {{ t("返回工作台", "返回工作台", "Back to home") }}
+      </van-button>
+      <h2>{{ screen === 4 ? t("单据", "單據", "Reports") : t("材料记录", "物料記錄", "Materials") }}</h2>
+    </div>
     <template v-if="screen === 6">
-      <div class="line material-heading">
-        <h2>{{ t("跨任务材料", "跨任務物料", "Materials across tasks") }}</h2>
-        <van-button size="small" @click="emit('screen', 3)">{{
-          t("返回任务", "返回任務", "Back to tasks")
-        }}</van-button>
-      </div>
       <van-search
         v-model="materialQuery"
         shape="round"
@@ -1104,11 +1117,11 @@ watch(
           </p>
           <footer>
             <van-button round @click="viewing = r">{{
-              t("查看详情", "查看詳情", "Details")
+              t("详情", "詳情", "Details")
             }}</van-button><van-button
               round
               type="primary"
-              v-if="canExecute"
+              v-if="canEditReport(r)"
               @click="
                 editing = r;
                 work = r.work;
@@ -1292,7 +1305,7 @@ watch(
           <div class="counts">
             <button v-for="i in [1, 2, 3]" @click="showTasks(i)">
               {{ i === 1 ? t("待开工", "待開工", "Pending") : captions[i]
-              }}<b>{{ rows.filter((r) => phase(r) === i).length }}</b>
+              }}<b>{{ summaryTasks.filter((r) => phase(r) === i).length }}</b>
             </button>
           </div>
           <van-progress
@@ -1300,7 +1313,7 @@ watch(
             color="#7be0c9"
             track-color="#ffffff30"
             :percentage="
-              rows.length ? Math.round((100 * complete) / rows.length) : 0
+              summaryTasks.length ? Math.round((100 * complete) / summaryTasks.length) : 0
             "
           />
         </div>
@@ -1557,9 +1570,11 @@ watch(
   <van-popup
     position="bottom"
     round
+    closeable
     style="padding: 18px"
     :show="!!editing"
     @click-overlay="editing = undefined"
+    @close="editing = undefined"
     ><h3>{{ t("编辑报告", "編輯報告", "Edit report") }}</h3>
     <van-field
       type="textarea"
@@ -1599,7 +1614,7 @@ watch(
           }}</StatusTag>
         </div>
       </div>
-      <div class="sheet-body">
+      <div class="sheet-body" :class="{ 'has-action-dock': canAct(r) }">
         <div class="panel">
           <h3>
             <van-icon name="location-o" />{{
@@ -1754,9 +1769,9 @@ watch(
           <div class="line" v-for="d in reportsFor(r)">
             <button @click="viewing = d">
               {{ docName(d) }} #{{ d.id }} ·
-              {{ t("查看详情", "查看詳情", "Details") }}</button
+              {{ t("详情", "詳情", "Details") }}</button
             ><button
-              v-if="canExecute"
+              v-if="canEditReport(d)"
               @click="
                 editing = d;
                 work = d.work;
@@ -1917,6 +1932,16 @@ watch(
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
+}
+.subpage-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+.subpage-heading h2 {
+  margin: 0;
+  font-size: 18px;
 }
 .desk * {
   min-width: 0;
@@ -2374,6 +2399,9 @@ a {
   overscroll-behavior: contain;
   padding: 0 14px 16px;
   scroll-padding: 12px;
+}
+.sheet-body.has-action-dock {
+  padding-bottom: calc(104px + env(safe-area-inset-bottom));
 }
 .steps {
   display: flex;

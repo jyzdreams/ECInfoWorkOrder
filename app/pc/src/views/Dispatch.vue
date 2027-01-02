@@ -376,10 +376,10 @@ const maintenanceBranch = computed(() => {
 function readinessText(id?: number) {
   const status = id ? mrReadiness.value[id] : undefined;
   if (status === "ALL_RELEASED" || status === "FULLY_ISSUED")
-    return t("全部備齊 · 可安排施工", "全部備齊 · 可安排施工", "All materials ready · schedule work");
+    return t("全部备齐 · 可安排施工", "全部備齊 · 可安排施工", "All materials ready · schedule work");
   if (status === "PARTIAL_RELEASED")
-    return t("階段備齊 · 可安排首階段", "階段備齊 · 可安排首階段", "Stage ready · schedule first stage");
-  return t("待倉庫確認備齊", "待倉庫確認備齊", "Awaiting warehouse readiness");
+    return t("阶段备齐 · 可安排首阶段", "階段備齊 · 可安排首階段", "Stage ready · schedule first stage");
+  return t("待仓库确认备齐", "待倉庫確認備齊", "Awaiting warehouse readiness");
 }
 function readinessTone(id?: number) {
   const status = id ? mrReadiness.value[id] : undefined;
@@ -1467,7 +1467,7 @@ watch(mainRows, (rows) => {
     class="ec-dialog-lg"
     append-to-body
     destroy-on-close
-    :title="t('任務處理與排期', '任務處理與排期', 'Task processing & scheduling')"
+    :title="t('任务处理与排期', '任務處理與排期', 'Task processing & scheduling')"
     :close-on-click-modal="!busy"
     :close-on-press-escape="!busy"
     :show-close="!busy"
@@ -1476,37 +1476,37 @@ watch(mainRows, (rows) => {
     <section v-if="processingOrder" class="dispatch-task-summary-card">
       <div class="dispatch-detail-heading">
         <div>
-          <h3>{{ t("任務資料", "任務資料", "Task details") }}</h3>
-          <p>{{ t("此區資料只讀，請在下方設定排期及師傅。", "此區資料只讀，請在下方設定排期及師傅。", "Task information is read-only. Set the schedule and technician below.") }}</p>
+          <h3>{{ t("任务资料", "任務資料", "Task details") }}</h3>
+          <p>{{ t("此区域资料只读，请在下方设置排期和师傅。", "此區資料只讀，請在下方設定排期及師傅。", "Task information is read-only. Set the schedule and technician below.") }}</p>
         </div>
       </div>
       <dl class="dispatch-task-summary-grid">
         <div>
-          <dt>{{ t("來源", "來源", "Source") }}</dt>
+          <dt>{{ t("来源", "來源", "Source") }}</dt>
           <dd>{{ orderSourceLabel(processingOrder) }}</dd>
         </div>
         <div>
-          <dt>{{ t("客戶名稱", "客戶名稱", "Customer") }}</dt>
+          <dt>{{ t("客户名称", "客戶名稱", "Customer") }}</dt>
           <dd>{{ processingOrder.customerName || "—" }}</dd>
         </div>
         <div>
-          <dt>{{ t("EC 合約編號", "EC 合約編號", "EC contract") }}</dt>
+          <dt>{{ t("EC 合约编号", "EC 合約編號", "EC contract") }}</dt>
           <dd>{{ processingOrder.contractNo || "—" }}</dd>
         </div>
         <div>
-          <dt>{{ t("區域", "區域", "Region") }}</dt>
+          <dt>{{ t("区域", "區域", "Region") }}</dt>
           <dd>{{ regionName(processingOrder.regionCode) }}</dd>
         </div>
         <div>
-          <dt>{{ t("優先級", "優先級", "Priority") }}</dt>
-          <dd>{{ processingDispatch?.priority === "URGENT" ? t("緊急", "緊急", "Urgent") : processingDispatch?.priority === "HIGH" ? t("優先", "優先", "High") : t("普通", "普通", "Normal") }}</dd>
+          <dt>{{ t("优先级", "優先級", "Priority") }}</dt>
+          <dd>{{ processingDispatch?.priority === "URGENT" ? t("紧急", "緊急", "Urgent") : processingDispatch?.priority === "HIGH" ? t("优先", "優先", "High") : t("普通", "普通", "Normal") }}</dd>
         </div>
         <div class="dispatch-task-summary-wide">
-          <dt>{{ t("服務地址", "服務地址", "Service address") }}</dt>
+          <dt>{{ t("服务地址", "服務地址", "Service address") }}</dt>
           <dd>{{ processingDispatch?.address || overviewContract?.address || "—" }}</dd>
         </div>
         <div class="dispatch-task-summary-wide">
-          <dt>{{ t("任務內容", "任務內容", "Task details") }}</dt>
+          <dt>{{ t("任务内容", "任務內容", "Task details") }}</dt>
           <dd>{{ processingOrder.problem || processingDispatch?.problem || "—" }}</dd>
         </div>
       </dl>
@@ -1523,11 +1523,11 @@ watch(mainRows, (rows) => {
       <section class="dispatch-detail-card dispatch-schedule-settings">
         <div class="dispatch-detail-heading">
           <div>
-            <h3>{{ t("排期設定", "排期設定", "Schedule settings") }}</h3>
+            <h3>{{ t("排期设置", "排期設定", "Schedule settings") }}</h3>
           </div>
         </div>
         <div class="dispatch-schedule-settings-grid">
-          <el-form-item required :label="t('工單與階段', '工單與階段', 'Work order & stage')">
+          <el-form-item required :label="t('工单与阶段', '工單與階段', 'Work order & stage')">
             <el-select v-model="choice" :disabled="!!editing" style="width: 100%">
               <el-option
                 v-for="o in phases"
@@ -1538,10 +1538,10 @@ watch(mainRows, (rows) => {
               />
             </el-select>
           </el-form-item>
-          <el-form-item required :label="t('開始時間', '開始時間', 'Start time')">
+          <el-form-item required :label="t('开始时间', '開始時間', 'Start time')">
             <el-date-picker v-model="start" type="datetime" value-format="YYYY-MM-DDTHH:mm" style="width: 100%" />
           </el-form-item>
-          <el-form-item required :label="t('結束時間', '結束時間', 'End time')">
+          <el-form-item required :label="t('结束时间', '結束時間', 'End time')">
             <el-date-picker v-model="end" type="datetime" value-format="YYYY-MM-DDTHH:mm" style="width: 100%" />
           </el-form-item>
         </div>
@@ -1549,40 +1549,40 @@ watch(mainRows, (rows) => {
       <section class="dispatch-detail-card dispatch-technician-card">
         <div class="dispatch-detail-heading">
           <div>
-            <h3>{{ t("選擇師傅", "選擇師傅", "Choose a technician") }}</h3>
-            <p>{{ t("忙碌或與現有排期撞期的師傅不可選。", "忙碌或與現有排期撞期的師傅不可選。", "Busy technicians and schedule conflicts cannot be selected.") }}</p>
+            <h3>{{ t("选择师傅", "選擇師傅", "Choose a technician") }}</h3>
+            <p>{{ t("忙碌或与现有排期冲突的师傅不可选。", "忙碌或與現有排期撞期的師傅不可選。", "Busy technicians and schedule conflicts cannot be selected.") }}</p>
           </div>
         </div>
         <div class="dispatch-technician-filters">
-          <el-input v-model="techQ" clearable :placeholder="t('師傅 / 技能', '師傅 / 技能', 'Technician / skill')" />
-          <el-select v-model="availability" clearable :placeholder="t('狀態', '狀態', 'Status')">
+          <el-input v-model="techQ" clearable :placeholder="t('师傅 / 技能', '師傅 / 技能', 'Technician / skill')" />
+          <el-select v-model="availability" clearable :placeholder="t('状态', '狀態', 'Status')">
             <el-option v-for="(name, code) in availabilityLabels" :key="code" :value="code" :label="name" />
           </el-select>
         </div>
         <el-table
           :data="options"
           class="dispatch-technician-table"
-          :empty-text="t('暫無可用師傅', '暫無可用師傅', 'No technicians available')"
+          :empty-text="t('暂无可用师傅', '暫無可用師傅', 'No technicians available')"
         >
-          <el-table-column :label="t('狀態', '狀態', 'Status')" width="155">
+          <el-table-column :label="t('状态', '狀態', 'Status')" width="155">
             <template #default="{ row }">
-              <el-tag v-if="availabilityOf(row as Tech) === 'busy'" type="warning">{{ t("時段撞期", "時段撞期", "Schedule conflict") }}</el-tag>
+              <el-tag v-if="availabilityOf(row as Tech) === 'busy'" type="warning">{{ t("时段冲突", "時段撞期", "Schedule conflict") }}</el-tag>
               <el-tag v-else-if="availabilityOf(row as Tech) === 'leave'" type="info">{{ availabilityLabels.leave }}</el-tag>
               <el-tag v-else type="success">{{ availabilityLabels.free }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column :label="t('師傅', '師傅', 'Technician')" min-width="180">
+          <el-table-column :label="t('师傅', '師傅', 'Technician')" min-width="180">
             <template #default="{ row }"><el-button link class="ec-act-muted" @click="technician = row as Tech">{{ row.displayName }}</el-button></template>
           </el-table-column>
           <el-table-column prop="skills" :label="t('技能', '技能', 'Skills')" min-width="170" show-overflow-tooltip />
-          <el-table-column :label="t('區域', '區域', 'Region')" width="150">
+          <el-table-column :label="t('区域', '區域', 'Region')" width="150">
             <template #default="{ row }">{{ regionChineseName(row.regionCode) }}</template>
           </el-table-column>
-          <el-table-column prop="todayCount" :label="t('今日負載', '今日負載', 'Today')" width="115" />
+          <el-table-column prop="todayCount" :label="t('今日负载', '今日負載', 'Today')" width="115" />
           <el-table-column :label="t('操作', '操作', 'Action')" width="110" align="right" fixed="right">
             <template #default="{ row }">
               <div class="ec-table-actions">
-                <el-button link type="primary" class="ec-act-primary" :disabled="availabilityOf(row as Tech) !== 'free'" @click="tech = row.id">{{ tech === row.id ? t("已選", "已選", "Selected") : t("選中", "選中", "Select") }}</el-button>
+                <el-button link type="primary" class="ec-act-primary" :disabled="availabilityOf(row as Tech) !== 'free'" @click="tech = row.id">{{ tech === row.id ? t("已选", "已選", "Selected") : t("选中", "選中", "Select") }}</el-button>
               </div>
             </template>
           </el-table-column>
@@ -1623,18 +1623,18 @@ watch(mainRows, (rows) => {
       >
         <div v-if="phases[0]" class="dispatch-overview">
           <section class="dispatch-overview-card">
-            <h3>{{ t("工單與來源", "工單與來源", "Order & source") }}</h3>
+            <h3>{{ t("工单与来源", "工單與來源", "Order & source") }}</h3>
             <dl class="dispatch-overview-fields">
               <div>
-                <dt>{{ t("工單編號", "工單編號", "Work order") }}</dt>
+                <dt>{{ t("工单编号", "工單編號", "Work order") }}</dt>
                 <dd class="dispatch-overview-strong">{{ phases[0].orderNo }}</dd>
               </div>
               <div>
-                <dt>{{ t("狀態", "狀態", "Status") }}</dt>
+                <dt>{{ t("状态", "狀態", "Status") }}</dt>
                 <dd><StatusTag :status="phases[0].status">{{ dispatchStatusLabel(phases[0]) }}</StatusTag></dd>
               </div>
               <div>
-                <dt>{{ t("來源", "來源", "Source") }}</dt>
+                <dt>{{ t("来源", "來源", "Source") }}</dt>
                 <dd class="dispatch-overview-source">
                   <template v-if="phases[0].callId">
                     CALL <EntityLink module="calls" :id="phases[0].callId" />
@@ -1649,7 +1649,7 @@ watch(mainRows, (rows) => {
                     <EntityLink
                       module="maintenance"
                       :id="phases[0].planId"
-                      :number="t('保養計劃', '保養計劃', 'Maintenance plan')"
+                      :number="t('保养计划', '保養計劃', 'Maintenance plan')"
                     />
                   </template>
                   <span v-if="!phases[0].callId && !phases[0].mrId && !phases[0].planId">
@@ -1658,7 +1658,7 @@ watch(mainRows, (rows) => {
                 </dd>
               </div>
               <div>
-                <dt>{{ t("類型", "類型", "Type") }}</dt>
+                <dt>{{ t("类型", "類型", "Type") }}</dt>
                 <dd>{{ dispatchTypeLabel(orderDispatchType(phases[0])) }}</dd>
               </div>
             </dl>
@@ -1728,40 +1728,40 @@ watch(mainRows, (rows) => {
           </section>
 
           <section class="dispatch-overview-card">
-            <h3>{{ t("客戶與合約", "客戶與合約", "Customer & contract") }}</h3>
+            <h3>{{ t("客户与合同", "客戶與合約", "Customer & contract") }}</h3>
             <dl class="dispatch-overview-fields">
               <div>
-                <dt>{{ t("客戶名稱", "客戶名稱", "Customer") }}</dt>
+                <dt>{{ t("客户名称", "客戶名稱", "Customer") }}</dt>
                 <dd>{{ phases[0].customerName || "—" }}</dd>
               </div>
               <div>
-                <dt>{{ t("合約編號", "合約編號", "Contract") }}</dt>
+                <dt>{{ t("合同编号", "合約編號", "Contract") }}</dt>
                 <dd>{{ phases[0].contractNo || "—" }}</dd>
               </div>
               <div>
-                <dt>{{ t("區域", "區域", "Region") }}</dt>
+                <dt>{{ t("区域", "區域", "Region") }}</dt>
                 <dd>{{ regionName(phases[0].regionCode) }}</dd>
               </div>
               <div>
-                <dt>{{ t("聯絡人與電話", "聯絡人與電話", "Contact & phone") }}</dt>
+                <dt>{{ t("联系人与电话", "聯絡人與電話", "Contact & phone") }}</dt>
                 <dd>{{ currentDispatch?.contact || overviewContract?.contact || "—" }}<span v-if="currentDispatch?.phone || overviewContract?.phone"> · {{ currentDispatch?.phone || overviewContract?.phone }}</span></dd>
               </div>
               <div class="dispatch-overview-full">
-                <dt>{{ t("樓宇地址", "樓宇地址", "Building address") }}</dt>
+                <dt>{{ t("楼宇地址", "樓宇地址", "Building address") }}</dt>
                 <dd>{{ currentDispatch?.address || overviewContract?.address || "—" }}</dd>
               </div>
             </dl>
           </section>
 
           <section class="dispatch-overview-card">
-            <h3>{{ t("負責人與排期", "負責人與排期", "Owner & schedule") }}</h3>
+            <h3>{{ t("负责人与排期", "負責人與排期", "Owner & schedule") }}</h3>
             <dl class="dispatch-overview-fields">
               <div>
-                <dt>{{ t("負責主管", "負責主管", "Responsible supervisor") }}</dt>
+                <dt>{{ t("负责主管", "負責主管", "Responsible supervisor") }}</dt>
                 <dd>{{ phases[0].operatorName || "—" }}</dd>
               </div>
               <div>
-                <dt>{{ t("當前師傅與排期", "當前師傅與排期", "Technician & schedule") }}</dt>
+                <dt>{{ t("当前师傅与排期", "當前師傅與排期", "Technician & schedule") }}</dt>
                 <dd v-if="currentDispatch">
                   {{ currentDispatch.technicianName || "—" }}
                   <span v-if="currentDispatch.startAt">
@@ -1775,7 +1775,7 @@ watch(mainRows, (rows) => {
           </section>
 
           <section class="dispatch-overview-card dispatch-overview-description">
-            <h3>{{ t("問題描述", "問題描述", "Problem description") }}</h3>
+            <h3>{{ t("问题描述", "問題描述", "Problem description") }}</h3>
             <p>{{ phases[0].problem || "—" }}</p>
             <p role="alert" v-if="phases[0].photoWarning" class="dispatch-photo-warning">
               {{ t("不可拍照", "不可拍照", "No photos") }} · {{ phases[0].photoWarning }}
@@ -1785,7 +1785,7 @@ watch(mainRows, (rows) => {
             {{ t("派工已保存", "派工已儲存") }}
           </p>
           <p v-if="phases[0].planId" class="dispatch-overview-note">
-            {{ t("請到「保養與 M+P」按期次派工或回排。", "請到「保養與 M+P」按期次派工或回排。") }}
+            {{ t("请到「保养与 M+P」按期次派工或回排。", "請到「保養與 M+P」按期次派工或回排。") }}
           </p>
         </div>
       </el-tab-pane>
@@ -1812,17 +1812,17 @@ watch(mainRows, (rows) => {
             <section class="dispatch-detail-subsection">
               <h4>{{ t("施工階段", "施工階段", "Work stages") }}</h4>
               <el-table v-if="dispatchSummary.stages.length" :data="dispatchSummary.stages">
-                <el-table-column :label="t('狀態', '狀態', 'Status')" width="115">
+                <el-table-column :label="t('状态', '狀態', 'Status')" width="115">
                   <template #default="{ row }">
                     <StatusTag :status="row.status">{{ label(row.status, simple) }}</StatusTag>
                   </template>
                 </el-table-column>
-                <el-table-column prop="name" :label="t('階段名稱', '階段名稱', 'Stage')" min-width="180" />
+                <el-table-column prop="name" :label="t('阶段名称', '階段名稱', 'Stage')" min-width="180" />
               </el-table>
               <el-empty
                 v-else
                 :image-size="52"
-                :description="t('此工單暫無施工階段', '此工單暫無施工階段', 'No work stages for this order')"
+                :description="t('此工单暂无施工阶段', '此工單暫無施工階段', 'No work stages for this order')"
               />
             </section>
             <section class="dispatch-detail-subsection">
@@ -1836,7 +1836,7 @@ watch(mainRows, (rows) => {
               <el-empty
                 v-else
                 :image-size="52"
-                :description="t('此工單暫無關聯物料需求', '此工單暫無關聯物料需求', 'No material requirements are linked to this work order')"
+                :description="t('此工单暂无关联物料需求', '此工單暫無關聯物料需求', 'No material requirements are linked to this work order')"
               />
             </section>
           </template>
@@ -1844,13 +1844,13 @@ watch(mainRows, (rows) => {
       </el-tab-pane>
       <el-tab-pane
         name="schedule"
-        :label="t('排期記錄', '排期記錄', 'Schedule history')"
+        :label="t('排期记录', '排期記錄', 'Schedule history')"
       >
         <section class="dispatch-detail-card dispatch-history-card">
           <div class="dispatch-detail-heading dispatch-history-heading">
             <div>
-              <h3>{{ t("排期記錄", "排期記錄", "Schedule history") }}</h3>
-              <p>{{ t("查看過往派工與執行狀態。需要改派或改期時，請使用記錄中的操作。", "查看過往派工與執行狀態。需要改派或改期時，請使用記錄中的操作。", "Review assignment history. Use the row actions to reschedule or reassign.") }}</p>
+              <h3>{{ t("排期记录", "排期記錄", "Schedule history") }}</h3>
+              <p>{{ t("查看过往派工与执行状态。需要改派或改期时，请使用记录中的操作。", "查看過往派工與執行狀態。需要改派或改期時，請使用記錄中的操作。", "Review assignment history. Use the row actions to reschedule or reassign.") }}</p>
             </div>
             <el-button
               v-if="write && phases[0]?.orderType === 'CM' && phases[0].status === 'BLOCKED_REQUEUE' && !visible.some((row) => row.status === 'BLOCKED_REQUEUE')"
@@ -1859,17 +1859,17 @@ watch(mainRows, (rows) => {
             >{{ t("回排", "回排", "Reschedule") }}</el-button>
           </div>
           <el-table v-if="visible.length" :data="visible" class="dispatch-history-table">
-            <el-table-column :label="t('狀態', '狀態', 'Status')" width="120">
+            <el-table-column :label="t('状态', '狀態', 'Status')" width="120">
               <template #default="{ row }"><StatusTag :status="row.status">{{ label(row.status, simple) }}</StatusTag></template>
             </el-table-column>
-            <el-table-column :label="t('排期時間', '排期時間', 'Schedule')" min-width="190">
+            <el-table-column :label="t('排期时间', '排期時間', 'Schedule')" min-width="190">
               <template #default="{ row }">{{ (row.startAt || "").slice(0, 16).replace("T", " ") }}<br />{{ (row.endAt || "").slice(0, 16).replace("T", " ") }}</template>
             </el-table-column>
-            <el-table-column :label="t('工單與階段', '工單與階段', 'Order & stage')" min-width="180" show-overflow-tooltip>
+            <el-table-column :label="t('工单与阶段', '工單與階段', 'Order & stage')" min-width="180" show-overflow-tooltip>
               <template #default="{ row }">{{ row.orderNo }}<span v-if="row.stageName"> · {{ row.stageName }}</span></template>
             </el-table-column>
-            <el-table-column prop="technicianName" :label="t('師傅', '師傅', 'Technician')" min-width="150" />
-            <el-table-column :label="t('任務內容', '任務內容', 'Task')" min-width="190" show-overflow-tooltip>
+            <el-table-column prop="technicianName" :label="t('师傅', '師傅', 'Technician')" min-width="150" />
+            <el-table-column :label="t('任务内容', '任務內容', 'Task')" min-width="190" show-overflow-tooltip>
               <template #default="{ row }"><StatusTag v-if="row.priority === 'URGENT'" status="URGENT">{{ t("緊急", "緊急") }}</StatusTag> {{ row.problem || row.blockedReason || "—" }}</template>
             </el-table-column>
             <el-table-column v-if="write" :label="t('操作', '操作', 'Actions')" width="165" fixed="right">
@@ -1885,7 +1885,7 @@ watch(mainRows, (rows) => {
           <el-empty
             v-else
             :image-size="68"
-            :description="t('暫無排期記錄', '暫無排期記錄', 'No schedule history yet')"
+            :description="t('暂无排期记录', '暫無排期記錄', 'No schedule history yet')"
           />
         </section>
       </el-tab-pane>
@@ -1932,7 +1932,7 @@ watch(mainRows, (rows) => {
               <el-empty
                 v-else
                 :image-size="60"
-                :description="t('暫無服務單或完工紙記錄', '暫無服務單或完工紙記錄', 'No service reports or completion papers yet')"
+                :description="t('暂无服务单或完工纸记录', '暫無服務單或完工紙記錄', 'No service reports or completion papers yet')"
               />
             </section>
             <section class="dispatch-detail-card dispatch-completion-card">
@@ -1961,7 +1961,7 @@ watch(mainRows, (rows) => {
               <el-empty
                 v-else
                 :image-size="60"
-                :description="t('暫無車資或修訂記錄', '暫無車資或修訂記錄', 'No travel expenses or revisions yet')"
+                :description="t('暂无车资或修订记录', '暫無車資或修訂記錄', 'No travel expenses or revisions yet')"
               />
             </section>
             <section class="dispatch-detail-card dispatch-completion-card dispatch-reworks-card">
@@ -1980,7 +1980,7 @@ watch(mainRows, (rows) => {
               <el-empty
                 v-else
                 :image-size="60"
-                :description="t('暫無關聯返修工單', '暫無關聯返修工單', 'No related rework orders')"
+                :description="t('暂无关联返修工单', '暫無關聯返修工單', 'No related rework orders')"
               />
               <div v-if="write && dispatchSummary.order.status === 'COMPLETED'" class="dispatch-rework-controller">
                 <CompletionDetails
@@ -1997,7 +1997,7 @@ watch(mainRows, (rows) => {
           </div>
           <el-empty
             v-else
-            :description="dispatchSummaryError || t('暫無工單詳情', '暫無工單詳情', 'No work order details available')"
+            :description="dispatchSummaryError || t('暂无工单详情', '暫無工單詳情', 'No work order details available')"
           />
         </div>
       </el-tab-pane>

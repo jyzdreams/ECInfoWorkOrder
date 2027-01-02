@@ -656,7 +656,7 @@ const page = ref(1);
           >{{ row.startDate }} {{ t("至") }} {{ row.endDate }}</template
         ></el-table-column
       >
-      <el-table-column :label="t('区域', '區域', 'Region')" min-width="120">
+      <el-table-column :label="t('区域', '區域', 'Region')" min-width="160">
         <template #default="{ row }">{{ regionName(row.region) }}</template>
       </el-table-column>
       <el-table-column
@@ -817,11 +817,19 @@ const page = ref(1);
                   :id="row.quoteId"
                   :number="row.quoteNo" /></template
             ></el-table-column>
-            <el-table-column v-if="write" fixed="right" :label="t('操作')" width="160"
+            <el-table-column fixed="right" :label="t('操作')" width="210"
               ><template #default="{ row }">
                 <div class="ec-table-actions">
                   <el-button
-                    v-if="row.status === 'PLANNED'"
+                    v-if="row.status !== 'PLANNED' || row.dispatchStatus"
+                    link
+                    type="primary"
+                    class="ec-act-primary"
+                    @click.stop="openEntity('dispatch', detail.plan.workOrderId, 'schedule')"
+                    >{{ t("详情 / 改期", "詳情 / 改期", "Details / reschedule") }}</el-button
+                  >
+                  <el-button
+                    v-if="write && row.status === 'PLANNED'"
                     link
                     type="primary"
                     class="ec-act-primary"
@@ -1192,9 +1200,9 @@ const page = ref(1);
   scroll-behavior: smooth;
 }
 .maintenance-tools {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 6px;
-  overflow-x: auto;
+  overflow-x: visible;
   scrollbar-width: thin;
 }
 :deep(.work-tools .el-button) {
@@ -1217,6 +1225,7 @@ const page = ref(1);
 }
 .maintenance-filters {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   flex: none;
   gap: 4px;
@@ -1308,7 +1317,9 @@ const page = ref(1);
 :global(.el-drawer.maintenance-plan-detail) {
   display: flex;
   flex-direction: column;
-  height: min(680px, 82vh);
+  height: auto;
+  min-height: 420px;
+  max-height: 82vh;
   overflow: hidden;
 }
 :global(.el-drawer.maintenance-plan-detail .el-drawer__body) {

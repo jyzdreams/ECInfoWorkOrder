@@ -100,10 +100,12 @@ from work_orders o join order_regions g on g.id=o.id where #{all} or g.region_co
 
   @Select(
       """
-select o.id,o.order_no number,o.status,o.order_type kind,coalesce((select name from engineering_areas where name=g.region_code),nullif(c.region,''),g.region_code,'—') area,c.name customer,
+select o.id,o.order_no number,o.status,o.order_type kind,coalesce(area.name,nullif(c.region,''),g.region_code,'—') area,c.name customer,
 exists(select 1 from dispatches d join service_reports s on s.dispatch_id=d.id where d.order_id=o.id and s.missing_signature) unsignedSr,
 (o.order_type='M' and o.status<>'COMPLETED' and not exists(select 1 from maintenance_plans mp where mp.work_order_id=o.id and nullif(mp.cycle_description,'') is not null)) missingMaintenance
 from work_orders o join order_regions g on g.id=o.id join contracts k on k.id=o.contract_id join customers c on c.id=k.customer_id
+left join sys_dicts region_dict on region_dict.category='REGION' and region_dict.item_code=g.region_code
+left join engineering_areas area on area.name=g.region_code or area.name=region_dict.name_cn or area.name=region_dict.name_hk
 where #{all} or g.region_code=#{region} order by o.id desc
 """)
   List<java.util.Map<String, Object>> tickets(boolean all, String region);

@@ -208,14 +208,35 @@ function jump(code: string) {
   );
 }
 const unknownAreas = computed(() =>
-  tickets.value.filter((r) => !info.value?.areas.includes(r.area)),
+  tickets.value.filter(
+    (r) => !info.value?.areas.some((area) => areaKey(area) === areaKey(r.area)),
+  ),
 );
+function areaKey(value: string) {
+  return String(value || "")
+    .trim()
+    .replaceAll("區", "区")
+    .replace(/\s+/g, "")
+    .toLowerCase();
+}
+function areaName(value: string) {
+  const canonical =
+    info.value?.areas.find((area) => areaKey(area) === areaKey(value)) || value;
+  return simple.value
+    ? canonical.replaceAll("區", "区").replaceAll("軟件組", "软件组")
+    : canonical;
+}
 function distribution(key: "status" | "kind" | "area") {
   const groups = new Map<string, Ticket[]>();
   if (key === "area")
     for (const area of info.value?.areas || []) groups.set(area, []);
   for (const r of tickets.value) {
-    const name = key === "kind" ? orderTypeKey(r.kind) : r[key];
+    const name =
+      key === "kind"
+        ? orderTypeKey(r.kind)
+        : key === "area"
+          ? info.value?.areas.find((area) => areaKey(area) === areaKey(r.area)) || r.area
+          : r[key];
     if (key === "area" && !groups.has(name)) continue;
     if (!groups.has(name)) groups.set(name, []);
     groups.get(name)!.push(r);
@@ -223,7 +244,7 @@ function distribution(key: "status" | "kind" | "area") {
   return Array.from(groups, ([name, rows]) => ({
     name:
       key === "area"
-        ? name
+        ? areaName(name)
         : key === "kind"
           ? orderTypeLabel(name)
           : label(name, simple.value),
@@ -388,6 +409,10 @@ function readableAuditValue(field: string, value: unknown): unknown {
   const displayName =
     auditDisplayNames.value[text] || auditDisplayNames.value[text.toUpperCase()];
   if (displayName) return displayName;
+  if (/status$/i.test(field)) {
+    const statusLabel = label(text, simple.value);
+    if (statusLabel !== text) return statusLabel;
+  }
   return /^[A-Z][A-Z0-9_]*$/.test(text) || /^[a-z][a-z0-9]*_[a-z0-9_]+$/.test(text)
     ? t("其他", "其他")
     : text;
@@ -421,6 +446,9 @@ const auditFieldNames = computed<Record<string, string>>(() => ({
   customerName: t("客户名称", "客戶名稱", "Customer name"),
   call_no: t("CALL 编号", "CALL 編號", "CALL number"),
   callNo: t("CALL 编号", "CALL 編號", "CALL number"),
+  mrId: t("MR 编号", "MR 編號", "MR number"),
+  eca_code: t("EC 合同编号", "EC 合約編號", "EC contract number"),
+  ecaCode: t("EC 合同编号", "EC 合約編號", "EC contract number"),
   call_type: t("CALL 类型", "CALL 類型", "CALL type"),
   callType: t("CALL 类型", "CALL 類型", "CALL type"),
   priority: t("优先级", "優先級", "Priority"),
@@ -508,7 +536,7 @@ function auditLabel(code: string, kind: "action" | "entity") {
 }
 function auditFieldLabel(code: string) {
   const normalized = code.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
-  return `${auditFieldNames.value[code] || auditFieldNames.value[normalized] || t("字段", "欄位", "Field")}（${code}）`;
+  return auditFieldNames.value[code] || auditFieldNames.value[normalized] || t("其他字段", "其他欄位", "Other field");
 }
 const showZero = ref(false),
   conversionPage = ref(1),
@@ -548,19 +576,17 @@ function auditSummary(log: Audit) {
   const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
     (k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]),
   );
+  const changes = keys.flatMap((k) => {
+    const from = show(k, a[k]);
+    const to = show(k, b[k]);
+    return from === to
+      ? []
+      : [auditFieldLabel(k) + " · " + from.slice(0, 80) + " → " + to.slice(0, 80)];
+  });
   return (
     [
       log.note,
-      ...keys
-        .slice(0, 5)
-        .map(
-          (k) =>
-            auditFieldLabel(k) +
-            " · " +
-            show(k, a[k]).slice(0, 80) +
-            " → " +
-            show(k, b[k]).slice(0, 80),
-        ),
+      ...changes.slice(0, 5),
     ]
       .filter(Boolean)
       .join(" / ") ||
@@ -672,7 +698,7 @@ async function save() {
           name="audit"
           :label="t('审计日志', '審計日誌')"
       /></el-tabs>
-      <div v-if="tab === 'changes' && access.changes" class="work-actions">
+      <div v-if="tab === 'changes' && access.changes" class="work-actions reports-tab-actions">
         <CsvExport
           name="异常变更"
           :rows="
@@ -692,7 +718,7 @@ async function save() {
           >{{ t("＋ 登记异常", "＋ 登記異常") }}</el-button
         >
       </div>
-      <div v-else-if="tab === 'audit' && access.audit" class="work-actions">
+      <div v-else-if="tab === 'audit' && access.audit" class="work-actions reports-tab-actions">
         <CsvExport
           name="审计日志"
           :rows="
@@ -782,8 +808,9 @@ async function save() {
             min-width="120" /><el-table-column
               prop="won"
               :label="t('中单', '中單', 'Won')"
-            min-width="120" /><el-table-column label="%"
-              min-width="80" ><template #default="{ row }">{{
+            min-width="120" /><el-table-column
+              :label="t('转化率 (%)', '轉化率 (%)', 'Conversion (%)')"
+              min-width="130" ><template #default="{ row }">{{
                 rate(row.won, row.offers)
               }}</template></el-table-column
             ></el-table
@@ -1079,7 +1106,9 @@ async function save() {
                     " /></template></el-tab-pane></el-tabs
           ></template>
           <template v-else>
-            <el-select v-model="type" @change="reference = ''"
+            <label class="reports-form-field">
+              <span>{{ t("异常类型", "異常類型", "Exception type") }}</span>
+              <el-select style="width: 100%" v-model="type" @change="reference = ''"
               ><el-option
                 v-for="(name, k) in kinds"
                 :key="k"
@@ -1090,8 +1119,11 @@ async function save() {
                     (s) => (s.kind === 'invoiceId') === (k === 'REFUND'),
                   )
                 "
-            /></el-select>
-            <el-select
+              /></el-select>
+            </label>
+            <label class="reports-form-field">
+              <span>{{ t("关联原单", "關聯原單", "Related record") }}</span>
+              <el-select
               filterable
               v-model="reference"
               :placeholder="t('搜索并选择原单', '搜尋並選擇原單')"
@@ -1100,13 +1132,19 @@ async function save() {
                 :key="sourceKey(s)"
                 :value="sourceKey(s)"
                 :label="labels[s.kind] + ' · ' + s.number"
-            /></el-select>
-            <el-input
+              /></el-select>
+            </label>
+            <label class="reports-form-field">
+              <span>{{ t("异常摘要", "異常摘要", "Summary") }}</span>
+              <el-input
               v-model="summary"
               :placeholder="t('异常摘要（必填）', '異常摘要（必填）')"
               maxlength="250"
-            />
-            <el-input
+              />
+            </label>
+            <label class="reports-form-field">
+              <span>{{ t("详细说明", "詳細說明", "Details") }}</span>
+              <el-input
               v-model="description"
               type="textarea"
               :rows="5"
@@ -1118,11 +1156,11 @@ async function save() {
                   '說明原因、原型號及預期處理方式',
                 )
               "
-            /> </template
+              />
+            </label> </template
         ></template>
       </div>
       <template #footer
-        ><el-button @click="panel = false">{{ t("关闭", "關閉") }}</el-button
         ><el-button
           v-if="
             !audit &&
@@ -1207,6 +1245,26 @@ async function save() {
 }
 .head {
   margin-bottom: 16px;
+}
+.work-tabs-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.reports-tab-actions {
+  margin-left: auto;
+  justify-content: flex-end;
+}
+.reports-form-field {
+  display: grid;
+  gap: 6px;
+  color: var(--ec-muted);
+  font-size: 13px;
+}
+.reports-form-field .el-select,
+.reports-form-field .el-input {
+  width: 100%;
 }
 .head :deep(.el-tabs__header) {
   margin: 0;

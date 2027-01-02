@@ -799,7 +799,7 @@ const filtered = computed(() =>
       <DetailDrawerHeader
         :title="current?.quoteNo || ''"
         :subtitle="current ? [current.customerName, current.contractNo].filter(Boolean).join(' · ') : ''"
-        :status="current?.status || ''"
+        :status="current ? states[current.status] || current.status : ''"
         :size-mode="detailSize"
         @cycle-size="cycleDetailSize"
       >

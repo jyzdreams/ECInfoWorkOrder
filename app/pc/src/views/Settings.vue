@@ -20,7 +20,7 @@ import {
   ElTag,
 } from "element-plus";
 import { api } from "../../../shared/api";
-import { t } from "../language";
+import { simple, t } from "../language";
 import CsvExport from "../components/CsvExport.vue";
 import DetailDrawerHeader, {
   drawerWidthOf,
@@ -363,6 +363,58 @@ function regionName(code?: string) {
       : regions.value.find((region) => region.value === code)?.label || code
   );
 }
+function displayUserName(name?: string) {
+  if (!name || !simple.value) return name || "";
+  const names: Record<string, string> = {
+    系統管理員: "系统管理员",
+    標書專員: "标书专员",
+    財務會計: "财务会计",
+    客戶服務: "客户服务",
+    陳主管: "陈主管",
+    報價員: "报价员",
+    採購部: "采购部",
+  };
+  return names[name] || name;
+}
+function dictionaryDescription(row: Dict) {
+  if (!simple.value) return row.description || "—";
+  const descriptions: Record<string, string> = {
+    用於分派和統計: "用于分派和统计",
+    港鐵: "港铁",
+    機電署: "机电署",
+    建築署: "建筑署",
+    軟件組: "软件组",
+    電動車充電組: "电动车充电组",
+    "保養-HTCL": "保养-HTCL",
+    保養類別: "保养类别",
+    工程類別: "工程类别",
+    保養加工程類別: "保养加工程类别",
+    分派後提醒師傅: "分派后提醒师傅",
+    "進入待分派後提醒 Team Leader": "进入待分派后提醒 Team Leader",
+    "師傅提交後提醒 TL / 主管": "师傅提交后提醒 TL / 主管",
+    透過電子郵件接收標書: "通过电子邮件接收标书",
+    透過電話接收標書: "通过电话接收标书",
+    透過傳真接收標書: "通过传真接收标书",
+    透過郵寄接收標書: "通过邮寄接收标书",
+    專人遞送標書: "专人递送标书",
+    透過電子郵件回標: "通过电子邮件回标",
+    透過電話回標: "通过电话回标",
+    透過傳真回標: "通过传真回标",
+    透過郵寄回標: "通过邮寄回标",
+    專人遞送回標: "专人递送回标",
+    尚未投標: "尚未投标",
+    已提交標書: "已提交标书",
+    已中標: "已中标",
+    未中標: "未中标",
+    已取消投標: "已取消投标",
+    決定不參與投標: "决定不参与投标",
+    工單流程狀態: "工单流程状态",
+    系統內提醒: "系统内提醒",
+  };
+  const description = row.description || "";
+  const translated = descriptions[description];
+  return translated || description || "—";
+}
 const effective = computed(
   () =>
     data.value?.grants
@@ -446,7 +498,7 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
             prop="nameHk"
             :label="t('繁体名称', '繁體名稱')"
           min-width="120" /><el-table-column
-            prop="description"
+            :formatter="(row) => dictionaryDescription(row as Dict)"
             show-overflow-tooltip
             :label="t('说明', '說明', 'Description')"
           min-width="120" /><el-table-column
@@ -540,8 +592,8 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
           show-overflow-tooltip
           :label="t('用户', '用戶', 'User')"
           ><template #default="{ row }"
-            ><span class="initial">{{ row.displayName?.[0] }}</span
-            >{{ row.displayName }}<br /><small>{{
+            ><span class="initial" aria-hidden="true">{{ displayUserName(row.displayName)?.[0] }}</span
+            >{{ displayUserName(row.displayName) }}<br /><small>{{
               row.email || row.login
             }}</small></template
           ></el-table-column
@@ -746,9 +798,10 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
               : t('用户详情', '用戶詳情')
       "
       :size="userDrawerWidth"
+      class="settings-user-drawer"
       ><template #header>
         <DetailDrawerHeader
-          :title="!user?.id ? t('新增用户', '新增用戶') : userEditing && passwordOnly ? t('重置密码', '重設密碼') : userEditing ? t('编辑用户', '編輯用戶') : user?.displayName || ''"
+          :title="!user?.id ? t('新增用户', '新增用戶') : userEditing && passwordOnly ? t('重置密码', '重設密碼') : userEditing ? t('编辑用户', '編輯用戶') : displayUserName(user?.displayName)"
           :subtitle="user?.id ? user.login : ''"
           :status="user?.id ? states[user.employmentStatus] || user.employmentStatus : ''"
           :size-mode="userDrawerSize"
@@ -766,7 +819,7 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
               <div><span>{{ t("工号", "工號") }}</span><strong>{{ user.employeeNo || "—" }}</strong></div>
               <div><span>{{ t("手机号", "手機號") }}</span><strong>{{ user.phone || "—" }}</strong></div>
               <div><span>{{ t("邮箱", "電郵") }}</span><strong>{{ user.email || "—" }}</strong></div>
-              <div><span>{{ t("直属主管", "直屬主管") }}</span><strong>{{ data?.users.find((item) => item.id === user?.managerId)?.displayName || "—" }}</strong></div>
+              <div><span>{{ t("直属主管", "直屬主管") }}</span><strong>{{ displayUserName(data?.users.find((item) => item.id === user?.managerId)?.displayName) || "—" }}</strong></div>
               <div><span>{{ t("最后登录", "最後登錄") }}</span><strong>{{ formatDateTime(user.lastLoginAt) }}</strong></div>
             </div>
           </div>
@@ -795,7 +848,7 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
               <label>{{ t("邮箱", "郵箱", "Email") }}<el-input type="email" maxlength="160" v-model.trim="user.email" /></label>
               <label>{{ t("直属主管", "直屬主管", "Manager") }}
                 <el-select clearable filterable v-model="user.managerId">
-                  <el-option v-for="u in data?.users.filter((x) => x.id !== user?.id && x.enabled)" :value="u.id!" :label="u.displayName" />
+                  <el-option v-for="u in data?.users.filter((x) => x.id !== user?.id && x.enabled)" :value="u.id!" :label="displayUserName(u.displayName)" />
                 </el-select>
               </label>
               <label class="required-field">
@@ -864,9 +917,6 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
           ></el-tab-pane
         ></el-tabs
       ><template #footer>
-        <el-button @click="closeUser">{{
-          user?.id ? t("关闭", "關閉") : t("取消", "取消")
-        }}</el-button>
         <template v-if="user">
           <template v-if="userEditing">
             <el-button :loading="busy" native-type="submit" form="user-form" type="primary">{{
@@ -910,6 +960,23 @@ watch(tab, (value) => emitSection("section", value), { immediate: true });
 }
 .edit-settings {
   line-height: 2;
+}
+.initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-right: 8px;
+  border-radius: 50%;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+}
+.settings-user-drawer :deep(.el-drawer__body) {
+  padding-bottom: 30px;
 }
 .required-mark {
   color: var(--el-color-danger);
