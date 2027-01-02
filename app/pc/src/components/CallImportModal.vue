@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import {
   ElButton,
   ElDialog,
@@ -80,11 +80,13 @@ async function findContract(contractNo: string) {
 
 function close() {
   if (busy.value) return;
+  clear();
   emit("update:modelValue", false);
 }
 function updateVisibility(open: boolean) {
   if (busy.value && !open) return;
-  emit("update:modelValue", open);
+  if (open) emit("update:modelValue", true);
+  else close();
 }
 function clear() {
   rows.value = [];
@@ -92,6 +94,12 @@ function clear() {
   error.value = "";
   if (input.value) input.value.value = "";
 }
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (!open) clear();
+  },
+);
 function status(value: unknown) {
   const row = value as ImportRow;
   if (row.created) return t("已导入", "已匯入", "Imported");
@@ -236,7 +244,7 @@ async function importRows() {
       <span>{{ fileName }}</span>
     </div>
     <p class="call-import-note">
-      {{ t("类型使用 M / P / M+P / CM；优先级使用 NORMAL / URGENT / VERY_URGENT。导入后 CALL 状态为待分流。", "類型使用 M / P / M+P / CM；優先級使用 NORMAL / URGENT / VERY_URGENT。匯入後 CALL 狀態為待分流。", "Use M / P / M+P / CM and NORMAL / URGENT / VERY_URGENT. Imported CALLs start pending route.") }}
+      {{ t("类型使用 M / P / M+P；优先级使用 NORMAL / URGENT / VERY_URGENT。导入后 CALL 状态为待处理。", "類型使用 M / P / M+P；優先級使用 NORMAL / URGENT / VERY_URGENT。匯入後 CALL 狀態為待處理。", "Use M / P / M+P and NORMAL / URGENT / VERY_URGENT. Imported CALLs start pending.") }}
     </p>
     <p v-if="error" class="call-import-error" role="alert">{{ error }}</p>
     <el-table v-if="rows.length" :data="rows.slice(0, 20)" max-height="420" size="small">

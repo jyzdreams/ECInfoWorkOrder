@@ -21,8 +21,9 @@ import DetailDrawerHeader, {
   drawerWidthOf,
   type DrawerSizeMode,
 } from "../components/DetailDrawerHeader.vue";
-import { ref, computed, onMounted, reactive } from "vue";
+import { ref, computed, onMounted, onUnmounted, reactive, watch } from "vue";
 import {
+  ElEmpty,
   ElTabs,
   ElTabPane,
   ElPagination,
@@ -103,7 +104,16 @@ async function createCode() {
         { inputPattern: /^CALL-[0-9]{3,12}$/ },
       )
     ).value;
-    const name = (await ElMessageBox.prompt(t("名称", "名稱", "Name"))).value;
+    const name = (
+      await ElMessageBox.prompt(
+        t("名称", "名稱", "Name"),
+        t("名称", "名稱", "Name"),
+        {
+          inputPattern: /\S/,
+          inputErrorMessage: t("名称不能为空", "名稱不能為空", "Name is required"),
+        },
+      )
+    ).value;
     await api("calls/codes", "POST", { itemCode, name });
     dict.value = await api("dicts/active");
     snapshot.value.callCode = itemCode;
@@ -137,10 +147,10 @@ async function follow(file?: { raw?: File }) {
 }
 const statuses = computed<Record<string, string>>(() => ({
   CANCELLED: t("已取消", "已取消", "Cancelled"),
-  PENDING_ROUTE: t("待分流"),
-  CLOSED_ON_SPOT: t("即场关闭", "即場關閉"),
-  ROUTED_QUOTE: t("已转报价", "已轉報價"),
-  ROUTED_DISPATCH: t("已转派工", "已轉派工"),
+  PENDING_ROUTE: t("待处理", "待處理", "Pending"),
+  CLOSED_ON_SPOT: t("已解决", "已解決", "Resolved"),
+  ROUTED_QUOTE: t("已转报价", "已轉報價", "Routed to quote"),
+  ROUTED_DISPATCH: t("已转分派", "已轉分派", "Routed to dispatch"),
 }));
 const rows = ref<CallRow[]>([]),
   filters = reactive({
@@ -209,7 +219,6 @@ const snapshot = ref(blank());
 
 import { upload } from "../api/quotation";
 import type { Attachment } from "../types/quotation";
-import { watch } from "vue";
 type Dict = { itemCode: string; nameCn: string; nameHk: string };
 type CallAttachment = Attachment & {
   mimeType?: string;
@@ -304,6 +313,13 @@ function edit(row: CallRow) {
     channel: row.channel,
     callType: row.callType,
   };
+}
+function cancelEditing() {
+  if (busy.value) return;
+  editing.value = false;
+  attempted.value = false;
+  added.value = [];
+  tab.value = "base";
 }
 async function cancelCall(row: CallRow) {
   const answer = await ElMessageBox.prompt(
@@ -524,6 +540,10 @@ function report(e: unknown) {
   );
 }
 async function load(append = false) {
+  if (searchTimer) {
+    clearTimeout(searchTimer);
+    searchTimer = undefined;
+  }
   if (!append) {
     pageNo.value = 1;
   }
@@ -548,6 +568,14 @@ async function load(append = false) {
   } finally {
     if (n === seq) loading.value = false;
   }
+}
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+function searchCalls() {
+  if (searchTimer) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    searchTimer = undefined;
+    void load();
+  }, 300);
 }
 import { api, type Contract, type Customer } from "../../../shared/api";
 import type { UserProfile } from "../../../shared/useSession";
@@ -606,14 +634,48 @@ onMounted(async () => {
       }
     }
   }
-  if (currentRoute().id)
-    try {
-      open(await api<CallRow>("calls/" + currentRoute().id));
-    } catch (e) {
-      report(e);
-    }
+  void openRoutedCall();
 });
 syncDrawer("calls", dialog, () => target.value?.id);
+let routeRequest = 0;
+async function openRoutedCall() {
+  const route = currentRoute();
+  if (route.module !== "calls") return;
+  const request = ++routeRequest;
+  if (!route.id) {
+    if (target.value) {
+      target.value = undefined;
+      dialog.value = false;
+    }
+    return;
+  }
+  if (target.value?.id === route.id) return;
+  try {
+    const row = await api<CallRow>("calls/" + route.id);
+    const current = currentRoute();
+    if (
+      request === routeRequest &&
+      current.module === "calls" &&
+      current.id === route.id
+    )
+      open(row);
+  } catch (e) {
+    if (request === routeRequest) report(e);
+  }
+}
+function onRouteChange() {
+  void openRoutedCall();
+}
+onMounted(() => {
+  window.addEventListener("hashchange", onRouteChange);
+  window.addEventListener("ec:entity-route-change", onRouteChange);
+});
+onUnmounted(() => {
+  window.removeEventListener("hashchange", onRouteChange);
+  window.removeEventListener("ec:entity-route-change", onRouteChange);
+  routeRequest++;
+  if (searchTimer) clearTimeout(searchTimer);
+});
 async function findPeople(q: string) {
   const n = ++lookup;
   try {
@@ -1101,9 +1163,6 @@ watch([manager, size], () => (pageNo.value = 1));
             <el-form-item :label="t('Call 类型', 'Call 類型', 'Call type')"
               ><el-select
                 v-model="snapshot.callType"
-                @change="
-                  priority = snapshot.callType === 'CM' ? 'URGENT' : 'NORMAL'
-                "
                 ><el-option
                   v-for="(label, key) in callTypeOptions"
                   :value="key"
@@ -1197,6 +1256,7 @@ watch([manager, size], () => (pageNo.value = 1));
               v-if="writable"
               :auto-upload="false"
               :show-file-list="false"
+              accept=".png,.jpg,.jpeg,.pdf"
               :on-change="follow"
               ><el-button>{{
                 t("追加附件", "追加附件", "Attach file")
@@ -1246,7 +1306,8 @@ watch([manager, size], () => (pageNo.value = 1));
             name="quote"
             :label="t('关联报价', '關聯報價', 'Linked quote')"
           >
-            <el-table :data="target.quoteId ? [target] : []">
+            <el-empty v-if="!target.quoteId" :image-size="64" :description="t('暂无关联报价', '暫無關聯報價', 'No linked quote')" />
+            <el-table v-else :data="[target]">
               <el-table-column :label="t('编号', '編號', 'Number')" min-width="170">
                 <template #default="{ row }"><EntityLink module="quotes" :id="row.quoteId" /></template>
               </el-table-column>
@@ -1257,13 +1318,13 @@ watch([manager, size], () => (pageNo.value = 1));
                 <template #default>{{ linked[target.quoteStatus || ''] || '—' }}</template>
               </el-table-column>
             </el-table>
-            <el-empty v-if="!target.quoteId" :image-size="64" :description="t('暂无关联报价', '暫無關聯報價', 'No linked quote')" />
           </el-tab-pane
           ><el-tab-pane
             name="order"
             :label="t('关联工单', '關聯工單', 'Linked work order')"
           >
-            <el-table :data="target.orderId ? [target] : []">
+            <el-empty v-if="!target.orderId" :image-size="64" :description="t('暂无关联工单', '暫無關聯工單', 'No linked work order')" />
+            <el-table v-else :data="[target]">
               <el-table-column :label="t('编号', '編號', 'Number')" min-width="170">
                 <template #default="{ row }"><EntityLink module="dispatch" :id="row.orderId" /></template>
               </el-table-column>
@@ -1274,12 +1335,14 @@ watch([manager, size], () => (pageNo.value = 1));
                 <template #default>{{ linked[target.orderStatus || ''] || '—' }}</template>
               </el-table-column>
             </el-table>
-            <el-empty v-if="!target.orderId" :image-size="64" :description="t('暂无关联工单', '暫無關聯工單', 'No linked work order')" />
           </el-tab-pane
         ></el-tabs> </template
       ><template
         v-if="
-          !editing && writable && (!target || target.status === 'PENDING_ROUTE')
+          !editing &&
+          tab === 'base' &&
+          writable &&
+          (!target || target.status === 'PENDING_ROUTE')
         "
       >
         <div class="call-routing-section">
@@ -1340,6 +1403,11 @@ watch([manager, size], () => (pageNo.value = 1));
           @click="cancelCall(target)"
           >{{ t("取消 CALL", "取消 CALL", "Cancel CALL") }}</el-button
         ></template
+      ><el-button
+        v-if="target && editing"
+        :disabled="busy"
+        @click="cancelEditing"
+        >{{ t("返回详情", "返回詳情", "Back to details") }}</el-button
       ><el-button
         type="primary"
         :loading="busy || !!uploading"
