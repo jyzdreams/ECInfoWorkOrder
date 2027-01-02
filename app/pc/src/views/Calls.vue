@@ -539,11 +539,14 @@ function report(e: unknown) {
       t("操作失败，请重试", "操作失敗，請重試"),
   );
 }
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+function clearSearchTimer() {
+  if (!searchTimer) return;
+  clearTimeout(searchTimer);
+  searchTimer = undefined;
+}
 async function load(append = false) {
-  if (searchTimer) {
-    clearTimeout(searchTimer);
-    searchTimer = undefined;
-  }
+  clearSearchTimer();
   if (!append) {
     pageNo.value = 1;
   }
@@ -569,9 +572,12 @@ async function load(append = false) {
     if (n === seq) loading.value = false;
   }
 }
-let searchTimer: ReturnType<typeof setTimeout> | undefined;
-function searchCalls() {
-  if (searchTimer) clearTimeout(searchTimer);
+function searchCalls(value = filters.q) {
+  clearSearchTimer();
+  if (!value.trim()) {
+    void load();
+    return;
+  }
   searchTimer = setTimeout(() => {
     searchTimer = undefined;
     void load();
@@ -674,7 +680,7 @@ onUnmounted(() => {
   window.removeEventListener("hashchange", onRouteChange);
   window.removeEventListener("ec:entity-route-change", onRouteChange);
   routeRequest++;
-  if (searchTimer) clearTimeout(searchTimer);
+  clearSearchTimer();
 });
 async function findPeople(q: string) {
   const n = ++lookup;
@@ -837,7 +843,7 @@ watch([manager, size], () => (pageNo.value = 1));
         v-model="filters.q"
         clearable
         :placeholder="t('单号 / 客户 / 描述', '單號 / 客戶 / 描述')"
-        @input="load()" />
+        @input="searchCalls" />
       <el-select
         v-model="filters.status"
         clearable
