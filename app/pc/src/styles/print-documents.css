@@ -11,13 +11,21 @@
 }
 
 .ec-print-document {
+  display: block !important;
   position: relative;
   flex: none;
   width: 186mm;
   min-height: 273mm;
   box-sizing: border-box;
   margin: 0 auto;
+  margin-bottom: 0 !important;
   padding: 0;
+  gap: 0 !important;
+  align-items: initial !important;
+  flex-wrap: initial !important;
+  justify-content: initial !important;
+  border: 0 !important;
+  border-radius: 0 !important;
   overflow-wrap: anywhere;
   color: #111 !important;
   background: #fff !important;
@@ -27,6 +35,45 @@
   line-height: 1.32;
   print-color-adjust: exact;
   -webkit-print-color-adjust: exact;
+}
+
+.ec-print-document section {
+  display: block !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+.ec-print-document article {
+  display: block !important;
+  align-items: initial !important;
+  flex-wrap: initial !important;
+  gap: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
+.ec-print-document .ec-print-box {
+  border: 0.25mm solid #555 !important;
+}
+
+.ec-print-document .ec-print-signature {
+  min-height: 28mm;
+  padding-top: 2mm !important;
+  border-top: 0.3mm solid #444 !important;
+}
+
+.ec-print-document .ec-po-approval-grid > section {
+  min-height: 40mm;
+  padding-top: 2mm !important;
+  border-top: 0.3mm solid #444 !important;
+}
+
+.ec-print-document > header {
+  margin-top: 0 !important;
 }
 
 .ec-print-document *,
@@ -361,6 +408,7 @@
   }
 
   .ec-print-document {
+    display: block !important;
     position: relative !important;
     width: 100% !important;
     min-height: 273mm !important;
