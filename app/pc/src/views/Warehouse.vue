@@ -18,6 +18,7 @@ import {
   type Related,
 } from "../navigation";
 import StatusTag from "../../../shared/StatusTag.vue";
+import ECPrintLetterhead from "../components/ECPrintLetterhead.vue";
 import { watch, ref, computed, onMounted } from "vue";
 import {
   ElPagination,
@@ -1303,6 +1304,7 @@ function summarizeSupplier(name: string): SupplierSummary | undefined {
   };
 }
 type PO = Detail["pos"][number] & {
+  createdAt?: string;
   mrId?: number | null;
   mrNo?: string | null;
   supplier: string;
@@ -2304,7 +2306,11 @@ const mrType = ref(""),
   stockLotsLoading = ref(false),
   supplierInfo = ref<typeof price.value>(),
   poInfo = ref<PO>(),
-  poDetailTab = ref("items");
+  poDetailTab = ref("items"),
+  poPrintOpen = ref(false);
+const poSupplierContact = computed(() =>
+  poInfo.value ? summarizeSupplier(poInfo.value.supplier) : undefined,
+);
 let stockLotsLoadVersion = 0;
 const product = (sku: string) => stock.value.find((b) => b.skuCode === sku);
 const provision = computed(() =>
@@ -2363,6 +2369,14 @@ function cyclePoDetailSize() {
       : poDetailSize.value === "threeQuarter"
         ? "full"
         : "default";
+}
+function printPurchaseOrder() {
+  window.print();
+}
+function poCreatedDate(po: PO) {
+  if (po.createdAt) return po.createdAt.slice(0, 10);
+  const encoded = po.poNo.match(/^PO-(\d{4})(\d{2})(\d{2})-/);
+  return encoded ? `${encoded[1]}-${encoded[2]}-${encoded[3]}` : "—";
 }
 const priceDetailSize = ref<DrawerSizeMode>("default");
 const priceDrawerSize = computed(() =>
@@ -2566,6 +2580,9 @@ function cycleStockFlowDetailSize() {
       />
     </template>
     <template v-if="poInfo">
+      <div class="warehouse-po-print-actions">
+        <el-button type="primary" @click="poPrintOpen = true">{{ t("打印采购单", "列印採購單", "Print purchase order") }}</el-button>
+      </div>
       <div class="warehouse-po-summary-grid">
         <div class="warehouse-price-detail-card">
           <span>{{ t("预计到货日", "預計到貨日", "Expected arrival") }}</span>
@@ -2626,6 +2643,70 @@ function cycleStockFlowDetailSize() {
         </el-tab-pane>
       </el-tabs>
     </template></el-drawer
+  ><el-dialog
+    v-model="poPrintOpen"
+    append-to-body
+    class="warehouse-po-print-dialog"
+    width="min(960px, 96vw)"
+    :title="(poInfo?.poNo || '') + ' · PURCHASE ORDER'"
+  >
+    <div v-if="poPrintOpen && poInfo" class="ec-print-stage">
+      <article class="ec-print-document ec-po-document">
+        <ECPrintLetterhead title="PURCHASE ORDER">
+          <span>PO No.: {{ poInfo.poNo }}</span><br />
+          <span>Date: {{ poCreatedDate(poInfo) }}</span><br />
+          <span>Expected arrival: {{ poInfo.expectedDate || "—" }}</span><br />
+          <span>Material request: {{ poInfo.mrNo || "Regular replenishment" }}</span>
+        </ECPrintLetterhead>
+        <section class="ec-print-box ec-po-supplier">
+          <strong class="ec-print-box-title">To Supplier</strong>
+          <div class="ec-print-box-body">
+            <strong>{{ poInfo.supplier || "—" }}</strong>
+            <p>Contact: {{ poSupplierContact?.contact || "—" }}</p>
+            <p>Tel: {{ poSupplierContact?.phone || "—" }}</p>
+            <p v-if="poInfo.clientPoRef">Client PO reference: {{ poInfo.clientPoRef }}</p>
+          </div>
+        </section>
+        <table class="ec-po-lines">
+          <colgroup><col class="ec-po-item-col" /><col /><col class="ec-po-qty-col" /><col class="ec-po-price-col" /><col class="ec-po-amount-col" /></colgroup>
+          <thead><tr><th>Item</th><th>SKU &amp; Description</th><th>Qty</th><th>Unit Price (HK$)</th><th>Amount (HK$)</th></tr></thead>
+          <tbody>
+            <tr v-for="(line, index) in poInfo.lines" :key="line.id">
+              <td>{{ index + 1 }}</td>
+              <td>
+                <strong>{{ line.skuCode || "—" }}</strong>
+                <div>{{ line.itemName || (line.mrLineId ? material(line.mrLineId) : "—") }}</div>
+                <div v-if="line.model">Model: {{ line.model }}</div>
+                <div v-if="line.warehouseCode">Delivery location: {{ line.warehouseCode }}</div>
+              </td>
+              <td>{{ line.orderedQty }} {{ line.unit || "" }}</td>
+              <td>{{ money(line.unitPrice || 0) }}</td>
+              <td>{{ money(line.orderedQty * (line.unitPrice || 0)) }}</td>
+            </tr>
+            <tr v-if="!poInfo.lines.length"><td colspan="5">No purchase order lines recorded.</td></tr>
+          </tbody>
+        </table>
+        <p class="ec-print-total">Total: <span class="ec-print-double-underline">HK$ {{ money(poInfo.totalAmount) }}</span></p>
+        <div class="ec-po-approval-grid">
+          <section><strong>Remarks / Terms</strong><p>—</p></section>
+          <section class="ec-po-approval-signature">
+            <strong>For and on behalf of EC InfoTech Limited</strong>
+            <div class="ec-print-stamp-slot">Company seal</div>
+            <div class="ec-po-sign-line">Authorized Signature / Date</div>
+          </section>
+        </div>
+        <div class="ec-print-badge-strip">Company certifications and authorised partner badges</div>
+        <footer class="ec-print-footer">
+          Unit D, 3/F, Block 2, Camel Paint Building, 62 Hoi Yuen Road, Kwun Tong, Kowloon, Hong Kong<br />
+          Tel: 2876 2990 &nbsp; Fax: 3101 0616 &nbsp; Email: cs@ecinfohk.com &nbsp; Website: www.ecinfohk.com
+        </footer>
+      </article>
+    </div>
+    <template #footer>
+      <el-button @click="poPrintOpen = false">{{ t("关闭", "關閉", "Close") }}</el-button>
+      <el-button type="primary" @click="printPurchaseOrder">{{ t("打印 / 导出 PDF", "列印 / 導出 PDF", "Print / PDF") }}</el-button>
+    </template>
+  </el-dialog
   ><el-dialog
     :model-value="purchaseStartOpen"
     class="ec-dialog-lg"
@@ -5421,6 +5502,63 @@ article {
 </style>
 
 <style scoped>
+:deep(.warehouse-po-print-actions) {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 12px;
+}
+.ec-po-document {
+  font-size: 8pt;
+}
+.ec-po-supplier {
+  width: 76%;
+  margin-bottom: 4mm;
+}
+.ec-po-lines {
+  margin-top: 3mm;
+  font-size: 8pt;
+}
+.ec-po-lines th {
+  text-align: center;
+}
+.ec-po-lines td:nth-child(n + 3) {
+  text-align: right;
+  white-space: nowrap;
+}
+.ec-po-item-col {
+  width: 8%;
+}
+.ec-po-qty-col {
+  width: 13%;
+}
+.ec-po-price-col,
+.ec-po-amount-col {
+  width: 17%;
+}
+.ec-po-approval-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7mm;
+  margin-top: 9mm;
+}
+.ec-po-approval-grid > section {
+  min-height: 40mm;
+  padding-top: 2mm;
+  border-top: 0.3mm solid #444;
+}
+.ec-po-approval-grid p {
+  margin-top: 2mm;
+  white-space: pre-line;
+}
+.ec-po-approval-signature {
+  text-align: right;
+}
+.ec-po-sign-line {
+  margin-top: 6mm;
+  padding-top: 1mm;
+  border-top: 0.25mm solid #444;
+  text-align: left;
+}
 :deep(.stock-actions .cell) {
   display: flex;
   gap: 6px;

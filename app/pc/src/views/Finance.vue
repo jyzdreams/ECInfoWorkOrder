@@ -43,6 +43,7 @@ import ExcelImport from "../components/ExcelImport.vue";
 import { ElMessageBox } from "element-plus";
 import CompletionDetails from "../components/CompletionDetails.vue";
 import OperationLog from "../components/OperationLog.vue";
+import ECPrintLetterhead from "../components/ECPrintLetterhead.vue";
 import StatusTag from "../../../shared/StatusTag.vue";
 import DetailDrawerHeader, {
   drawerWidthOf,
@@ -1182,7 +1183,7 @@ watch(
       :title="
         type === 'PAYMENT' ? 'Official Receipt' : t('发票预览', '發票預覽')
       "
-      ><article v-if="focus && type === 'PAYMENT'" class="invoice-print">
+      ><article v-if="preview && focus && type === 'PAYMENT'" class="invoice-print">
         <div class="letterhead">
           <img :src="logo" width="184" alt="EC InfoTech Limited" />
           <p>
@@ -1239,74 +1240,76 @@ watch(
         </p>
         <p class="signature">Received by ____________________</p>
       </article>
-      <article class="invoice-print" v-else-if="focus">
-        <strong v-if="focus.original.printCount" class="watermark"
-          >{{ t("重印", "重印", "Reprint") }} ×
-          {{ focus.original.printCount }}</strong
-        >
-        <div class="letterhead">
-          <img :src="logo" width="184" alt="EC InfoTech Limited" />
-          <p>
-            EC InfoTech Limited · Tel 2876 2990<br />Fax 3101 0616<br />Unit D,
-            3/F, Block 2, Camel Paint Building<br />62 Hoi Yuen Road, Kwun Tong,
-            Kowloon
-          </p>
-        </div>
-        <h2>INVOICE · {{ focus.original.invoiceNo }}</h2>
-        <p>
-          Job ID {{ focus.original.jobCode || focus.original.contractId }} ·
-          {{ focus.original.paymentMethod }} · {{ focus.original.warranty }} ·
-          {{ focus.original.invoiceNote }}
-        </p>
-        <p>
-          Credit note applied · HK$
-          {{ money(decimal(cents(focus.original.amount) - cents(focus.totals.net))) }}
-        </p>
-        <p>
-          Bill To · {{ focus.original.billTo || focus.original.customerName }}
-        </p>
-        <p>
-          {{ address?.billingAddress }} · {{ address?.recipient }} ·
-          {{ address?.deliveryMethod }}
-        </p>
-        <p>
-          {{ displayDate || focus.original.invoiceDate }} ·
-          {{ focus.original.paymentTerms }} · {{ t("到期日") }}
-          {{ focus.original.dueDate }}
-        </p>
-        <table>
-          <thead>
-            <tr>
-              <th>{{ t("名称", "名稱") }}</th>
-              <th>{{ t("型号", "型號") }}</th>
-              <th>{{ t("数量", "數量") }}</th>
-              <th>{{ t("单位", "單位") }}</th>
-              <th>{{ t("单价", "單價") }} (HK$)</th>
-              <th>{{ t("小计", "小計") }} (HK$)</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(l, i) in invoiceLines" :key="i">
-              <td>{{ l.name }}</td>
-              <td>{{ l.model }}</td>
-              <td>{{ l.qty }}</td>
-              <td>{{ l.unit }}</td>
-              <td>{{ money(l.unitPrice) }}</td>
-              <td>{{ money(decimal(subtotal(l))) }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <h3>{{ t("合计", "合計") }} HK$ {{ money(focus.original.amount) }}</h3>
-        <h3>
-          {{ t("红冲后净额", "紅沖後淨額", "Net") }} HK$
-          {{ money(focus.totals.net) }} ·
-          {{ t("应付余额", "應付餘額", "Balance due") }} HK$
-          {{ money(focus.totals.balance) }}
-        </h3>
-        <p>Hang Seng Bank · A/C {{ bank }} · SWIFT HASEHKHH</p>
-        <p>Cheque payable to EC InfoTech Limited</p>
-        <p class="signature">Authorized signature ____________________</p>
-      </article>
+      <div class="ec-print-stage" v-else-if="preview && focus">
+        <article class="ec-print-document ec-invoice-document">
+          <strong v-if="focus.original.printCount" class="ec-invoice-reprint">
+            Reprint × {{ focus.original.printCount }}
+          </strong>
+          <ECPrintLetterhead title="INVOICE">
+            <span>Invoice Number: {{ focus.original.invoiceNo || "—" }}</span><br />
+            <span>Invoice Date: {{ displayDate || focus.original.invoiceDate || "—" }}</span><br />
+            <span>Page: 1</span>
+          </ECPrintLetterhead>
+          <section class="ec-invoice-billto ec-print-box">
+            <strong class="ec-print-box-title">Bill To:</strong>
+            <div class="ec-print-box-body">
+              <strong>{{ focus.original.billTo || address?.billTo || focus.original.customerName || "—" }}</strong>
+              <p>{{ address?.billingAddress || "—" }}</p>
+              <p>Attn: {{ address?.recipient || address?.billingContact || "—" }}</p>
+              <p>Tel: {{ address?.billingPhone || "—" }} &nbsp; Email: {{ address?.billingEmail || "—" }}</p>
+            </div>
+          </section>
+          <table class="ec-invoice-meta-three">
+            <tbody>
+              <tr><th>Our Customer ID</th><th>Our Internal Ref.</th><th>Payment Terms</th></tr>
+              <tr><td>{{ address?.customerCode || "—" }}</td><td>{{ focus.original.jobCode || "—" }}</td><td>{{ focus.original.paymentTerms || address?.paymentTerms || "—" }}</td></tr>
+            </tbody>
+          </table>
+          <table class="ec-invoice-meta-four">
+            <tbody>
+              <tr><th>Sales Rep ID</th><th>Shipping Method</th><th>Ship Date</th><th>Due Date</th></tr>
+              <tr><td>—</td><td>{{ focus.original.deliveryMethod || address?.deliveryMethod || "—" }}</td><td>—</td><td>{{ focus.original.dueDate || "—" }}</td></tr>
+            </tbody>
+          </table>
+          <table class="ec-invoice-lines">
+            <colgroup><col class="ec-invoice-col-item" /><col /><col class="ec-invoice-col-price" /><col class="ec-invoice-col-qty" /><col class="ec-invoice-col-amount" /></colgroup>
+            <thead><tr><th>Item</th><th>Description</th><th>Unit Price (HK$)</th><th>Quantity</th><th>Amount (HK$)</th></tr></thead>
+            <tbody>
+              <tr v-for="(lineItem, index) in invoiceLines" :key="index">
+                <td>{{ index + 1 }}</td>
+                <td><strong>{{ lineItem.name || "—" }}</strong><div v-if="lineItem.model">Model: {{ lineItem.model }}</div><div v-if="lineItem.unit">Unit: {{ lineItem.unit }}</div><div v-if="index === 0 && focus.original.jobCode">Job / Contract Ref.: {{ focus.original.jobCode }}</div><div v-if="index === 0 && focus.original.invoiceNote">Note: {{ focus.original.invoiceNote }}</div></td>
+                <td>{{ money(lineItem.unitPrice) }}</td>
+                <td>{{ lineItem.qty }}</td>
+                <td>{{ money(decimal(subtotal(lineItem))) }}</td>
+              </tr>
+              <tr v-if="!invoiceLines.length"><td colspan="5">No invoice lines recorded.</td></tr>
+            </tbody>
+          </table>
+          <table class="ec-invoice-totals">
+            <tbody>
+              <tr><th>Total</th><td>HK$ {{ money(focus.original.amount) }}</td></tr>
+              <tr><th>Credit note applied</th><td>HK$ {{ money(decimal(cents(focus.original.amount) - cents(focus.totals.net))) }}</td></tr>
+              <tr class="ec-invoice-net-due"><th>Amount net due</th><td>HK$ {{ money(focus.totals.net) }}</td></tr>
+            </tbody>
+          </table>
+          <div class="ec-invoice-bottom-grid">
+            <section>
+              <strong>Bank Account</strong>
+              <p>Hang Seng Bank · A/C {{ bank }} · SWIFT HASEHKHH</p>
+              <p class="ec-invoice-cheque-note">All cheque should be crossed and made payable to "EC InfoTech Limited" *Attn: Account Dept</p>
+            </section>
+            <section class="ec-invoice-signature">
+              <strong>For and on behalf of EC INFOTECH LIMITED</strong>
+              <div class="ec-print-stamp-slot">Company seal</div>
+              <div class="ec-invoice-sign-line">Authorized Signature</div>
+            </section>
+          </div>
+          <footer class="ec-print-footer">
+            Unit D, 3/F, Block 2, Camel Paint Building, 62 Hoi Yuen Road, Kwun Tong, Kowloon, Hong Kong<br />
+            Tel: 2876 2990 &nbsp; Fax: 3101 0616 &nbsp; Email: cs@ecinfohk.com &nbsp; Website: www.ecinfohk.com
+          </footer>
+        </article>
+      </div>
       <template v-if="type === 'INVOICE' || write" #footer
         ><label v-if="type === 'INVOICE'"
           >{{ t("打印显示日期", "打印顯示日期", "Display date") }}
@@ -3017,6 +3020,93 @@ watch(
 }
 .invoice-print h3 {
   text-align: right;
+}
+.ec-invoice-document {
+  font-size: 8pt;
+}
+.ec-invoice-reprint {
+  position: absolute;
+  top: 42%;
+  left: 21%;
+  z-index: 1;
+  transform: rotate(-28deg);
+  color: rgba(185, 45, 40, 0.18) !important;
+  font-size: 38pt;
+  pointer-events: none;
+}
+.ec-invoice-billto {
+  width: 72%;
+  margin-bottom: 3mm;
+}
+.ec-invoice-meta-three,
+.ec-invoice-meta-four {
+  margin-top: 2mm;
+  font-size: 7.6pt;
+  text-align: center;
+}
+.ec-invoice-meta-three th,
+.ec-invoice-meta-four th {
+  text-align: center;
+}
+.ec-invoice-lines {
+  margin-top: 3mm;
+  font-size: 8pt;
+}
+.ec-invoice-lines th {
+  text-align: center;
+}
+.ec-invoice-lines td:nth-child(n + 3) {
+  text-align: right;
+  white-space: nowrap;
+}
+.ec-invoice-col-item {
+  width: 8%;
+}
+.ec-invoice-col-price,
+.ec-invoice-col-amount {
+  width: 18%;
+}
+.ec-invoice-col-qty {
+  width: 14%;
+}
+.ec-invoice-totals {
+  width: 72mm;
+  margin: 3mm 0 0 auto;
+  font-size: 8.5pt;
+}
+.ec-invoice-totals th {
+  width: 55%;
+  background: #d1d1d1 !important;
+  text-align: left;
+}
+.ec-invoice-totals td {
+  text-align: right;
+}
+.ec-invoice-net-due th,
+.ec-invoice-net-due td {
+  font-weight: 700;
+  border-top-width: 0.5mm;
+}
+.ec-invoice-bottom-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 7mm;
+  margin-top: 7mm;
+}
+.ec-invoice-bottom-grid p {
+  margin-top: 2mm;
+}
+.ec-invoice-cheque-note {
+  max-width: 90mm;
+}
+.ec-invoice-signature {
+  text-align: right;
+}
+.ec-invoice-sign-line {
+  margin-top: 6mm;
+  padding-top: 1mm;
+  border-top: 0.3mm solid #444;
+  text-align: left;
 }
 .finance,
 .ledger {

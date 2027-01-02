@@ -1,0 +1,389 @@
+.ec-print-stage {
+  display: flex;
+  justify-content: center;
+  overflow: auto;
+  width: 100%;
+  padding: 18px;
+  box-sizing: border-box;
+  color: #111;
+  background: #e9eef1;
+  color-scheme: light;
+}
+
+.ec-print-document {
+  position: relative;
+  flex: none;
+  width: 186mm;
+  min-height: 273mm;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 0;
+  overflow-wrap: anywhere;
+  color: #111 !important;
+  background: #fff !important;
+  color-scheme: light;
+  font-family: Arial, Helvetica, "Noto Sans CJK TC", sans-serif;
+  font-size: 9pt;
+  line-height: 1.32;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.ec-print-document *,
+.ec-print-document *::before,
+.ec-print-document *::after {
+  box-sizing: border-box;
+}
+
+.ec-print-document h1,
+.ec-print-document h2,
+.ec-print-document h3,
+.ec-print-document h4,
+.ec-print-document p {
+  margin: 0;
+  color: #111;
+}
+
+.ec-print-document table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  color: #111;
+}
+
+.ec-print-document th,
+.ec-print-document td {
+  border: 0.25mm solid #555;
+  padding: 1.7mm 2mm;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.ec-print-document thead th,
+.ec-print-document .ec-print-cell-heading {
+  background: #d1d1d1 !important;
+  color: #111 !important;
+  font-weight: 700;
+  text-align: left;
+}
+
+.ec-print-letterhead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 5mm;
+  margin-bottom: 4mm;
+  padding-bottom: 3mm;
+  border-bottom: 0.35mm solid #333;
+}
+
+.ec-print-brand {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  gap: 4mm;
+  min-width: 0;
+}
+
+.ec-print-brand img {
+  display: block;
+  flex: none;
+  width: 27mm;
+  height: 22mm;
+  object-fit: contain;
+}
+
+.ec-print-brand-copy {
+  min-width: 0;
+  padding-top: 1mm;
+}
+
+.ec-print-brand-copy strong {
+  display: block;
+  margin-bottom: 1mm;
+  font-size: 13pt;
+  line-height: 1.15;
+}
+
+.ec-print-brand-copy p {
+  margin-top: 0.8mm;
+  font-size: 7.4pt;
+  line-height: 1.25;
+}
+
+.ec-print-title {
+  flex: 0 0 54mm;
+  text-align: right;
+}
+
+.ec-print-title h1 {
+  margin: 1mm 0 2mm;
+  font-size: 22pt;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+}
+
+.ec-print-title-meta {
+  font-size: 8pt;
+  line-height: 1.45;
+}
+
+.ec-print-section-title {
+  margin: 3mm 0 1.5mm !important;
+  padding-bottom: 1mm;
+  border-bottom: 0.25mm solid #555;
+  font-size: 10pt;
+  font-weight: 700;
+}
+
+.ec-print-kv-grid {
+  display: grid;
+  gap: 0;
+}
+
+.ec-print-kv {
+  display: grid;
+  grid-template-columns: minmax(22mm, 0.42fr) minmax(0, 1fr);
+  min-height: 7mm;
+  border-bottom: 0.2mm solid #999;
+}
+
+.ec-print-kv dt,
+.ec-print-kv dd {
+  margin: 0;
+  padding: 1.4mm 1.5mm;
+}
+
+.ec-print-kv dt {
+  font-weight: 700;
+}
+
+.ec-print-two-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 5mm;
+}
+
+.ec-print-box {
+  border: 0.25mm solid #555;
+}
+
+.ec-print-box-title {
+  display: block;
+  padding: 1.5mm 2mm;
+  background: #d1d1d1 !important;
+  font-weight: 700;
+}
+
+.ec-print-box-body {
+  padding: 2mm;
+  white-space: pre-line;
+}
+
+.ec-print-signature-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 7mm;
+  margin-top: 7mm;
+}
+
+.ec-print-signature {
+  min-height: 28mm;
+  padding-top: 2mm;
+  border-top: 0.3mm solid #444;
+}
+
+.ec-print-signature strong {
+  display: block;
+  margin-bottom: 3mm;
+}
+
+.ec-print-stamp-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28mm;
+  height: 22mm;
+  margin: 2mm 0 0 auto;
+  border: 0.3mm dashed #777;
+  border-radius: 50%;
+  color: #444;
+  font-size: 7pt;
+  text-align: center;
+}
+
+.ec-print-badge-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 13mm;
+  margin-top: 4mm;
+  padding: 2mm;
+  border: 0.25mm dashed #888;
+  color: #555;
+  font-size: 7pt;
+  text-align: center;
+}
+
+.ec-print-footer {
+  margin-top: 4mm;
+  padding-top: 2mm;
+  border-top: 0.25mm solid #888;
+  font-size: 7.3pt;
+  line-height: 1.35;
+}
+
+.ec-print-total {
+  margin-top: 2mm !important;
+  text-align: right;
+  font-size: 11pt;
+  font-weight: 700;
+}
+
+.ec-print-double-underline {
+  display: inline-block;
+  padding: 0 1mm 0.5mm;
+  border-bottom: 0.65mm double #111;
+  font-weight: 700;
+}
+
+.ec-print-page-break {
+  break-before: page;
+  page-break-before: always;
+}
+
+.ec-print-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4mm;
+  margin-top: 4mm;
+}
+
+.ec-print-photo-grid img {
+  display: block;
+  width: 100%;
+  max-height: 88mm;
+  object-fit: contain;
+  border: 0.25mm solid #999;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body {
+    width: auto !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #111 !important;
+    background: #fff !important;
+    color-scheme: light;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body:has(.ec-print-document) #app {
+    display: none !important;
+  }
+
+  body:has(.ec-print-document) .el-overlay,
+  body:has(.ec-print-document) .el-overlay * {
+    visibility: hidden !important;
+  }
+
+  body:has(.ec-print-document) .el-overlay:not(:has(.ec-print-document)),
+  body:has(.ec-print-document) .el-popper,
+  body:has(.ec-print-document) .el-message,
+  body:has(.ec-print-document) .el-notification {
+    display: none !important;
+  }
+
+  body:has(.ec-print-document) .el-overlay:has(.ec-print-document),
+  body:has(.ec-print-document) .el-overlay-dialog:has(.ec-print-document),
+  body:has(.ec-print-document) .el-dialog:has(.ec-print-document),
+  body:has(.ec-print-document) .el-drawer:has(.ec-print-document) {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    transform: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+  }
+
+  body:has(.ec-print-document) .el-dialog__body,
+  body:has(.ec-print-document) .el-drawer__body,
+  body:has(.ec-print-document) .el-tabs__content {
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    transform: none !important;
+  }
+
+  body:has(.ec-print-document) .el-dialog__header,
+  body:has(.ec-print-document) .el-dialog__footer,
+  body:has(.ec-print-document) .el-drawer__header,
+  body:has(.ec-print-document) .el-drawer__footer,
+  body:has(.ec-print-document) .el-tabs__header {
+    display: none !important;
+  }
+
+  .ec-print-stage {
+    display: block !important;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    color: #111 !important;
+    background: #fff !important;
+  }
+
+  .ec-print-document,
+  .ec-print-document * {
+    visibility: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .ec-print-document {
+    position: relative !important;
+    width: 100% !important;
+    min-height: 273mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    color: #111 !important;
+  }
+
+  .ec-print-document thead {
+    display: table-header-group;
+  }
+
+  .ec-print-document tr,
+  .ec-print-document .ec-print-keep-together {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .ec-print-document .ec-print-stage-action,
+  .ec-print-document button {
+    display: none !important;
+  }
+}
