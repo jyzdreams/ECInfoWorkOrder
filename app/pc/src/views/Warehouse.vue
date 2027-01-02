@@ -2686,7 +2686,7 @@ function cycleStockFlowDetailSize() {
             <tr v-if="!poInfo.lines.length"><td colspan="5">No purchase order lines recorded.</td></tr>
           </tbody>
         </table>
-        <p class="ec-print-total">Total: <span class="ec-print-double-underline">HK$ {{ money(poInfo.totalAmount) }}</span></p>
+        <p class="ec-print-total">Total: <span class="ec-print-double-underline">{{ money(poInfo.totalAmount) }}</span></p>
         <div class="ec-po-approval-grid">
           <section><strong>Remarks / Terms</strong><p>—</p></section>
           <section class="ec-po-approval-signature">
