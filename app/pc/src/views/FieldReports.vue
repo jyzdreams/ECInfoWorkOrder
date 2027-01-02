@@ -307,6 +307,12 @@ syncDrawer(
   <section class="work-list">
     <div class="work-tools field-reports-tools">
       <div class="field-report-filters">
+        <el-input
+          class="field-report-search"
+          clearable
+          v-model="q"
+          :placeholder="t('报告 / 工单 / 合同 / 客户', '報告 / 工單 / 合同 / 客戶', 'Report / order / contract / customer')"
+        />
         <el-select
           v-model="area"
           clearable
@@ -337,14 +343,6 @@ syncDrawer(
           v-model="purpose"
           clearable
           :placeholder="t('工作目的', '工作目的', 'Objective')"
-        />
-        <el-input
-          class="field-report-search"
-          clearable
-          v-model="q"
-          :placeholder="
-            t('报告 / 工单 / 合同 / 客户', '報告 / 工單 / 合同 / 客戶')
-          "
         />
         <el-select
           clearable
@@ -782,7 +780,8 @@ syncDrawer(
 }
 .field-reports-tools {
   flex-wrap: wrap;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
   overflow-x: visible;
   scrollbar-width: thin;
 }
@@ -790,39 +789,40 @@ syncDrawer(
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  flex: 1 1 auto;
+  flex: 0 1 100%;
+  width: 100%;
   min-width: 0;
-  gap: 4px;
+  gap: 8px;
 }
 .field-report-filters .el-select,
 .field-report-filters .el-input,
 .field-report-filters .el-date-editor {
   flex: none;
+  max-width: 100%;
 }
 .field-report-area {
-  flex: 0 0 96px;
-  width: 96px;
+  width: 140px;
 }
 .field-report-header-send {
   margin-right: 12px;
 }
 .field-report-status {
-  width: 110px;
+  width: 145px;
 }
 .field-report-purpose {
-  width: 125px;
+  width: 150px;
 }
 .field-report-search {
-  width: 165px;
+  width: 220px;
 }
 .field-report-kind {
-  width: 105px;
+  width: 135px;
 }
 .field-report-sign {
-  width: 105px;
+  width: 135px;
 }
 .field-report-dates {
-  width: 200px;
+  width: 220px;
 }
 .field-report-shortcuts,
 .field-report-actions {

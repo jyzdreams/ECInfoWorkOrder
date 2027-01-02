@@ -1283,14 +1283,14 @@ aside strong {
   color: var(--ec-danger, #c45656);
 }
 nav {
-  flex: 1 1 auto;
+  flex: 1;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: none;
   -ms-overflow-style: none;
   margin-top: 8px;
-  padding-bottom: 16px;
+  padding-bottom: 24px;
 }
 nav::-webkit-scrollbar {
   display: none;

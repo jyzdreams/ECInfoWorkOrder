@@ -100,13 +100,31 @@ from work_orders o join order_regions g on g.id=o.id where #{all} or g.region_co
 
   @Select(
       """
-select o.id,o.order_no number,o.status,o.order_type kind,coalesce(area.name,nullif(c.region,''),g.region_code,'—') area,c.name customer,
-exists(select 1 from dispatches d join service_reports s on s.dispatch_id=d.id where d.order_id=o.id and s.missing_signature) unsignedSr,
-(o.order_type='M' and o.status<>'COMPLETED' and not exists(select 1 from maintenance_plans mp where mp.work_order_id=o.id and nullif(mp.cycle_description,'') is not null)) missingMaintenance
-from work_orders o join order_regions g on g.id=o.id join contracts k on k.id=o.contract_id join customers c on c.id=k.customer_id
-left join sys_dicts region_dict on region_dict.category='REGION' and region_dict.item_code=g.region_code
-left join engineering_areas area on area.name=g.region_code or area.name=region_dict.name_cn or area.name=region_dict.name_hk
-where #{all} or g.region_code=#{region} order by o.id desc
+WITH ticket_source AS (
+ select o.id,o.order_no number,o.status,o.order_type kind,c.name customer,
+ coalesce(nullif(trim(o.region_code),''),nullif(trim(c.region),''),nullif(trim(g.region_code),'')) raw_area,
+ exists(select 1 from dispatches d join service_reports s on s.dispatch_id=d.id where d.order_id=o.id and s.missing_signature) unsignedSr,
+ (o.order_type='M' and o.status<>'COMPLETED' and not exists(select 1 from maintenance_plans mp where mp.work_order_id=o.id and nullif(mp.cycle_description,'') is not null)) missingMaintenance
+ from work_orders o join order_regions g on g.id=o.id join contracts k on k.id=o.contract_id join customers c on c.id=k.customer_id
+ where #{all} or g.region_code=#{region}
+)
+select t.id,t.number,t.status,t.kind,coalesce(area.name,t.raw_area,'—') area,t.customer,t.unsignedSr,t.missingMaintenance
+from ticket_source t
+left join sys_dicts region_dict on region_dict.category='REGION' and region_dict.item_code=t.raw_area
+left join engineering_areas area on
+ area.name=t.raw_area or area.name=region_dict.name_cn or area.name=region_dict.name_hk or
+ lower(replace(area.name,'區','区'))=lower(replace(case
+   when upper(trim(t.raw_area)) in ('AREA1','HK','港島','港岛','港島區','港岛区','香港','香港島','香港岛','1區','1区') then '1区'
+   when upper(trim(t.raw_area)) in ('AREA2','KLN','九龍','九龙','九龍區','九龙区','2區','2区') then '2区'
+   when upper(trim(t.raw_area)) in ('AREA3','NT','新界','3區','3区') then '3区'
+   when upper(trim(t.raw_area)) in ('AREA4','4區','4区') then '4区'
+   when upper(trim(t.raw_area)) in ('AREA5','5區','5区') then '5区'
+   when upper(trim(t.raw_area)) in ('AREA6','6區','6区') then '6区'
+   when upper(trim(t.raw_area)) in ('AREA7','7區','7区') then '7区'
+   when upper(trim(t.raw_area)) in ('AREA7A','7A區','7A区') then '7A区'
+   when upper(trim(t.raw_area)) in ('AREA8','8區','8区') then '8区'
+   else t.raw_area end,'區','区'))
+order by t.id desc
 """)
   List<java.util.Map<String, Object>> tickets(boolean all, String region);
 
